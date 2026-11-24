@@ -6,7 +6,7 @@ flock per seed, beside each statistic its frames give, which the `flight`,
 
 from collections.abc import Callable
 from diffrax         import AbstractPath, ControlTerm, Euler, MultiTerm, ODETerm, VirtualBrownianTree
-from emcee.autocorr  import auto_window, integrated_time
+from emcee.autocorr  import auto_window, function_1d
 from equinox         import Module, field, tree_at
 from itertools       import combinations
 from jax             import Array, jit, lax, tree, vmap
@@ -135,19 +135,25 @@ class Flight(Module):
     def autocorrelation_s(self) -> ndarray:
         """
         Reads the integrated autocorrelation time of each drone's heading
-        relative to the flock's through emcee's `integrated_time`, each
-        component of each drone's heading a walker, in seconds.
-
-        A settled run spans fewer than the 50 times the estimator trusts, so
-        emcee logs a warning in place of raising.
+        relative to the flock's as emcee's `integrated_time` does, averaging
+        `function_1d` over each component of each drone's heading as a
+        walker before `integrated` sums it, in seconds.
         """
         headings = asarray(self.settled.headings)
         return asarray(
             [
-                integrated_time(seed.reshape(len(seed), -1), quiet=True)[0]
+                integrated(
+                    curve = asarray(
+                        [function_1d(series) for series in seed.reshape(
+                            len(seed),
+                            -1
+                        ).T]
+                    ).mean(0),
+                    step = self.plan.frame_s
+                )
                 for seed in headings - headings.mean(2, keepdims=True)
             ]
-        ) * self.plan.frame_s
+        )
 
     @property
     def axes(self) -> tuple[str, ...]:
@@ -744,7 +750,11 @@ def alpha_shape(cloud: ndarray, reach_m: float) -> tuple[ndarray, ndarray, float
     """
     Builds the α-shape of `cloud` at `reach_m`, the tetrahedra of its
     `Delaunay` triangulation whose circumscribed sphere is narrower than
-    `reach_m`, a flat tetrahedron's sphere counting as unbounded.
+    `reach_m`. A flat tetrahedron, which the triangulation lays across
+    points sharing one sphere and whose volume falls within the precision of
+    `cloud` of the product of its edges, takes the circle through its first
+    three corners in place of a sphere, unbounded where those corners share
+    a line.
 
     Returns:
         Whether each drone sits on a triangle exactly one kept tetrahedron
@@ -757,16 +767,27 @@ def alpha_shape(cloud: ndarray, reach_m: float) -> tuple[ndarray, ndarray, float
     corners   = cloud[simplices]
     edges     = corners[:, 1:] - corners[:, :1]
     volumes   = abs(linalg.det(edges)) / 6
-    solid     = volumes > 0
-    squared   = (corners[solid] ** 2).sum(-1)
-    centers   = linalg.solve(
+    solid     = 6 * volumes > finfo(cloud.dtype).resolution * (
+        linalg.norm(edges, axis=-1)
+              .prod(-1)
+    )
+    squared = (corners[solid] ** 2).sum(-1)
+    centers = linalg.solve(
         2 * edges[solid],
         (squared[:, 1:] - squared[:, :1])[..., newaxis]
     )[..., 0]
-    radii        = full(len(simplices), inf)
-    radii[solid] = linalg.norm(centers - corners[solid, 0], axis=-1)
-    held         = radii < reach_m
-    faces        = sort(
+    flat          = edges[~solid]
+    across        = 2 * linalg.norm(linalg.cross(flat[:, 0], flat[:, 1]), axis=-1)
+    radii         = full(len(simplices), inf)
+    radii[solid]  = linalg.norm(centers - corners[solid, 0], axis=-1)
+    radii[~solid] = divide(
+        linalg.norm([flat[:, 0], flat[:, 1], flat[:, 1] - flat[:, 0]], axis=-1).prod(0),
+        across,
+        out   = full(len(flat), inf),
+        where = across > 0
+    )
+    held  = radii < reach_m
+    faces = sort(
         simplices[held][:, list(combinations(range(4), 3))].reshape(-1, 3),
         axis = 1
     )
@@ -935,10 +956,12 @@ def integrated(curve: ndarray, step: float) -> float:
     Reads the integrated time of a normalized autocorrelation `curve`
     sampled every `step` as emcee's `integrated_time` does, one plus twice
     the sum over the first lags, up to the first lag at least five times
-    that time, past which the noise dominates the sum.
+    that time, past which the noise dominates the sum. `auto_window` reads
+    the first lag where no lag closes the window, so such a curve sums to
+    its last lag.
     """
     times = 2 * cumsum(curve) - 1
-    return times[auto_window(times, 5)] * step
+    return times[auto_window(times, 5) or -1] * step
 
 
 def kept(

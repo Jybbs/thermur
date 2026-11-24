@@ -397,13 +397,15 @@ def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
 def test_a_curve_integrates_over_the_window_emcee_takes():
     """
     Asserts that a curve falling from one to a half and then to zero reads
-    one plus twice the half, two steps, and a series of 4,096 values each
-    half the last plus noise reads from its own autocorrelation the time
-    emcee's `integrated_time` reads from the series.
+    one plus twice the half, two steps, a curve holding at one, whose window
+    never closes, reads its last lag, and a series of 4,096 values each half
+    the last plus noise reads from its own autocorrelation the time emcee's
+    `integrated_time` reads from the series.
     """
     series = lfilter([1.0], [1.0, -0.5], default_rng(0).normal(size=4096))
 
     assert_allclose(integrated(asarray([1.0, 0.5, *zeros(20)]), 0.1), 0.2)
+    assert_allclose(integrated(ones(4), 0.1), 0.7)
     assert_allclose(integrated(function_1d(series), 1.0), integrated_time(series)[0])
 
 
