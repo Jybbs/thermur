@@ -17,6 +17,7 @@ from jax.numpy  import (
     deg2rad,
     exp,
     expm1,
+    eye,
     finfo,
     full,
     inf,
@@ -24,12 +25,14 @@ from jax.numpy  import (
     log1p,
     maximum,
     minimum,
+    newaxis,
     pi,
     select,
-    sign,
     sqrt,
     square,
+    trace,
     where,
+    zeros,
     zeros_like
 )
 from pydantic import Field
@@ -44,6 +47,7 @@ from thermur.controller.schemas  import (
     Observation,
     Speed,
     Thermal,
+    across,
     along,
     torque,
     unit
@@ -344,11 +348,16 @@ class Excitable(Escape):
     neighbor it hears with the chance `branching` over the neighbor count
     within one firing, the branching ratio of an excitable network, and an
     alarmed drone also fires on its own at its alertness over `firing_s +
-    refractory_s`, only while the stimulus stands above the alertness it
-    held a step before, which lags the stimulus by `relaxation_s`, so only
-    a drone whose reading rises along its own path fires unprompted. Firing
-    turns the drone through half a turn across its heading, or climbs, for
-    `firing_s`, after which it rests from firing for `refractory_s`.
+    refractory_s`, only while the stimulus stands above the alertness
+    it held a step before, which lags the stimulus by `relaxation_s`, so
+    only a drone whose reading rises along its own path fires unprompted.
+    A drone fires for `firing_s`, after which it rests from firing for
+    `refractory_s`, the states its neighbors hear.
+
+    Every drone turns down the plane its heard neighbors' alertness fits
+    against their offsets, at the rate carrying it through half a turn
+    within `firing_s` times its own alertness, whether or not any drone
+    fires, so it turns hardest at the front and not at all far from it.
     """
 
     alarm_m: Positive = 50.0
@@ -365,25 +374,18 @@ class Excitable(Escape):
     network.
     """
 
-    climbing: Annotated[float, Field(ge=0, le=1)] = 0.5
-    """
-    The share of the maneuvers a drone fires on its own that climb rather
-    than turn, by default an even split between the starling model's level
-    turn and the climb that stands for its dive.
-    """
-
     firing_s: Positive = 3.5 / 2.88 / 2
     """
-    The time a drone fires its maneuver, in seconds, at a starling's scale,
+    The time a drone fires, in seconds, at a starling's scale,
     by default half the time a starling agitation wave lasts per pulse,
     3.5 s across 2.88 pulses.
     """
 
     refractory_s: Positive = 3.5 / 2.88 / 2
     """
-    The time after firing during which the drone fires no maneuver, in
-    seconds, at a starling's scale, by default the other half of that time,
-    so a drone the fire holds alarmed fires at most once per pulse.
+    The time after firing during which the drone fires no more, in seconds,
+    at a starling's scale, by default the other half of that time, so a drone the fire
+    holds alarmed fires at most once per pulse.
     """
 
     relaxation_s: Positive = 1.0
@@ -395,18 +397,19 @@ class Excitable(Escape):
 
     def __call__(self, observation: Observation) -> Array:
         """
-        Turns a firing drone toward its side at the rate carrying it through
-        half a turn within `firing_s`, or pushes it upward at the same
-        acceleration where its side is zero, adding nothing in any other
-        state.
+        Turns the drone down the alertness its heard neighbors report at the
+        rate carrying it through half a turn within `firing_s`, times its
+        own alertness, adding nothing where fewer than three neighbors are
+        heard or their offsets span no plane.
         """
-        alarm, _, _, side = observation.alarm
-        velocity          = observation.velocity
-        return where(
-            alarm == Alarm.FIRING,
-            pi * linalg.norm(velocity) / self.firing_s,
-            0.0
-        ) * where(side == 0, asarray([0.0, 0.0, 1.0]), side * left(velocity))
+        velocity = observation.velocity
+        return (
+            observation.alarm[1]
+            * pi
+            * linalg.norm(velocity)
+            / self.firing_s
+            * unit(across(downhill(observation), velocity))
+        )
 
     def excited(self, draws: Array, observation: Observation, step_s: float) -> Array:
         """
@@ -415,20 +418,19 @@ class Excitable(Escape):
 
         - A resting or alarmed drone fires where the first of `draws` falls
           below the chance its firing neighbors and its own alertness set
-          it off within the step, copying the side most of those neighbors
-          take, climbing where their sides cancel, or, firing on its own,
-          climbing where the second of `draws` falls below `climbing` and
-          otherwise turning to either side alike
+          it off within the step
         - A firing drone counts its time down, then moves on to
           `refractory_s`
         - A refractory drone counts its time down, then returns to the
           alarm its alertness sets
         """
-        alarm, alertness, left_s, side = observation.alarm
-        stimulus = exp(-sqrt(observation.air.get("front", inf) / self.alarm_m))
-        alert    = stimulus + (alertness - stimulus) * exp(-step_s / self.relaxation_s)
-        alarmed  = where(alert >= exp(-1.0), Alarm.ALARMED, Alarm.RESTING)
-        firing   = (observation.distances > 0) & (
+        alarm, alertness, left_s = observation.alarm
+        stimulus                 = exp(
+            -sqrt(observation.air.get("front", inf) / self.alarm_m)
+        )
+        alert   = stimulus + (alertness - stimulus) * exp(-step_s / self.relaxation_s)
+        alarmed = where(alert >= exp(-1.0), Alarm.ALARMED, Alarm.RESTING)
+        firing  = (observation.distances > 0) & (
             observation.alarms[:, 0] == Alarm.FIRING
         )
         copied = branched(self.branching, observation) * firing.sum()
@@ -437,15 +439,6 @@ class Excitable(Escape):
             self.firing_s + self.refractory_s
         )
         ready   = alarm <= Alarm.ALARMED
-        heading = select(
-            [
-                firing.any(),
-                draws[1] < self.climbing,
-                draws[1] < (1 + self.climbing) / 2
-            ],
-            [sign(observation.alarms[:, 3] @ firing), 0.0, 1.0],
-            -1.0
-        )
         counted = left_s - step_s
         ended   = counted <= 0
         return select(
@@ -455,19 +448,19 @@ class Excitable(Escape):
                 (alarm >= Alarm.FIRING) & ~ended
             ],
             [
-                asarray([Alarm.FIRING, alert, self.firing_s, heading]),
-                asarray([Alarm.REFRACTORY, alert, self.refractory_s, side]),
-                asarray([alarm, alert, counted, side])
+                asarray([Alarm.FIRING, alert, self.firing_s]),
+                asarray([Alarm.REFRACTORY, alert, self.refractory_s]),
+                asarray([alarm, alert, counted])
             ],
-            asarray([alarmed, alert, 0.0, side])
+            asarray([alarmed, alert, 0.0])
         )
 
     def scaled(self, factor: float) -> Self:
         """
-        Multiplies the times of the maneuver by `factor`, as a flock
-        magnified by `factor` at the same speed takes, leaving the distance
-        to the front and the relaxation of the alertness, which are the
-        fire's and a drone's own at any spacing.
+        Multiplies the firing times by `factor`, as a flock magnified by
+        `factor` at the same speed takes, leaving the distance to the front
+        and the relaxation of the alertness, which are the fire's and a
+        drone's own at any spacing.
         """
         return tree_at(
             lambda escape: (escape.firing_s, escape.refractory_s),
@@ -1353,6 +1346,27 @@ def branched(branching: float, observation: Observation) -> Array:
     the drone's table.
     """
     return -log1p(-branching / observation.distances.size)
+
+
+def downhill(observation: Observation) -> Array:
+    """
+    Computes the horizontal direction down the plane fitted, by least
+    squares with an intercept, to the alertness each heard neighbor reports
+    against its offset, a zero vector where fewer than three neighbors are
+    heard or their offsets span no plane.
+    """
+    heard     = (observation.distances > 0)[:, newaxis]
+    count     = maximum(heard.sum(), 1)
+    offsets   = where(heard, observation.offsets[:, :2], 0.0)
+    centered  = where(heard, offsets - offsets.sum(0) / count, 0.0)
+    alertness = where(heard[:, 0], observation.alarms[:, 1], 0.0)
+    deltas    = where(heard[:, 0], alertness - alertness.sum() / count, 0.0)
+    spread    = centered.T @ centered
+    planar    = (heard.sum() >= 3) & (
+        linalg.det(spread) > 1e-6 * trace(spread) ** 2
+    )
+    gradient = linalg.solve(where(planar, spread, eye(2)), centered.T @ deltas)
+    return concat([where(planar, -gradient, 0.0), zeros(1)])
 
 
 def left(velocity: Array) -> Array:

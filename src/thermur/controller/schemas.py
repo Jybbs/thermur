@@ -58,12 +58,12 @@ class Alarm(IntEnum):
 
     FIRING = 2
     """
-    Turning or climbing away, the maneuver its neighbors copy.
+    Firing, the state its neighbors copy.
     """
 
     REFRACTORY = 3
     """
-    Flying with the flock after firing, starting no maneuver.
+    Flying with the flock after firing, starting no firing.
     """
 
     RESTING = 0
@@ -75,20 +75,18 @@ class Alarm(IntEnum):
 class Flock(Module):
     """
     The state of every drone, each array laid out as `(..., n_drones, 3)`,
-    or `(..., n_drones, 4)` for `alarms`, so a property reads one flock, a
+    or `(..., n_drones, 3)` for `alarms`, so a property reads one flock, a
     flight's frames, or a batch of seeds alike.
     """
 
     alarms: Array
     """
     The state the escape slot holds on each drone, all zero under a slot
-    holding none, in four columns:
+    holding none, in three columns:
 
     - Its `Alarm`
     - Its alertness
     - The seconds left in its state
-    - The side its maneuver turns toward, one to the left of the heading,
-      minus one to the right, and zero for a climb
     """
 
     commands: Array
@@ -599,7 +597,7 @@ class Observation(Module):
     alarms: Array
     """
     Each neighbor's escape state as its radio last heard it, `(n_neighbors,
-    4)`, in the order of its rank.
+    3)`, in the order of its rank.
     """
 
     centrality: Array
@@ -797,12 +795,12 @@ class Component(Module):
 class Escape(Component):
     """
     The slot moving a drone through the `Alarm` states, whose call returns
-    the acceleration of the maneuver it fires, in meters per second squared.
+    the acceleration it steers by, in meters per second squared.
     """
 
     def __call__(self, observation: Observation) -> Array:
         """
-        Adds no acceleration for a slot firing no maneuver.
+        Adds no acceleration for a slot steering by none.
         """
         return zeros_like(observation.velocity)
 

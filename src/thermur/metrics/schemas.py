@@ -312,7 +312,7 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
             where(positions[:, 2] < 0, abs(velocities[:, 2]), velocities[:, 2])
         )
         return Flock(
-            alarms     = zeros((self.drones, 4)),
+            alarms     = zeros((self.drones, 3)),
             commands   = velocities,
             forces     = zeros_like(offsets),
             positions  = positions.at[:, 2].max(0.0),

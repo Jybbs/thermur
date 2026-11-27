@@ -19,7 +19,6 @@
     "kind": "Excitable",
     "alarm_m": 50.0,
     "branching": 1.0,
-    "climbing": 0.5,
     "firing_s": 20.904043818064928,
     "refractory_s": 20.904043818064928,
     "relaxation_s": 1.0

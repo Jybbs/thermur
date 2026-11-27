@@ -527,7 +527,7 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
         flock = tree.map(
             lambda leaf: jnp.asarray(leaf, dtype="float32"),
             Flock(
-                alarms     = zeros((120, 4)),
+                alarms     = zeros((120, 3)),
                 commands   = velocities,
                 forces     = zeros((120, 3)),
                 positions  = crossing,
@@ -645,7 +645,7 @@ def posed(
             dtype = "float32"
         ),
         Flock(
-            alarms    = zeros((len(forces), 4)),
+            alarms    = zeros((len(forces), 3)),
             commands  = commands,
             forces    = forces,
             positions = positions,
