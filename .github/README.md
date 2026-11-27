@@ -23,7 +23,7 @@ thermur fly
 mise doctor project
 ```
 
-The clone's `.mise/bin/` joins the path once mise installs, and `.mise/bin/thermur` builds `.venv` from `uv.lock` the first time it runs. `thermur fetch sample` downloads the sample, `thermur fly` flies the flock through the parametric threat and prints what the flight measures, and `mise doctor project` reports any condition the clone still lacks beside the command that supplies it.
+As the `cd` runs, mise puts the clone's `.mise/bin/` on the path, and `.mise/bin/thermur` builds `.venv` from `uv.lock` the first time it runs, so no install step follows. `thermur fetch sample` downloads the sample, `thermur fly` flies the flock through the parametric threat and prints what the flight measures, and `mise doctor project` reports any condition the clone still lacks beside the command that supplies it.
 
 ## 🐦‍⬛ Read the Site
 

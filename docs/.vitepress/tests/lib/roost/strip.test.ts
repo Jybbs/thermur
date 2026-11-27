@@ -43,6 +43,9 @@ describe('Strip', () => {
   it('draws the spacing against a band', () => {
     const { stand } = painted(1)
     expect(stand.pen.fillRect).toHaveBeenCalled()
+    const [, top, , tall] = vi.mocked(stand.pen.fillRect).mock.calls[0]!
+    expect(top).toBeLessThan(60)
+    expect(tall).toBeGreaterThan(0)
     expect(stand.pen.setLineDash).not.toHaveBeenCalled()
   })
 

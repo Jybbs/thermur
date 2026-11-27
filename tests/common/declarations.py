@@ -9,11 +9,19 @@ kit's source beside them.
 """
 
 DECLARED = (
-    ".*", "*.*", ".github/**",
-    ".mise/**", "LICENSE", "docs/*",
+    ".*", "*.*",
+    ".github/**", ".mise/**",
+    "LICENSE", "docs/*",
     "docs/kit/package.json", "docs/pages/**",
-    "docs/.vitepress/lib/front/composite.ts", "docs/.vitepress/lib/roost/*.ts",
-    "docs/.vitepress/theme/roost.ts", "docs/.vitepress/theme/styles/roost.css"
+    "docs/.vitepress/lib/front/composite.ts", "docs/.vitepress/lib/front/flock.ts",
+    "docs/.vitepress/lib/front/heat.ts", "docs/.vitepress/lib/front/launch.ts",
+    "docs/.vitepress/lib/front/radio.ts", "docs/.vitepress/lib/front/slots.ts",
+    "docs/.vitepress/lib/rendered/composite.json",
+    "docs/.vitepress/lib/rendered/threat.json",
+    "docs/.vitepress/lib/roost/*.ts",
+    "docs/.vitepress/lib/threat/front.ts",
+    "docs/.vitepress/theme/roost.ts",
+    "docs/.vitepress/theme/styles/roost.css"
 )
 
 PACKAGED = (*DECLARED, "src/**")

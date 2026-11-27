@@ -36,6 +36,10 @@ describe('felt', () => {
     expect(fire.felt(1)).toBe(1)
   })
 
+  it('reaches 0.71 halfway between the two heats on a square-root scale', () => {
+    expect(fire.felt(Math.sqrt(FLIGHT.faint * 0.42))).toBeCloseTo(Math.SQRT1_2, 6)
+  })
+
   it('rises with the heat between', () => {
     expect(fire.felt(0.05)).toBeGreaterThan(fire.felt(0.005))
   })
@@ -51,6 +55,15 @@ describe('push', () => {
     expect(pushes[1]).toBe(0)
     expect(pushes[7]).toBe(0)
     expect(pushes[6]).toBe(0)
+  })
+
+  it('pushes away from the middle wherever it lies, by no more than the push itself', () => {
+    const pushes = new Float64Array(6)
+    fire.push(250, 1000, 1000, Float64Array.from([700, 1000, 100, 1300, 1000, 100]), pushes)
+    expect(pushes[0]).toBeLessThan(0)
+    expect(pushes[3]).toBeGreaterThan(0)
+    expect(Math.hypot(pushes[0]!, pushes[1]!)).toBeLessThanOrEqual(FLIGHT.push)
+    expect(Math.hypot(pushes[3]!, pushes[4]!)).toBeLessThanOrEqual(FLIGHT.push)
   })
 
   it('writes over what the last push left', () => {

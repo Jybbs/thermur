@@ -103,6 +103,12 @@ describe('quietAt', () => {
     expect(quietAt(page, 40, 1200, 0.92)).toBeCloseTo(1)
   })
 
+  it('moves the cleared margin with the scroll', () => {
+    const light = geometry({ dy: 200, scheme: 'light', tagline: LAYOUT.tagline })
+    expect(quietAt(light, 600, 70, 0.92)).toBe(0)
+    expect(quietAt(light, 600, 270, 0.92)).toBeGreaterThan(0)
+  })
+
   it('clears the light scheme of every bird within a few pixels of the tagline, and the dark scheme of none', () => {
     const light = geometry({ scheme: 'light', tagline: LAYOUT.tagline })
     expect(quietAt(light, 600, 270, 0.92)).toBe(0)

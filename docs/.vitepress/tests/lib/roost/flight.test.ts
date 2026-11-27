@@ -22,6 +22,17 @@ describe('Flight', () => {
     expect(Math.abs(flown.followed[0]! - flown.places[at]!)).toBeLessThan(1e-3)
   })
 
+  it('keeps polarization a share of one and spacing within a roost’s width', () => {
+    expect(flown.polarization[10]).toBeLessThanOrEqual(1)
+    expect(flown.spacing[10]).toBeGreaterThan(0)
+    expect(flown.spacing[10]).toBeLessThan(100)
+  })
+
+  it('lets the followed place trail the drone it follows', () => {
+    const at = flown.count * 3 * 10 + flown.led * 3
+    expect(Math.hypot(flown.followed[20]! - flown.places[at]!, flown.followed[21]! - flown.places[at + 1]!)).toBeGreaterThan(0)
+  })
+
   it('flies no frame twice', () => {
     const before = flown.polarization[10]
     flown.fly(5)

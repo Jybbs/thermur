@@ -139,7 +139,7 @@ export class Scene implements Part {
     const { center_m: [east, north], radius_m } = this.#player.flight.roost
     const ink = this.#tones.ink(g.scheme, 1)
     this.circle(ctx, radius_m)
-    ctx.fillStyle   = common.mix(shadeOf('ground', g.scheme), g.scheme === 'dark' ? '#f2f1ee' : '#17171b', 0.045)
+    ctx.fillStyle   = common.mix(shadeOf('ground', g.scheme), shadeOf('ink', g.scheme), 0.045)
     ctx.fill()
     ctx.strokeStyle = ink
     ctx.globalAlpha = 0.5

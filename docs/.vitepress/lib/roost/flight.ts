@@ -130,7 +130,7 @@ export class Flight {
    * responsive while it is flown.
    */
   async ready(through: number = PLAN.still): Promise<void> {
-    const last = through * PLAN.hz + 1
+    const last = Math.min(through * PLAN.hz + 1, FRAMES - 1)
     if (this.#flown > last) return
     const from = performance.now()
     while (this.#flown <= last && performance.now() - from < 24) this.fly(this.#flown)

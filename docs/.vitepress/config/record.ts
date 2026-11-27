@@ -25,7 +25,15 @@ const MOST = 600
  */
 const SOURCES = [
   '.vitepress/lib/front/composite.ts',
+  '.vitepress/lib/front/flock.ts',
+  '.vitepress/lib/front/heat.ts',
+  '.vitepress/lib/front/launch.ts',
+  '.vitepress/lib/front/radio.ts',
+  '.vitepress/lib/front/slots.ts',
+  '.vitepress/lib/rendered/composite.json',
+  '.vitepress/lib/rendered/threat.json',
   '.vitepress/lib/roost/*.ts',
+  '.vitepress/lib/threat/front.ts',
   '.vitepress/theme/roost.ts',
   '.vitepress/theme/styles/roost.css'
 ]

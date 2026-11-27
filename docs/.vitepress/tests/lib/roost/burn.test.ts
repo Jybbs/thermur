@@ -46,6 +46,12 @@ describe('tone', () => {
     expect(far.some(tone => tone === undefined)).toBe(true)
   })
 
+  it('draws the harder pushed drones in a deeper tone than the lightly pushed', () => {
+    const { player } = drawn(200, 'dark')
+    const tones = new Set(Array.from({ length: player.flight.count }, (_, index) => BANDS.tone(player, index, 'dark')).filter(Boolean))
+    expect(tones.size).toBeGreaterThan(1)
+  })
+
   it('reddens a drone the heat pushes, a color apiece by scheme', () => {
     const { player } = drawn(200, 'dark')
     const dark  = Array.from({ length: player.flight.count }, (_, index) => BANDS.tone(player, index, 'dark')).filter(Boolean)

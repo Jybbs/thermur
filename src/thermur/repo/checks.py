@@ -781,18 +781,25 @@ class RecordingCheck(Check):
     """
 
     SOURCES: ClassVar[tuple[str, ...]] = (
-        "docs/.vitepress/lib/front/composite.ts", "docs/.vitepress/lib/roost/*.ts",
-        "docs/.vitepress/theme/roost.ts", "docs/.vitepress/theme/styles/roost.css"
+        "docs/.vitepress/lib/front/composite.ts", "docs/.vitepress/lib/front/flock.ts",
+        "docs/.vitepress/lib/front/heat.ts", "docs/.vitepress/lib/front/launch.ts",
+        "docs/.vitepress/lib/front/radio.ts", "docs/.vitepress/lib/front/slots.ts",
+        "docs/.vitepress/lib/rendered/composite.json",
+        "docs/.vitepress/lib/rendered/threat.json",
+        "docs/.vitepress/lib/roost/*.ts",
+        "docs/.vitepress/lib/threat/front.ts",
+        "docs/.vitepress/theme/roost.ts",
+        "docs/.vitepress/theme/styles/roost.css"
     )
     """
-    The file listing each source's digest, one line to a source, in the form
-    `sha256sum` writes.
+    The patterns of the sources a recording is made from, which the record
+    task's own list matches.
     """
 
     STAMP: ClassVar[Path] = Path("docs/pages/public/readme/flight.stamp")
     """
-    The patterns of the sources a recording is made from, which the record
-    task's own list matches.
+    The file listing each source's digest, one line to a source, in the form
+    `sha256sum` writes.
     """
 
     def scan(self) -> Iterator[Finding]:
