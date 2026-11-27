@@ -1,6 +1,6 @@
-import { ranked }                      from '../common.ts'
-import source                          from '../rendered/composite.json' with { type: 'json' }
-import { launched }                    from './launch.ts'
+import { ranked }                                 from '../common.ts'
+import source                                     from '../rendered/composite.json' with { type: 'json' }
+import { launched }                               from './launch.ts'
 import { type Broadcast, type Draw, Radio, SENT } from './radio.ts'
 import { type Model, type Place, TINY, capped, excited, home, zigging } from './slots.ts'
 

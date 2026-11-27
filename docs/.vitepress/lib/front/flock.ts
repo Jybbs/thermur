@@ -1,4 +1,4 @@
-import type * as common    from '../common.ts'
+import * as common         from '../common.ts'
 import type { Composite }   from './composite.ts'
 import { Flown }            from './flown.ts'
 import { type Heat, repel } from './heat.ts'
@@ -147,13 +147,7 @@ export class Flock {
    * drawing's pixels.
    */
   apart(first: number, second: number): number {
-    const { positions } = this
-    const a = first * 3, b = second * 3
-    return this.scale * Math.hypot(
-      positions[a]! - positions[b]!,
-      positions[a + 1]! - positions[b + 1]!,
-      positions[a + 2]! - positions[b + 2]!
-    )
+    return this.scale * common.apart(first * 3, this.positions, this.positions, second * 3)
   }
 
   /**

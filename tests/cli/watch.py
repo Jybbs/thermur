@@ -7,7 +7,7 @@ opens, and its exit where the clone holds no built site.
 from json    import loads
 from numpy   import arange
 from pathlib import Path
-from pytest  import CaptureFixture, MonkeyPatch, fixture, raises
+from pytest  import CaptureFixture, MonkeyPatch, fixture, mark, raises
 from socket  import socketpair
 from xarray  import Dataset
 
@@ -18,7 +18,7 @@ from thermur.repo.checkout     import Checkout
 
 
 @fixture
-def graph(monkeypatch: MonkeyPatch, tmp_path: Path) -> list[Graph]:
+def graph(monkeypatch: MonkeyPatch) -> list[Graph]:
     """
     Stands in for computing the graph, recording each graph asked for its
     frames and answering with two frames of three seeds, whose values count
@@ -44,6 +44,22 @@ def graph(monkeypatch: MonkeyPatch, tmp_path: Path) -> list[Graph]:
 
     monkeypatch.setattr(Graph, "compute", compute)
     return graphs
+
+
+@fixture
+def clone(monkeypatch: MonkeyPatch, tmp_path: Path) -> Path:
+    """
+    Points the graph `thermur watch` builds at a clone in `tmp_path`.
+
+    Returns:
+        The clone's root.
+    """
+    monkeypatch.setattr(
+        watch,
+        "Graph",
+        lambda settings: Graph(checkout=Checkout(root=tmp_path), settings=settings)
+    )
+    return tmp_path
 
 
 def served(handler: type, request: bytes, **keywords: object) -> bytes:
@@ -89,8 +105,9 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
 ):
     """
     Asserts that the server answers `/flight` with the flight of the size
-    its `drones` names as JSON, a file of the site with that file, and a
-    page's address without its `.html` with that page.
+    its `drones` names as JSON, a 400 where `drones` names no positive whole
+    number, a file of the site with that file, and a page's address without
+    its `.html` with that page.
     """
     (tmp_path / "methods").mkdir()
     (tmp_path / "methods/lookout.html").write_text("<p>Lookout</p>")
@@ -107,28 +124,32 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
         ).partition(b"\r\n\r\n")
         return head, body
 
-    flight, page, clean = answer("/flight?drones=9"), answer(
-        "/methods/lookout.html"
-    ), answer("/methods/lookout")
+    flight = answer("/flight?drones=9")
+    page   = answer("/methods/lookout.html")
 
     assert b"application/json" in flight[0]
     assert loads(flight[1])["drones"] == 9
     assert [graph_.settings.plan.drones for graph_ in graph] == [9]
+    assert all(
+        answer(f"/flight{query}")[0].startswith(b"HTTP/1.0 400")
+        for query in ("", "?drones=", "?drones=0", "?drones=many", "?drones=-3")
+    )
+    assert len(graph) == 1
     assert page[0].startswith(b"HTTP/1.0 200") and page[1] == b"<p>Lookout</p>"
-    assert clean[1] == page[1]
+    assert answer("/methods/lookout")[1] == page[1]
 
 
 def test_watching_opens_the_lookout_on_the_served_flight(
     capsys      : CaptureFixture[str],
-    monkeypatch : MonkeyPatch,
-    tmp_path    : Path
+    clone       : Path,
+    monkeypatch : MonkeyPatch
 ):
     """
     Asserts that `thermur watch` serves the clone's built site on the
     loopback address at the port it is given, under the settings its flags
     set, and opens the Lookout reading its flights from `/flight`.
     """
-    (tmp_path / "docs/.vitepress/dist").mkdir(parents=True)
+    (clone / "docs/.vitepress/dist").mkdir(parents=True)
     opened  : list[str] = []
     started : list[tuple[tuple[str, int], str, int]] = []
 
@@ -159,12 +180,6 @@ def test_watching_opens_the_lookout_on_the_served_flight(
 
     monkeypatch.setattr(watch, "ThreadingHTTPServer", Server)
     monkeypatch.setattr(watch, "browse", opened.append)
-    monkeypatch.setattr(
-        watch,
-        "Graph",
-        lambda settings: Graph(checkout=Checkout(root=tmp_path), settings=settings)
-    )
-
     app(
         ["watch", "--port", "8123", "--plan.drones", "40"],
         result_action = "return_value"
@@ -173,26 +188,19 @@ def test_watching_opens_the_lookout_on_the_served_flight(
     address = "http://127.0.0.1:8123/methods/lookout.html?flight=/flight"
     assert started == [(
         ("127.0.0.1", 8123),
-        str(tmp_path.resolve() / "docs/.vitepress/dist"),
+        str(clone.resolve() / "docs/.vitepress/dist"),
         40
     )]
     assert opened == [address]
     assert capsys.readouterr().out == f"Watching at {address}\n"
 
 
-def test_watching_with_no_built_site_exits_naming_the_build(
-    monkeypatch : MonkeyPatch,
-    tmp_path    : Path
-):
+@mark.usefixtures("clone")
+def test_watching_with_no_built_site_exits_naming_the_build(monkeypatch: MonkeyPatch):
     """
     Asserts that `thermur watch` exits nonzero, serving nothing, where the
     clone holds no built site, naming the task that builds it.
     """
-    monkeypatch.setattr(
-        watch,
-        "Graph",
-        lambda settings: Graph(checkout=Checkout(root=tmp_path), settings=settings)
-    )
     monkeypatch.setattr(watch, "ThreadingHTTPServer", None)
 
     with raises(SystemExit, match="mise run site:press"):

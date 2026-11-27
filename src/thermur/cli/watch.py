@@ -30,14 +30,19 @@ class Watching(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         """
-        Answers `/flight` with the flight its `drones` names, and every
-        other path with the site's file there.
+        Answers `/flight` with the flight its `drones` names, or a 400 where
+        it names no positive whole number, and every other path with the
+        site's file there.
         """
         address = urlsplit(self.path)
         if address.path != "/flight":
             super().do_GET()
             return
-        body = flown(int(parse_qs(address.query)["drones"][0]), self.graph)
+        drones = parse_qs(address.query).get("drones", [""])[0]
+        if not drones.isdecimal() or int(drones) < 1:
+            self.send_error(400, "`drones` must name a positive whole number")
+            return
+        body = flown(int(drones), self.graph)
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))

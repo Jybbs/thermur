@@ -1,24 +1,14 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest'
 
-import type { Readout }       from '../../../lib/lookout/drawing.ts'
-import { Flying }             from '../../../lib/lookout/flying.ts'
-import { LookoutStage }       from '../../../lib/lookout/stage.ts'
+import { Flying }                 from '../../../lib/lookout/flying.ts'
+import { LookoutStage }           from '../../../lib/lookout/stage.ts'
 import { RELEASED, box, browser } from '../../common/browser.ts'
-
-/**
- * Builds the boxes a Lookout reads into, each an element of its own.
- */
-const boxes = (): Readout => ({
-  drones       : document.createElement('span'),
-  groups       : document.createElement('span'),
-  polarization : document.createElement('span'),
-  time         : document.createElement('span')
-})
+import { readouts }               from '../../common/lookout.ts'
 
 it('plays a flight, swaps in another at once, and leaves nothing held once destroyed', () => {
   const stand   = browser()
-  const readout = boxes()
+  const readout = readouts()
   const stage   = new LookoutStage(box('lookout-stage'), new Flying(30, 0), readout)
   stand.see(true)
   stand.frames.run(10, 50)

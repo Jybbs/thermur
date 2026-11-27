@@ -1,4 +1,5 @@
-import { TINY } from '../front/slots.ts'
+import { apart } from '../common.ts'
+import { TINY }  from '../front/slots.ts'
 
 /**
  * The measures the composite reports for a flock, as the package's `Flock` and
@@ -55,17 +56,14 @@ export class Measures {
     this.#east = positions
     order.sort(this.#byEast)
     for (let first = 0; first < order.length; first++) {
-      const a = order[first]! * 3
+      const i = order[first]!
+      const a = i * 3
       for (let next = first + 1; next < order.length; next++) {
-        const b = order[next]! * 3
+        const j = order[next]!
+        const b = j * 3
         if (positions[b]! - positions[a]! > reach) break
-        const apart = Math.hypot(
-          positions[b]! - positions[a]!,
-          positions[b + 1]! - positions[a + 1]!,
-          positions[b + 2]! - positions[a + 2]!
-        )
-        if (apart > reach) continue
-        const one = this.#root(a / 3), other = this.#root(b / 3)
+        if (apart(a, positions, positions, b) > reach) continue
+        const one = this.#root(i), other = this.#root(j)
         if (one === other) continue
         parents[Math.max(one, other)] = Math.min(one, other)
         groups--

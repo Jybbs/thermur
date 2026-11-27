@@ -1,6 +1,6 @@
-
 import type { Geometry, Part } from '../canvas/part.ts'
 import type { Tones }          from '../canvas/tones.ts'
+import { lerp }                from '../common.ts'
 import source                  from '../rendered/composite.json' with { type: 'json' }
 import type { Playing }        from './flight.ts'
 import { Measures }            from './measures.ts'
@@ -26,6 +26,12 @@ export interface Readout {
 export const VIEW = { dot: 2, fill: 0.8, glide: 2, read: 0.25, spread: 3 } as const
 
 /**
+ * The longest hop two drones of one group sit apart by, three of the plan's
+ * spacings as the package's `Flight.grouped` sets it.
+ */
+const REACH = 3 * source.plan.spacing_m
+
+/**
  * The flight a Lookout plays from the side, east across and height up, its view
  * gliding to keep the flock's middle at the middle of the drawing and its
  * spread inside it, every drone drawn as one dot in the scheme's ink. Beside
@@ -46,7 +52,7 @@ export class Lookout implements Part {
     this.#playing  = playing
     this.#readout  = readout
     this.#tones    = tones
-    this.#measures = new Measures(playing.count, 3 * source.plan.spacing_m)
+    this.#measures = new Measures(playing.count, REACH)
   }
 
   /**
@@ -72,8 +78,8 @@ export class Lookout implements Part {
    * Writes the drone count, the time flown, and the measures into the readout.
    */
   #read(): void {
-    const { positions, seconds, velocities } = this.#playing
-    this.#readout.drones.textContent       = this.#playing.count.toLocaleString('en-US')
+    const { count, positions, seconds, velocities } = this.#playing
+    this.#readout.drones.textContent       = count.toLocaleString('en-US')
     this.#readout.time.textContent         = `${seconds.toFixed(1)} s`
     this.#readout.polarization.textContent = this.#measures.polarization(velocities).toFixed(2)
     this.#readout.groups.textContent       = String(this.#measures.groups(positions))
@@ -100,7 +106,7 @@ export class Lookout implements Part {
    */
   play(playing: Playing, g: Pick<Geometry, 'h' | 'w'>): void {
     this.#playing  = playing
-    this.#measures = new Measures(playing.count, 3 * source.plan.spacing_m)
+    this.#measures = new Measures(playing.count, REACH)
     this.#since    = Infinity
     this.fit(g)
   }
@@ -109,9 +115,9 @@ export class Lookout implements Part {
     this.#playing.play(dt)
     const [across, up, scale] = this.#aim(g.w, g.h)
     const share               = 1 - Math.exp(-VIEW.glide * dt)
-    this.#across += share * (across - this.#across)
-    this.#up     += share * (up - this.#up)
-    this.#scale  += share * (scale - this.#scale)
+    this.#across = lerp(this.#across, across, share)
+    this.#up     = lerp(this.#up, up, share)
+    this.#scale  = lerp(this.#scale, scale, share)
     this.#since  += dt
     if (this.#since < VIEW.read) return
     this.#since = 0

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 
-import { Tones }             from '../../../lib/canvas/tones.ts'
+import { Tones }                       from '../../../lib/canvas/tones.ts'
 import { Lookout, type Readout, VIEW } from '../../../lib/lookout/drawing.ts'
-import type { Playing }      from '../../../lib/lookout/flight.ts'
-import { geometry }          from '../../common/front.ts'
+import type { Playing }                from '../../../lib/lookout/flight.ts'
+import { geometry }                    from '../../common/front.ts'
+import { readouts }                    from '../../common/lookout.ts'
 
 /**
  * A flight of two drones standing still at `positions`, its clock moved on by
@@ -22,16 +23,6 @@ function standing(positions: number[]): Playing {
   }
   return flight
 }
-
-/**
- * Builds the boxes a Lookout reads into, each an element of its own.
- */
-const boxes = (): Readout => ({
-  drones       : document.createElement('span'),
-  groups       : document.createElement('span'),
-  polarization : document.createElement('span'),
-  time         : document.createElement('span')
-})
 
 /**
  * Reads what `readout` holds, by name.
@@ -56,13 +47,13 @@ function painted(lookout: Lookout): [number, number][] {
 
 describe('Lookout', () => {
   it('reads the drone count, the time, the polarization, and the groups on its fit', () => {
-    const readout = boxes()
+    const readout = readouts()
     new Lookout(standing([0, 0, 100, 10, 0, 100, 500, 0, 100]), readout, new Tones()).fit({ h: 200, w: 400 })
     expect(read(readout)).toEqual({ drones: '3', groups: '2', polarization: '1.00', time: '0.0 s' })
   })
 
   it('draws every drone as one dot, east across and height up, the flock’s middle at the middle', () => {
-    const lookout = new Lookout(standing([-10, 0, 90, 10, 0, 110]), boxes(), new Tones())
+    const lookout = new Lookout(standing([-10, 0, 90, 10, 0, 110]), readouts(), new Tones())
     lookout.fit({ h: 200, w: 400 })
     const [low, high] = painted(lookout)
     expect(low![0] + high![0]).toBeCloseTo(400, 9)
@@ -72,7 +63,7 @@ describe('Lookout', () => {
   })
 
   it('reads again only once the seconds between two readings pass', () => {
-    const readout = boxes()
+    const readout = readouts()
     const lookout = new Lookout(standing([0, 0, 100]), readout, new Tones())
     const g       = geometry({ h: 200, w: 400 })
     lookout.fit(g)
@@ -87,7 +78,7 @@ describe('Lookout', () => {
   it('glides its view toward a flock that moved rather than jumping to it', () => {
     const east    = [0, 0, 100, 10, 0, 100]
     const flight  = standing(east)
-    const lookout = new Lookout(flight, boxes(), new Tones())
+    const lookout = new Lookout(flight, readouts(), new Tones())
     lookout.fit({ h: 200, w: 400 })
     const before  = painted(lookout)[0]![0]
     east[0] = 100

@@ -20,11 +20,13 @@ export const DRONES = {
 /**
  * Builds the flight of `count` drones the Lookout plays, flown in the page from
  * the plan's seed where `served` is `null`, and otherwise the flight `thermur
- * watch` flies through the package's graph at the address `served`.
+ * watch` flies through the package's graph at the address `served`, rejecting
+ * where that address answers with an error.
  */
 export async function played(count: number, served: string | null): Promise<Playing> {
   if (served === null) return new Flying(count, source.plan.seed)
   const answer = await fetch(`${served}?${new URLSearchParams({ drones: String(count) })}`)
+  if (!answer.ok) throw new Error(`${served} answered ${answer.status} for ${count} drones`)
   return new Replayed(await answer.json() as Watched)
 }
 

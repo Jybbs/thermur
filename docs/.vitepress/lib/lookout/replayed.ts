@@ -1,3 +1,4 @@
+import { lerp }                  from '../common.ts'
 import type { Playing, Watched } from './flight.ts'
 
 /**
@@ -34,8 +35,8 @@ export class Replayed implements Playing {
     const from   = frame * block
     const to     = Math.min(frame + 1, last) * block
     for (let k = 0; k < block; k++) {
-      this.positions[k]  = positions[from + k]! + share * (positions[to + k]! - positions[from + k]!)
-      this.velocities[k] = velocities[from + k]! + share * (velocities[to + k]! - velocities[from + k]!)
+      this.positions[k]  = lerp(positions[from + k]!, positions[to + k]!, share)
+      this.velocities[k] = lerp(velocities[from + k]!, velocities[to + k]!, share)
     }
   }
 }

@@ -3,10 +3,10 @@ import { Slider }                                            from '@thermur/kit'
 import { type VueWrapper, enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi }               from 'vitest'
 
-import { DRONES }                         from '../../lib/lookout/flocks.ts'
-import LookoutFlight                      from '../../theme/lookout.ts'
-import { type Browser, RELEASED }         from '../common/browser.ts'
-import { charted }                        from '../common/rules.ts'
+import { DRONES }                 from '../../lib/lookout/flocks.ts'
+import LookoutFlight              from '../../theme/lookout.ts'
+import { type Browser, RELEASED } from '../common/browser.ts'
+import { charted }                from '../common/rules.ts'
 
 /**
  * Mounts the Lookout 672 pixels across, its frames running, once its first
@@ -84,7 +84,6 @@ describe('the Lookout', () => {
     stand.frames.run(10, 50)
     expect(chips(widget)[1]).not.toBe('Time0.0 s')
   })
-
 })
 
 describe('the Lookout under `thermur watch`', () => {
@@ -107,7 +106,6 @@ describe('the Lookout under `thermur watch`', () => {
     await flushPromises()
     expect(chips(widget)[0]).toBe('Drones20')
   })
-
 })
 
 describe('the Lookout’s teardown', () => {

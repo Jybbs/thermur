@@ -14,6 +14,7 @@ describe('Flying', () => {
       flying.play(model.plan.step_s + 1e-9)
       flown.advance(new Float64Array(120))
     }
+    expect(flying.count).toBe(40)
     expect([...flying.positions]).toEqual([...flown.composite.positions])
     expect(flying.seconds).toBeCloseTo(flown.seconds, 9)
   })
@@ -30,6 +31,5 @@ describe('Flying', () => {
     const flying = new Flying(40, 2)
     flying.play(5)
     expect(flying.seconds).toBeLessThanOrEqual(FLIGHT.stretch)
-    expect(flying.count).toBe(40)
   })
 })

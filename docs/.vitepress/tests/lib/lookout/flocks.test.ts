@@ -36,6 +36,11 @@ describe('played', () => {
     expect(flight).toBeInstanceOf(Replayed)
     expect(Array.from(flight.positions)).toEqual([1, 2, 3])
   })
+
+  it('rejects where the served address answers with an error', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('no', { status: 400 })))
+    await expect(played(1, '/flight')).rejects.toThrow('/flight answered 400 for 1 drones')
+  })
 })
 
 describe('spoken', () => {
