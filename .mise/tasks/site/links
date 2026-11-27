@@ -5,15 +5,16 @@
 #MISE dir         = "{{config_root}}/docs"
 
 dist="$PWD/.vitepress/dist"
+guides=(.github/README.md .github/CONTRIBUTING.md)
 homepage=$(node --eval "import { projectFacts } from './.vitepress/lib/manifest.ts'; console.log(projectFacts(import.meta.url).homepage)" --input-type=module)
 status=0
 
 node --eval "
 import { strayFragments } from './.vitepress/lib/fragments.ts'
-const stray = await strayFragments(import.meta.url, process.argv.slice(1))
+const stray = await strayFragments(process.argv.slice(1), import.meta.url)
 for (const line of stray) console.error(line)
 process.exitCode = Number(stray.length > 0)
-" --input-type=module .github/README.md .github/CONTRIBUTING.md || status=$?
+" --input-type=module "${guides[@]}" || status=$?
 
 lychee \
   --exclude '^file://.*\.md#' \
@@ -26,7 +27,6 @@ lychee \
   --root-dir "$dist" \
   "$@" \
   "$dist" \
-  ../.github/README.md \
-  ../.github/CONTRIBUTING.md
+  "${guides[@]/#/../}"
 
 exit "$status"

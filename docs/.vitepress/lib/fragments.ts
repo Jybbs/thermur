@@ -1,5 +1,6 @@
-import fs   from 'node:fs'
-import path from 'node:path'
+import fs                               from 'node:fs'
+import path                             from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { type MarkdownRenderer, createMarkdownRenderer } from 'vitepress'
 
@@ -9,10 +10,9 @@ type Tokens = ReturnType<MarkdownRenderer['parse']>
 
 /**
  * Each character GitHub drops from a heading's text as it writes the heading's
- * fragment, meaning every one outside the Unicode word class of
- * https://www.unicode.org/reports/tr18/#word, a space, and a hyphen, so a
- * variation selector such as U+FE0F and a zero-width joiner stay, as the
- * README GitHub renders shows.
+ * fragment, meaning every character but a space, a hyphen, and those of the
+ * Unicode word class at https://www.unicode.org/reports/tr18/#word, which keeps
+ * a variation selector such as U+FE0F and a zero-width joiner.
  */
 const DROPPED = /[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control} -]/gu
 
@@ -23,6 +23,32 @@ const DROPPED = /[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control} -]/gu
 const RAW_ANCHOR = /<a\s[^>]*?\b(?:id|name)="([^"]+)"/gu
 
 /**
+ * The address a raw `<a>` anchor links.
+ */
+const RAW_LINK = /<a\s[^>]*?\bhref="([^"]+)"/gu
+
+/**
+ * Lists every fragment GitHub writes in the Markdown file `tokens` parses, each
+ * heading's and each raw anchor's.
+ */
+function fragmentsOf(tokens: Tokens): Set<string> {
+  return new Set(tokens.flatMap(token => [token, ...token.children ?? []])
+    .flatMap(token => token.type === 'heading_open'
+      ? [token.attrGet('id') ?? '']
+      : matched(token, RAW_ANCHOR)))
+}
+
+/**
+ * Lists the first group of each match `pattern` finds in a raw HTML token,
+ * and nothing for any other token.
+ */
+function matched(token: Tokens[number], pattern: RegExp): string[] {
+  return token.type.startsWith('html')
+    ? [...token.content.matchAll(pattern)].flatMap(([, group]) => group ?? [])
+    : []
+}
+
+/**
  * Writes a heading's text as the fragment GitHub writes for it, lowercased,
  * each space a hyphen, and every other character outside the word class
  * dropped, per https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#section-links,
@@ -30,49 +56,39 @@ const RAW_ANCHOR = /<a\s[^>]*?\b(?:id|name)="([^"]+)"/gu
  * heading already holds.
  */
 export function githubSlug(text: string): string {
-  return text.toLowerCase().replaceAll(DROPPED, '').replaceAll(' ', '-')
+  return text.toLowerCase()
+    .replaceAll(DROPPED, '')
+    .replaceAll(' ', '-')
 }
 
 /**
- * Lists every fragment GitHub writes in the Markdown file `tokens` parses, each
- * heading's and each raw anchor's.
+ * Names each link in the Markdown files `guides` whose fragment matches no
+ * heading or raw anchor in the file it leads to, each beside the file and line
+ * holding it. A link is a Markdown link or a raw `<a>`, each path in `guides`
+ * is relative to the root of the repository holding the module at `metaUrl`,
+ * and a link whose address is a fragment alone leads to the file holding it.
  */
-function fragmentsOf(tokens: Tokens): Set<string> {
-  return new Set(tokens.flatMap(token => [token, ...token.children ?? []]).flatMap(token => {
-    if (token.type === 'heading_open') return [token.attrGet('id') ?? '']
-    if (token.type.startsWith('html')) return [...token.content.matchAll(RAW_ANCHOR)].flatMap(([, name]) => name ?? [])
-    return []
-  }))
-}
-
-/**
- * Names each link in the Markdown files `guides`, relative to the root of the
- * repository holding the module at `metaUrl`, whose fragment names no heading
- * or raw anchor GitHub writes in the Markdown file it leads to, the file
- * holding the link where the address is a fragment alone, each beside the line
- * it sits on.
- */
-export async function strayFragments(metaUrl: string, guides: string[]): Promise<string[]> {
+export async function strayFragments(guides: string[], metaUrl: string): Promise<string[]> {
   const root     = repoRoot(metaUrl)
   const markdown = await createMarkdownRenderer(docsDir(metaUrl), {
-    anchor : { permalink: () => undefined, slugify: githubSlug },
+    anchor : { slugify: githubSlug },
     attrs  : false
   })
-  const parse = (file: string): Tokens | undefined => fs.existsSync(path.join(root, file))
-    ? markdown.parse(fs.readFileSync(path.join(root, file), 'utf8'), {})
-    : undefined
+  const parse = (file: string): Tokens =>
+    markdown.parse(fs.readFileSync(path.join(root, file), 'utf8'), {})
+  const written   = new Map<string, Set<string>>()
+  const writtenIn = (file: string): Set<string> => written.getOrInsertComputed(file, () =>
+    fs.existsSync(path.join(root, file)) ? fragmentsOf(parse(file)) : new Set())
 
-  return guides.flatMap(guide => (parse(guide) ?? []).flatMap(block => (block.children ?? [])
-    .filter(child => child.type === 'link_open')
-    .map(child => child.attrGet('href') ?? '')
+  return guides.flatMap(guide => parse(guide).flatMap(block => [block, ...block.children ?? []]
+    .flatMap(token => token.type === 'link_open' ? [token.attrGet('href') ?? ''] : matched(token, RAW_LINK))
     .filter(href => href.includes('#') && !URL.canParse(href))
     .flatMap(href => {
-      const [address, fragment] = href.split('#', 2) as [string, string]
-      const target = address ? path.join(path.dirname(guide), decodeURIComponent(address)) : guide
-      if (!target.endsWith('.md')) return []
-      const tokens = parse(target)
-      return tokens && fragmentsOf(tokens).has(decodeURIComponent(fragment))
+      const url    = new URL(href, pathToFileURL(path.join(root, guide)))
+      const target = path.relative(root, fileURLToPath(url))
+      return !target.endsWith('.md') || writtenIn(target).has(decodeURIComponent(url.hash.slice(1)))
         ? []
-        : [`${guide}:${(block.map?.[0] ?? 0) + 1}: \`${href}\` names no heading GitHub writes in \`${target}\``]
+        : [`${guide}:${(block.map?.[0] ?? 0) + 1}: \`${href}\` `
+         + `names no heading GitHub writes in \`${target}\``]
     })))
 }
