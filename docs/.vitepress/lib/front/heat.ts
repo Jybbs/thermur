@@ -25,8 +25,14 @@ export const joined = (first: Heat, second: Heat): Heat => ({
 })
 
 /**
+ * The heat at which a push reaches full strength, and the gain below it that
+ * makes the push proportional to the heat.
+ */
+export const HOT = { full: 0.42, gain: 2.4 } as const
+
+/**
  * Writes into `out` the push away from `field`'s heat at a point, down its
- * slope at `strength` once the heat `hot` there reaches 0.42, and in proportion
+ * slope at `strength` once the heat `hot` there reaches `HOT.full`, and in proportion
  * to it below that.
  */
 export function repel(
@@ -38,7 +44,7 @@ export function repel(
   out      : [number, number]
 ): void {
   uphill(field, x, y, out)
-  const push = -strength * Math.min(1, hot * 2.4)
+  const push = -strength * Math.min(1, hot * HOT.gain)
   out[0]    *= push
   out[1]    *= push
 }

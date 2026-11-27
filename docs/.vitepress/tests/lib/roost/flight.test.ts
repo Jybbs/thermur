@@ -31,9 +31,9 @@ describe('Flight', () => {
 
   it('flies up to the still moment, handing the thread back as it goes', async () => {
     const ready = new Flight()
-    await ready.ready()
-    expect(ready.polarization[PLAN.still * PLAN.hz]).toBeGreaterThan(0)
-    expect(ready.polarization[PLAN.still * PLAN.hz + 2]).toBe(0)
+    await ready.ready(1)
+    expect(ready.polarization[PLAN.hz]).toBeGreaterThan(0)
+    expect(ready.polarization[PLAN.hz + 2]).toBe(0)
   })
 })
 

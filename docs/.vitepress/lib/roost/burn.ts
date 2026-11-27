@@ -33,10 +33,10 @@ function along(ramp: readonly string[], share: number): string {
 }
 
 /**
- * The heat ramp's part that holds its contrast on the ground of `scheme`, from
- * cool to hot, as the site's threat plot reads it.
+ * The heat ramp's part that holds its contrast on the ground of each scheme,
+ * from cool to hot, as the site's threat plot reads it.
  */
-const rampOf = (scheme: Scheme): readonly string[] => visible(tones.heat, scheme)
+const RAMPS: Record<Scheme, readonly string[]> = { dark: visible(tones.heat, 'dark'), light: visible(tones.heat, 'light') }
 
 /**
  * Builds the colors a drone takes in `scheme`, each easing from the flock's
@@ -44,7 +44,7 @@ const rampOf = (scheme: Scheme): readonly string[] => visible(tones.heat, scheme
  */
 function graded(scheme: Scheme): readonly string[] {
   const base = tones.flock(scheme, 1, 1)
-  const ramp = rampOf(scheme)
+  const ramp = RAMPS[scheme]
   return Array.from({ length: STEPS + 1 }, (_, k) => common.mix(base, along(ramp, k / STEPS), Math.min(1, k / STEPS * 2.5)))
 }
 
@@ -62,7 +62,7 @@ const at = new Float32Array(3)
 function shareAt(player: Player, index: number): number {
   const { fire, roost: { center_m: [east, north] } } = player.flight
   player.place(index, at)
-  return fire.share(player.t, Math.hypot(at[0]! - east, at[1]! - north))
+  return fire.front.profile(player.t, Math.hypot(at[0]! - east, at[1]! - north))
 }
 
 /**
@@ -86,7 +86,7 @@ function disk(ctx: CanvasRenderingContext2D, scene: Scene, player: Player, share
  */
 export const BANDS: Burn = {
   ground: (ctx, g, scene, player) => {
-    const ramp = rampOf(g.scheme)
+    const ramp = RAMPS[g.scheme]
     const lift = g.scheme === 'dark' ? 1 : 0.85
     for (const [k, share] of SHARES.entries()) disk(ctx, scene, player, share, along(ramp, k / (SHARES.length - 1)), 0.22 * lift)
   },

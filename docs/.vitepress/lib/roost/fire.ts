@@ -1,4 +1,5 @@
 import { FLIGHT } from '../front/flock.ts'
+import { HOT }    from '../front/heat.ts'
 import { Front }  from '../threat/front.ts'
 import threat     from '../rendered/threat.json' with { type: 'json' }
 
@@ -10,19 +11,11 @@ import threat     from '../rendered/threat.json' with { type: 'json' }
  * point `d` meters behind the threat's western edge. Its heat pushes each drone
  * straight away from the middle, as the front page's plume pushes its birds:
  * from the least heat that pushes a bird, at `FLIGHT.faint`, up to
- * `FLIGHT.push` once the heat reaches 0.42 of the anomaly.
+ * `FLIGHT.push` once the heat reaches `HOT.full` of the anomaly.
  */
 export class Fire {
   readonly edge  = threat.edge_m
   readonly front = new Front()
-
-  /**
-   * Reads the share of the anomaly the air holds `d` meters from the middle
-   * after `seconds`, one inside the burned ground and zero well clear of it.
-   */
-  share(seconds: number, d: number): number {
-    return this.front.profile(seconds, d)
-  }
 
   /**
    * Reads the distance from the middle at which the air holds `share` of the
@@ -40,7 +33,7 @@ export class Fire {
    */
   felt(share: number): number {
     if (share <= FLIGHT.faint) return 0
-    return Math.sqrt(Math.min(1, Math.log(share / FLIGHT.faint) / Math.log(0.42 / FLIGHT.faint)))
+    return Math.sqrt(Math.min(1, Math.log(share / FLIGHT.faint) / Math.log(HOT.full / FLIGHT.faint)))
   }
 
   /**
@@ -53,9 +46,9 @@ export class Fire {
       const dx    = positions[at]! - east
       const dy    = positions[at + 1]! - north
       const d     = Math.max(Math.hypot(dx, dy), 1e-6)
-      const share = this.share(seconds, d)
+      const share = this.front.profile(seconds, d)
       if (share <= FLIGHT.faint) continue
-      const strength  = FLIGHT.push * Math.min(1, share * 2.4) / d
+      const strength  = FLIGHT.push * Math.min(1, share * HOT.gain) / d
       pushes[at]      = dx * strength
       pushes[at + 1]  = dy * strength
     }

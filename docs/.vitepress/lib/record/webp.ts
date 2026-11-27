@@ -81,7 +81,7 @@ export function animate(frames: readonly Uint8Array[], { height, width }: Size, 
     return chunk('ANMF', join([meta, data]))
   })
   const inner = join([new TextEncoder().encode('WEBP'), chunk('VP8X', head), chunk('ANIM', anim), ...body])
-  return join([chunk('RIFF', inner).subarray(0, 8), inner])
+  return chunk('RIFF', inner)
 }
 
 /**

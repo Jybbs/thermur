@@ -125,16 +125,17 @@ export class Flight {
   }
 
   /**
-   * Flies the flight to the still moment a slice at a time, so a page that
-   * stands still stays responsive while it is flown.
+   * Flies the flight to `through` seconds, the still moment unless told
+   * otherwise, a slice at a time, so a page that stands still stays
+   * responsive while it is flown.
    */
-  async ready(): Promise<void> {
-    const last = PLAN.still * PLAN.hz + 1
+  async ready(through: number = PLAN.still): Promise<void> {
+    const last = through * PLAN.hz + 1
     if (this.#flown > last) return
     const from = performance.now()
     while (this.#flown <= last && performance.now() - from < 24) this.fly(this.#flown)
     await new Promise<void>(done => { setTimeout(done) })
-    await this.ready()
+    await this.ready(through)
   }
 }
 

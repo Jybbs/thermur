@@ -5,19 +5,19 @@ import { Fire }   from '../../../lib/roost/fire.ts'
 
 const fire = new Fire()
 
-describe('share', () => {
+describe('front.profile', () => {
   it('holds more of the anomaly nearer the middle', () => {
-    expect(fire.share(150, 50)).toBeGreaterThan(fire.share(150, 400))
+    expect(fire.front.profile(150, 50)).toBeGreaterThan(fire.front.profile(150, 400))
   })
 
   it('holds none well clear of the fire', () => {
-    expect(fire.share(0, 5000)).toBeLessThan(FLIGHT.faint)
+    expect(fire.front.profile(0, 5000)).toBeLessThan(FLIGHT.faint)
   })
 })
 
 describe('reach', () => {
   it('reads back the distance a share holds at, a hotter share reaching less far', () => {
-    expect(fire.share(200, fire.reach(200, 0.3))).toBeCloseTo(0.3, 6)
+    expect(fire.front.profile(200, fire.reach(200, 0.3))).toBeCloseTo(0.3, 6)
     expect(fire.reach(200, 0.9)).toBeLessThan(fire.reach(200, 0.1))
   })
 
