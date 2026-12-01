@@ -53,14 +53,14 @@
 }
 
 .vp-doc a:not([class]) > code {
-  transition: --th-ember var(--th-fill-cool) ease-out,
-              --th-front 0s linear var(--th-fill-cool),
-              color var(--th-fill-fade) linear var(--th-fill-cool);
+  transition : --th-ember var(--th-fill-cool) ease-out,
+               --th-front 0s linear var(--th-fill-cool),
+               color var(--th-fill-fade) linear var(--th-fill-cool);
 }
 
 .vp-doc a:not([class]):has(> code) {
-  transition: color var(--th-fill-fade) linear var(--th-fill-cool),
-              text-decoration-color var(--th-fill-fade) linear var(--th-fill-cool);
+  transition : color var(--th-fill-fade) linear var(--th-fill-cool),
+               text-decoration-color var(--th-fill-fade) linear var(--th-fill-cool);
 }
 
 .vp-doc :not(a, pre) > code {

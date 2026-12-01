@@ -8,9 +8,9 @@
   width           : 100%;
 }
 
-.front-page .VPHero .actions { justify-content: center; }
+.front-page .VPHero .actions { justify-content : center; }
 
-.front-hero-mark img { width: min(38rem, 84vw); }
+.front-hero-mark img { width : min(38rem, 84vw); }
 
 .front-hero-tagline {
   color       : var(--vp-c-text-3);
@@ -23,17 +23,17 @@
   text-wrap   : balance;
 }
 
-.front-page .VPHomeContent { max-width: 43rem; }
+.front-page .VPHomeContent { max-width : 43rem; }
 
 .front-page .VPHomeContent h1,
-.front-page .VPHomeContent h1 + p { display: none; }
+.front-page .VPHomeContent h1 + p { display : none; }
 
 @media (width < 60rem) {
-  .front-hero-tagline { font-size: 1.25rem; }
+  .front-hero-tagline { font-size : 1.25rem; }
 }
 
 @media (width < 40rem) {
-  .front-page .VPHero .main { min-height: 22rem; }
+  .front-page .VPHero .main { min-height : 22rem; }
 
-  .front-hero-tagline { font-size: 1.125rem; }
+  .front-hero-tagline { font-size : 1.125rem; }
 }

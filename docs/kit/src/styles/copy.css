@@ -43,6 +43,6 @@
 
 @keyframes kit-spark {
   from { left: 0; opacity: 1; }
-  85%  { opacity: 1; }
+  85%  { opacity : 1; }
   to   { left: 100%; opacity: 0; }
 }
