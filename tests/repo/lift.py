@@ -1323,7 +1323,7 @@ def test_tools_lifts_a_tool_its_configuration_pins_through_a_table(
         checkout,
         str(CONFIG),
         new = f'zizmor = {{ os = ["linux"], version = "{zizmor}" }}',
-        old = f'zizmor                    = "{zizmor}"'
+        old = f'zizmor = "{zizmor}"'
     )
     answer(
         "mise",
