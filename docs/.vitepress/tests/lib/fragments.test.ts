@@ -18,6 +18,10 @@ const README = [
   '',
   '## The `mise links` *Task*',
   '',
+  '## Tom &amp; Jerry',
+  '',
+  '## ![Logo](logo.png) Title',
+  '',
   'A line holding <a name="named"></a> its own anchor.',
   ''
 ].join('\n')
@@ -44,6 +48,10 @@ test('a fragment GitHub writes passes, percent-encoded or raw, across files and 
     '[j](README.md#the-mise-links-task)',
     '<a href="README.md#usage">k</a>',
     '[l](README.md#named)',
+    '[n](README.md#tom--jerry)',
+    '[o](README.md#-title)',
+    '[p](/.github/README.md#usage)',
+    '[q](//example.org/x#y)',
     '[m](Guide%20Notes.md#notes)',
     '[f](#notes)',
     '[g](https://example.org/#nowhere)',

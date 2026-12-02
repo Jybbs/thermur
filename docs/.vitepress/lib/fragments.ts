@@ -66,12 +66,19 @@ export function githubSlug(text: string): string {
  * heading or raw anchor in the file it leads to, each beside the file and line
  * holding it. A link is a Markdown link or a raw `<a>`, each path in `guides`
  * is relative to the root of the repository holding the module at `metaUrl`,
- * and a link whose address is a fragment alone leads to the file holding it.
+ * a link whose address is a fragment alone leads to the file holding it, a link
+ * opening on `/` is relative to the repository root as on GitHub, and a link
+ * opening on `//` is external.
  */
 export async function strayFragments(guides: string[], metaUrl: string): Promise<string[]> {
   const root     = repoRoot(metaUrl)
-  const markdown = await createMarkdownRenderer(docsDir(metaUrl), {
-    anchor : { slugify: githubSlug },
+  const markdown: MarkdownRenderer = await createMarkdownRenderer(docsDir(metaUrl), {
+    anchor : {
+      getTokensText : tokens => tokens.map(token => token.type === 'text'
+        ? markdown.utils.unescapeAll(token.content)
+        : token.type === 'code_inline' ? token.content : '').join(''),
+      slugify       : githubSlug
+    },
     attrs  : false
   })
   const parse = (file: string): Tokens =>
@@ -82,9 +89,11 @@ export async function strayFragments(guides: string[], metaUrl: string): Promise
 
   return guides.flatMap(guide => parse(guide).flatMap(block => [block, ...block.children ?? []]
     .flatMap(token => token.type === 'link_open' ? [token.attrGet('href') ?? ''] : matched(token, RAW_LINK))
-    .filter(href => href.includes('#') && !URL.canParse(href))
+    .filter(href => href.includes('#') && !URL.canParse(href) && !href.startsWith('//'))
     .flatMap(href => {
-      const url    = new URL(href, pathToFileURL(path.join(root, guide)))
+      const url    = href.startsWith('/')
+        ? new URL(`.${href}`, pathToFileURL(`${root}/`))
+        : new URL(href, pathToFileURL(path.join(root, guide)))
       const target = path.relative(root, fileURLToPath(url))
       return !target.endsWith('.md') || writtenIn(target).has(decodeURIComponent(url.hash.slice(1)))
         ? []
