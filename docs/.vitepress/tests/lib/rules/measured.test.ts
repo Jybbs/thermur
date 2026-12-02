@@ -64,12 +64,13 @@ describe('the rules out of a trial', () => {
     ])
   })
 
-  it('carries every rule the page names out of the trials `mise measure` wrote', () => {
-    for (const written of Object.values(measured.TRIALS)) {
+  it.each(Object.entries(measured.TRIALS))(
+    'carries every rule the page names out of the %s trial `mise measure` wrote',
+    (_, written) => {
       expect(Object.keys(written.measured)).toContain('reference')
       expect(Object.keys(written.given).length).toBeGreaterThan(1)
     }
-  })
+  )
 
   it('places the coupling by launch spacing and the heading by turn, as `mise render` wrote them', () => {
     expect(measured.TRIALS.coupling.given).toStrictEqual({ dense: 10, middle: 15, sparse: 25 })
@@ -80,5 +81,17 @@ describe('the rules out of a trial', () => {
     const changes = { large: { frame_every: 5, turn_deg: 90 }, spontaneous: {} }
     expect(measured.setting(changes, 'turn_deg')).toStrictEqual({ large: 90 })
     expect(measured.setting(changes, 'spacing_m')).toStrictEqual({})
+  })
+})
+
+describe('the rule drawn in the ink', () => {
+  it('colors the inked rule with the ink and leaves the series places to the others', () => {
+    const trial: measured.Trial = {
+      given    : { dense: 10 },
+      measured : { metric: { dense: { error: 0.1, mean: 0.7 } }, reference: { dense: { error: 0.02, mean: 0.93 } } }
+    }
+    const names = { reference: ['Constant', 'Constant'], metric: ['Metric', 'M'] } as const
+    expect(measured.rulesOf(names, trial, 'reference').map(rule => rule.color))
+      .toEqual(['var(--vp-c-text-1)', 'var(--th-series-1)'])
   })
 })
