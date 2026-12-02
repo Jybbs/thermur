@@ -76,7 +76,9 @@ export async function strayFragments(guides: string[], metaUrl: string): Promise
     anchor : {
       getTokensText : tokens => tokens.map(token => token.type === 'text'
         ? markdown.utils.unescapeAll(token.content)
-        : token.type === 'code_inline' ? token.content : '').join(''),
+        : token.type === 'code_inline' ? token.content
+        : token.type === 'emoji' ? token.markup
+        : token.type === 'footnote_ref' ? String(token.meta.id + 1) : '').join(''),
       slugify       : githubSlug
     },
     attrs  : false

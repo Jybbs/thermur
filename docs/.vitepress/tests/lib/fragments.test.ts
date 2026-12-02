@@ -22,6 +22,12 @@ const README = [
   '',
   '## ![Logo](logo.png) Title',
   '',
+  '## :rocket: Launch',
+  '',
+  '## Cited[^1]',
+  '',
+  '[^1]: A note.',
+  '',
   'A line holding <a name="named"></a> its own anchor.',
   ''
 ].join('\n')
@@ -51,7 +57,9 @@ test('a fragment GitHub writes passes, percent-encoded or raw, across files and 
     '[n](README.md#tom--jerry)',
     '[o](README.md#-title)',
     '[p](/.github/README.md#usage)',
-    '[q](//example.org/x#y)',
+    '[q](//example.org/x.md#y)',
+    '[r](README.md#rocket-launch)',
+    '[s](README.md#cited1)',
     '[m](Guide%20Notes.md#notes)',
     '[f](#notes)',
     '[g](https://example.org/#nowhere)',
