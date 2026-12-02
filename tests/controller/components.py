@@ -1210,6 +1210,7 @@ def test_an_excitable_escape_turns_down_its_neighbors_alertness_in_every_state(
         atol = 1e-4
     )
 
+
 @mark.parametrize(
     ("heard", "offsets"),
     [
