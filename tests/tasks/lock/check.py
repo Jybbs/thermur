@@ -128,7 +128,8 @@ def test_a_failing_uv_check_stops_before_mise_runs(
         param(
             "mise",
             f'[ "$1" = ls ] && echo "{PIN}"\nexit 0',
-            "mise ls-remote lists no version of uv, as when mise runs offline",
+            "mise ls-remote lists no version of uv older than the exclude-newer window,"
+            " as when mise runs offline or the tool has no release that old",
             id = "no-version-list"
         ),
         param("bun", f'echo "{FROZEN}" >&2\nexit 1', FROZEN, id="site-lockfile")

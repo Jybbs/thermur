@@ -19,7 +19,8 @@ for pin in $pins; do
   version=${pin##*@}
   releases=$(mise ls-remote -q --minimum-release-age "${age}s" "$tool")
   [[ -n "$releases" ]] || {
-    echo "mise ls-remote lists no version of $tool, as when mise runs offline" >&2
+    echo "mise ls-remote lists no version of $tool older than the exclude-newer window," \
+      "as when mise runs offline or the tool has no release that old" >&2
     exit 1
   }
   grep -qxF "$version" <<< "$releases" || {
