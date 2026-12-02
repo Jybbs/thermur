@@ -31,7 +31,7 @@ describe('played', () => {
     const twin   = new Flying(30, model.plan.seed)
     flight.play(1)
     twin.play(1)
-    expect([...flight.positions]).toEqual([...twin.positions])
+    expect(Array.from(flight.positions)).toEqual(Array.from(twin.positions))
   })
 
   it('asks the served address for the flight of the size given and replays it', async () => {
