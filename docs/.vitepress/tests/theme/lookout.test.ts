@@ -108,6 +108,24 @@ describe('the Lookout under `thermur watch`', () => {
   })
 })
 
+describe('the Lookout before its first flight arrives', () => {
+  it('plays the size let go in its place, however late the first flight comes', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const answers = new Map<string, (answer: Response) => void>()
+    vi.stubGlobal('fetch', (address: string) => new Promise<Response>(resolve => {
+      answers.set(address, resolve)
+    }))
+    const { widget } = charted(LookoutFlight, 672)
+    widget.getComponent(Slider).vm.$emit('commit', 20)
+    await flushPromises()
+    answers.get('/flight?drones=20')!(served(20))
+    await flushPromises()
+    answers.get(`/flight?drones=${DRONES.value}`)!(served(DRONES.value))
+    await flushPromises()
+    expect(chips(widget)[0]).toBe('Drones20')
+  })
+})
+
 describe('the Lookout’s teardown', () => {
   it('leaves no listener, observer, animation frame, or canvas behind once it unmounts', async () => {
     const { stand, widget } = await mounted()

@@ -3,6 +3,7 @@ import { type Ref, defineComponent, h, ref } from 'vue'
 
 import { useStage }               from '../lib/canvas/mount.ts'
 import type { Readout }           from '../lib/lookout/drawing.ts'
+import type { Playing }           from '../lib/lookout/flight.ts'
 import { DRONES, played, spoken } from '../lib/lookout/flocks.ts'
 import { LookoutStage }           from '../lib/lookout/stage.ts'
 
@@ -83,14 +84,16 @@ export default defineComponent({
     let asked   = 0
     let drawing: LookoutStage | undefined
     let served: string | null = null
+    let show: ((playing: Playing) => void) | null = null
     const host  = useStage(box => {
       let gone = false
       served   = new URLSearchParams(window.location.search).get('flight')
-      const start = async (): Promise<void> => {
-        const playing = await played(DRONES.value, served)
-        if (!gone) drawing = new LookoutStage(box, playing, readout(boxes))
+      show     = playing => {
+        if (gone) return
+        if (drawing) drawing.play(playing)
+        else drawing = new LookoutStage(box, playing, readout(boxes))
       }
-      void start()
+      void fly(size.value)
       return {
         destroy: () => {
           gone = true
@@ -102,7 +105,7 @@ export default defineComponent({
       const flight  = ++asked
       size.value    = count
       const playing = await played(count, served)
-      if (flight === asked) drawing?.play(playing)
+      if (flight === asked) show?.(playing)
     }
     return () => h('figure', { class: 'lookout' }, [
       bar(size, fly),

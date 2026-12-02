@@ -83,7 +83,7 @@ def flown(drones: int, graph: Graph) -> bytes:
             "drones"  : drones,
             "frame_s" : plan.frame_s,
             **{
-                name: around(asarray(frames[name][0]), 2).ravel().tolist()
+                name: around(asarray(frames[name][0], dtype=float), 2).ravel().tolist()
                 for name in ("positions", "velocities")
             }
         }

@@ -22,7 +22,8 @@ def graph(monkeypatch: MonkeyPatch) -> list[Graph]:
     """
     Stands in for computing the graph, recording each graph asked for its
     frames and answering with two frames of three seeds, whose values count
-    up from zero, for the flock its settings size.
+    up from zero in single precision, as the graph's do, for the flock its
+    settings size.
 
     Returns:
         Each graph computed, in order.
@@ -35,7 +36,7 @@ def graph(monkeypatch: MonkeyPatch) -> list[Graph]:
         """
         graphs.append(self)
         shape  = (3, 2, self.settings.plan.drones, 3)
-        values = arange(0, 36 * shape[2], 2).reshape(shape) / 1000
+        values = (arange(0, 36 * shape[2], 2).reshape(shape) / 1000).astype("float32")
         axes   = ("seed", "time", "drone", "axis")
         return {
             step: Dataset({"positions": (axes, values), "velocities": (axes, -values)})

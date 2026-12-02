@@ -46,6 +46,14 @@ function painted(lookout: Lookout): [number, number][] {
 }
 
 describe('Lookout', () => {
+  it('counts the groups of a flight of another size played in its place', () => {
+    const readout = readouts()
+    const lookout = new Lookout(standing([0, 0, 100, 500, 0, 100, 1000, 0, 100]), readout, new Tones())
+    lookout.fit({ h: 200, w: 400 })
+    lookout.play(standing([0, 0, 100, 10, 0, 100, 20, 0, 100, 30, 0, 100, 900, 0, 100]), { h: 200, w: 400 })
+    expect(readout.groups.textContent).toBe('2')
+  })
+
   it('reads the drone count, the time, the polarization, and the groups on its fit', () => {
     const readout = readouts()
     new Lookout(standing([0, 0, 100, 10, 0, 100, 500, 0, 100]), readout, new Tones()).fit({ h: 200, w: 400 })
@@ -75,6 +83,9 @@ describe('Lookout', () => {
     expect(readout.time.textContent).toBe('0.4 s')
   })
 
+})
+
+describe('Lookout', () => {
   it('glides its view toward a flock that moved rather than jumping to it', () => {
     const east    = [0, 0, 100, 10, 0, 100]
     const flight  = standing(east)
