@@ -28,4 +28,8 @@ describe('a lone declaration', () => {
       { line: 7, text: 'w: 3' }
     ])
   })
+
+  it('is skipped in an empty block and found beside a nested rule', () => {
+    expect(lone('.a {}\n.b { x: 1; .c { y: 2; z: 3 } }\n')).toEqual([{ line: 2, text: 'x: 1' }])
+  })
 })
