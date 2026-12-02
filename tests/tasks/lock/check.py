@@ -18,7 +18,7 @@ from shlex            import quote
 from shutil           import which
 from tomllib          import loads
 
-AGE     = "--minimum-release-age 604800s"
+AGE     = "--minimum-release-age 259200s"
 CONFIG  = ".mise/config.toml"
 FROZEN  = "error: lockfile had changes, but lockfile is frozen"
 LOCK    = ".mise/mise.lock"
@@ -55,7 +55,7 @@ def test_a_current_lock_passes(
     prints nothing and leaves `.mise/mise.lock` the file it found.
     """
     manifest = lock_copy / "pyproject.toml"
-    manifest.write_text(sub(r'"P7D"', '"P3D"', manifest.read_text()))
+    manifest.write_text(sub(r'"P3D"', '"P5D"', manifest.read_text()))
     monkeypatch.setenv("MISE_LOCKED_SCOPES", "global")
     lock = lock_copy / LOCK
     held = (lock.read_bytes(), lock.stat().st_ino)
@@ -76,7 +76,7 @@ def test_a_current_lock_passes(
         [
             "mise lock --check", "mise install --dry-run --force --locked",
             "mise ls --no-header --project",
-            "mise ls-remote -q --minimum-release-age 259200s uv"
+            "mise ls-remote -q --minimum-release-age 432000s uv"
         ]
     )
 
@@ -337,7 +337,7 @@ def test_each_pin_inside_the_release_age_window_fails_naming_it(
     the committed lockfile, naming each pin.
     """
     pyproject = lock_copy / "pyproject.toml"
-    pyproject.write_text(sub(r'"P7D"', '"P365D"', pyproject.read_text()))
+    pyproject.write_text(sub(r'"P3D"', '"P365D"', pyproject.read_text()))
     monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(lock_copy))
 
     result = run_lock(lock_copy)
