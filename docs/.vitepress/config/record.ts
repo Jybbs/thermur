@@ -24,6 +24,10 @@ const MOST = 600
  * hashes the stamp beside the recordings holds.
  */
 const SOURCES = [
+  '.vitepress/lib/canvas/marks.ts',
+  '.vitepress/lib/canvas/part.ts',
+  '.vitepress/lib/canvas/stage.ts',
+  '.vitepress/lib/canvas/tones.ts',
   '.vitepress/lib/common.ts',
   '.vitepress/lib/front/composite.ts',
   '.vitepress/lib/front/curve.ts',
@@ -37,7 +41,9 @@ const SOURCES = [
   '.vitepress/lib/rendered/identity.json',
   '.vitepress/lib/rendered/threat.json',
   '.vitepress/lib/roost/*.ts',
+  '.vitepress/lib/scene.ts',
   '.vitepress/lib/threat/front.ts',
+  '.vitepress/lib/threat/shades.ts',
   '.vitepress/theme/roost.ts',
   '.vitepress/theme/styles/roost.css'
 ]

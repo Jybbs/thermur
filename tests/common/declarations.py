@@ -13,6 +13,8 @@ DECLARED = (
     ".github/**", ".mise/**",
     "LICENSE", "docs/*",
     "docs/kit/package.json", "docs/pages/**",
+    "docs/.vitepress/lib/canvas/marks.ts", "docs/.vitepress/lib/canvas/part.ts",
+    "docs/.vitepress/lib/canvas/stage.ts", "docs/.vitepress/lib/canvas/tones.ts",
     "docs/.vitepress/lib/common.ts", "docs/.vitepress/lib/front/composite.ts",
     "docs/.vitepress/lib/front/curve.ts", "docs/.vitepress/lib/front/flock.ts",
     "docs/.vitepress/lib/front/heat.ts", "docs/.vitepress/lib/front/launch.ts",
@@ -21,7 +23,9 @@ DECLARED = (
     "docs/.vitepress/lib/rendered/identity.json",
     "docs/.vitepress/lib/rendered/threat.json",
     "docs/.vitepress/lib/roost/*.ts",
+    "docs/.vitepress/lib/scene.ts",
     "docs/.vitepress/lib/threat/front.ts",
+    "docs/.vitepress/lib/threat/shades.ts",
     "docs/.vitepress/theme/roost.ts",
     "docs/.vitepress/theme/styles/roost.css"
 )
