@@ -4,8 +4,8 @@ give it, each case running a copy of the task beside a lockfile of its own,
 and what the real mise answers for the committed lockfile online, for one
 missing a platform entry, a checksum, or a pin's entry offline, for a pin
 moved with its entry to a release that does not exist, and for pins inside
-mise's `minimum_release_age` window, where `lock:check` fails on each pinned
-version `mise ls-remote` does not list.
+the window `[tool.uv]` sets as `exclude-newer`, where `lock:check` fails on
+each pinned version `mise ls-remote` does not list.
 """
 
 from collections.abc  import Callable
@@ -18,6 +18,7 @@ from shlex            import quote
 from shutil           import which
 from tomllib          import loads
 
+AGE     = "--minimum-release-age 604800s"
 CONFIG  = ".mise/config.toml"
 FROZEN  = "error: lockfile had changes, but lockfile is frozen"
 LOCK    = ".mise/mise.lock"
@@ -27,7 +28,7 @@ PIN     = "uv  0.13.8 (missing)  .mise/config.toml  0.13.8"
 STALE   = "zizmor@0.0.1 is not in the lockfile"
 UNLISTED = (
     "which mise ls-remote does not list as a release older than the"
-    " minimum_release_age window"
+    " exclude-newer window"
 )
 UNREACHABLE = "mise ERROR unable to fetch versions for uv: error sending request"
 UNREADABLE  = "mise ERROR failed to parse .mise/config.toml"
@@ -72,7 +73,8 @@ def test_a_current_lock_passes(
         "project\n",
         [
             "mise lock --check", "mise install --dry-run --force --locked",
-            "mise ls --no-header --project", "mise ls-remote -q uv"
+            "mise ls --no-header --project",
+            f"mise ls-remote -q {AGE} uv"
         ]
     )
 
@@ -180,7 +182,7 @@ def test_each_pin_mise_ls_remote_does_not_list_fails_naming_it(
         ]
     )
     assert [command for command in mise.commands if "ls-remote" in command] == [
-        "mise ls-remote -q lychee", "mise ls-remote -q bun", "mise ls-remote -q zizmor"
+        f"mise ls-remote -q {AGE} {tool}" for tool in ("lychee", "bun", "zizmor")
     ]
 
 
@@ -326,11 +328,13 @@ def test_each_pin_inside_the_release_age_window_fails_naming_it(
     monkeypatch : MonkeyPatch
 ):
     """
-    Asserts that the real `mise`, with a `minimum_release_age` window
-    holding back every release since 2026-01-01, which each pinned version
-    follows, fails the task on the committed lockfile, naming each pin.
+    Asserts that the real `mise`, with `pyproject.toml` declaring an
+    `exclude-newer` window of ten years, which holds back every release each
+    pinned version follows, fails the task on the committed lockfile, naming
+    each pin.
     """
-    monkeypatch.setenv("MISE_MINIMUM_RELEASE_AGE", "2026-01-01")
+    pyproject = lock_copy / "pyproject.toml"
+    pyproject.write_text(sub(r'"P7D"', '"P3650D"', pyproject.read_text()))
     monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(lock_copy))
 
     result = run_lock(lock_copy)
