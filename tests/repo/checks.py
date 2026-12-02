@@ -8,6 +8,7 @@ leaves every case as it stands.
 
 from common.declarations import DECLARED
 from common.edits        import append, edit, task
+from hashlib             import sha256
 from pathlib             import Path
 from pydantic            import TypeAdapter, ValidationError
 from pytest              import MonkeyPatch, mark, param, raises
@@ -32,6 +33,7 @@ from thermur.repo.checks   import (
     ParityCheck,
     PinCheck,
     ProvisionCheck,
+    RecordingCheck,
     RenderCheck,
     RulesetCheck,
     ScriptCheck,
@@ -79,13 +81,27 @@ def test_a_bibliography_failing_validation_is_named_on_its_path(
     ]
 
 
-def test_a_check_declaring_nothing_makes_no_finding(checked: Checkout):
+def stamped(checkout: Checkout, *, leaving: str = ""):
     """
-    Asserts that the base check, comparing no restated declarations and
-    scanning nothing of its own, makes no finding, the default each check
-    holding pairs or a scan of its own builds on.
+    Appends the flight recordings to the README and writes the stamp the
+    record task would, one line for each source, leaving out the source
+    whose path ends in `leaving`.
     """
-    assert Check(checkout=checked).findings == []
+    append(
+        checkout,
+        ".github/README.md",
+        "\n![Flight](https://thermur.fyi/readme/flight-light.webp)\n"
+    )
+    sources = sorted(
+        {path for pattern in RecordingCheck.SOURCES for path in checkout.glob(pattern)}
+    )
+    (checkout.root / RecordingCheck.STAMP).write_text(
+        "".join(
+            f"{sha256((checkout.root / path).read_bytes()).hexdigest()}  {path}\n"
+            for path in sources
+            if not leaving or not path.name.endswith(leaving)
+        )
+    )
 
 
 @mark.parametrize(
@@ -240,34 +256,13 @@ def test_a_restated_declaration_that_drifts_is_named(
     ]
 
 
-def test_a_citation_naming_each_author_passes(checkout: Checkout):
+def test_a_check_declaring_nothing_makes_no_finding(checked: Checkout):
     """
-    Asserts that two authors, each written in `CITATION.cff` as a
-    `family-names` line over a `given-names` line, read in order and join
-    the way the manifest's authors do, so a citation, a manifest, and a
-    copyright line naming the same two make no finding.
+    Asserts that the base check, comparing no restated declarations and
+    scanning nothing of its own, makes no finding, the default each check
+    holding pairs or a scan of its own builds on.
     """
-    edit(
-        checkout,
-        "pyproject.toml",
-        new = '"James Parkington" }, { name = "Ada Lovelace" }]',
-        old = '"James Parkington" }]'
-    )
-    edit(
-        checkout,
-        "CITATION.cff",
-        new = "    given-names: James\n  - family-names: Lovelace\n"
-        "    given-names: Ada\n",
-        old = "    given-names: James\n"
-    )
-    edit(
-        checkout,
-        "LICENSE",
-        new = "James Parkington and Ada Lovelace",
-        old = "James Parkington"
-    )
-
-    assert ParityCheck(checkout=checkout).findings == []
+    assert Check(checkout=checked).findings == []
 
 
 @mark.parametrize(
@@ -323,6 +318,36 @@ def test_a_task_is_named_where_its_uv_run_is_not_locked(
             "arguments"
         )
     ] * named
+
+
+def test_a_citation_naming_each_author_passes(checkout: Checkout):
+    """
+    Asserts that two authors, each written in `CITATION.cff` as a
+    `family-names` line over a `given-names` line, read in order and join
+    the way the manifest's authors do, so a citation, a manifest, and a
+    copyright line naming the same two make no finding.
+    """
+    edit(
+        checkout,
+        "pyproject.toml",
+        new = '"James Parkington" }, { name = "Ada Lovelace" }]',
+        old = '"James Parkington" }]'
+    )
+    edit(
+        checkout,
+        "CITATION.cff",
+        new = "    given-names: James\n  - family-names: Lovelace\n"
+        "    given-names: Ada\n",
+        old = "    given-names: James\n"
+    )
+    edit(
+        checkout,
+        "LICENSE",
+        new = "James Parkington and Ada Lovelace",
+        old = "James Parkington"
+    )
+
+    assert ParityCheck(checkout=checkout).findings == []
 
 
 def test_a_copy_differing_byte_for_byte_is_named(checkout: Checkout):
@@ -385,28 +410,6 @@ def test_a_gate_running_under_a_bare_always_passes(checkout: Checkout):
     assert GateCheck(checkout=checkout).findings == []
 
 
-def test_a_guide_without_its_checks_table_lists_no_check(checkout: Checkout):
-    """
-    Asserts that a contributor guide whose checks table loses its header
-    reads as listing no check, so every row of a pull-request workflow is
-    named as missing from it.
-    """
-    edit(
-        checkout,
-        ".github/CONTRIBUTING.md",
-        new = "| **Name** | **Runs Locally** |",
-        old = "| **Check** | **Runs Locally** |"
-    )
-
-    commands = {task.name: task.command for task in checkout.tasks}
-
-    assert [finding.message for finding in GuideCheck(checkout=checkout).findings] == [
-        f"The command beside `{name}` in `.github/CONTRIBUTING.md` is missing, "
-        f"where the command running `{task}` reads `{commands[task]}`"
-        for name, task in checkout.checks
-    ]
-
-
 @mark.parametrize(
     "check",
     [param(check, id=check.__name__) for check in Check.__subclasses__()]
@@ -457,23 +460,25 @@ def test_a_script_is_named_where_its_module_is_not_carried(
     ] * named
 
 
-def test_a_guide_without_its_label_table_describes_no_label(checkout: Checkout):
+def test_a_guide_without_its_checks_table_lists_no_check(checkout: Checkout):
     """
-    Asserts that a contributor guide whose label table loses its header
-    reads as describing no label, so every label the registry declares is
+    Asserts that a contributor guide whose checks table loses its header
+    reads as listing no check, so every row of a pull-request workflow is
     named as missing from it.
     """
     edit(
         checkout,
         ".github/CONTRIBUTING.md",
-        new = "| **Name** | **Covers** |",
-        old = "| **Label** | **Covers** |"
+        new = "| **Name** | **Runs Locally** |",
+        old = "| **Check** | **Runs Locally** |"
     )
 
-    assert [finding.message for finding in LabelCheck(checkout=checkout).findings] == [
-        f"The description of `{label.name}` in `.github/CONTRIBUTING.md` is missing, "
-        f"where its description in `.github/labels.toml` reads `{label.description}`"
-        for label in checkout.labels.rows
+    commands = {task.name: task.command for task in checkout.tasks}
+
+    assert [finding.message for finding in GuideCheck(checkout=checkout).findings] == [
+        f"The command beside `{name}` in `.github/CONTRIBUTING.md` is missing, "
+        f"where the command running `{task}` reads `{commands[task]}`"
+        for name, task in checkout.checks
     ]
 
 
@@ -608,23 +613,24 @@ def test_a_site_manifest_naming_a_range_is_named(
     )
 
 
-def test_a_hatchling_pin_in_another_spelling_passes(
-    checkout : Checkout,
-    pins     : dict[str, str]
-):
+def test_a_guide_without_its_label_table_describes_no_label(checkout: Checkout):
     """
-    Asserts that an exact pin naming hatchling in another spelling its
-    normalized name allows passes, since a package's name compares case
-    insensitively.
+    Asserts that a contributor guide whose label table loses its header
+    reads as describing no label, so every label the registry declares is
+    named as missing from it.
     """
     edit(
         checkout,
-        "pyproject.toml",
-        new = f'"Hatchling=={pins["hatchling"]}"',
-        old = f'"hatchling=={pins["hatchling"]}"'
+        ".github/CONTRIBUTING.md",
+        new = "| **Name** | **Covers** |",
+        old = "| **Label** | **Covers** |"
     )
 
-    assert PinCheck(checkout=checkout).findings == []
+    assert [finding.message for finding in LabelCheck(checkout=checkout).findings] == [
+        f"The description of `{label.name}` in `.github/CONTRIBUTING.md` is missing, "
+        f"where its description in `.github/labels.toml` reads `{label.description}`"
+        for label in checkout.labels.rows
+    ]
 
 
 @mark.parametrize(
@@ -764,6 +770,25 @@ def test_a_toml_task_running_uv_run_unlocked_is_named_on_its_configuration(
     ]
 
 
+def test_a_hatchling_pin_in_another_spelling_passes(
+    checkout : Checkout,
+    pins     : dict[str, str]
+):
+    """
+    Asserts that an exact pin naming hatchling in another spelling its
+    normalized name allows passes, since a package's name compares case
+    insensitively.
+    """
+    edit(
+        checkout,
+        "pyproject.toml",
+        new = f'"Hatchling=={pins["hatchling"]}"',
+        old = f'"hatchling=={pins["hatchling"]}"'
+    )
+
+    assert PinCheck(checkout=checkout).findings == []
+
+
 def test_a_job_on_a_second_runner_image_is_named(
     checkout : Checkout,
     pins     : dict[str, str]
@@ -794,26 +819,6 @@ def test_a_linked_program_is_named(checkout: Checkout):
         Finding(
             file    = Path(".mise/bin/pytest"),
             message = "`.mise/bin/pytest` is a symlink rather than a copy"
-        )
-    ]
-
-
-def test_a_marker_naming_no_entry_is_named_at_its_line(checkout: Checkout):
-    """
-    Asserts that a marker under a study's key the bibliography lacks is
-    named at its line on the page carrying it, whereas a numbered marker on
-    the same page is not.
-    """
-    page = Path("docs/pages/notes.md")
-    (checkout.root / page).write_text(
-        "# Notes\n\nA note[^1].\n\nA study[^smith2020].\n"
-    )
-
-    assert FootnoteCheck(checkout=checkout).findings == [
-        Finding(
-            file    = page,
-            message = f"Line 5 of `{page}` cites `smith2020`, which names no entry in "
-            "`docs/pages/references.bib`"
         )
     ]
 
@@ -1033,6 +1038,26 @@ def test_a_workflow_running_on_a_draft_is_named(
     ]
 
 
+def test_a_marker_naming_no_entry_is_named_at_its_line(checkout: Checkout):
+    """
+    Asserts that a marker under a study's key the bibliography lacks is
+    named at its line on the page carrying it, whereas a numbered marker on
+    the same page is not.
+    """
+    page = Path("docs/pages/notes.md")
+    (checkout.root / page).write_text(
+        "# Notes\n\nA note[^1].\n\nA study[^smith2020].\n"
+    )
+
+    assert FootnoteCheck(checkout=checkout).findings == [
+        Finding(
+            file    = page,
+            message = f"Line 5 of `{page}` cites `smith2020`, which names no entry in "
+            "`docs/pages/references.bib`"
+        )
+    ]
+
+
 def test_a_problem_on_a_task_outside_the_checkout_is_left_out(
     checked     : Checkout,
     monkeypatch : MonkeyPatch
@@ -1057,28 +1082,6 @@ def test_a_program_on_the_path_running_uv_run_unlocked_is_named(checkout: Checko
 
     assert [finding.file for finding in LockfileCheck(checkout=checkout).findings] == [
         Path(".mise/bin/pytest")
-    ]
-
-
-def test_a_python_task_is_read_by_its_shebang_alone(checkout: Checkout):
-    """
-    Asserts that a Python task is held to the `uv run` its shebang runs and
-    not to one its docstring mentions.
-    """
-    docstring = '"""\nWraps `uv run pytest`.\n"""\n'
-    task(
-        checkout = checkout,
-        name     = "repo/sweep.py",
-        text     = f"#!/usr/bin/env -S uv run --exact --locked\n{docstring}"
-    )
-    path = task(checkout, "repo/tally.py", "#!/usr/bin/env -S uv run\n")
-
-    assert LockfileCheck(checkout=checkout).findings == [
-        Finding(
-            file    = path,
-            message = f"`{path}` runs `uv run` without `--exact --locked` opening its "
-            "arguments"
-        )
     ]
 
 
@@ -1156,23 +1159,25 @@ def test_a_subset_installed_or_saved_alone_is_named(
     assert KitCheck(checkout=checkout).findings == [finding]
 
 
-def test_a_renamed_label_is_named_in_every_file_naming_the_old_one(checkout: Checkout):
+def test_a_python_task_is_read_by_its_shebang_alone(checkout: Checkout):
     """
-    Asserts that renaming a label in the registry alone names the
-    release-notes categories, the bug and spec templates in that order, and
-    the guide, each still naming the old label, then the new label filed
-    under no category and missing from the guide.
+    Asserts that a Python task is held to the `uv run` its shebang runs and
+    not to one its docstring mentions.
     """
-    edit(checkout, ".github/ISSUE_TEMPLATE/spec.md", new='["🐞 bug"]', old="[]")
-    edit(checkout, ".github/labels.toml", new='"🐛 bug"', old='"🐞 bug"')
+    docstring = '"""\nWraps `uv run pytest`.\n"""\n'
+    task(
+        checkout = checkout,
+        name     = "repo/sweep.py",
+        text     = f"#!/usr/bin/env -S uv run --exact --locked\n{docstring}"
+    )
+    path = task(checkout, "repo/tally.py", "#!/usr/bin/env -S uv run\n")
 
-    assert [finding.file for finding in LabelCheck(checkout=checkout).findings] == [
-        Path(".github/release.yml"),
-        Path(".github/ISSUE_TEMPLATE/bug.md"),
-        Path(".github/ISSUE_TEMPLATE/spec.md"),
-        Path(".github/CONTRIBUTING.md"),
-        Path(".github/release.yml"),
-        Path(".github/CONTRIBUTING.md")
+    assert LockfileCheck(checkout=checkout).findings == [
+        Finding(
+            file    = path,
+            message = f"`{path}` runs `uv run` without `--exact --locked` opening its "
+            "arguments"
+        )
     ]
 
 
@@ -1344,22 +1349,12 @@ def test_each_anchor_a_manifest_carries_is_named_once(
     ]
 
 
-def test_a_ruleset_failing_validation_is_reported_on_its_path(checkout: Checkout):
+def test_a_readme_showing_no_recording_is_not_checked_for_a_stamp(checkout: Checkout):
     """
-    Asserts that a ruleset carrying a key the rulesets API does not take
-    is named on its own file, one finding per field, rather than ending
-    the audit.
+    Asserts that a README with no flight recording leaves the stamp's
+    absence unreported.
     """
-    tags = ".github/rulesets/tags.json"
-    edit(checkout, tags, new='"enforcment"', old='"enforcement"')
-
-    assert RulesetCheck(checkout=checkout).findings == [
-        Finding(file=Path(tags), message=f"`enforcement` in `{tags}`: Field required"),
-        Finding(
-            file    = Path(tags),
-            message = f"`enforcment` in `{tags}`: Extra inputs are not permitted"
-        )
-    ]
+    assert RecordingCheck(checkout=checkout).findings == []
 
 
 @mark.parametrize(
@@ -1445,6 +1440,44 @@ def test_a_cache_key_ending_on_anything_but_its_hash_is_named(
     ]
 
 
+def test_a_renamed_label_is_named_in_every_file_naming_the_old_one(checkout: Checkout):
+    """
+    Asserts that renaming a label in the registry alone names the
+    release-notes categories, the bug and spec templates in that order, and
+    the guide, each still naming the old label, then the new label filed
+    under no category and missing from the guide.
+    """
+    edit(checkout, ".github/ISSUE_TEMPLATE/spec.md", new='["🐞 bug"]', old="[]")
+    edit(checkout, ".github/labels.toml", new='"🐛 bug"', old='"🐞 bug"')
+
+    assert [finding.file for finding in LabelCheck(checkout=checkout).findings] == [
+        Path(".github/release.yml"),
+        Path(".github/ISSUE_TEMPLATE/bug.md"),
+        Path(".github/ISSUE_TEMPLATE/spec.md"),
+        Path(".github/CONTRIBUTING.md"),
+        Path(".github/release.yml"),
+        Path(".github/CONTRIBUTING.md")
+    ]
+
+
+def test_a_ruleset_failing_validation_is_reported_on_its_path(checkout: Checkout):
+    """
+    Asserts that a ruleset carrying a key the rulesets API does not take
+    is named on its own file, one finding per field, rather than ending
+    the audit.
+    """
+    tags = ".github/rulesets/tags.json"
+    edit(checkout, tags, new='"enforcment"', old='"enforcement"')
+
+    assert RulesetCheck(checkout=checkout).findings == [
+        Finding(file=Path(tags), message=f"`enforcement` in `{tags}`: Field required"),
+        Finding(
+            file    = Path(tags),
+            message = f"`enforcment` in `{tags}`: Extra inputs are not permitted"
+        )
+    ]
+
+
 def test_a_second_pull_request_gate_keeps_the_required_check(checkout: Checkout):
     """
     Asserts that renaming the gate of one workflow running on a pull request
@@ -1454,39 +1487,6 @@ def test_a_second_pull_request_gate_keeps_the_required_check(checkout: Checkout)
     edit(checkout, CI, new="name    : 📡 Report", old="name    : 📡 Readout")
 
     assert RulesetCheck(checkout=checkout).findings == []
-
-
-def test_a_site_manifest_failing_validation_is_named_on_its_path(checkout: Checkout):
-    """
-    Asserts that a nested rule under `overrides` in the kit's manifest,
-    which reads as no specifier, is named on that manifest rather than
-    raising out of the audit.
-    """
-    edit(
-        checkout,
-        "docs/kit/package.json",
-        new = '"peerDependencies" : {\n        "vue" : "^3.5.0"\n    },\n'
-        '    "overrides"        : { "vue": { "a": "1.0.0" } }',
-        old = '"peerDependencies" : {\n        "vue" : "^3.5.0"\n    }'
-    )
-
-    assert [finding.file for finding in PinCheck(checkout=checkout).findings] == [
-        Path("docs/kit/package.json")
-    ]
-
-
-def test_a_task_failing_validation_is_named_at_mise_s_severity(checkout: Checkout):
-    """
-    Asserts that a problem `mise tasks validate` reports on a task, here
-    an alias two tasks share, is named on the file holding the task at the
-    severity mise reports.
-    """
-    path = task(checkout, "py/sweep", f'{SHELL}#MISE alias = "inspect"\ntrue\n')
-
-    assert [
-        (finding.file, finding.level)
-        for finding in TaskCheck(checkout=checkout).findings
-    ] == [(path, Level.ERROR)]
 
 
 @mark.parametrize("alias", ["use", "x"], ids=["command", "alias"])
@@ -1514,19 +1514,22 @@ def test_a_task_alias_naming_a_command_of_mise_s_own_is_named(
     ]
 
 
-def test_a_template_opening_on_no_front_matter_is_named(checkout: Checkout):
+def test_a_site_manifest_failing_validation_is_named_on_its_path(checkout: Checkout):
     """
-    Asserts that a Markdown template opening on no front matter is named on
-    its file rather than read as naming no label.
+    Asserts that a nested rule under `overrides` in the kit's manifest,
+    which reads as no specifier, is named on that manifest rather than
+    raising out of the audit.
     """
-    edit(checkout, ".github/ISSUE_TEMPLATE/bug.md", new="", old="---\n")
+    edit(
+        checkout,
+        "docs/kit/package.json",
+        new = '"peerDependencies" : {\n        "vue" : "^3.5.0"\n    },\n'
+        '    "overrides"        : { "vue": { "a": "1.0.0" } }',
+        old = '"peerDependencies" : {\n        "vue" : "^3.5.0"\n    }'
+    )
 
-    assert LabelCheck(checkout=checkout).findings == [
-        Finding(
-            file    = Path(".github/ISSUE_TEMPLATE/bug.md"),
-            message = "`.github/ISSUE_TEMPLATE/bug.md`: Value error, opens on no "
-            "front matter"
-        )
+    assert [finding.file for finding in PinCheck(checkout=checkout).findings] == [
+        Path("docs/kit/package.json")
     ]
 
 
@@ -1787,36 +1790,34 @@ def test_a_moved_manifest_declaration_names_every_copy(
     ]
 
 
-def test_a_toml_task_alias_naming_a_command_of_mise_s_own_is_named_on_its_configuration(
-    checkout: Checkout
-):
+def test_a_source_edited_since_the_recordings_is_named(checkout: Checkout):
     """
-    Asserts that a task `.mise/config.toml` declares in TOML, taking as its
-    alias a command `mise --help` lists, is named on that configuration.
+    Asserts that a source whose digest differs from its stamped one is named
+    on the stamp.
     """
-    append(
-        checkout,
-        ".mise/config.toml",
-        '\n[tasks."py:sweep"]\nalias = "use"\nrun = "true"\n'
-    )
+    stamped(checkout)
+    append(checkout, "docs/.vitepress/theme/roost.ts", "\n")
 
-    assert [finding.file for finding in AliasCheck(checkout=checkout).findings] == [
-        Path(".mise/config.toml")
+    assert [finding.message for finding in RecordingCheck(
+        checkout = checkout
+    ).findings] == [
+        "`docs/.vitepress/theme/roost.ts` has changed since the flight recordings were "
+        "made from it, which `mise run site:record` makes again"
     ]
 
 
-def test_a_toml_task_continuing_uv_run_onto_its_flags_passes(checkout: Checkout):
+def test_a_source_the_stamp_leaves_out_is_named(checkout: Checkout):
     """
-    Asserts that a task declared in TOML passes where its `uv run` takes
-    `--exact --locked` on the line a backslash continues it onto.
+    Asserts that a source the stamp lacks is named on the stamp.
     """
-    append(
-        checkout,
-        ".mise/config.toml",
-        "\n[tasks.\"py:sweep\"]\nrun = '''uv run \\\n--exact --locked pytest'''\n"
-    )
+    stamped(checkout, leaving="roost.ts")
 
-    assert LockfileCheck(checkout=checkout).findings == []
+    assert [finding.message for finding in RecordingCheck(
+        checkout = checkout
+    ).findings] == [
+        "`docs/.vitepress/theme/roost.ts` is a source of the flight recordings "
+        "the stamp leaves out, which `mise run site:record` makes again"
+    ]
 
 
 @mark.parametrize(
@@ -2001,23 +2002,20 @@ def test_a_guide_out_of_step_with_the_rows_is_named(
     ]
 
 
-def test_a_tools_input_to_another_action_installs_no_subset(
-    checkout : Checkout,
-    pins     : dict[str, str]
-):
+def test_a_stamped_source_that_is_gone_is_named(checkout: Checkout):
     """
-    Asserts that a `tools` input a step passes an action other than a
-    composite action of the checkout names no subset a Kit job must save.
+    Asserts that a source the stamp lists and the checkout lacks is named on
+    the stamp.
     """
-    edit(
-        checkout = checkout,
-        new      = f"uses : actions/checkout@{pins['checkout']}\n"
-        "        with : { tools: bun }\n\n",
-        old  = "uses : $/.github/actions/provision\n\n",
-        path = DRAFT
-    )
+    stamped(checkout)
+    (checkout.root / "docs/.vitepress/lib/roost/burn.ts").unlink()
 
-    assert KitCheck(checkout=checkout).findings == []
+    assert [finding.message for finding in RecordingCheck(
+        checkout = checkout
+    ).findings] == [
+        "`docs/.vitepress/lib/roost/burn.ts` is stamped as a source of the flight "
+        "recordings, and is gone, which `mise run site:record` makes again"
+    ]
 
 
 @mark.parametrize(
@@ -2073,57 +2071,52 @@ def test_a_required_check_no_pull_request_gate_names_is_named(
     ]
 
 
-def test_a_validation_error_outside_the_documents_is_raised(
-    checked     : Checkout,
-    monkeypatch : MonkeyPatch
-):
+def test_a_task_failing_validation_is_named_at_mise_s_severity(checkout: Checkout):
     """
-    Asserts that a task listing failing validation, whose error names no
-    file of the checkout, ends the audit rather than reading as a finding on
-    a file that does not exist.
+    Asserts that a problem `mise tasks validate` reports on a task, here
+    an alias two tasks share, is named on the file holding the task at the
+    severity mise reports.
     """
-    monkeypatch.setattr(
-        Checkout,
-        "tasks",
-        property(lambda checkout: TypeAdapter(list[Task]).validate_python([{}]))
-    )
+    path = task(checkout, "py/sweep", f'{SHELL}#MISE alias = "inspect"\ntrue\n')
 
-    with raises(ValidationError):
-        LockfileCheck(checkout=checked).findings
+    assert [
+        (finding.file, finding.level)
+        for finding in TaskCheck(checkout=checkout).findings
+    ] == [(path, Level.ERROR)]
 
 
-def test_a_workflow_failing_to_read_is_reported_on_its_path(checkout: Checkout):
+def test_a_template_opening_on_no_front_matter_is_named(checkout: Checkout):
     """
-    Asserts that a workflow failing to read, here one repeating a key, is
-    reported as one finding on that workflow, whose error names no field.
+    Asserts that a Markdown template opening on no front matter is named on
+    its file rather than read as naming no label.
     """
-    (checkout.root / CI).write_text("name: one\nname: two\n")
+    edit(checkout, ".github/ISSUE_TEMPLATE/bug.md", new="", old="---\n")
 
-    assert GateCheck(checkout=checkout).findings == [
+    assert LabelCheck(checkout=checkout).findings == [
         Finding(
-            file    = Path(CI),
-            message = f"`{CI}`: Value error, names `name` more than once"
+            file    = Path(".github/ISSUE_TEMPLATE/bug.md"),
+            message = "`.github/ISSUE_TEMPLATE/bug.md`: Value error, opens on no "
+            "front matter"
         )
     ]
 
 
-def test_a_workflow_sharing_no_concurrency_group_passes(checkout: Checkout):
+def test_a_toml_task_alias_naming_a_command_of_mise_s_own_is_named_on_its_configuration(
+    checkout: Checkout
+):
     """
-    Asserts that a pull-request workflow declaring no concurrency group
-    passes the draft check, since no run of it cancels another.
+    Asserts that a task `.mise/config.toml` declares in TOML, taking as its
+    alias a command `mise --help` lists, is named on that configuration.
     """
-    edit(
+    append(
         checkout,
-        CI,
-        new = "",
-        old = "concurrency:\n"
-        "  cancel-in-progress : ${{ github.event_name == 'pull_request' }}\n"
-        "  group              : ${{ github.workflow }}-"
-        "${{ github.head_ref || github.ref }}"
-        "${{ case(github.event.pull_request.draft == true, '-draft', '') }}\n"
+        ".mise/config.toml",
+        '\n[tasks."py:sweep"]\nalias = "use"\nrun = "true"\n'
     )
 
-    assert DraftCheck(checkout=checkout).findings == []
+    assert [finding.file for finding in AliasCheck(checkout=checkout).findings] == [
+        Path(".mise/config.toml")
+    ]
 
 
 @mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
@@ -2189,6 +2182,92 @@ def test_a_task_installing_off_the_lockfile_or_running_bunx_is_named(
     ]
 
 
+def test_a_toml_task_continuing_uv_run_onto_its_flags_passes(checkout: Checkout):
+    """
+    Asserts that a task declared in TOML passes where its `uv run` takes
+    `--exact --locked` on the line a backslash continues it onto.
+    """
+    append(
+        checkout,
+        ".mise/config.toml",
+        "\n[tasks.\"py:sweep\"]\nrun = '''uv run \\\n--exact --locked pytest'''\n"
+    )
+
+    assert LockfileCheck(checkout=checkout).findings == []
+
+
+def test_a_tools_input_to_another_action_installs_no_subset(
+    checkout : Checkout,
+    pins     : dict[str, str]
+):
+    """
+    Asserts that a `tools` input a step passes an action other than a
+    composite action of the checkout names no subset a Kit job must save.
+    """
+    edit(
+        checkout = checkout,
+        new      = f"uses : actions/checkout@{pins['checkout']}\n"
+        "        with : { tools: bun }\n\n",
+        old  = "uses : $/.github/actions/provision\n\n",
+        path = DRAFT
+    )
+
+    assert KitCheck(checkout=checkout).findings == []
+
+
+def test_a_validation_error_outside_the_documents_is_raised(
+    checked     : Checkout,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a task listing failing validation, whose error names no
+    file of the checkout, ends the audit rather than reading as a finding on
+    a file that does not exist.
+    """
+    monkeypatch.setattr(
+        Checkout,
+        "tasks",
+        property(lambda checkout: TypeAdapter(list[Task]).validate_python([{}]))
+    )
+
+    with raises(ValidationError):
+        LockfileCheck(checkout=checked).findings
+
+
+def test_a_workflow_failing_to_read_is_reported_on_its_path(checkout: Checkout):
+    """
+    Asserts that a workflow failing to read, here one repeating a key, is
+    reported as one finding on that workflow, whose error names no field.
+    """
+    (checkout.root / CI).write_text("name: one\nname: two\n")
+
+    assert GateCheck(checkout=checkout).findings == [
+        Finding(
+            file    = Path(CI),
+            message = f"`{CI}`: Value error, names `name` more than once"
+        )
+    ]
+
+
+def test_a_workflow_sharing_no_concurrency_group_passes(checkout: Checkout):
+    """
+    Asserts that a pull-request workflow declaring no concurrency group
+    passes the draft check, since no run of it cancels another.
+    """
+    edit(
+        checkout,
+        CI,
+        new = "",
+        old = "concurrency:\n"
+        "  cancel-in-progress : ${{ github.event_name == 'pull_request' }}\n"
+        "  group              : ${{ github.workflow }}-"
+        "${{ github.head_ref || github.ref }}"
+        "${{ case(github.event.pull_request.draft == true, '-draft', '') }}\n"
+    )
+
+    assert DraftCheck(checkout=checkout).findings == []
+
+
 def test_an_action_pinned_to_a_second_commit_is_named(
     checkout : Checkout,
     pins     : dict[str, str]
@@ -2233,4 +2312,30 @@ def test_an_undeclared_input_to_a_composite_action_is_named(checkout: Checkout):
             message = f"`{CI}` passes `$/.github/actions/provision` the input `cache`, "
             f"which `{ACTION}` does not declare"
         )
+    ]
+
+
+def test_recordings_stamped_with_the_sources_read_clean(checkout: Checkout):
+    """
+    Asserts that recordings whose stamp matches every source's digest are
+    reported as clean.
+    """
+    stamped(checkout)
+
+    assert RecordingCheck(checkout=checkout).findings == []
+
+
+def test_recordings_without_a_stamp_are_named_on_the_readme(checkout: Checkout):
+    """
+    Asserts that a README showing the recordings beside no stamp is reported
+    on the README.
+    """
+    append(
+        checkout,
+        ".github/README.md",
+        "\n![Flight](https://thermur.fyi/readme/flight-light.webp)\n"
+    )
+
+    assert [finding.file for finding in RecordingCheck(checkout=checkout).findings] == [
+        Path(".github/README.md")
     ]
