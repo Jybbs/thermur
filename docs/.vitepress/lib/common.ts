@@ -89,8 +89,8 @@ export function gaussian(random: () => number): () => number {
 }
 
 /**
- * Folds `word` into the hash `state` through MurmurHash3's 32-bit mix and
- * finalizer.
+ * Folds `word` into the hash `state`, multiplying the two by MurmurHash3's
+ * first block constant and passing the product through its 32-bit finalizer.
  */
 function folded(state: number, word: number): number {
   let mixed = Math.imul(state ^ word, 0xcc9e2d51)
@@ -101,9 +101,9 @@ function folded(state: number, word: number): number {
 
 /**
  * Draws one number in [0, 1) from `seed` and three whole numbers, each folded
- * in turn through MurmurHash3's 32-bit mix and finalizer, so the same four
- * always draw the same number and four differing in one place draw unrelated
- * ones.
+ * in turn through MurmurHash3's first block constant and 32-bit finalizer, so
+ * the same four always draw the same number and four differing in one place
+ * draw unrelated ones.
  */
 export const hashed = (seed: number, first: number, second: number, third: number): number =>
   (folded(folded(folded(folded(0x9e3779b9, seed), first), second), third) >>> 0) / 4294967296

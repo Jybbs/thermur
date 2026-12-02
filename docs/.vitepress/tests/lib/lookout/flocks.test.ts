@@ -26,6 +26,14 @@ describe('played', () => {
     expect(flight.count).toBe(30)
   })
 
+  it('flies the flock in the page from the plan’s seed, whatever its size', async () => {
+    const flight = await played(30, null)
+    const twin   = new Flying(30, model.plan.seed)
+    flight.play(1)
+    twin.play(1)
+    expect([...flight.positions]).toEqual([...twin.positions])
+  })
+
   it('asks the served address for the flight of the size given and replays it', async () => {
     const fetched = vi.fn<(address: string) => Promise<Response>>(() =>
       Promise.resolve(Response.json({ drones: 1, frame_s: 0.5, positions: [1, 2, 3], velocities: [0, 0, 0] }))

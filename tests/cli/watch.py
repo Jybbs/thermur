@@ -87,7 +87,8 @@ def test_a_flight_is_flown_from_one_seed_and_laid_out_flat(graph: list[Graph]):
     rounded to the centimeter, beside the size and the seconds between two
     frames.
     """
-    start = Graph(settings=Settings())
+    plan  = Settings().plan.changed(spacing_m=30.0)
+    start = Graph(settings=Settings(plan=plan))
 
     assert loads(watch.flown(8, start)) == {
         "drones"     : 8,
