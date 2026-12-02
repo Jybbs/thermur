@@ -81,7 +81,11 @@ export async function strayFragments(guides: string[], metaUrl: string): Promise
         : token.type === 'footnote_ref' ? String(token.meta.id + 1) : '').join(''),
       slugify       : githubSlug
     },
-    attrs  : false
+    attrs  : false,
+    config : md => {
+      md.inline.ruler.disable('footnoteInline')
+    },
+    emoji  : { shortcuts: {} }
   })
   const parse = (file: string): Tokens =>
     markdown.parse(fs.readFileSync(path.join(root, file), 'utf8'), {})
