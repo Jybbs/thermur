@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { FLIGHT } from '../../../lib/front/flock.ts'
+import { HOT }    from '../../../lib/front/heat.ts'
 import { Fire }   from '../../../lib/roost/fire.ts'
 
 const fire = new Fire()
@@ -36,8 +37,8 @@ describe('felt', () => {
     expect(fire.felt(1)).toBe(1)
   })
 
-  it('reaches 0.71 halfway between the two heats on a square-root scale', () => {
-    expect(fire.felt(Math.sqrt(FLIGHT.faint * 0.42))).toBeCloseTo(Math.SQRT1_2, 6)
+  it('reaches 0.71 at the geometric mean of the two heats, halfway along their logarithms', () => {
+    expect(fire.felt(Math.sqrt(FLIGHT.faint * HOT.full))).toBeCloseTo(Math.SQRT1_2, 6)
   })
 
   it('rises with the heat between', () => {

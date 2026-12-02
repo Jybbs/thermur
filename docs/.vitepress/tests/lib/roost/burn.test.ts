@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 
+import { Tones }         from '../../../lib/canvas/tones.ts'
+import { channels }      from '../../../lib/common.ts'
 import { BANDS }         from '../../../lib/roost/burn.ts'
 import { Fire }          from '../../../lib/roost/fire.ts'
 import { Player }        from '../../../lib/roost/player.ts'
 import type { Scene }    from '../../../lib/roost/scene.ts'
+import { visible }       from '../../../lib/threat/shades.ts'
 import { browser }       from '../../common/browser.ts'
 import { geometry }      from '../../common/front.ts'
 
@@ -48,8 +51,10 @@ describe('tone', () => {
 
   it('draws the harder pushed drones in a deeper tone than the lightly pushed', () => {
     const { player } = drawn(200, 'dark')
-    const tones = new Set(Array.from({ length: player.flight.count }, (_, index) => BANDS.tone(player, index, 'dark')).filter(Boolean))
-    expect(tones.size).toBeGreaterThan(1)
+    const hot    = channels(visible(new Tones().heat, 'dark').at(-1)!)
+    const off    = (tone: string): number => Math.hypot(...channels(tone).map((value, k) => value - hot[k]!))
+    const pushed = Array.from({ length: player.flight.count }, (_, index) => BANDS.tone(player, index, 'dark')).filter(tone => tone !== undefined)
+    expect(off(pushed[0]!)).toBeLessThan(off(pushed.at(-1)!))
   })
 
   it('reddens a drone the heat pushes, a color apiece by scheme', () => {

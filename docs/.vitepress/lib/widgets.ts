@@ -27,6 +27,7 @@ const MARKERS: Readonly<Record<string, string>> = {
   'credits'      : '<CreditsSection>\n',
   'crop'         : FOLD,
   'faces'        : `<IdentityFaces />\n${FOLD}`,
+  'flight'       : '<RoostView />\n',
   'heat'         : `<IdentityHeat />\n${FOLD}`,
   'kept'         : '<CropKept />\n',
   'marks'        : `<IdentityMarks />\n${FOLD}`,
@@ -35,7 +36,6 @@ const MARKERS: Readonly<Record<string, string>> = {
   'pieces'       : `<KitCatalog :readers="$frontmatter.kit" />\n${FOLD}`,
   'polarization' : '<RulesSpacing />\n',
   'reach'        : '<RulesReach />\n',
-  'flight'       : '<RoostView />\n',
   'threat'       : `<ThreatFront />\n${FOLD}`
 }
 

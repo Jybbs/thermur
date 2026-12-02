@@ -781,10 +781,13 @@ class RecordingCheck(Check):
     """
 
     SOURCES: ClassVar[tuple[str, ...]] = (
-        "docs/.vitepress/lib/front/composite.ts", "docs/.vitepress/lib/front/flock.ts",
+        "docs/.vitepress/lib/common.ts", "docs/.vitepress/lib/front/composite.ts",
+        "docs/.vitepress/lib/front/curve.ts", "docs/.vitepress/lib/front/flock.ts",
         "docs/.vitepress/lib/front/heat.ts", "docs/.vitepress/lib/front/launch.ts",
         "docs/.vitepress/lib/front/radio.ts", "docs/.vitepress/lib/front/slots.ts",
+        "docs/.vitepress/lib/identity.ts",
         "docs/.vitepress/lib/rendered/composite.json",
+        "docs/.vitepress/lib/rendered/identity.json",
         "docs/.vitepress/lib/rendered/threat.json",
         "docs/.vitepress/lib/roost/*.ts",
         "docs/.vitepress/lib/threat/front.ts",

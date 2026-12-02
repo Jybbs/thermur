@@ -27,9 +27,9 @@ export class Fire {
 
   /**
    * Reads how far the heat pushes a drone, from zero, below the least heat that
-   * pushes one, to one, at full strength, on a square-root scale of the heat
-   * between them, since most of the air a drone flies through holds well
-   * under a hundredth of the anomaly.
+   * pushes one, to one, at full strength, as the square root of the heat's
+   * place between them on a logarithmic scale, since most of the air a drone
+   * flies through holds well under a hundredth of the anomaly.
    */
   felt(share: number): number {
     if (share <= FLIGHT.faint) return 0
