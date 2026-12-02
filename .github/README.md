@@ -457,7 +457,7 @@ Each operation runs as a mise task, and the tasks that run the formatter and pyt
 | `mise cite` | Prints the footnote definition of each study whose key it is given, out of `docs/pages/references.bib`, for pasting into an issue, a pull request, or a comment |
 | `mise press` | Builds the docs site into `docs/.vitepress/dist`, failing on a link between pages that leads nowhere |
 | `mise serve` | Serves the docs site, reloading a page as it is edited |
-| `mise links` | Checks every link, asset, and heading fragment in the built site, the README, and the contributor guide offline through lychee |
+| `mise links` | Checks every link, asset, and heading fragment in the built site, the README, and the contributor guide offline, holding each guide's fragments to the headings GitHub writes |
 | `mise lint` | Lints the site's TypeScript through Oxlint |
 | `mise typecheck` | Type-checks the site's TypeScript through `tsc` |
 | `mise cruft` | Reports every unused file, export, and dependency in the site, and every import cycle, through knip |
