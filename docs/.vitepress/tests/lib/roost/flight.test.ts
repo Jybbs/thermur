@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest'
 
 import { Flight, PLAN, flight } from '../../../lib/roost/flight.ts'
 
+/**
+ * Reads the distance between two places.
+ */
+const apart = (a: number[], b: number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)
+
+/**
+ * Reads the mean, over the drones of frame `frame`, of the distance from each
+ * to its nearest neighbor.
+ */
+function nearestMean(places: Float32Array, count: number, frame: number): number {
+  const at   = (index: number): number[] => Array.from(places.subarray((frame * count + index) * 3, (frame * count + index) * 3 + 3))
+  const near = (index: number): number => Array.from({ length: count }, (_, other) => apart(at(index), at(other))).toSorted((a, b) => a - b)[1]!
+  return Array.from({ length: count }, (_, index) => near(index)).reduce((sum, d) => sum + d, 0) / count
+}
+
 describe('Flight', () => {
   const flown = new Flight()
   flown.fly(10)
@@ -20,6 +35,10 @@ describe('Flight', () => {
   it('settles the followed place onto the ringed drone', () => {
     const at = flown.led * 3
     expect(Math.abs(flown.followed[0]! - flown.places[at]!)).toBeLessThan(1e-3)
+  })
+
+  it('launches the flock nearly aligned, its polarization above nine tenths', () => {
+    expect(flown.polarization[0]).toBeGreaterThan(0.9)
   })
 
   it('keeps polarization a share of one and spacing within a roost’s width', () => {
@@ -51,5 +70,13 @@ describe('Flight', () => {
 describe('flight', () => {
   it('is the one flight, however often it is read', () => {
     expect(flight()).toBe(flight())
+  })
+})
+
+describe('spacing', () => {
+  it('keeps the mean distance from each drone to its nearest', () => {
+    const flown = new Flight()
+    flown.fly(10)
+    expect(flown.spacing[10]).toBeCloseTo(nearestMean(flown.places, flown.count, 10), 2)
   })
 })

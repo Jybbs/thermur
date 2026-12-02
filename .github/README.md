@@ -5,6 +5,7 @@
 ### *Teaching Drone Flocks to See Fire Like Starlings See Hawks*
 
 [![Python 3.15+](https://img.shields.io/badge/python-3.15+-995500?style=for-the-badge)](https://www.python.org/downloads/)
+[![Docs: thermur.fyi](https://img.shields.io/badge/docs-thermur.fyi-995500?style=for-the-badge)](https://thermur.fyi/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-995500?style=for-the-badge)](../LICENSE)
 
 </div>

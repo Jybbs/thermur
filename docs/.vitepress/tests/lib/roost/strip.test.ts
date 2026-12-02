@@ -26,6 +26,10 @@ describe('READINGS', () => {
     expect(READINGS.map(({ write }) => write(12.345))).toEqual(['12.35', '12.3 m', '12 m'])
   })
 
+  it('holds the height against the height the flight flies the roost at', () => {
+    expect(READINGS[2]!.band[0]).toBe(flight().roost.height_m)
+  })
+
   it('reads each row of the flight the player holds', () => {
     const player = new Player(flight())
     expect(READINGS.map(({ of }) => of(player))).toEqual([

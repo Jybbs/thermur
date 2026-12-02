@@ -1,6 +1,7 @@
 import type { Geometry, Part } from '../canvas/part.ts'
 import type { Tones }          from '../canvas/tones.ts'
 import { seriesOf }            from '../identity.ts'
+import model                   from '../rendered/composite.json' with { type: 'json' }
 import { FRAMES, PLAN }        from './flight.ts'
 import type { Player }         from './player.ts'
 
@@ -44,9 +45,9 @@ export const READINGS: readonly Reading[] = [
     write   : value => `${value.toFixed(1)} m`
   },
   {
-    against : 'Roost 100 m',
-    band    : [100, 100],
-    legend  : 'Roost 100 m, lowest to highest in gray',
+    against : `Roost ${model.roost.height_m} m`,
+    band    : [model.roost.height_m, model.roost.height_m],
+    legend  : `Roost ${model.roost.height_m} m, lowest to highest in gray`,
     edges   : player => [player.flight.low, player.flight.high],
     name    : 'Height',
     of      : player => player.flight.height,

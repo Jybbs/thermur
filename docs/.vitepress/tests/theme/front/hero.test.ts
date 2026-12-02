@@ -3,8 +3,12 @@ import { mount }              from '@vue/test-utils'
 import { expect, it, vi }     from 'vitest'
 import { defineComponent, h } from 'vue'
 
+import { MIXES } from '../../../lib/identity.ts'
 import source    from '../../../lib/rendered/identity.json' with { type: 'json' }
 import FrontHero from '../../../theme/front/hero.ts'
+import sheet     from '../../../theme/styles/front/hero.css?raw'
+
+import { declared } from '../../common/sheets.ts'
 
 vi.mock('vitepress/theme-without-fonts', () => ({
   VPImage: defineComponent({
@@ -23,4 +27,9 @@ it('sets the wordmark in each scheme as the page’s heading over the tagline', 
     'data-light' : `/${source.marks.wordmark.light}`
   })
   expect(hero.find('p').text()).toBe(source.tagline.text)
+})
+
+it('sets the front page’s tagline at its own share of the ink, in the light scheme alone', () => {
+  expect(MIXES['--th-tagline-front']).toEqual({ kind: 'text', role: 'ink', share: source.tagline.front })
+  expect(declared('color', ':root:not(.dark) .front-hero-tagline', sheet)).toBe('var(--th-tagline-front)')
 })

@@ -20,6 +20,12 @@ const SCALE   = 0.75
 const MOST = 600
 
 /**
+ * The page frames each kept frame is stepped through, so no step runs past the
+ * twentieth of a second the stage counts a frame as at most.
+ */
+const STEPS = 2
+
+/**
  * The files the recording is made from, as globs under the docs folder, whose
  * hashes the stamp beside the recordings holds.
  */
@@ -154,7 +160,7 @@ async function capture(page: Page, rect: Rect, frames: Uint8Array[] = [], fallen
   if ((low && veil > 0.999) || frames.length >= MOST) return frames
   const { data } = await page.send('Page.captureScreenshot', { clip: { ...rect, scale: SCALE }, format: 'webp', quality: QUALITY })
   frames.push(Buffer.from(data, 'base64'))
-  await page.value(`window.__advance(${1000 / FPS})`)
+  await page.value(`for (let k = 0; k < ${STEPS}; k++) window.__advance(${1000 / FPS / STEPS})`)
   return capture(page, rect, frames, low)
 }
 
