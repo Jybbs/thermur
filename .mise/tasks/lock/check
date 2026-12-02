@@ -12,7 +12,7 @@ report=$(MISE_LOCKED_SCOPES=project mise install --dry-run --force --locked 2>&1
 }
 bun install --cwd docs --dry-run --frozen-lockfile >/dev/null
 age=$(release_age)
-pins=$(mise ls --no-header --project | awk '{ print $1 "@" $2 }')
+pins=$(COLUMNS= mise ls --no-header --project | awk '{ print $1 "@" $2 }')
 unlisted=0
 for pin in $pins; do
   tool=${pin%@*}

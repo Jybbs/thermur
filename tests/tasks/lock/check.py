@@ -54,6 +54,8 @@ def test_a_current_lock_passes(
     and `mise ls-remote` lists the version each pin names, while the task
     prints nothing and leaves `.mise/mise.lock` the file it found.
     """
+    manifest = lock_copy / "pyproject.toml"
+    manifest.write_text(sub(r'"P7D"', '"P3D"', manifest.read_text()))
     monkeypatch.setenv("MISE_LOCKED_SCOPES", "global")
     lock = lock_copy / LOCK
     held = (lock.read_bytes(), lock.stat().st_ino)
@@ -74,7 +76,7 @@ def test_a_current_lock_passes(
         [
             "mise lock --check", "mise install --dry-run --force --locked",
             "mise ls --no-header --project",
-            f"mise ls-remote -q {AGE} uv"
+            "mise ls-remote -q --minimum-release-age 259200s uv"
         ]
     )
 
@@ -329,12 +331,12 @@ def test_each_pin_inside_the_release_age_window_fails_naming_it(
 ):
     """
     Asserts that the real `mise`, with `pyproject.toml` declaring an
-    `exclude-newer` window of ten years, which holds back every release each
-    pinned version follows, fails the task on the committed lockfile, naming
-    each pin.
+    `exclude-newer` window of one year, which holds back each pinned version
+    while leaving an older release of each tool listed, fails the task on
+    the committed lockfile, naming each pin.
     """
     pyproject = lock_copy / "pyproject.toml"
-    pyproject.write_text(sub(r'"P7D"', '"P3650D"', pyproject.read_text()))
+    pyproject.write_text(sub(r'"P7D"', '"P365D"', pyproject.read_text()))
     monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(lock_copy))
 
     result = run_lock(lock_copy)
