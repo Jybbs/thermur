@@ -10,6 +10,7 @@ import type { Playing } from './flight.ts'
 export class Flying implements Playing {
   readonly count      : number
   readonly positions  : Float64Array
+  readonly reach      : number
   readonly velocities : Float64Array
   #clock              = 0
   readonly #flown     : Flown
@@ -20,6 +21,7 @@ export class Flying implements Playing {
     this.#flown     = new Flown(count, seed)
     this.#still     = new Float64Array(count * 3)
     this.positions  = this.#flown.composite.positions
+    this.reach      = 3 * this.#flown.composite.model.plan.spacing_m
     this.velocities = this.#flown.composite.velocities
     this.#flown.launch()
   }

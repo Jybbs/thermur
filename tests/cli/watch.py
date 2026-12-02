@@ -92,6 +92,7 @@ def test_a_flight_is_flown_from_one_seed_and_laid_out_flat(graph: list[Graph]):
     assert loads(watch.flown(8, start)) == {
         "drones"     : 8,
         "frame_s"    : start.settings.plan.frame_s,
+        "spacing_m"  : start.settings.plan.spacing_m,
         "positions"  : [round(k / 500, 2) for k in range(48)],
         "velocities" : [-round(k / 500, 2) for k in range(48)]
     }
@@ -107,8 +108,8 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
     """
     Asserts that the server answers `/flight` with the flight of the size
     its `drones` names as JSON, a 400 where `drones` names no positive whole
-    number, a file of the site with that file, and a page's address without
-    its `.html` with that page.
+    number or a flock the plan refuses, a file of the site with that file,
+    and a page's address without its `.html` with that page.
     """
     (tmp_path / "methods").mkdir()
     (tmp_path / "methods/lookout.html").write_text("<p>Lookout</p>")
@@ -133,7 +134,9 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
     assert [graph_.settings.plan.drones for graph_ in graph] == [9]
     assert all(
         answer(f"/flight{query}")[0].startswith(b"HTTP/1.0 400")
-        for query in ("", "?drones=", "?drones=0", "?drones=many", "?drones=-3")
+        for query in (
+            "", "?drones=", "?drones=0", "?drones=many", "?drones=-3", "?drones=3"
+        )
     )
     assert len(graph) == 1
     assert page[0].startswith(b"HTTP/1.0 200") and page[1] == b"<p>Lookout</p>"

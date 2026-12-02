@@ -1,7 +1,6 @@
 import type { Geometry, Part } from '../canvas/part.ts'
 import type { Tones }          from '../canvas/tones.ts'
 import { lerp }                from '../common.ts'
-import source                  from '../rendered/composite.json' with { type: 'json' }
 import type { Playing }        from './flight.ts'
 import { Measures }            from './measures.ts'
 
@@ -26,12 +25,6 @@ export interface Readout {
 export const VIEW = { dot: 2, fill: 0.8, glide: 2, read: 0.25, spread: 3 } as const
 
 /**
- * The longest hop two drones of one group sit apart by, three of the plan's
- * spacings as the package's `Flight.grouped` sets it.
- */
-const REACH = 3 * source.plan.spacing_m
-
-/**
  * The flight a Lookout plays from the side, east across and height up, its view
  * gliding to keep the flock's middle at the middle of the drawing and its
  * spread inside it, every drone drawn as one dot in the scheme's ink. Beside
@@ -52,7 +45,7 @@ export class Lookout implements Part {
     this.#playing  = playing
     this.#readout  = readout
     this.#tones    = tones
-    this.#measures = new Measures(playing.count, REACH)
+    this.#measures = new Measures(playing.count, playing.reach)
   }
 
   /**
@@ -106,7 +99,7 @@ export class Lookout implements Part {
    */
   play(playing: Playing, g: Pick<Geometry, 'h' | 'w'>): void {
     this.#playing  = playing
-    this.#measures = new Measures(playing.count, REACH)
+    this.#measures = new Measures(playing.count, playing.reach)
     this.#since    = Infinity
     this.fit(g)
   }

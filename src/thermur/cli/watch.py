@@ -10,6 +10,7 @@ from http.server  import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from json         import dumps
 from numpy        import around, asarray
 from pathlib      import Path
+from pydantic     import ValidationError
 from typing       import Annotated
 from urllib.parse import parse_qs, urlsplit
 from webbrowser   import open as browse
@@ -31,8 +32,8 @@ class Watching(SimpleHTTPRequestHandler):
     def do_GET(self):
         """
         Answers `/flight` with the flight its `drones` names, or a 400 where
-        it names no positive whole number, and every other path with the
-        site's file there.
+        it names no positive whole number or a flock the plan refuses, and
+        every other path with the site's file there.
         """
         address = urlsplit(self.path)
         if address.path != "/flight":
@@ -42,7 +43,11 @@ class Watching(SimpleHTTPRequestHandler):
         if not drones.isdecimal() or int(drones) < 1:
             self.send_error(400, "`drones` must name a positive whole number")
             return
-        body = flown(int(drones), self.graph)
+        try:
+            body = flown(int(drones), self.graph)
+        except ValidationError as error:
+            self.send_error(400, error.errors()[0]["msg"])
+            return
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -63,8 +68,9 @@ def flown(drones: int, graph: Graph) -> bytes:
     """
     Flies one flight of `drones` drones from the plan's seed through
     `graph`, laid out as the Lookout replays it: the flock's size, the
-    seconds between two frames, and each frame's positions and velocities in
-    turn, flat and rounded to the centimeter.
+    seconds between two frames, the launch spacing in meters, and each
+    frame's positions and velocities in turn, flat and rounded to the
+    centimeter.
 
     Args:
         drones: The flock's size.
@@ -80,8 +86,9 @@ def flown(drones: int, graph: Graph) -> bytes:
     ).compute("frames")["frames"]
     return dumps(
         {
-            "drones"  : drones,
-            "frame_s" : plan.frame_s,
+            "drones"    : drones,
+            "frame_s"   : plan.frame_s,
+            "spacing_m" : plan.spacing_m,
             **{
                 name: around(asarray(frames[name][0], dtype=float), 2).ravel().tolist()
                 for name in ("positions", "velocities")

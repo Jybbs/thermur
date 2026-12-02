@@ -1,11 +1,14 @@
 /**
  * A flight the Lookout plays: its drones' positions and velocities, each
  * drone's east, north, and height at three places of each in meters, and the
- * time it has flown, moved on by `play`.
+ * time it has flown, moved on by `play`. Its `reach` is the longest hop two
+ * drones of one group sit apart by, three of the flight's launch spacings as
+ * the package's `Flight.grouped` sets it.
  */
 export interface Playing {
   readonly count      : number
   readonly positions  : ArrayLike<number>
+  readonly reach      : number
   readonly seconds    : number
   readonly velocities : ArrayLike<number>
   play : (dt: number) => void
@@ -20,5 +23,6 @@ export interface Watched {
   drones     : number
   frame_s    : number
   positions  : readonly number[]
+  spacing_m  : number
   velocities : readonly number[]
 }

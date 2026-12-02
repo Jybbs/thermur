@@ -8,16 +8,17 @@ import { geometry }                    from '../../common/front.ts'
 import { readouts }                    from '../../common/lookout.ts'
 
 /**
- * A flight of two drones standing still at `positions`, its clock moved on by
- * `play`.
+ * A flight of the drones standing still at `positions`, groups of them
+ * reaching `reach` meters, its clock moved on by `play`.
  */
-function standing(positions: number[]): Playing {
+function standing(positions: number[], reach = 45): Playing {
   const flight = {
     count      : positions.length / 3,
     play       : (dt: number) => {
       flight.seconds += dt
     },
     positions,
+    reach,
     seconds    : 0,
     velocities : positions.map((_, at) => Number(at % 3 === 0))
   }
@@ -45,7 +46,21 @@ function painted(lookout: Lookout): [number, number][] {
   return dots
 }
 
+/**
+ * Reads the groups two drones 45.5 meters apart split into where a group's
+ * hops reach `reach` meters.
+ */
+function grouped(reach: number): string | null {
+  const readout = readouts()
+  new Lookout(standing([0, 0, 100, 45.5, 0, 100], reach), readout, new Tones()).fit({ h: 200, w: 400 })
+  return readout.groups.textContent
+}
+
 describe('Lookout', () => {
+  it('groups the drones within the reach the flight sets and splits those beyond it', () => {
+    expect([45, 46].map(reach => grouped(reach))).toEqual(['2', '1'])
+  })
+
   it('counts the groups of a flight of another size played in its place', () => {
     const readout = readouts()
     const lookout = new Lookout(standing([0, 0, 100, 500, 0, 100, 1000, 0, 100]), readout, new Tones())
