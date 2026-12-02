@@ -15,6 +15,7 @@ describe('Flying', () => {
       flown.advance(new Float64Array(120))
     }
     expect(flying.count).toBe(40)
+    expect(flying.reach).toBe(3 * model.plan.spacing_m)
     expect([...flying.positions]).toEqual([...flown.composite.positions])
     expect(flying.seconds).toBeCloseTo(flown.seconds, 9)
   })

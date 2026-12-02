@@ -16,8 +16,9 @@ export interface Playing {
 
 /**
  * The frames of one flight the package flew through its graph, as `thermur
- * watch` serves them: the flock's size, the seconds between two frames, and
- * each frame's positions and velocities in turn, laid out as one flock's are.
+ * watch` serves them: the flock's size, the seconds between two frames, the
+ * launch spacing in meters, and each frame's positions and velocities in turn,
+ * laid out as one flock's are.
  */
 export interface Watched {
   drones     : number

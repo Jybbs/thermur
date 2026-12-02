@@ -61,12 +61,12 @@ describe('Lookout', () => {
     expect([45, 46].map(reach => grouped(reach))).toEqual(['2', '1'])
   })
 
-  it('counts the groups of a flight of another size played in its place', () => {
+  it('counts the groups of a flight of another size and reach played in its place', () => {
     const readout = readouts()
     const lookout = new Lookout(standing([0, 0, 100, 500, 0, 100, 1000, 0, 100]), readout, new Tones())
     lookout.fit({ h: 200, w: 400 })
-    lookout.play(standing([0, 0, 100, 10, 0, 100, 20, 0, 100, 30, 0, 100, 900, 0, 100]), { h: 200, w: 400 })
-    expect(readout.groups.textContent).toBe('2')
+    lookout.play(standing([0, 0, 100, 10, 0, 100, 20, 0, 100, 30, 0, 100, 900, 0, 100], 870), { h: 200, w: 400 })
+    expect(readout.groups.textContent).toBe('1')
   })
 
   it('reads the drone count, the time, the polarization, and the groups on its fit', () => {
