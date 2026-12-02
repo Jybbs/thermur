@@ -647,8 +647,8 @@ def test_unit_divides_by_length_and_holds_a_zero_vector(
 def test_exciting_the_flock_sets_off_a_drone_hearing_a_firing_neighbor():
     """
     Asserts that a resting drone hearing a firing neighbor over the radio,
-    under a branching that sets it off for certain, fires, while the firing neighbor counts down by the step and the noise
-    slot's state holds.
+    under a branching that sets it off for certain, fires, while the firing
+    neighbor counts down by the step and the noise slot's state holds.
     """
     built = composite(escape=Excitable(branching=1.0, firing_s=0.5, refractory_s=1.0))
     flock = flock_of(

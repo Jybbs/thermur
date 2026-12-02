@@ -450,7 +450,7 @@ def alarmed(
     )
 
 
-def alerted(alertness: float, offsets: list[list[float]], heard: list[float]) -> Array:
+def alerted(alertness: float, heard: list[float], offsets: list[list[float]]) -> Array:
     """
     Calls the escape on a drone flying east at 10 m/s holding `alertness`,
     in every state, among neighbors at `offsets` reporting the alertness
@@ -1207,7 +1207,7 @@ def test_an_excitable_escape_turns_down_its_neighbors_alertness_in_every_state(
     alertness, whatever its state, and not at all at zero alertness.
     """
     assert_allclose(
-        alerted(alertness, PLANE, [0.5 - 0.1 * offset[1] for offset in PLANE]),
+        alerted(alertness, [0.5 - 0.1 * offset[1] for offset in PLANE], PLANE),
         (0.0, expected, 0.0),
         atol = 1e-4
     )
@@ -1231,7 +1231,7 @@ def test_an_excitable_escape_turns_no_drone_whose_neighbors_span_no_plane(
     Asserts that a drone hearing fewer than three neighbors, or neighbors
     whose offsets lie on one point or one line, adds no turn.
     """
-    assert_allclose(alerted(1.0, offsets, [0.9, 0.7, 0.5, 0.3]), 0.0, atol=1e-6)
+    assert_allclose(alerted(1.0, [0.9, 0.7, 0.5, 0.3], offsets), 0.0, atol=1e-6)
 
 
 @mark.parametrize(
