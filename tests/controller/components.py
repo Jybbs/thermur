@@ -1149,6 +1149,9 @@ Seven neighbors 10 m east of the drone, a meter apart.
 
 
 PLANE = [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0]]
+"""
+Four neighbors a meter from the drone to each side, spanning a plane.
+"""
 
 
 def test_an_inertial_spin_holds_at_the_spin_its_pull_sets():
@@ -1169,11 +1172,6 @@ def test_an_inertial_spin_holds_at_the_spin_its_pull_sets():
 
     assert_allclose(spun, 0.0, atol=1e-6)
     assert_allclose(turned, across(pull, view.velocity), atol=1e-6)
-
-
-"""
-Four neighbors a meter from the drone to each side, spanning a plane.
-"""
 
 
 def test_an_inertial_spin_relaxes_its_spin_at_the_friction_over_the_inertia():
@@ -1209,6 +1207,38 @@ def test_an_excitable_escape_turns_down_its_neighbors_alertness_in_every_state(
     assert_allclose(
         alerted(alertness, [0.5 - 0.1 * offset[1] for offset in PLANE], PLANE),
         (0.0, expected, 0.0),
+        atol = 1e-4
+    )
+
+@mark.parametrize(
+    ("heard", "offsets"),
+    [
+        param(
+            [0.5 - 0.1 * (x + y) for x, y, _ in PLANE],
+            PLANE,
+            id = "falling-toward-the-northeast"
+        ),
+        param(
+            [0.36, 0.36, 0.32, 0.32],
+            [[0.0, 12.0, 0.0], [2.0, 12.0, 0.0], [0.0, 14.0, 0.0], [2.0, 14.0, 0.0]],
+            id = "every-neighbor-to-the-north"
+        )
+    ]
+)
+def test_an_excitable_escape_turns_down_the_fitted_plane_at_its_full_rate(
+    heard   : list[float],
+    offsets : list[list[float]]
+):
+    """
+    Asserts that a fully alert drone flying east turns left at the full
+    rate, half a turn within `firing_s`, where its neighbors' alertness
+    falls toward the northeast, and where every neighbor it hears lies to
+    its north and reports alertness falling northward, a case in which a
+    plane fitted with no intercept turns it right.
+    """
+    assert_allclose(
+        alerted(1.0, heard, offsets),
+        (0.0, pi * 10.0 / 0.5, 0.0),
         atol = 1e-4
     )
 

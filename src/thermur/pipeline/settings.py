@@ -73,8 +73,8 @@ class Settings(
 
     escape: Excitable = Excitable()
     """
-    The turn or climb a drone fires away from the fire, or copies from its
-    neighbors.
+    The excitable states a drone moves through near the fire, and the turn it
+    takes down the alertness its neighbors report.
     """
 
     heading: Consensus = Consensus()

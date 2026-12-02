@@ -75,8 +75,8 @@ class Alarm(IntEnum):
 class Flock(Module):
     """
     The state of every drone, each array laid out as `(..., n_drones, 3)`,
-    or `(..., n_drones, 3)` for `alarms`, so a property reads one flock, a
-    flight's frames, or a batch of seeds alike.
+    so a property reads one flock, a flight's frames, or a batch of seeds
+    alike.
     """
 
     alarms: Array
@@ -995,8 +995,8 @@ class Composite(Module):
 
     escape: Escape
     """
-    The turn or climb a drone fires away from the fire, or copies from its
-    neighbors.
+    The excitable states a drone moves through near the fire, and the turn it
+    takes down the alertness its neighbors report.
     """
 
     heading: Heading
