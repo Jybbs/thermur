@@ -56,28 +56,35 @@ function grouped(reach: number): string | null {
   return readout.groups.textContent
 }
 
+/**
+ * Fits a Lookout of `flight` to a drawing 400 by 200 pixels, with the readout
+ * it writes into.
+ */
+function fitted(flight: Playing): { lookout: Lookout, readout: Readout } {
+  const readout = readouts()
+  const lookout = new Lookout(flight, readout, new Tones())
+  lookout.fit({ h: 200, w: 400 })
+  return { lookout, readout }
+}
+
 describe('Lookout', () => {
   it('groups the drones within the reach the flight sets and splits those beyond it', () => {
     expect([45, 46].map(reach => grouped(reach))).toEqual(['2', '1'])
   })
 
   it('counts the groups of a flight of another size and reach played in its place', () => {
-    const readout = readouts()
-    const lookout = new Lookout(standing([0, 0, 100, 500, 0, 100, 1000, 0, 100]), readout, new Tones())
-    lookout.fit({ h: 200, w: 400 })
+    const { lookout, readout } = fitted(standing([0, 0, 100, 500, 0, 100, 1000, 0, 100]))
     lookout.play(standing([0, 0, 100, 10, 0, 100, 20, 0, 100, 30, 0, 100, 900, 0, 100], 870), { h: 200, w: 400 })
     expect(readout.groups.textContent).toBe('1')
   })
 
   it('reads the drone count, the time, the polarization, and the groups on its fit', () => {
-    const readout = readouts()
-    new Lookout(standing([0, 0, 100, 10, 0, 100, 500, 0, 100]), readout, new Tones()).fit({ h: 200, w: 400 })
+    const { readout } = fitted(standing([0, 0, 100, 10, 0, 100, 500, 0, 100]))
     expect(read(readout)).toEqual({ drones: '3', groups: '2', polarization: '1.00', time: '0.0 s' })
   })
 
   it('draws every drone as one dot, east across and height up, the flock’s middle at the middle', () => {
-    const lookout = new Lookout(standing([-10, 0, 90, 10, 0, 110]), readouts(), new Tones())
-    lookout.fit({ h: 200, w: 400 })
+    const { lookout } = fitted(standing([-10, 0, 90, 10, 0, 110]))
     const [low, high] = painted(lookout)
     expect(low![0] + high![0]).toBeCloseTo(400, 9)
     expect(low![1] + high![1]).toBeCloseTo(200, 9)
@@ -86,10 +93,8 @@ describe('Lookout', () => {
   })
 
   it('reads again only once the seconds between two readings pass', () => {
-    const readout = readouts()
-    const lookout = new Lookout(standing([0, 0, 100]), readout, new Tones())
-    const g       = geometry({ h: 200, w: 400 })
-    lookout.fit(g)
+    const { lookout, readout } = fitted(standing([0, 0, 100]))
+    const g = geometry({ h: 200, w: 400 })
     lookout.step(VIEW.read / 2, g)
     expect(readout.time.textContent).toBe('0.1 s')
     lookout.step(VIEW.read / 4, g)
@@ -101,8 +106,7 @@ describe('Lookout', () => {
   it('glides its view toward a flock that moved rather than jumping to it', () => {
     const east    = [0, 0, 100, 10, 0, 100]
     const flight  = standing(east)
-    const lookout = new Lookout(flight, readouts(), new Tones())
-    lookout.fit({ h: 200, w: 400 })
+    const { lookout } = fitted(flight)
     const before  = painted(lookout)[0]![0]
     east[0] = 100
     east[3] = 110

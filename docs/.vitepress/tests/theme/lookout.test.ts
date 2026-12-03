@@ -112,18 +112,15 @@ describe('the Lookout under `thermur watch`', () => {
 describe('the Lookout where `thermur watch` refuses a size', () => {
   it('keeps the flight playing and the slider at its size, at the first flight and at a size let go', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
-    const refused = new Set([String(DRONES.value)])
-    vi.stubGlobal('fetch', async (address: string) => {
-      const count = Number(new URL(address, 'http://page').searchParams.get('drones'))
-      return refused.has(String(count)) ? new Response(null, { status: 400 }) : served(count)
-    })
+    const answers = new Map<string, Response>([[`/flight?drones=${DRONES.value}`, new Response(null, { status: 400 })]])
+    vi.stubGlobal('fetch', (address: string) => Promise.resolve(answers.get(address)))
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
     expect(chips(widget)).toEqual(['Drones', 'Time', 'Polarization', 'Groups'])
-    refused.clear()
+    answers.set('/flight?drones=40', served(40))
     await commit(widget, 40)
     expect(chips(widget)[0]).toBe('Drones40')
-    refused.add('20')
+    answers.set('/flight?drones=20', new Response(null, { status: 400 }))
     widget.getComponent(Slider).vm.$emit('change', 20)
     await commit(widget, 20)
     expect(chips(widget)[0]).toBe('Drones40')
