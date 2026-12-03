@@ -98,9 +98,6 @@ describe('Lookout', () => {
     expect(readout.time.textContent).toBe('0.4 s')
   })
 
-})
-
-describe('Lookout', () => {
   it('glides its view toward a flock that moved rather than jumping to it', () => {
     const east    = [0, 0, 100, 10, 0, 100]
     const flight  = standing(east)

@@ -74,7 +74,7 @@ const readout = (boxes: Boxes): Readout => ({
  * polarization, and the number of groups, read as the flight plays. A size let
  * go flies the flight again from the same seed, in the page, or through the
  * package's graph where `thermur watch` opened the page, the size let go last
- * playing however the flights before it finish.
+ * playing however the flights before it finish. A size the package refuses leaves the flight playing, the slider back at its size.
  */
 export default defineComponent({
   name: 'LookoutFlight',
@@ -82,6 +82,7 @@ export default defineComponent({
     const size  = ref<number>(DRONES.value)
     const boxes = { drones: ref<HTMLElement>(), groups: ref<HTMLElement>(), polarization: ref<HTMLElement>(), time: ref<HTMLElement>() }
     let asked   = 0
+    let flown   = DRONES.value
     let drawing: LookoutStage | undefined
     let served: string | null = null
     let show: ((playing: Playing) => void) | null = null
@@ -104,8 +105,14 @@ export default defineComponent({
     const fly   = async (count: number): Promise<void> => {
       const flight  = ++asked
       size.value    = count
-      const playing = await played(count, served)
-      if (flight === asked) show?.(playing)
+      try {
+        const playing = await played(count, served)
+        if (flight !== asked) return
+        flown = count
+        show?.(playing)
+      } catch {
+        if (flight === asked) size.value = flown
+      }
     }
     return () => h('figure', { class: 'lookout' }, [
       bar(size, fly),
