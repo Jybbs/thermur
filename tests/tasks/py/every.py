@@ -78,3 +78,28 @@ def test_each_task_hands_its_program_every_argument(
     ).stdout.splitlines()
 
     assert printed == passed
+
+
+@mark.parametrize("flag", ["--collect-only", "--co"])
+def test_test_runs_on_no_workers_where_it_only_collects(
+    flag         : str,
+    pytestconfig : Config,
+    stand_in     : Callable[[str, str], StandIn]
+):
+    """
+    Asserts that `py:test` puts `--numprocesses=0` before every argument a
+    reader passes with `--collect-only` or `--co`, which leaves syrupy
+    no worker reports to expect.
+    """
+    root = pytestconfig.rootpath
+    stand_in("pytest", 'printf "%s\\n" "$@"')
+
+    printed = run(
+        [root / ".mise/tasks/py/test", "-q", flag],
+        capture_output = True,
+        check          = True,
+        cwd            = root,
+        text           = True
+    ).stdout.splitlines()
+
+    assert printed == ["--numprocesses=0", "-q", flag]
