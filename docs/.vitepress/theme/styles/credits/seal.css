@@ -30,7 +30,7 @@
   text-transform : uppercase;
 }
 
-.credits-dot { fill: var(--th-lead); }
+.credits-dot { fill : var(--th-lead); }
 
 .credits-glow {
   stop-color   : var(--th-heat-2);

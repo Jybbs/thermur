@@ -47,7 +47,7 @@
   white-space : nowrap;
 }
 
-.kit-slider-over { position: absolute; }
+.kit-slider-over { position : absolute; }
 
 .kit-slider-over .kit-slider-control {
   cursor : ew-resize;
