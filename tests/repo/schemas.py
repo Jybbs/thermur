@@ -1596,9 +1596,9 @@ def test_the_window_reads_the_duration_exclude_newer_declares(pytestconfig: Conf
         ".toml",
         (pytestconfig.rootpath / "pyproject.toml").read_text(encoding="utf-8")
     )
-    parsed["tool"]["uv"]["exclude-newer"] = "P3D"
+    parsed["tool"]["uv"]["exclude-newer"] = "P5D"
 
-    assert Manifest.model_validate(parsed).window == timedelta(days=3)
+    assert Manifest.model_validate(parsed).window == timedelta(days=5)
 
 
 def workflow(text: str) -> Workflow:
