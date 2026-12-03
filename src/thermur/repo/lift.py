@@ -509,45 +509,7 @@ class Images(Manager):
     """
 
     @property
-    def images(self) -> dict[tuple[str, str], list[Path]]:
-        """
-        Maps the family and the version of each image a job runs on to every
-        workflow naming it, in path order, leaving out a label holding more
-        than a family and a version, such as one ending on `-arm`.
-        """
-        jobs = self.checkout.jobs
-        return {
-            named.groups(): [
-                *dict.fromkeys(path for path, _, job in jobs if job.image == image)
-            ]
-            for image in dict.fromkeys(job.image for _, _, job in jobs)
-            if (named := fullmatch(self.label, image))
-        }
-
-    @property
-    def lags(self) -> list[Lag]:
-        """
-        Lists each image whose family the README gives a newer version,
-        lifted in every workflow naming it.
-        """
-        newest = self.newest
-        return [
-            Lag.declared(
-                dict.fromkeys(
-                    files,
-                    rf"\bruns-on\s*:\s*(?:&[\w-]+\s+)?{escape(family)}-"
-                ),
-                current = version,
-                newest  = lifted,
-                pin     = family
-            )
-            for (family, version), files in self.images.items()
-            if read_release(lifted := newest.get(family, version))
-            > read_release(version)
-        ]
-
-    @property
-    def newest(self) -> dict[str, str]:
+    def families(self) -> dict[str, str]:
         """
         Reads the newest version of each image family the table in the
         README of `actions/runner-images` gives a `runs-on` label, through
@@ -570,6 +532,44 @@ class Images(Manager):
                 key = lambda label: read_release(label[1])
             )
         )
+
+    @property
+    def images(self) -> dict[tuple[str, str], list[Path]]:
+        """
+        Maps the family and the version of each image a job runs on to every
+        workflow naming it, in path order, leaving out a label holding more
+        than a family and a version, such as one ending on `-arm`.
+        """
+        jobs = self.checkout.jobs
+        return {
+            named.groups(): [
+                *dict.fromkeys(path for path, _, job in jobs if job.image == image)
+            ]
+            for image in dict.fromkeys(job.image for _, _, job in jobs)
+            if (named := fullmatch(self.label, image))
+        }
+
+    @property
+    def lags(self) -> list[Lag]:
+        """
+        Lists each image whose family the README gives a newer version,
+        lifted in every workflow naming it.
+        """
+        newest = self.families
+        return [
+            Lag.declared(
+                dict.fromkeys(
+                    files,
+                    rf"\bruns-on\s*:\s*(?:&[\w-]+\s+)?{escape(family)}-"
+                ),
+                current = version,
+                newest  = lifted,
+                pin     = family
+            )
+            for (family, version), files in self.images.items()
+            if read_release(lifted := newest.get(family, version))
+            > read_release(version)
+        ]
 
 
 class Locked(Manager):
