@@ -12,8 +12,8 @@ then prints, writes, and tries:
 - The releases `Site` reads as exact, and the ranges it leaves alone
 - The folder `Manager.info` runs `bun info` from, and the one `Site` runs
   each other Bun command from
-- The window `[tool.uv]` declares holding the releases `Tools` and
-  `Actions` read, short of a pin a lift moved inside it
+- The window `[tool.uv]` declares holding the releases `Tools`, `Actions`,
+  and `Wrangler` read, short of a pin a lift moved inside it
 - The table the lift prints with each recorded hold's reason, the holds
   and recorded holds naming no row, and the pins it lifts short of both
 - The commands the write runs, and the trial's verdict in a scratch clone
@@ -200,7 +200,7 @@ def test_a_python_lift_within_its_minor_leaves_its_floor(
     answer(
         "mise",
         answers = {
-            '"outdated --bump --json --local"': printed(
+            '"outdated --bump --json --no-global"': printed(
                 value = {"python": {"latest": patch, "requested": python}}
             ),
             '"outdated "*'  : printed({}),
@@ -443,14 +443,16 @@ def test_locked_reads_each_package_the_upgrade_moves(
 ):
     """
     Asserts that `Locked` reports each package the dry run of `uv lock
-    --upgrade` updates, leaving out one it adds, as a package the lift
-    upgrades, beside the earliest upload of its newest release and each
-    advisory a release up to the newest fixes.
+    --upgrade` updates to a newer release, leaving out one it adds and
+    one it moves back to an older release, as a package the lift upgrades,
+    beside the earliest upload of its newest release and each advisory a
+    release up to the newest fixes.
     """
     dry_run = (
         "Resolved 3 packages in 1ms\n"
         "Update alpha v1.0.0 -> v1.1.0\n"
         "Add gamma v1.0.0\n"
+        "Update delta v2.0.0 -> v1.9.0\n"
         "Update beta-pkg v0.9.0 -> v2.0.0"
     )
     alpha = {"name": "alpha", "version": "1.0.0"}
@@ -1228,7 +1230,7 @@ def test_tools_holds_each_tool_and_the_floor_to_the_window(
     answer(
         "mise",
         answers = {
-            '"outdated --bump --json --local"': f"{held} {printed(tools)}",
+            '"outdated --bump --json --no-global"': f"{held} {printed(tools)}",
             f'"outdated --bump --json aqua:jdx/mise@{config.floor}"':
                 f"{held} {printed(floored)}",
             '"ls-remote "*': printed([])
@@ -1328,7 +1330,7 @@ def test_tools_lifts_a_tool_its_configuration_pins_through_a_table(
     answer(
         "mise",
         answers = {
-            '"outdated --bump --json --local"': printed(
+            '"outdated --bump --json --no-global"': printed(
                 value = {"zizmor": {"latest": "9.9.9", "requested": zizmor}}
             ),
             '"outdated "*'  : printed({}),
@@ -1375,7 +1377,7 @@ def test_tools_reads_each_tool_mise_reports_newer_and_the_floor(
         "mise",
         answers = {
             '"tasks "*': f'exec {quote(which("mise"))} "$@"',
-            '"outdated --bump --json --local"': printed(tools),
+            '"outdated --bump --json --no-global"': printed(tools),
             f'"outdated --bump --json aqua:jdx/mise@{config.floor}"': printed(floored),
             f'"ls-remote --json {lychee}@"*'     : printed([{"version": "9.9.9"}]),
             '"ls-remote --json python@"*'        : printed([{"version": "3.99.0"}]),
@@ -1408,34 +1410,40 @@ def test_tools_reads_each_tool_mise_reports_newer_and_the_floor(
     assert ParityCheck(checkout=Checkout(root=checkout.root)).findings == []
 
 
-@mark.parametrize("lifted", [param(True, id="behind"), param(False, id="newest")])
+@mark.parametrize(
+    "lifted",
+    [
+        param(True, id="behind"),
+        param(False, id="newest"),
+        param(None, id="inside the window")
+    ]
+)
 def test_wrangler_reads_the_release_each_step_installs(
     answer   : Callable[..., StandIn],
     checkout : Checkout,
-    lifted   : bool
+    lifted   : bool | None,
+    recent   : str
 ):
     """
-    Asserts that `Wrangler` reports the release a step installs wrangler at
-    through `wranglerVersion` where the `latest` tag of the package names
-    a newer one, beside the date `bun info` gives that release, and that
-    writing its edit lifts the input, whereas a step at the newest release
-    makes no row.
+    Asserts that `Wrangler` reports the release a step installs wrangler
+    at through `wranglerVersion` where `bun info` dates a newer release,
+    short of a prerelease, at least the window `[tool.uv]` declares ago,
+    beside the date it gives that release, and that writing its edit lifts
+    the input, whereas a step at that release, or one whose newer release is
+    inside the window, makes no row.
     """
     pinned = next(
         str(step.inputs["wranglerVersion"])
         for _, step in checkout.steps
         if "wranglerVersion" in step.inputs
     )
-    newest = "99.0.0" if lifted else pinned
-    answer(
-        "bun",
-        answers = {
-            '"info wrangler version"'     : printed(newest),
-            '"info wrangler time --json"' : printed(
-                value = {newest: "2026-10-22T14:43:55.825Z"}
-            )
-        }
-    )
+    aged  = "2026-10-22T14:43:55.825Z"
+    times = {"100.0.0-rc.1": aged, "99.0.0": aged}
+    if lifted is False:
+        times = {"100.0.0-rc.1": aged, pinned: aged}
+    if lifted is None:
+        times = {"99.0.0": recent, pinned: aged}
+    answer("bun", answers={'"info wrangler time --json"': printed(times)})
 
     assert [
         (lag.pin, lag.current, lag.newest, lag.files, lag.published)
@@ -1451,7 +1459,7 @@ def test_wrangler_reads_the_release_each_step_installs(
         if lifted
         else []
     )
-    assert ("wranglerVersion : 99.0.0" in checkout.read(PAGES)) is lifted
+    assert ("wranglerVersion : 99.0.0" in checkout.read(PAGES)) is bool(lifted)
 
 
 def test_wrangler_lifts_a_quoted_release_inside_its_quotes(
@@ -1476,8 +1484,9 @@ def test_wrangler_lifts_a_quoted_release_inside_its_quotes(
     answer(
         "bun",
         answers = {
-            '"info wrangler version"'     : printed("99.0.0"),
-            '"info wrangler time --json"' : printed({})
+            '"info wrangler time --json"': printed(
+                value = {"99.0.0": "2026-10-22T14:43:55.825Z"}
+            )
         }
     )
 
