@@ -7,16 +7,17 @@ pins through the command its source ships, and the lift finds each through
 `Manager.__subclasses__()` rather than through a list kept beside them.
 """
 
-from collections.abc import Collection
-from datetime        import UTC, datetime
-from json            import dumps, loads
-from pathlib         import Path
-from pydantic        import BaseModel, Field
-from re              import escape, findall, fullmatch, search
-from semver          import Version
-from subprocess      import CalledProcessError
-from tempfile        import TemporaryDirectory
-from typing          import ClassVar
+from collections.abc   import Collection
+from datetime          import UTC, datetime
+from json              import dumps, loads
+from packaging.version import parse
+from pathlib           import Path
+from pydantic          import BaseModel, Field
+from re                import escape, findall, fullmatch, search
+from semver            import Version
+from subprocess        import CalledProcessError
+from tempfile          import TemporaryDirectory
+from typing            import ClassVar
 
 from thermur.repo.checkout import Checkout
 from thermur.repo.schemas  import (
@@ -583,8 +584,9 @@ class Locked(Manager):
     @property
     def lags(self) -> list[Lag]:
         """
-        Lists each package the dry run of the upgrade reports moving, beside
-        each advisory `uv audit` reports that the move clears.
+        Lists each package the dry run of the upgrade moves to a newer
+        release, beside each advisory `uv audit` reports that the move
+        clears.
         """
         audit = self.audit()
         moves = findall(
@@ -608,7 +610,7 @@ class Locked(Manager):
                 upgraded   = True
             )
             for name, current, newest in moves
-            if read_release(newest) > read_release(current)
+            if parse(newest) > parse(current)
         ]
 
 

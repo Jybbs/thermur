@@ -443,16 +443,17 @@ def test_locked_reads_each_package_the_upgrade_moves(
 ):
     """
     Asserts that `Locked` reports each package the dry run of `uv lock
-    --upgrade` updates to a newer release, leaving out one it adds and
-    one it moves back to an older release, as a package the lift upgrades,
-    beside the earliest upload of its newest release and each advisory a
-    release up to the newest fixes.
+    --upgrade` updates to a newer release, a post release included, leaving
+    out one it adds and one it moves back to an older release, as a package
+    the lift upgrades, beside the earliest upload of its newest release and
+    each advisory a release up to the newest fixes.
     """
     dry_run = (
         "Resolved 3 packages in 1ms\n"
         "Update alpha v1.0.0 -> v1.1.0\n"
         "Add gamma v1.0.0\n"
         "Update delta v2.0.0 -> v1.9.0\n"
+        "Update eps v1.0.0 -> v1.0.0.post1\n"
         "Update beta-pkg v0.9.0 -> v2.0.0"
     )
     alpha = {"name": "alpha", "version": "1.0.0"}
@@ -465,7 +466,8 @@ def test_locked_reads_each_package_the_upgrade_moves(
     tree = {
         "resolution": {
             "a" : package("alpha", uploaded="2026-10-07T00:00:00Z", version="1.1.0"),
-            "b" : package("beta-pkg", uploaded="2026-10-09T00:00:00Z", version="2.0.0")
+            "b" : package("beta-pkg", uploaded="2026-10-09T00:00:00Z", version="2.0.0"),
+            "e" : package("eps", uploaded="2026-10-11T00:00:00Z", version="1.0.0.post1")
         }
     }
     answer(
@@ -485,6 +487,13 @@ def test_locked_reads_each_package_the_upgrade_moves(
             pin        = "alpha",
             published  = datetime(2026, 10, 7, tzinfo=UTC),
             upgraded   = True
+        ),
+        Lag(
+            current   = "1.0.0",
+            newest    = "1.0.0.post1",
+            pin       = "eps",
+            published = datetime(2026, 10, 11, tzinfo=UTC),
+            upgraded  = True
         ),
         Lag(
             current   = "0.9.0",
@@ -1415,13 +1424,14 @@ def test_tools_reads_each_tool_mise_reports_newer_and_the_floor(
     [
         param(True, id="behind"),
         param(False, id="newest"),
-        param(None, id="inside the window")
+        param(None, id="inside the window"),
+        param("ahead", id="ahead of the window")
     ]
 )
 def test_wrangler_reads_the_release_each_step_installs(
     answer   : Callable[..., StandIn],
     checkout : Checkout,
-    lifted   : bool | None,
+    lifted   : bool | str | None,
     recent   : str
 ):
     """
@@ -1430,7 +1440,8 @@ def test_wrangler_reads_the_release_each_step_installs(
     short of a prerelease, at least the window `[tool.uv]` declares ago,
     beside the date it gives that release, and that writing its edit lifts
     the input, whereas a step at that release, or one whose newer release is
-    inside the window, makes no row.
+    inside the window, or a step at a release newer than the newest outside
+    it, makes no row.
     """
     pinned = next(
         str(step.inputs["wranglerVersion"])
@@ -1443,6 +1454,8 @@ def test_wrangler_reads_the_release_each_step_installs(
         times = {"100.0.0-rc.1": aged, pinned: aged}
     if lifted is None:
         times = {"99.0.0": recent, pinned: aged}
+    if lifted == "ahead":
+        times = {"1.0.0": aged, pinned: recent}
     answer("bun", answers={'"info wrangler time --json"': printed(times)})
 
     assert [
@@ -1456,10 +1469,10 @@ def test_wrangler_reads_the_release_each_step_installs(
                 datetime(2026, 10, 22, 14, 43, 55, 825000, tzinfo=UTC)
             )
         ]
-        if lifted
+        if lifted is True
         else []
     )
-    assert ("wranglerVersion : 99.0.0" in checkout.read(PAGES)) is bool(lifted)
+    assert ("wranglerVersion : 99.0.0" in checkout.read(PAGES)) is (lifted is True)
 
 
 def test_wrangler_lifts_a_quoted_release_inside_its_quotes(
