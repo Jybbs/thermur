@@ -400,10 +400,14 @@ def test_images_reports_no_row_for_a_label_holding_more_than_a_family_and_a_vers
 ):
     """
     Asserts that `Images` reports no row where every job runs on a label
-    carrying a suffix past its version, such as one ending on `-arm`, even
-    where the README gives that label's family a newer version.
+    carrying a suffix past its version, such as one ending on `-arm`,
+    even where the README gives that label's family a newer version. The
+    case fails where the copy holds no workflow, so it cannot pass without
+    reading a label.
     """
-    for path in checkout.glob(".github/workflows/*.y*ml"):
+    assert checkout.workflows
+
+    for path in checkout.workflows:
         edit(
             checkout,
             str(path),
@@ -1325,8 +1329,11 @@ def test_an_action_whose_repository_publishes_no_release_makes_no_row(
     Asserts that an action whose repository `gh` lists no release for makes
     no row without reading its tags, which a stand-in `git` failing every
     call stops, whereas a failure of `gh` raises rather than leaving the
-    action out of the table unreported.
+    action out of the table unreported. The case fails where the copy holds
+    no workflow.
     """
+    assert checkout.workflows
+
     answer("gh", answers={"*": answered})
     answer("git", answers={"*": "exit 1"})
 
@@ -1348,7 +1355,7 @@ def test_tools_lifts_a_tool_its_configuration_pins_through_a_table(
         checkout,
         str(CONFIG),
         new = f'zizmor = {{ os = ["linux"], version = "{zizmor}" }}',
-        old = f'zizmor                    = "{zizmor}"'
+        old = f'zizmor = "{zizmor}"'
     )
     answer(
         "mise",
@@ -1377,14 +1384,14 @@ def test_tools_reads_each_tool_mise_reports_newer_and_the_floor(
     Asserts that `Tools` reports each tool `mise outdated --bump` names
     beside the date `mise ls-remote` gives its newest release, or none,
     then the floor under the name `mise`, and that writing its edits lifts
-    each pin, one under a quoted key and the `required-version` restating
-    the `uv` pin among them. A `python` lift to another minor moves the
-    `requires-python` floor, each restatement `repo:audit` holds to it, and
-    each task script's own floor with it, leaving the audit clean.
+    each pin, the `required-version` restating the `uv` pin among them. A
+    `python` lift to another minor moves the `requires-python` floor, each
+    restatement `repo:audit` holds to it, and each task script's own floor
+    with it, leaving the audit clean.
     """
     config = checkout.config
     pinned = from_toml(checkout.read(CONFIG))["tools"]
-    lychee = "aqua:lycheeverse/lychee"
+    lychee = "lychee"
     tools  = {
         "python" : {"latest": "3.99.0", "requested": pinned["python"]},
         "uv"     : {"latest": "9.0.0", "requested": config.uv},

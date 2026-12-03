@@ -7,9 +7,9 @@
   padding       : 1.125rem;
 }
 
-.identity-panel [data-face] { transition: opacity calc(var(--th-settle) * 1.5) var(--th-settle-curve); }
+.identity-panel [data-face] { transition : opacity calc(var(--th-settle) * 1.5) var(--th-settle-curve); }
 
-.identity-panel .identity-dim { opacity: 0.18; }
+.identity-panel .identity-dim { opacity : 0.18; }
 
 .vp-doc .identity-panel .identity-title {
   border         : 0;
@@ -65,7 +65,7 @@
   grid-template-columns : auto 1fr 3.6rem;
 }
 
-.identity-scrub .identity-reading { text-align: right; }
+.identity-scrub .identity-reading { text-align : right; }
 
 .identity-face-list {
   display : grid;
@@ -109,5 +109,5 @@
 }
 
 @media (width < 40rem) {
-  .identity-gauge .identity-reading { font-size: 1.1rem; }
+  .identity-gauge .identity-reading { font-size : 1.1rem; }
 }
