@@ -88,8 +88,8 @@ def test_test_runs_on_no_workers_where_it_only_collects(
 ):
     """
     Asserts that `py:test` puts `--numprocesses=0` before every argument a
-    reader passes with `--collect-only` or `--co`, which leaves syrupy
-    no worker reports to expect.
+    reader passes with `--collect-only` or `--co`, which leaves syrupy no
+    worker reports to expect.
     """
     root = pytestconfig.rootpath
     stand_in("pytest", 'printf "%s\\n" "$@"')
