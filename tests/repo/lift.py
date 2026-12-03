@@ -443,10 +443,11 @@ def test_locked_reads_each_package_the_upgrade_moves(
 ):
     """
     Asserts that `Locked` reports each package the dry run of `uv lock
-    --upgrade` updates to a newer release, a post release included, leaving
-    out one it adds and one it moves back to an older release, as a package
-    the lift upgrades, beside the earliest upload of its newest release and
-    each advisory a release up to the newest fixes.
+    --upgrade` updates to a newer release, a post release and a final
+    release after its prerelease included, leaving out one it adds and
+    one it moves back to an older release, as a package the lift upgrades,
+    beside the earliest upload of its newest release and each advisory a
+    release up to the newest fixes.
     """
     dry_run = (
         "Resolved 3 packages in 1ms\n"
@@ -454,6 +455,7 @@ def test_locked_reads_each_package_the_upgrade_moves(
         "Add gamma v1.0.0\n"
         "Update delta v2.0.0 -> v1.9.0\n"
         "Update eps v1.0.0 -> v1.0.0.post1\n"
+        "Update zeta v3.0.0rc1 -> v3.0.0\n"
         "Update beta-pkg v0.9.0 -> v2.0.0"
     )
     alpha = {"name": "alpha", "version": "1.0.0"}
@@ -467,7 +469,12 @@ def test_locked_reads_each_package_the_upgrade_moves(
         "resolution": {
             "a" : package("alpha", uploaded="2026-10-07T00:00:00Z", version="1.1.0"),
             "b" : package("beta-pkg", uploaded="2026-10-09T00:00:00Z", version="2.0.0"),
-            "e" : package("eps", uploaded="2026-10-11T00:00:00Z", version="1.0.0.post1")
+            "e" : package(
+                name     = "eps",
+                uploaded = "2026-10-11T00:00:00Z",
+                version  = "1.0.0.post1"
+            ),
+            "z" : package("zeta", uploaded="2026-10-12T00:00:00Z", version="3.0.0")
         }
     }
     answer(
@@ -493,6 +500,13 @@ def test_locked_reads_each_package_the_upgrade_moves(
             newest    = "1.0.0.post1",
             pin       = "eps",
             published = datetime(2026, 10, 11, tzinfo=UTC),
+            upgraded  = True
+        ),
+        Lag(
+            current   = "3.0.0rc1",
+            newest    = "3.0.0",
+            pin       = "zeta",
+            published = datetime(2026, 10, 12, tzinfo=UTC),
             upgraded  = True
         ),
         Lag(
