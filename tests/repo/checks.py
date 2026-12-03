@@ -1489,15 +1489,20 @@ def test_a_task_failing_validation_is_named_at_mise_s_severity(checkout: Checkou
     ] == [(path, Level.ERROR)]
 
 
-@mark.parametrize("alias", ["use", "x"], ids=["command", "alias"])
+@mark.parametrize(
+    "alias",
+    ["use", "x", "current", "l"],
+    ids=["command", "alias", "hidden-command", "hidden-alias"]
+)
 def test_a_task_alias_naming_a_command_of_mise_s_own_is_named(
     alias    : str,
     checkout : Checkout
 ):
     """
-    Asserts that a task taking as its alias a command `mise --help` lists,
-    or one of that command's aliases, is named on the file holding the task,
-    while the alias beside it that mise leaves free is not.
+    Asserts that a task taking as its alias a command the `mise usage` spec
+    declares, hidden or not, or one of that command's aliases, is named on
+    the file holding the task, while the alias beside it that mise leaves
+    free is not.
     """
     path = task(
         checkout,
@@ -1792,7 +1797,7 @@ def test_a_toml_task_alias_naming_a_command_of_mise_s_own_is_named_on_its_config
 ):
     """
     Asserts that a task `.mise/config.toml` declares in TOML, taking as its
-    alias a command `mise --help` lists, is named on that configuration.
+    alias a command `mise usage` declares, is named on that configuration.
     """
     append(
         checkout,

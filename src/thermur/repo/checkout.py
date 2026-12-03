@@ -308,25 +308,18 @@ class Checkout(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     @cached_property
     def subcommands(self) -> set[str]:
         """
-        Reads every command and alias `mise --help` lists under `Commands`,
-        each of which `mise <word>` runs ahead of a task aliased the same,
-        joining an alias list the help wraps across lines. The help prints
-        without color at 100 columns, since forced color wraps the heading
-        the read starts from in escape codes and a wider terminal prints
-        mise's logo on the heading's line.
+        Reads every command and alias the usage spec `mise usage` prints
+        declares, hidden ones included, each of which `mise <word>` runs
+        ahead of a task aliased the same. The spec names a command on a
+        `cmd` line at the left margin and its aliases on the `alias` line
+        right below, where `mise --help` leaves out each command marked
+        `hide=#true`.
         """
-        printed = self.run(
-            "env",
-            "NO_COLOR=1",
-            "COLUMNS=100",
-            "mise",
-            "--help",
-            capture = True
-        )
-        listing = printed.stdout.partition("\nCommands:\n")[2].partition("\n\n")[0]
+        spec = self.run("mise", "usage", capture = True).stdout
         return {
-            *findall(r"(?m)^  ([\w-]+)", listing),
-            *findall(r"[\w-]+", " ".join(findall(r"\[aliases:\s([^\]]+)\]", listing)))
+            word
+            for name, aliases in findall(r"(?m)^cmd ([\w-]+).*\n(?:    alias (.*))?", spec)
+            for word in [name, *findall(r"[\w-]+", aliases.replace("hide=#true", ""))]
         }
 
     @cached_property
