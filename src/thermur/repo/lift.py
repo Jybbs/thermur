@@ -7,16 +7,17 @@ pins through the command its source ships, and the lift finds each through
 `Manager.__subclasses__()` rather than through a list kept beside them.
 """
 
-from collections.abc import Collection
-from datetime        import UTC, datetime
-from json            import dumps, loads
-from pathlib         import Path
-from pydantic        import BaseModel, Field
-from re              import escape, findall, fullmatch, search
-from semver          import Version
-from subprocess      import CalledProcessError
-from tempfile        import TemporaryDirectory
-from typing          import ClassVar
+from collections.abc   import Collection
+from datetime          import UTC, datetime
+from json              import dumps, loads
+from packaging.version import parse
+from pathlib           import Path
+from pydantic          import BaseModel, Field
+from re                import escape, findall, fullmatch, search
+from semver            import Version
+from subprocess        import CalledProcessError
+from tempfile          import TemporaryDirectory
+from typing            import ClassVar
 
 from thermur.repo.checkout import Checkout
 from thermur.repo.schemas  import (
@@ -262,11 +263,25 @@ class Manager(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             folder = self.checkout.package.folder
         )
 
-    def latest(self, name: str) -> str:
+    def newest(self, name: str) -> str | None:
         """
-        Reads the release the `latest` tag of the npm package `name` names.
+        Reads the newest release of the npm package `name`, short of a
+        prerelease, that `bun info` dates at least the window `[tool.uv]`
+        declares ago, the release `bun outdated` reports under the window.
         """
-        return self.info(name, "version").strip()
+        return max(
+            (
+                version
+                for version, published in loads(
+                    self.info(name, "time", "--json")
+                ).items()
+                if Version.is_valid(version)
+                and not Version.parse(version).prerelease
+                and self.aged(published)
+            ),
+            default = None,
+            key     = Version.parse
+        )
 
     def published(self, name: str, version: str) -> str | None:
         """
@@ -495,45 +510,7 @@ class Images(Manager):
     """
 
     @property
-    def images(self) -> dict[tuple[str, str], list[Path]]:
-        """
-        Maps the family and the version of each image a job runs on to every
-        workflow naming it, in path order, leaving out a label holding more
-        than a family and a version, such as one ending on `-arm`.
-        """
-        jobs = self.checkout.jobs
-        return {
-            named.groups(): [
-                *dict.fromkeys(path for path, _, job in jobs if job.image == image)
-            ]
-            for image in dict.fromkeys(job.image for _, _, job in jobs)
-            if (named := fullmatch(self.label, image))
-        }
-
-    @property
-    def lags(self) -> list[Lag]:
-        """
-        Lists each image whose family the README gives a newer version,
-        lifted in every workflow naming it.
-        """
-        newest = self.newest
-        return [
-            Lag.declared(
-                dict.fromkeys(
-                    files,
-                    rf"\bruns-on\s*:\s*(?:&[\w-]+\s+)?{escape(family)}-"
-                ),
-                current = version,
-                newest  = lifted,
-                pin     = family
-            )
-            for (family, version), files in self.images.items()
-            if read_release(lifted := newest.get(family, version))
-            > read_release(version)
-        ]
-
-    @property
-    def newest(self) -> dict[str, str]:
+    def families(self) -> dict[str, str]:
         """
         Reads the newest version of each image family the table in the
         README of `actions/runner-images` gives a `runs-on` label, through
@@ -557,19 +534,59 @@ class Images(Manager):
             )
         )
 
+    @property
+    def images(self) -> dict[tuple[str, str], list[Path]]:
+        """
+        Maps the family and the version of each image a job runs on to every
+        workflow naming it, in path order, leaving out a label holding more
+        than a family and a version, such as one ending on `-arm`.
+        """
+        jobs = self.checkout.jobs
+        return {
+            named.groups(): [
+                *dict.fromkeys(path for path, _, job in jobs if job.image == image)
+            ]
+            for image in dict.fromkeys(job.image for _, _, job in jobs)
+            if (named := fullmatch(self.label, image))
+        }
+
+    @property
+    def lags(self) -> list[Lag]:
+        """
+        Lists each image whose family the README gives a newer version,
+        lifted in every workflow naming it.
+        """
+        newest = self.families
+        return [
+            Lag.declared(
+                dict.fromkeys(
+                    files,
+                    rf"\bruns-on\s*:\s*(?:&[\w-]+\s+)?{escape(family)}-"
+                ),
+                current = version,
+                newest  = lifted,
+                pin     = family
+            )
+            for (family, version), files in self.images.items()
+            if read_release(lifted := newest.get(family, version))
+            > read_release(version)
+        ]
+
 
 class Locked(Manager):
     """
     uv, reporting each package `uv.lock` resolves that `uv lock --upgrade`
-    moves, so a row names only a release the resolver reaches under every
-    constraint the tree carries.
+    moves to a newer release, so a row names only a release the resolver
+    reaches under every constraint the tree carries and the window, and a
+    move back to a release older than the pin makes no row.
     """
 
     @property
     def lags(self) -> list[Lag]:
         """
-        Lists each package the dry run of the upgrade reports moving, beside
-        each advisory `uv audit` reports that the move clears.
+        Lists each package the dry run of the upgrade moves to a newer
+        release, beside each advisory `uv audit` reports that the move
+        clears.
         """
         audit = self.audit()
         moves = findall(
@@ -593,6 +610,7 @@ class Locked(Manager):
                 upgraded   = True
             )
             for name, current, newest in moves
+            if parse(newest) > parse(current)
         ]
 
 
@@ -795,26 +813,6 @@ class Site(Manager):
             )
         }
 
-    def newest(self, name: str) -> str | None:
-        """
-        Reads the newest release of the npm package `name`, short of a
-        prerelease, that `bun info` dates at least the window `[tool.uv]`
-        declares ago, the release `bun outdated` reports under the window.
-        """
-        return max(
-            (
-                version
-                for version, published in loads(
-                    self.info(name, "time", "--json")
-                ).items()
-                if Version.is_valid(version)
-                and not Version.parse(version).prerelease
-                and self.aged(published)
-            ),
-            default = None,
-            key     = Version.parse
-        )
-
 
 class Tools(Manager):
     """
@@ -872,7 +870,7 @@ class Tools(Manager):
                     pin       = name,
                     published = self.released(name, tool["latest"])
                 )
-                for name, tool in self.outdated("--local").items()
+                for name, tool in self.outdated("--no-global").items()
             ),
             *(
                 Lag.declared(
@@ -966,26 +964,27 @@ class Tools(Manager):
 
 class Wrangler(Manager):
     """
-    Bun, reporting the release of wrangler each step installs through the
-    `wranglerVersion` input of `cloudflare/wrangler-action`, against the
-    release the `latest` tag of the `wrangler` package names.
+    Bun, reporting the release of wrangler each step installs through
+    the `wranglerVersion` input of `cloudflare/wrangler-action`, against
+    the newest release of the `wrangler` package older than the window
+    `[tool.uv]` declares.
     """
 
     @property
     def lags(self) -> list[Lag]:
         """
-        Lists each release of wrangler a step names short of the newest,
-        lifted in every file naming it.
+        Lists each release of wrangler a step names short of the newest
+        older than the window, lifted in every file naming it, and none
+        where every release is inside the window or at or behind the pin.
         """
         pinned = [
             (path, str(version))
             for path, step in self.checkout.steps
             if (version := step.inputs.get("wranglerVersion")) is not None
         ]
-        if not pinned:
+        if not pinned or not (newest := self.newest("wrangler")):
             return []
 
-        newest = self.latest("wrangler")
         return [
             Lag.declared(
                 dict.fromkeys(
@@ -998,5 +997,5 @@ class Wrangler(Manager):
                 published = self.published("wrangler", newest)
             )
             for current in dict.fromkeys(named for _, named in pinned)
-            if current != newest
+            if read_release(newest) > read_release(current)
         ]
