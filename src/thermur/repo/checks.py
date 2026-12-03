@@ -77,13 +77,14 @@ class Check(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
 class AliasCheck(Check):
     """
     No task the checkout declares takes an alias naming a command or an
-    alias `mise --help` lists, since `mise <alias>` runs mise's command
-    ahead of the task and `mise tasks validate` reports no such collision.
+    alias `mise usage` declares, hidden or not, since `mise <alias>` runs
+    mise's command ahead of the task and `mise tasks validate` reports no
+    such collision.
     """
 
     def scan(self) -> Iterator[Finding]:
         """
-        Names each alias a task declares that `mise --help` lists, on the
+        Names each alias a task declares that `mise usage` declares, on the
         file holding or declaring the task.
         """
         for task in self.checkout.tasks:
