@@ -16,6 +16,7 @@ from shutil              import copystat
 from thermur.docs.outputs  import Outputs
 from thermur.repo.checkout import Checkout
 from thermur.repo.checks   import (
+    AliasCheck,
     AnchorCheck,
     BinCheck,
     Check,
@@ -113,8 +114,8 @@ def test_a_check_declaring_nothing_makes_no_finding(checked: Checkout):
         ),
         param(
             ".mise/config.toml",
-            'python                    = "{python}"',
-            'python                    = "3.99.0"',
+            'python = "{python}"',
+            'python = "3.99.0"',
             "The minor of the `python` pin in `.mise/config.toml` reads `3.99`, "
             f"where {FLOOR}",
             id = "mise-python"
@@ -661,8 +662,8 @@ def test_a_hatchling_pin_in_another_spelling_passes(
         ),
         param(
             ".mise/config.toml",
-            'python                    = "{python}"',
-            'python                    = "3"',
+            'python = "{python}"',
+            'python = "3"',
             [
                 "`tools.python` in `.mise/config.toml`: Value error, names no major "
                 "and minor version"
@@ -1480,12 +1481,53 @@ def test_a_task_failing_validation_is_named_at_mise_s_severity(checkout: Checkou
     an alias two tasks share, is named on the file holding the task at the
     severity mise reports.
     """
-    path = task(checkout, "py/sweep", f'{SHELL}#MISE alias = "audit"\ntrue\n')
+    path = task(checkout, "py/sweep", f'{SHELL}#MISE alias = "inspect"\ntrue\n')
 
     assert [
         (finding.file, finding.level)
         for finding in TaskCheck(checkout=checkout).findings
     ] == [(path, Level.ERROR)]
+
+
+@mark.parametrize("alias", ["use", "x"], ids=["command", "alias"])
+def test_a_task_alias_naming_a_command_of_mise_s_own_is_named(
+    alias    : str,
+    checkout : Checkout
+):
+    """
+    Asserts that a task taking as its alias a command `mise --help` lists,
+    or one of that command's aliases, is named on the file holding the task,
+    while the alias beside it that mise leaves free is not.
+    """
+    path = task(
+        checkout,
+        "py/sweep",
+        f'{SHELL}#MISE alias = ["sweep", "{alias}"]\ntrue\n'
+    )
+
+    assert AliasCheck(checkout=checkout).findings == [
+        Finding(
+            file    = path,
+            message = f"`py:sweep` takes the alias `{alias}`, a command of mise's own "
+            f"that `mise {alias}` runs in place of the task"
+        )
+    ]
+
+
+def test_a_template_opening_on_no_front_matter_is_named(checkout: Checkout):
+    """
+    Asserts that a Markdown template opening on no front matter is named on
+    its file rather than read as naming no label.
+    """
+    edit(checkout, ".github/ISSUE_TEMPLATE/bug.md", new="", old="---\n")
+
+    assert LabelCheck(checkout=checkout).findings == [
+        Finding(
+            file    = Path(".github/ISSUE_TEMPLATE/bug.md"),
+            message = "`.github/ISSUE_TEMPLATE/bug.md`: Value error, opens on no "
+            "front matter"
+        )
+    ]
 
 
 @mark.parametrize(
@@ -1745,19 +1787,21 @@ def test_a_moved_manifest_declaration_names_every_copy(
     ]
 
 
-def test_a_template_opening_on_no_front_matter_is_named(checkout: Checkout):
+def test_a_toml_task_alias_naming_a_command_of_mise_s_own_is_named_on_its_configuration(
+    checkout: Checkout
+):
     """
-    Asserts that a Markdown template opening on no front matter is named on
-    its file rather than read as naming no label.
+    Asserts that a task `.mise/config.toml` declares in TOML, taking as its
+    alias a command `mise --help` lists, is named on that configuration.
     """
-    edit(checkout, ".github/ISSUE_TEMPLATE/bug.md", new="", old="---\n")
+    append(
+        checkout,
+        ".mise/config.toml",
+        '\n[tasks."py:sweep"]\nalias = "use"\nrun = "true"\n'
+    )
 
-    assert LabelCheck(checkout=checkout).findings == [
-        Finding(
-            file    = Path(".github/ISSUE_TEMPLATE/bug.md"),
-            message = "`.github/ISSUE_TEMPLATE/bug.md`: Value error, opens on no "
-            "front matter"
-        )
+    assert [finding.file for finding in AliasCheck(checkout=checkout).findings] == [
+        Path(".mise/config.toml")
     ]
 
 
