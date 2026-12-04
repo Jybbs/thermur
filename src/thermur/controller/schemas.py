@@ -667,7 +667,7 @@ class Observation(Module):
             flock: The state each drone senses.
             inbox: The states each drone last heard of each sender its table
                    holds.
-            t: The time, in seconds since the simulation started.
+            t: The time, in seconds since the flight started.
 
         Returns:
             The observation of the flock, one row per drone.
