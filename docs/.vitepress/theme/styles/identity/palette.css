@@ -1,12 +1,12 @@
-.identity-axis { stroke: color-mix(in oklab, var(--th-ink) 30%, transparent); }
+.identity-axis { stroke : color-mix(in oklab, var(--th-ink) 30%, transparent); }
 
-.identity-level line { stroke-dasharray: 4 4; }
+.identity-level line { stroke-dasharray : 4 4; }
 
-.identity-level-edge { stroke-width: 3.2; }
+.identity-level-edge { stroke-width : 3.2; }
 
-.identity-level-line { stroke-width: 1.2; }
+.identity-level-line { stroke-width : 1.2; }
 
-.identity-level-swatch { stroke-width: 1; }
+.identity-level-swatch { stroke-width : 1; }
 
 .identity-line {
   fill              : none;
@@ -17,7 +17,7 @@
   transition        : stroke-dashoffset calc(var(--th-settle) * 3) var(--th-settle-curve);
 }
 
-.identity-line[data-shown='false'] { stroke-dashoffset: 1; }
+.identity-line[data-shown='false'] { stroke-dashoffset : 1; }
 
 .identity-series-list {
   display               : grid;
@@ -38,9 +38,9 @@
   padding : 0.25rem;
 }
 
-.identity-switch[aria-checked='false'] .identity-spark { opacity: 0.45; }
+.identity-switch[aria-checked='false'] .identity-spark { opacity : 0.45; }
 
-.identity-switch .identity-caps { white-space: nowrap; }
+.identity-switch .identity-caps { white-space : nowrap; }
 
 .identity-spark {
   height     : 1.25rem;
@@ -58,4 +58,4 @@
   padding : 0.125rem 0.25rem 0.375rem;
 }
 
-.identity-series:hover { box-shadow: inset 0 0 0 1px var(--th-lead); }
+.identity-series:hover { box-shadow : inset 0 0 0 1px var(--th-lead); }
