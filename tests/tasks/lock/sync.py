@@ -96,3 +96,28 @@ def test_the_sync_fails_on_a_window_bun_cannot_be_given_before_locking(
         "only when written as whole days, P<days>D",
         []
     )
+
+
+def test_the_sync_passes_bun_the_window_in_whole_seconds(
+    lock_copy : Path,
+    stand_in  : Callable[[str, str], StandIn]
+):
+    """
+    Asserts that `lock:sync`, under an `exclude-newer` window of `P5D` in
+    place of the committed one, passes Bun a minimum release age of `432000`
+    seconds.
+    """
+    manifest = lock_copy / "pyproject.toml"
+    manifest.write_text(
+        sub(r'(?m)^(exclude-newer\s*=\s*)".*"$', r'\1"P5D"', manifest.read_text())
+    )
+    programs = {
+        program: stand_in(program, "exit 0") for program in ("bun", "mise", "uv")
+    }
+
+    result = run_lock(lock_copy, "sync")
+
+    assert result.returncode == 0, result.stderr
+    assert programs["bun"].commands == [
+        "bun install --cwd docs --lockfile-only --minimum-release-age=432000"
+    ]
