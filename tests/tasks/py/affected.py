@@ -70,6 +70,12 @@ def branch(tmp_path: Path) -> Checkout:
             id = "source-data-staged"
         ),
         param({"uv.lock": "main"}, "--testmon-forceselect", id="main-only"),
+        param({"uv.lock": "upstream"}, "--testmon-forceselect", id="upstream-only"),
+        param(
+            {"uv.lock": "upstream", "tests/flock.py": "commit"},
+            "--testmon-forceselect",
+            id = "upstream-beside-python"
+        ),
         param({".cache/testmon/data": "tree"}, "--testmon-forceselect", id="ignored"),
         param({"uv.lock": "commit"}, "--testmon-noselect", id="lockfile"),
         param(
@@ -107,15 +113,21 @@ def test_the_affected_tests_select_unless_a_shared_input_changed(
         if where == "moved":
             git(branch, "mv", path, f"{path}.moved")
             continue
-        if where == "main":
+        if where in {"main", "upstream"}:
             git(branch, "switch", "--quiet", "main")
         (branch.root / path).parent.mkdir(exist_ok=True, parents=True)
         (branch.root / path).write_text("changed", encoding="utf-8")
         if where != "tree":
             git(branch, "add", "--all")
-        if where in {"commit", "main"}:
+        if where in {"commit", "main", "upstream"}:
             git(branch, "commit", "--message=Change", "--quiet")
-        if where == "main":
+        if where == "upstream":
+            git(branch, "remote", "add", "origin", ".")
+            git(branch, "update-ref", "refs/remotes/origin/main", "HEAD")
+            git(branch, "config", "branch.main.remote", "origin")
+            git(branch, "config", "branch.main.merge", "refs/heads/main")
+            git(branch, "update-ref", "refs/heads/main", "HEAD~")
+        if where in {"main", "upstream"}:
             git(branch, "switch", "--quiet", "change")
 
     printed = run(

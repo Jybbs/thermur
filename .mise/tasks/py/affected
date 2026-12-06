@@ -1,12 +1,13 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "affected"
-#MISE description = "Run the tests testmon selects for the changes since the merge base with `main`, each test recorded as reading the Python it ran and the tracked text files with an extension it opened in its own process, or the whole suite where `uv.lock`, `pyproject.toml`, or a file under `.mise` changed or a file other than Python was added or renamed, passing any further arguments to `pytest`"
+#MISE description = "Run the tests testmon selects for the changes since the merge base with `main`'s upstream (`main` where it tracks none), each test recorded as reading the Python it ran and the tracked text files with an extension it opened in its own process, or the whole suite where `uv.lock`, `pyproject.toml`, or a file under `.mise` changed or a file other than Python was added or renamed, passing any further arguments to `pytest`"
 
+base=$(git rev-parse --abbrev-ref main@{upstream} 2>/dev/null || echo main)
 shared=(uv.lock pyproject.toml .mise)
 other=(':/' ':(top,exclude)*.py')
 changed=$(
-  git diff --merge-base --name-only main -- "${shared[@]}" &&
-    git diff --diff-filter=A --merge-base --name-only --no-renames main \
+  git diff --merge-base --name-only "$base" -- "${shared[@]}" &&
+    git diff --diff-filter=A --merge-base --name-only --no-renames "$base" \
       -- "${other[@]}" &&
     git ls-files --exclude-standard --others -- "${shared[@]}" &&
     git ls-files --exclude-standard --others -- "${other[@]}"

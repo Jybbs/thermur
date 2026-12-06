@@ -63,3 +63,30 @@ def test_the_affected_site_tests_run_whole_where_a_file_other_than_python_was_de
         git(Checkout(root=site.parent), "mv", deleted, moved)
 
     assert run_site(site, pytestconfig, "affected").stdout.splitlines() == passed
+
+
+def test_the_affected_site_tests_diff_from_the_upstream_of_main(
+    pytestconfig : Config,
+    site         : Path
+):
+    """
+    Asserts that `site:affected` takes Vitest's `--changed` from the
+    upstream of `main` and runs no whole suite for a page deleted there
+    that the local `main`, which only a pull moves, still holds.
+    """
+    repository = Checkout(root=site.parent)
+    git(repository, "switch", "--create", "change", "--quiet")
+    git(repository, "switch", "--quiet", "main")
+    git(repository, "rm", "--quiet", "docs/pages/index.md")
+    git(repository, "commit", "--message=Delete", "--quiet")
+    git(repository, "remote", "add", "origin", ".")
+    git(repository, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(repository, "config", "branch.main.remote", "origin")
+    git(repository, "config", "branch.main.merge", "refs/heads/main")
+    git(repository, "update-ref", "refs/heads/main", "HEAD~")
+    git(repository, "switch", "--quiet", "change")
+
+    assert run_site(site, pytestconfig, "affected").stdout.splitlines() == [
+        "vitest", "run", "--changed", "origin/main",
+        "--config", ".vitepress/config/vitest.config.ts", "--marker"
+    ]
