@@ -1492,7 +1492,7 @@ def test_a_task_failing_validation_is_named_at_mise_s_severity(checkout: Checkou
 @mark.parametrize(
     "alias",
     ["use", "x", "current", "l"],
-    ids=["command", "alias", "hidden-command", "hidden-alias"]
+    ids = ["command", "alias", "hidden-command", "hidden-alias"]
 )
 def test_a_task_alias_naming_a_command_of_mise_s_own_is_named(
     alias    : str,

@@ -315,10 +315,12 @@ class Checkout(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         right below, where `mise --help` leaves out each command marked
         `hide=#true`.
         """
-        spec = self.run("mise", "usage", capture = True).stdout
         return {
             word
-            for name, aliases in findall(r"(?m)^cmd ([\w-]+).*\n(?:    alias (.*))?", spec)
+            for name, aliases in findall(
+                r"(?m)^cmd ([\w-]+).*\n(?:    alias (.*))?",
+                self.run("mise", "usage", capture = True).stdout
+            )
             for word in [name, *findall(r"[\w-]+", aliases.replace("hide=#true", ""))]
         }
 

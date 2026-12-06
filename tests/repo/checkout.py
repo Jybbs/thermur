@@ -270,16 +270,16 @@ def test_subcommands_reads_each_command_and_alias_the_usage_spec_declares(
         'flag "-n --dry-run" hide=#true\n'
         '    alias "--no-timing" hide=#true\n'
         'cmd backends help="Manage backends" {\n'
-        '    alias b backend backend-list\n'
-        '    cmd ls {\n'
-        '        alias list\n'
-        '    }\n'
-        '}\n'
+        "    alias b backend backend-list\n"
+        "    cmd ls {\n"
+        "        alias list\n"
+        "    }\n"
+        "}\n"
         'cmd current hide=#true help="Show versions" {\n'
-        '}\n'
+        "}\n"
         'cmd local hide=#true help="Set versions" {\n'
-        '    alias l hide=#true\n'
-        '}\n'
+        "    alias l hide=#true\n"
+        "}\n"
     )
     monkeypatch.setattr(
         Checkout,
