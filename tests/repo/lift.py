@@ -64,16 +64,6 @@ pytestmark = mark.reads(*DECLARED)
 
 
 @fixture
-def age(seconds: int) -> str:
-    """
-    Writes the `--minimum-release-age` flag, in whole seconds, that holds
-    a Bun resolve to releases older than the window the copy's `[tool.uv]`
-    declares.
-    """
-    return f"--minimum-release-age={seconds}"
-
-
-@fixture
 def answer(stand_in: Callable[[str, str], StandIn]) -> Callable[..., StandIn]:
     """
     Writes stand-in programs that answer by their arguments.
@@ -595,7 +585,6 @@ def test_scripts_reads_each_exact_pin_a_task_script_declares(
 
 
 def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
-    age      : str,
     answer   : Callable[..., StandIn],
     checkout : Checkout
 ):
@@ -629,7 +618,7 @@ def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
     answer(
         "bun",
         answers = {
-            f'"outdated --filter=* {age}"': printed(
+            f'"outdated --filter=*"': printed(
                 value = "| Package | Current | Update | Latest | Workspace |\n"
                 "|---------|---------|--------|--------|-----------|\n"
                 f"| @zag-js/select | {zag} | 9.9.9 | 9.9.9 | @thermur/kit |\n"
@@ -664,7 +653,6 @@ def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
 
 
 def test_site_makes_one_row_for_each_release_a_workspace_pins_a_package_at(
-    age      : str,
     answer   : Callable[..., StandIn],
     checkout : Checkout
 ):
@@ -682,7 +670,7 @@ def test_site_makes_one_row_for_each_release_a_workspace_pins_a_package_at(
     answer(
         "bun",
         answers = {
-            f'"outdated --filter=* {age}"': printed(
+            f'"outdated --filter=*"': printed(
                 value = "| Package | Current | Update | Latest | Workspace |\n"
                 "|---------|---------|--------|--------|-----------|\n"
                 f"| vue (dev) | {vue} | {vue} | 9.9.9 | thermur |\n"
@@ -736,7 +724,6 @@ def test_site_reads_only_an_exact_release_as_a_pin(exact: bool, version: str):
 )
 def test_site_reads_each_package_bun_outdated_lists(
     after    : dict,
-    age      : str,
     answer   : Callable[..., StandIn],
     audited  : dict,
     checkout : Checkout,
@@ -771,11 +758,11 @@ def test_site_reads_each_package_bun_outdated_lists(
     bun    = answer(
         "bun",
         answers = {
-            f'"outdated --filter=* {age}"': printed(table),
+            f'"outdated --filter=*"': printed(table),
             '"info "*'       : printed(times),
             '"audit --json"' : f'case "$PWD" in */thermur-*) {lifted} && '
             f"{printed(after)} || {printed(audited)} ;; *) {printed(audited)} ;; esac",
-            f'"install --lockfile-only {age}"': "test -f kit/package.json"
+            f'"install --lockfile-only"': "test -f kit/package.json"
         }
     )
 
@@ -790,11 +777,10 @@ def test_site_reads_each_package_bun_outdated_lists(
         ("vitest", "9.0.0", datetime(2026, 10, 1, tzinfo=UTC), ()),
         ("vue", "9.9.9", datetime(2026, 10, 13, tzinfo=UTC), ())
     ]
-    assert (f"bun install --lockfile-only {age}" in bun.commands) is bool(audited)
+    assert (f"bun install --lockfile-only" in bun.commands) is bool(audited)
 
 
 def test_site_reads_each_release_overrides_holds_a_package_to(
-    age      : str,
     answer   : Callable[..., StandIn],
     checkout : Checkout,
     recent   : str
@@ -847,7 +833,7 @@ def test_site_reads_each_release_overrides_holds_a_package_to(
     answer(
         "bun",
         answers = {
-            f'"outdated --filter=* {age}"' : printed(
+            f'"outdated --filter=*"' : printed(
                 value = "| Package | Current | Update | Latest |\n"
                 "|---------|---------|--------|--------|\n"
                 f"| vue (dev) | {vue} | {vue} | 9.9.9 |"
@@ -882,7 +868,6 @@ def test_site_reads_each_release_overrides_holds_a_package_to(
 
 
 def test_site_runs_each_bun_command_from_the_folder_holding_the_site_s_manifest(
-    age      : str,
     answer   : Callable[..., StandIn],
     checkout : Checkout
 ):
@@ -909,11 +894,11 @@ def test_site_runs_each_bun_command_from_the_folder_holding_the_site_s_manifest(
     answer(
         "bun",
         answers = {
-            f'"outdated --filter=* {age}"': f"{here} {printed(table)}",
+            f'"outdated --filter=*"': f"{here} {printed(table)}",
             '"info "*'       : printed({"0.99.0": NOW.isoformat()}),
             '"audit --json"' : f"{here} {lifted} && {printed({})} "
             f"|| {printed(ADVISED)}",
-            f'"install --lockfile-only {age}"': here
+            f'"install --lockfile-only"': here
         }
     )
 
@@ -1233,21 +1218,17 @@ def test_the_table_lists_each_lag_or_says_none_lags(checkout: Checkout):
 
 def test_tools_holds_each_tool_and_the_floor_to_the_window(
     answer   : Callable[..., StandIn],
-    checkout : Checkout,
-    seconds  : int
+    checkout : Checkout
 ):
     """
-    Asserts that `Tools` asks `mise outdated` under `minimum_release_age`
-    set to the window `[tool.uv]` declares, in seconds, through a stand-in
-    `mise` failing under any other, and reports only a tool whose newest
-    release under the window is ahead of its pin. mise also lists a tool
+    Asserts that `Tools` reports only a tool whose newest release
+    `mise outdated` lists under the window is ahead of its pin. mise also lists a tool
     and the floor it finds no installed release of at the pin itself or at
     a release behind it, as a pin a lift moved inside the window is, and
     neither makes a row.
     """
     config = checkout.config
     pinned = from_toml(checkout.read(CONFIG))["tools"]
-    held   = f'test "$MISE_MINIMUM_RELEASE_AGE" = {seconds}s || exit 1;'
     tools  = {
         "bun"    : {"latest": pinned["bun"], "requested": pinned["bun"]},
         "uv"     : {"latest": "9.0.0", "requested": config.uv},
@@ -1257,9 +1238,9 @@ def test_tools_holds_each_tool_and_the_floor_to_the_window(
     answer(
         "mise",
         answers = {
-            '"outdated --bump --json --no-global"': f"{held} {printed(tools)}",
+            '"outdated --bump --json --no-global"': printed(tools),
             f'"outdated --bump --json aqua:jdx/mise@{config.floor}"':
-                f"{held} {printed(floored)}",
+                printed(floored),
             '"ls-remote "*': printed([])
         }
     )

@@ -205,15 +205,6 @@ class Manager(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         """
         return []
 
-    @property
-    def seconds(self) -> int:
-        """
-        Reads the window `[tool.uv]` declares in whole seconds, the unit
-        Bun's `--minimum-release-age` takes and mise's `minimum_release_age`
-        reads under an `s`.
-        """
-        return int(self.checkout.manifest.window.total_seconds())
-
     def aged(self, published: str) -> bool:
         """
         Reads whether a release published at the instant `published` names
@@ -675,15 +666,6 @@ class Site(Manager):
     """
 
     @property
-    def age(self) -> str:
-        """
-        Writes the `--minimum-release-age` flag, in whole seconds, that
-        holds a Bun resolve to releases older than the window `[tool.uv]`
-        declares.
-        """
-        return f"--minimum-release-age={self.seconds}"
-
-    @property
     def lags(self) -> list[Lag]:
         """
         Lists each package `bun outdated --filter=*` prints a row for at
@@ -704,7 +686,6 @@ class Site(Manager):
                     "bun",
                     "outdated",
                     "--filter=*",
-                    self.age,
                     folder = package.folder
                 )
             )
@@ -780,7 +761,6 @@ class Site(Manager):
                 "bun",
                 "install",
                 "--lockfile-only",
-                self.age,
                 capture = True,
                 folder  = package.folder
             )
@@ -819,7 +799,8 @@ class Tools(Manager):
     mise, reporting each tool `.mise/config.toml` pins and the `min_version`
     floor it sets on mise itself, read as the release the aqua registry
     names `aqua:jdx/mise`, against its newest release older than the window
-    `[tool.uv]` declares, which mise's `minimum_release_age` holds it to.
+    `[tool.uv]` declares, which the `minimum_release_age` of
+    `.mise/config.toml` holds it to.
     The `required-version` in `[tool.uv]` restates the `uv` pin, so a lift
     of `uv` writes both, and a lift of `python` to another minor moves each
     floor and restatement `repo:audit` holds to it.
@@ -911,7 +892,7 @@ class Tools(Manager):
     def outdated(self, *arguments: str) -> dict[str, dict]:
         """
         Reads what `mise outdated --bump --json` reports for `arguments`
-        under `minimum_release_age` set to the window, keeping each tool,
+        under the `minimum_release_age` `.mise/config.toml` sets, keeping each tool,
         by its name, whose newest release is ahead of the one asked about,
         since mise also lists an uninstalled tool such as the floor at or
         behind it.
@@ -924,8 +905,7 @@ class Tools(Manager):
                     "outdated",
                     "--bump",
                     "--json",
-                    *arguments,
-                    env = frozendict(MISE_MINIMUM_RELEASE_AGE=f"{self.seconds}s")
+                    *arguments
                 )
             ).items()
             if read_release(tool["latest"]) > read_release(tool["requested"])
