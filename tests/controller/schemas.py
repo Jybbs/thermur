@@ -10,8 +10,10 @@ from dataclasses     import fields, replace
 from jax             import Array, jit, lax, tree, vmap
 from jax.numpy       import (
     arange,
+    argsort,
     array,
     broadcast_to,
+    concatenate,
     eye,
     full,
     isfinite,
@@ -21,6 +23,7 @@ from jax.numpy       import (
     ones_like,
     sort,
     stack,
+    take_along_axis,
     where,
     zeros
 )
@@ -51,6 +54,7 @@ from thermur.controller.schemas import (
     Observation,
     Radio,
     across,
+    gridded,
     nearest,
     torque,
     unit,
@@ -82,6 +86,46 @@ def holds(inbox: Inbox, receiver: int, sender: int) -> bool:
     Finds whether a slot of the receiver's table hears the sender.
     """
     return bool((inbox.heard[receiver] & (inbox.senders[receiver] == sender)).any())
+
+
+@mark.parametrize("drones", [3, 40, 300])
+def test_the_grid_finds_the_senders_the_pairwise_search_does(drones: int):
+    """
+    Asserts that the grid names each drone's nearest senders within range in
+    the order of a search over every pair, ties to the lower index, and
+    leaves a slot no sender fills to the drone itself.
+    """
+    positions = uniform(key(drones), (drones, 3), maxval=60.0)
+    apart     = linalg.norm(positions[:, newaxis] - positions, axis=-1)
+    inside    = (apart <= 20.0) & ~eye(drones, dtype=bool)
+    ranked    = argsort(where(inside, apart, inf), axis=1, stable=True)[:, :8]
+    ranked    = concatenate([ranked, zeros((drones, 8 - ranked.shape[1]), int)], 1)
+    expected  = take_along_axis(inside, ranked, 1)
+
+    senders, heard = gridded(20.0, 8, positions)
+
+    assert_array_equal(heard, expected)
+    assert_array_equal(where(heard, senders, -1), where(expected, ranked, -1))
+    assert_array_equal(where(heard, -1, senders), where(expected, -1, arange(drones)[:, newaxis]))
+
+
+def test_the_grid_runs_inside_a_batched_jit():
+    """
+    Asserts that the inbox builds under `jit` and `vmap` over seeds, each
+    seed taking the senders its own positions give.
+    """
+    positions = uniform(key(0), (2, 30, 3), maxval=40.0)
+    radio     = Radio(range_m=15.0, slots=4)
+
+    batched = jit(vmap(lambda at: Inbox.from_broadcast(*[flock_of(at, zeros((30, 3)))] * 3 if False else (flock_of(at, zeros((30, 3))), radio, flock_of(at, zeros((30, 3)))))))(positions)
+
+    for seed in range(2):
+        alone = Inbox.from_broadcast(
+            flock_of(positions[seed], zeros((30, 3))),
+            radio,
+            flock_of(positions[seed], zeros((30, 3)))
+        )
+        assert_array_equal(batched.senders[seed], alone.senders)
 
 
 @mark.parametrize(
