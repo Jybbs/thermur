@@ -44,7 +44,7 @@ Every pull request runs `🐦‍⬛ CI` except one touching only the site's own 
 | `🧯 Audit` | `mise inspect` | A check under `src/thermur/repo/` makes a finding at the error level, such as a file restating a value otherwise than its source, or this guide naming a check or a label otherwise than the workflows or `.github/labels.toml` |
 | `🗝️ Workflows` | `mise vet` | [zizmor](https://docs.zizmor.sh/) cannot parse a workflow or the composite action, or finds a hazard in one, such as template injection, an unpinned action, an over-broad permission, checkout credentials left on disk, or a cache a privileged job restores |
 | `🪁 Press` | `mise press` | VitePress fails to build a page, or a link between pages leads nowhere |
-| `📻 Links` | `mise links` | A link, an asset, or a heading fragment in the built site, the README, or this guide names nothing it can reach |
+| `📻 Links` | `mise links` | A link, an asset, or a heading fragment in the site `🪁 Press` built, the README, or this guide names nothing it can reach |
 | `🚿 Lint` | `mise lint` | Oxlint reports a finding in the site's TypeScript, each shown as an annotation on the line it concerns |
 | `🚩 Types` | `mise typecheck` | `tsc` reports a type error in the site's TypeScript, or a single-file component appears that `tsc` cannot read |
 | `🪓 Cruft` | `mise cruft` | knip reports an unused file, export, or dependency in the site, or an import cycle |

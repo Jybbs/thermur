@@ -1,7 +1,13 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "press"
 #MISE depends     = ["site:install"]
-#MISE description = "Build the docs site into `docs/.vitepress/dist`, failing on a link between pages that leads nowhere"
+#MISE description = "Build the docs site into `docs/.vitepress/dist`, failing on a link between pages that leads nowhere, and skip the build while no file it reads has changed"
 #MISE dir         = "{{config_root}}/docs"
+#MISE outputs     = [".vitepress/dist/**"]
+#MISE sources     = [
+#MISE     ".vitepress/**", "!.vitepress/cache/**", "!.vitepress/dist/**", "!.vitepress/tests/**",
+#MISE     "*.md", "bun.lock", "kit/package.json", "kit/src/**", "package.json", "pages/**",
+#MISE     "../.mise/config.toml", "../pyproject.toml", "../src/thermur/identity/fonts/**"
+#MISE ]
 
 node_modules/.bin/vitepress build "$@"

@@ -29,6 +29,7 @@ from thermur.repo.checks   import (
     KitCheck,
     LabelCheck,
     LockfileCheck,
+    PagesCheck,
     ParityCheck,
     PinCheck,
     ProvisionCheck,
@@ -48,6 +49,7 @@ DRAFT  = ".github/workflows/draft.yml"
 FLOOR  = "the floor of `requires-python` in `pyproject.toml` reads `{floor}`"
 MAIN   = ".github/rulesets/main.json"
 SHELL  = "#!/usr/bin/env -S bash -euo pipefail\n"
+PAGES  = ".github/workflows/pages.yml"
 SITE   = ".github/workflows/site.yml"
 WARM   = ".github/workflows/warm.yml"
 
@@ -1215,6 +1217,50 @@ def test_a_hashed_file_no_push_warms_is_named(
         )
         for file in left
     ]
+
+
+@mark.parametrize(
+    ("old", "new", "left"),
+    [
+        param(" pyproject.toml,", "", ["pyproject.toml"], id="manifest"),
+        param(
+            " .mise/tasks/site/**,",
+            "",
+            [
+                ".mise/tasks/site/affected",
+                ".mise/tasks/site/coverage",
+                ".mise/tasks/site/cruft",
+                ".mise/tasks/site/install",
+                ".mise/tasks/site/links",
+                ".mise/tasks/site/lint",
+                ".mise/tasks/site/press",
+                ".mise/tasks/site/serve",
+                ".mise/tasks/site/test",
+                ".mise/tasks/site/typecheck"
+            ],
+            id = "tasks"
+        ),
+        param(" docs/**,", " docs/pages/**,", ["docs/.vitepress/config.ts"], id="site")
+    ]
+)
+def test_a_site_file_no_push_republishes_is_named(
+    checkout : Checkout,
+    left     : list[str],
+    new      : str,
+    old      : str
+):
+    """
+    Asserts that each tracked file the site build reads is named where the
+    push filter of the pages workflow leaves it out, and that the file the
+    filter keeps is not.
+    """
+    edit(checkout, PAGES, new=new, old=old)
+    findings = PagesCheck(checkout=checkout).findings
+
+    assert [finding.file for finding in findings] == [Path(PAGES)] * len(findings)
+    assert {
+        finding.message.split("`")[3] for finding in findings
+    } >= set(left)
 
 
 @mark.parametrize(
