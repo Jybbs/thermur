@@ -1033,13 +1033,17 @@ class Composite(Module):
     def from_settings(cls, settings: Settings) -> Self:
         """
         Reads each slot from the settings field naming it, scaled from a
-        starling flock to the plan's launch by `Plan.similarity`.
+        starling flock to the plan's launch by `Plan.similarity`, and centers
+        the roost slot's band at the launch's height.
         """
-        return cls(
+        composite = cls(
             **{
                 slot.name: getattr(settings, slot.name).scaled(settings.plan.similarity)
                 for slot in fields(cls)
             }
+        )
+        return tree_at(
+            lambda held: held.roost.height_m, composite, settings.plan.height_m
         )
 
 
