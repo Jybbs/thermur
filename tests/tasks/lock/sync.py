@@ -92,7 +92,7 @@ def test_the_sync_fails_on_a_window_bun_cannot_be_given_before_locking(
         [*ran[0].commands, *ran[1].commands]
     ) == (
         1,
-        "[tool.uv] sets exclude-newer to 'P1W', which lock:sync passes Bun only when "
-        "written as whole days, P<days>D",
+        "[tool.uv] sets exclude-newer to 'P1W', which the lock tasks pass mise and Bun "
+        "only when written as whole days, P<days>D",
         []
     )

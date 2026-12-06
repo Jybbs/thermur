@@ -4,7 +4,7 @@
 
 source "$MISE_PROJECT_ROOT/.mise/lib/lockfiles.sh"
 
-age=$(python -c 'import re, sys, tomllib; window = tomllib.load(sys.stdin.buffer)["tool"]["uv"]["exclude-newer"]; days = re.fullmatch(r"P(\d+)D", window) or sys.exit(f"[tool.uv] sets exclude-newer to {window!r}, which lock:sync passes Bun only when written as whole days, P<days>D"); print(86400 * int(days[1]))' < pyproject.toml)
+age=$(release_age)
 mise lock
 each_lockfile uv lock --no-locked
 bun install --cwd docs --lockfile-only --minimum-release-age="$age"

@@ -7,16 +7,17 @@ pins through the command its source ships, and the lift finds each through
 `Manager.__subclasses__()` rather than through a list kept beside them.
 """
 
-from collections.abc import Collection
-from datetime        import UTC, datetime
-from json            import dumps, loads
-from pathlib         import Path
-from pydantic        import BaseModel, Field
-from re              import escape, findall, fullmatch, search
-from semver          import Version
-from subprocess      import CalledProcessError
-from tempfile        import TemporaryDirectory
-from typing          import ClassVar
+from collections.abc   import Collection
+from datetime          import UTC, datetime
+from json              import dumps, loads
+from packaging.version import parse
+from pathlib           import Path
+from pydantic          import BaseModel, Field
+from re                import escape, findall, fullmatch, search
+from semver            import Version
+from subprocess        import CalledProcessError
+from tempfile          import TemporaryDirectory
+from typing            import ClassVar
 
 from thermur.repo.checkout import Checkout
 from thermur.repo.schemas  import (
@@ -204,6 +205,24 @@ class Manager(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         """
         return []
 
+    @property
+    def seconds(self) -> int:
+        """
+        Reads the window `[tool.uv]` declares in whole seconds, the unit
+        Bun's `--minimum-release-age` takes and mise's `minimum_release_age`
+        reads under an `s`.
+        """
+        return int(self.checkout.manifest.window.total_seconds())
+
+    def aged(self, published: str) -> bool:
+        """
+        Reads whether a release published at the instant `published` names
+        is older than the window `[tool.uv]` declares.
+        """
+        return datetime.fromisoformat(published) <= (
+            datetime.now(UTC) - self.checkout.manifest.window
+        )
+
     def audit(self, *arguments: str | Path) -> Audit:
         """
         Reads the advisories `uv audit` reports on `uv.lock`, or on the
@@ -244,11 +263,25 @@ class Manager(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             folder = self.checkout.package.folder
         )
 
-    def latest(self, name: str) -> str:
+    def newest(self, name: str) -> str | None:
         """
-        Reads the release the `latest` tag of the npm package `name` names.
+        Reads the newest release of the npm package `name`, short of a
+        prerelease, that `bun info` dates at least the window `[tool.uv]`
+        declares ago, the release `bun outdated` reports under the window.
         """
-        return self.info(name, "version").strip()
+        return max(
+            (
+                version
+                for version, published in loads(
+                    self.info(name, "time", "--json")
+                ).items()
+                if Version.is_valid(version)
+                and not Version.parse(version).prerelease
+                and self.aged(published)
+            ),
+            default = None,
+            key     = Version.parse
+        )
 
     def published(self, name: str, version: str) -> str | None:
         """
@@ -258,14 +291,20 @@ class Manager(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         """
         return loads(self.info(name, "time", "--json")).get(version)
 
-    def read(self, *command: str | Path, folder: Path = Path()) -> str:
+    def read(
+        self,
+        *command : str | Path,
+        env      : frozendict[str, str] = frozendict(),
+        folder   : Path                 = Path()
+    ) -> str:
         """
-        Runs `command` in `folder` under the root and reads what it prints.
+        Runs `command` in `folder` under the root, with the variables `env`
+        sets, and reads what it prints.
 
         Raises:
             CalledProcessError: Where the command exits nonzero.
         """
-        return self.checkout.run(*command, capture=True, folder=folder).stdout
+        return self.checkout.run(*command, capture=True, env=env, folder=folder).stdout
 
     def resolve(self, *requirements: str) -> Tree:
         """
@@ -313,16 +352,18 @@ class Manager(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
 class Actions(Manager):
     """
     GitHub, reporting each action a workflow or a composite action pins by
-    commit, against the commit the tag of its latest release names.
+    commit, against the commit the tag of its newest release older than the
+    window `[tool.uv]` declares names.
     """
 
     @property
     def lags(self) -> list[Lag]:
         """
-        Lists each pinned action whose latest release tags a commit other
-        than its pin, naming the current release by the most specific tag
-        naming the pinned commit, or by the commit's opening where no tag
-        names it.
+        Lists each pinned action whose newest release older than the window
+        tags a commit other than its pin, naming the current release by
+        the most specific tag naming the pinned commit, or by the commit's
+        opening where no tag names it. A pin a tag names past that release,
+        as a lift inside the window leaves it, makes no row.
         """
         steps = self.checkout.steps
         return [
@@ -352,44 +393,60 @@ class Actions(Manager):
             )
             for release, tags in self.releases(action)
             if tags[release["tagName"]] != commit
+            and read_release(release["tagName"])
+            >= max(
+                (read_release(tag) for tag, tagged in tags.items() if tagged == commit),
+                default = ()
+            )
         ]
 
     def releases(self, action: str) -> list[tuple[dict, dict[str, str]]]:
         """
-        Reads the latest release of the repository holding `action`, named
-        by its owner and name, through `gh release view`, and the commit
-        each of its tags names through `git ls-remote`. A tag annotating
-        a commit reads as that commit, which `git ls-remote` lists as
-        `<tag>^{}` right after the tag.
+        Reads the newest release of the repository holding `action`, named
+        by its owner and name, that `gh release list` dates before the
+        window `[tool.uv]` declares, short of a draft and a prerelease,
+        and the commit each of its tags names through `git ls-remote`. The
+        newest is the release whose tag reads as the highest version, since
+        a repository can publish a fix to an older major after its newest
+        release. A tag annotating a commit reads as that commit, which `git
+        ls-remote` lists as `<tag>^{}` right after the tag.
 
         Returns:
             The release's `tagName` and `publishedAt` beside the commit each
             tag names, by the tag, as the one pair the list holds, or no
-            pair where `gh` finds no release.
+            pair where `gh` lists no release before the window.
 
         Raises:
-            CalledProcessError: Where `gh` fails for any other reason, or
-                                `git` fails.
+            CalledProcessError: Where `gh` or `git` fails.
         """
         repository = "/".join(action.split("/")[:2])
-        released   = self.checkout.run(
-            "gh",
-            "release",
-            "view",
-            "--json",
-            "publishedAt,tagName",
-            "--repo",
-            repository,
-            capture = True,
-            check   = False
+        newest     = max(
+            (
+                release
+                for release in loads(
+                    self.read(
+                        "gh",
+                        "release",
+                        "list",
+                        "--exclude-drafts",
+                        "--exclude-pre-releases",
+                        "--json",
+                        "publishedAt,tagName",
+                        "--repo",
+                        repository
+                    )
+                )
+                if self.aged(release["publishedAt"])
+            ),
+            default = None,
+            key     = lambda release: read_release(release["tagName"])
         )
-        if "release not found" in released.stderr:
+        if newest is None:
             return []
 
-        released.check_returncode()
         return [
             (
-                loads(released.stdout),
+                newest,
                 {
                     tag.removesuffix("^{}"): commit
                     for commit, tag in findall(
@@ -453,45 +510,7 @@ class Images(Manager):
     """
 
     @property
-    def images(self) -> dict[tuple[str, str], list[Path]]:
-        """
-        Maps the family and the version of each image a job runs on to every
-        workflow naming it, in path order, leaving out a label holding more
-        than a family and a version, such as one ending on `-arm`.
-        """
-        jobs = self.checkout.jobs
-        return {
-            named.groups(): [
-                *dict.fromkeys(path for path, _, job in jobs if job.image == image)
-            ]
-            for image in dict.fromkeys(job.image for _, _, job in jobs)
-            if (named := fullmatch(self.label, image))
-        }
-
-    @property
-    def lags(self) -> list[Lag]:
-        """
-        Lists each image whose family the README gives a newer version,
-        lifted in every workflow naming it.
-        """
-        newest = self.newest
-        return [
-            Lag.declared(
-                dict.fromkeys(
-                    files,
-                    rf"\bruns-on\s*:\s*(?:&[\w-]+\s+)?{escape(family)}-"
-                ),
-                current = version,
-                newest  = lifted,
-                pin     = family
-            )
-            for (family, version), files in self.images.items()
-            if read_release(lifted := newest.get(family, version))
-            > read_release(version)
-        ]
-
-    @property
-    def newest(self) -> dict[str, str]:
+    def families(self) -> dict[str, str]:
         """
         Reads the newest version of each image family the table in the
         README of `actions/runner-images` gives a `runs-on` label, through
@@ -515,19 +534,59 @@ class Images(Manager):
             )
         )
 
+    @property
+    def images(self) -> dict[tuple[str, str], list[Path]]:
+        """
+        Maps the family and the version of each image a job runs on to every
+        workflow naming it, in path order, leaving out a label holding more
+        than a family and a version, such as one ending on `-arm`.
+        """
+        jobs = self.checkout.jobs
+        return {
+            named.groups(): [
+                *dict.fromkeys(path for path, _, job in jobs if job.image == image)
+            ]
+            for image in dict.fromkeys(job.image for _, _, job in jobs)
+            if (named := fullmatch(self.label, image))
+        }
+
+    @property
+    def lags(self) -> list[Lag]:
+        """
+        Lists each image whose family the README gives a newer version,
+        lifted in every workflow naming it.
+        """
+        newest = self.families
+        return [
+            Lag.declared(
+                dict.fromkeys(
+                    files,
+                    rf"\bruns-on\s*:\s*(?:&[\w-]+\s+)?{escape(family)}-"
+                ),
+                current = version,
+                newest  = lifted,
+                pin     = family
+            )
+            for (family, version), files in self.images.items()
+            if read_release(lifted := newest.get(family, version))
+            > read_release(version)
+        ]
+
 
 class Locked(Manager):
     """
     uv, reporting each package `uv.lock` resolves that `uv lock --upgrade`
-    moves, so a row names only a release the resolver reaches under every
-    constraint the tree carries.
+    moves to a newer release, so a row names only a release the resolver
+    reaches under every constraint the tree carries and the window, and a
+    move back to a release older than the pin makes no row.
     """
 
     @property
     def lags(self) -> list[Lag]:
         """
-        Lists each package the dry run of the upgrade reports moving, beside
-        each advisory `uv audit` reports that the move clears.
+        Lists each package the dry run of the upgrade moves to a newer
+        release, beside each advisory `uv audit` reports that the move
+        clears.
         """
         audit = self.audit()
         moves = findall(
@@ -551,6 +610,7 @@ class Locked(Manager):
                 upgraded   = True
             )
             for name, current, newest in moves
+            if parse(newest) > parse(current)
         ]
 
 
@@ -621,8 +681,7 @@ class Site(Manager):
         holds a Bun resolve to releases older than the window `[tool.uv]`
         declares.
         """
-        seconds = int(self.checkout.manifest.window.total_seconds())
-        return f"--minimum-release-age={seconds}"
+        return f"--minimum-release-age={self.seconds}"
 
     @property
     def lags(self) -> list[Lag]:
@@ -754,35 +813,16 @@ class Site(Manager):
             )
         }
 
-    def newest(self, name: str) -> str | None:
-        """
-        Reads the newest release of the npm package `name`, short of a
-        prerelease, that `bun info` dates at least the window `[tool.uv]`
-        declares ago, the release `bun outdated` reports under the window.
-        """
-        cutoff = datetime.now(UTC) - self.checkout.manifest.window
-        return max(
-            (
-                version
-                for version, published in loads(
-                    self.info(name, "time", "--json")
-                ).items()
-                if Version.is_valid(version)
-                and not Version.parse(version).prerelease
-                and datetime.fromisoformat(published) <= cutoff
-            ),
-            default = None,
-            key     = Version.parse
-        )
-
 
 class Tools(Manager):
     """
     mise, reporting each tool `.mise/config.toml` pins and the `min_version`
     floor it sets on mise itself, read as the release the aqua registry
-    names `aqua:jdx/mise`. The `required-version` in `[tool.uv]` restates
-    the `uv` pin, so a lift of `uv` writes both, and a lift of `python` to
-    another minor moves each floor and restatement `repo:audit` holds to it.
+    names `aqua:jdx/mise`, against its newest release older than the window
+    `[tool.uv]` declares, which mise's `minimum_release_age` holds it to.
+    The `required-version` in `[tool.uv]` restates the `uv` pin, so a lift
+    of `uv` writes both, and a lift of `python` to another minor moves each
+    floor and restatement `repo:audit` holds to it.
     """
 
     mise: ClassVar[str] = "aqua:jdx/mise"
@@ -816,8 +856,9 @@ class Tools(Manager):
     @property
     def lags(self) -> list[Lag]:
         """
-        Lists each tool `mise outdated --bump` reports a newer release of,
-        then the floor where mise has released past it.
+        Lists each tool `mise outdated --bump` reports a newer release of
+        under the window, then the floor where mise has released past it
+        under the window.
         """
         config = self.checkout.config
         return [
@@ -829,7 +870,7 @@ class Tools(Manager):
                     pin       = name,
                     published = self.released(name, tool["latest"])
                 )
-                for name, tool in self.outdated("--local").items()
+                for name, tool in self.outdated("--no-global").items()
             ),
             *(
                 Lag.declared(
@@ -869,10 +910,26 @@ class Tools(Manager):
 
     def outdated(self, *arguments: str) -> dict[str, dict]:
         """
-        Reads what `mise outdated --bump --json` reports for `arguments`,
-        each tool it finds a newer release of by its name.
+        Reads what `mise outdated --bump --json` reports for `arguments`
+        under `minimum_release_age` set to the window, keeping each tool,
+        by its name, whose newest release is ahead of the one asked about,
+        since mise also lists an uninstalled tool such as the floor at or
+        behind it.
         """
-        return loads(self.read("mise", "outdated", "--bump", "--json", *arguments))
+        return {
+            name: tool
+            for name, tool in loads(
+                self.read(
+                    "mise",
+                    "outdated",
+                    "--bump",
+                    "--json",
+                    *arguments,
+                    env = frozendict(MISE_MINIMUM_RELEASE_AGE=f"{self.seconds}s")
+                )
+            ).items()
+            if read_release(tool["latest"]) > read_release(tool["requested"])
+        }
 
     def places(self, tool: str) -> dict[Path, str]:
         """
@@ -907,26 +964,27 @@ class Tools(Manager):
 
 class Wrangler(Manager):
     """
-    Bun, reporting the release of wrangler each step installs through the
-    `wranglerVersion` input of `cloudflare/wrangler-action`, against the
-    release the `latest` tag of the `wrangler` package names.
+    Bun, reporting the release of wrangler each step installs through
+    the `wranglerVersion` input of `cloudflare/wrangler-action`, against
+    the newest release of the `wrangler` package older than the window
+    `[tool.uv]` declares.
     """
 
     @property
     def lags(self) -> list[Lag]:
         """
-        Lists each release of wrangler a step names short of the newest,
-        lifted in every file naming it.
+        Lists each release of wrangler a step names short of the newest
+        older than the window, lifted in every file naming it, and none
+        where every release is inside the window or at or behind the pin.
         """
         pinned = [
             (path, str(version))
             for path, step in self.checkout.steps
             if (version := step.inputs.get("wranglerVersion")) is not None
         ]
-        if not pinned:
+        if not pinned or not (newest := self.newest("wrangler")):
             return []
 
-        newest = self.latest("wrangler")
         return [
             Lag.declared(
                 dict.fromkeys(
@@ -939,5 +997,5 @@ class Wrangler(Manager):
                 published = self.published("wrangler", newest)
             )
             for current in dict.fromkeys(named for _, named in pinned)
-            if current != newest
+            if read_release(newest) > read_release(current)
         ]

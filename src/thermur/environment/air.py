@@ -89,15 +89,16 @@ class Air(Module):
 
     def sampled(self, positions: Array, t: ArrayLike) -> dict[str, Array]:
         """
-        Reads every channel at each drone's position at the time `t`,
-        through one `map_coordinates` call per channel under `vmap`, which
-        interpolates linearly between the grid's points and holds the value
-        at the grid's edge beyond it.
+        Reads every channel at each drone's position at the time `t` after
+        the first snapshot, through one `map_coordinates` call per channel
+        under `vmap`, which interpolates linearly between the grid's points
+        and holds the value at the grid's edge beyond it.
 
         Args:
             positions: Each drone's east, north, and height above the
                        ground, in meters, `(n_drones, 3)`.
-            t: The time, in seconds since the simulation started.
+            t: The time, in seconds since the grid's first snapshot, which a
+               flight counts from its own start.
 
         Returns:
             Each channel's reading at each drone, `(n_drones,)`, by the
@@ -108,7 +109,7 @@ class Air(Module):
             (point - start) / step
             for point, start, step in zip(
                 (full_like(x, t), z, y, x),
-                self.origin,
+                (0.0, *self.origin[1:]),
                 self.spacing,
                 strict = True
             )
