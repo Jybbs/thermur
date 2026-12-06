@@ -28,9 +28,9 @@ from jax.numpy     import (
     where,
     zeros_like
 )
-from jax.random    import fold_in, uniform
-from lineax        import FunctionLinearOperator
-from math          import inf
+from jax.random import fold_in, uniform
+from lineax     import FunctionLinearOperator
+from math       import inf
 from numpy         import (
     arange,
     argsort,
@@ -214,13 +214,13 @@ class Inbox(Module):
         `Heading.lag_s` before it read from `earlier`, and each packet taken
         at step zero.
 
-        The search bins the drones into a grid of cells `radio.range_m`
-        wide on the host, each drone measuring only the drones in its own
-        cell and the cells beside it, ties going to the lower index.
+        The search bins the drones into a grid of cells `radio.range_m` wide
+        on the host, each drone measuring only the drones in its own cell
+        and the cells beside it, ties going to the lower index.
         """
-        drones = sent.positions.shape[-2]
+        drones         = sent.positions.shape[-2]
         indices, heard = pure_callback(
-            partial(gridded, radio.range_m, radio.slots),
+            partial(gridded, range_m=radio.range_m, slots=radio.slots),
             (
                 ShapeDtypeStruct((drones, radio.slots), "int32"),
                 ShapeDtypeStruct((drones, radio.slots), "bool")
@@ -1085,7 +1085,7 @@ def closest(count: int, distances: Array) -> tuple[Array, Array]:
     return columns, isfinite(nearer)
 
 
-def gridded(range_m: float, slots: int, points: ndarray) -> tuple[ndarray, ndarray]:
+def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarray]:
     """
     Finds the `slots` nearest other drones within `range_m` of each drone on
     a uniform grid of cells `range_m` wide, so each drone measures only the
@@ -1093,21 +1093,21 @@ def gridded(range_m: float, slots: int, points: ndarray) -> tuple[ndarray, ndarr
     index first among equals.
 
     Args:
+        points: The positions, `(..., n_drones, 3)`.
         range_m: The cell width and the greatest distance, in meters.
         slots: The number of senders per drone.
-        points: The positions, `(..., n_drones, 3)`.
 
     Returns:
         The index of each rank, the drone's own where none fills it, and
         whether a sender fills it, each `(..., n_drones, slots)`.
     """
-    clouds  = asarray(points)
-    drones  = clouds.shape[-2]
-    batch   = clouds.reshape(-1, drones, 3)
-    heard   = zeros((len(batch), drones, slots), bool)
-    found   = repeat(arange(drones, dtype="int32")[:, newaxis], slots, 1)
-    found   = repeat(found[newaxis], len(batch), 0)
-    steps   = array(list(product((-1, 0, 1), repeat=3)))
+    clouds = asarray(points)
+    drones = clouds.shape[-2]
+    batch  = clouds.reshape(-1, drones, 3)
+    heard  = zeros((len(batch), drones, slots), bool)
+    found  = repeat(arange(drones, dtype="int32")[:, newaxis], slots, 1)
+    found  = repeat(found[newaxis], len(batch), 0)
+    steps  = array(list(product((-1, 0, 1), repeat=3)))
     for at, cloud in enumerate(batch):
         cells  = floor(cloud / range_m).astype("int64")
         cells -= cells.min(0) - 1
@@ -1124,10 +1124,10 @@ def gridded(range_m: float, slots: int, points: ndarray) -> tuple[ndarray, ndarr
         apart  = norm(cloud[taker] - cloud[sender], axis=1)
         within = (apart <= range_m) & (taker != sender)
         taker, sender, apart = taker[within], sender[within], apart[within]
-        ranked = lexsort((sender, apart, taker))
-        taker, sender = taker[ranked], sender[ranked]
-        rank   = arange(len(taker)) - searchsorted(taker, taker, "left")
-        fits   = rank < slots
+        ranked               = lexsort((sender, apart, taker))
+        taker, sender        = taker[ranked], sender[ranked]
+        rank                 = arange(len(taker)) - searchsorted(taker, taker, "left")
+        fits                 = rank < slots
         found[at, taker[fits], rank[fits]] = sender[fits]
         heard[at, taker[fits], rank[fits]] = True
     shaped = (*clouds.shape[:-2], drones, slots)
