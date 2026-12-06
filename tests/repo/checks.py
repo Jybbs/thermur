@@ -1240,7 +1240,7 @@ def test_a_hashed_file_no_push_warms_is_named(
             ],
             id = "tasks"
         ),
-        param(" docs/**,", " docs/pages/**,", ["docs/.vitepress/config.ts"], id="site")
+        param(" docs/**,", " docs/pages/**,", ["docs/package.json"], id="site")
     ]
 )
 def test_a_site_file_no_push_republishes_is_named(
