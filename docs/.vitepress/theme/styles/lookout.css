@@ -20,7 +20,7 @@
   position  : relative;
 }
 
-.lookout-track .kit-slider { width: 100%; }
+.lookout-track .kit-slider { width : 100%; }
 
 .lookout-default {
   background : var(--vp-c-text-2);
