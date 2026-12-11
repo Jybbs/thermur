@@ -1248,6 +1248,35 @@ def test_a_hashed_file_no_push_warms_is_named(
             ["docs/package.json"],
             "docs/pages/index.md",
             id = "site"
+        ),
+        param(
+            "[.github/actions/provision/**, ",
+            "[",
+            [".github/actions/provision/action.yml"],
+            "pyproject.toml",
+            id = "action"
+        ),
+        param(
+            " .mise/config.toml,",
+            "",
+            [".mise/config.toml"],
+            ".mise/mise.lock",
+            id = "configuration"
+        ),
+        param(
+            " .mise/mise.lock,",
+            "",
+            [".mise/mise.lock"],
+            ".mise/config.toml",
+            id = "lockfile"
+        ),
+        param(
+            ", src/thermur/identity/fonts/**]",
+            "]",
+            ["src/thermur/identity/fonts/bellefair/Bellefair-Regular.ttf"],
+            "pyproject.toml",
+            id    = "fonts",
+            marks = mark.reads("src/thermur/identity/fonts/**")
         )
     ]
 )
