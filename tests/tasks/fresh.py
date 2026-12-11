@@ -29,6 +29,11 @@ LINT = (
     "docs/.vitepress/lib/paths.ts", "docs/bun.lock",
     "docs/kit/src/index.ts", "docs/package.json"
 )
+LOCK = (
+    ".mise/config.toml", ".mise/lib/lockfiles.sh", ".mise/mise.lock",
+    ".mise/tasks/lock/check", "docs/bun.lock", "docs/kit/package.json",
+    "docs/package.json", "pyproject.toml", "uv.lock"
+)
 PROGRAMS = ("coverage", "lychee", "node", "prose", "pytest", "zizmor")
 SKIPPED  = "sources up-to-date, skipping"
 TOOLS    = ("knip", "oxlint", "tsc", "vitepress", "vitest")
@@ -42,8 +47,9 @@ PY    = (
 )
 SITE = (
     *CRUFT,
-    ".github/README.md", ".mise/mise.lock", "docs/mathematical-framework.md",
-    "pyproject.toml", "src/thermur/identity/fonts/stand-in.woff2", "uv.lock"
+    ".github/README.md", ".gitignore", ".mise/mise.lock",
+    "docs/mathematical-framework.md", "pyproject.toml",
+    "src/thermur/identity/fonts/stand-in.woff2", "uv.lock"
 )
 
 TASKS = [
@@ -122,9 +128,9 @@ def test_the_audit_declares_no_sources_since_a_passing_run_prints_warnings(
     assert "MISE sources" not in audit.read_text(encoding="utf-8")
 
 
-@mark.parametrize(("task", "files", "edits"), TASKS)
+@mark.parametrize(("task", "files", "edited"), TASKS)
 def test_a_task_skips_while_unchanged_and_reruns_on_a_change_or_an_argument(
-    edits   : tuple[str, ...],
+    edited  : str,
     files   : tuple[str, ...],
     scratch : Path,
     task    : str
@@ -132,8 +138,8 @@ def test_a_task_skips_while_unchanged_and_reruns_on_a_change_or_an_argument(
     """
     Asserts that a second `mise run` of the task over an unchanged root
     prints that its sources are up to date and skips, and that a run after
-    any one file it reads changes, or a run with an argument a reader adds, runs
-    it again.
+    any one file it reads changes, or a run with an argument a reader adds,
+    runs it again.
     """
     for file in files:
         (scratch / file).parent.mkdir(exist_ok=True, parents=True)
@@ -153,27 +159,30 @@ def test_a_task_skips_while_unchanged_and_reruns_on_a_change_or_an_argument(
     assert skipped not in mise_run(scratch, task, "--", "--marker")
 
 
+@mark.parametrize("edited", LOCK)
 @mark.usefixtures("mise")
 def test_the_lock_check_skips_while_its_files_are_unchanged_and_reruns_on_a_change(
+    edited      : str,
     lock_copy   : Path,
     monkeypatch : MonkeyPatch
 ):
     """
     Asserts that a second `mise run lock:check` over an unchanged root
-    skips, and a run after `uv.lock` changes, or with an argument a reader
-    adds, runs it again.
+    skips, and a run after one file it reads changes, or with an argument a
+    reader adds, runs it again.
     """
     trusted(monkeypatch, lock_copy)
     skipped = f"[lock:check] {SKIPPED}"
     (lock_copy / "uv.lock").write_text("\n", encoding="utf-8")
-    (lock_copy / "docs").mkdir()
-    for name in ("bun.lock", "package.json"):
+    (lock_copy / "docs/kit").mkdir(parents=True)
+    for name in ("bun.lock", "kit/package.json", "package.json"):
         (lock_copy / "docs" / name).write_text("{}\n", encoding="utf-8")
 
     assert skipped not in mise_run(lock_copy, "lock:check")
     assert skipped in mise_run(lock_copy, "lock:check")
 
-    (lock_copy / "uv.lock").write_text("changed\n", encoding="utf-8")
+    with (lock_copy / edited).open("a", encoding="utf-8") as appended:
+        appended.write("\n")
     assert skipped not in mise_run(lock_copy, "lock:check")
     assert skipped in mise_run(lock_copy, "lock:check")
 

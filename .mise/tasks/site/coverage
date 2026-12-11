@@ -4,6 +4,7 @@
 #MISE dir         = "{{config_root}}/docs"
 #MISE sources     = [
 #MISE   "../.github/**",
+#MISE   "../.gitignore",
 #MISE   "../.mise/**",
 #MISE   "../pyproject.toml",
 #MISE   "../src/thermur/identity/fonts/**",

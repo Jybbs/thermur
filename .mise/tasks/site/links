@@ -5,7 +5,6 @@
 #MISE dir         = "{{config_root}}/docs"
 #MISE sources     = [
 #MISE   "../.github/CONTRIBUTING.md",
-#MISE   "../LICENSE",
 #MISE   "../.github/README.md",
 #MISE   "../.mise/config.toml",
 #MISE   "../.mise/mise.lock",
