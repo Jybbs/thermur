@@ -5,9 +5,19 @@
 #MISE dir         = "{{config_root}}/docs"
 #MISE outputs     = [".vitepress/dist/**"]
 #MISE sources     = [
-#MISE     ".vitepress/**", "!.vitepress/cache/**", "!.vitepress/dist/**", "!.vitepress/tests/**",
-#MISE     "*.md", "bun.lock", "kit/package.json", "kit/src/**", "package.json", "pages/**",
-#MISE     "../.mise/config.toml", "../pyproject.toml", "../src/thermur/identity/fonts/**"
+#MISE   "../.mise/config.toml",
+#MISE   "../pyproject.toml",
+#MISE   "../src/thermur/identity/fonts/**",
+#MISE   "*.md",
+#MISE   ".vitepress/**",
+#MISE   "bun.lock",
+#MISE   "kit/package.json",
+#MISE   "kit/src/**",
+#MISE   "package.json",
+#MISE   "pages/**",
+#MISE   "!.vitepress/cache/**",
+#MISE   "!.vitepress/dist/**",
+#MISE   "!.vitepress/tests/**"
 #MISE ]
 
 node_modules/.bin/vitepress build "$@"

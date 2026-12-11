@@ -518,22 +518,18 @@ class LockfileCheck(Check):
 
 class PagesCheck(Check):
     """
-    The push filter of `.github/workflows/pages.yml` lists every tracked file
-    the site build reads, so a push changing one republishes the site: the
-    pages and the site's code and packages under `docs/`, the manifest the
-    site states its facts from, the fonts its cards draw, the mise
+    The push filter of `.github/workflows/pages.yml` lists every tracked
+    file the site build reads, so a push changing one republishes the site:
+    the pages and the site's code and packages under `docs/`, the manifest
+    the site states its facts from, the fonts its cards draw, the mise
     configuration and lockfile, the tasks the job runs, and the composite
     action provisioning its tools.
     """
 
     reads: ClassVar[tuple[str, ...]] = (
-        ".github/actions/provision",
-        ".mise/config.toml",
-        ".mise/mise.lock",
-        ".mise/tasks/site",
-        "docs",
-        "pyproject.toml",
-        "src/thermur/identity/fonts"
+        ".github/actions/provision", ".mise/config.toml", ".mise/mise.lock",
+        ".mise/tasks/site", "docs",
+        "pyproject.toml", "src/thermur/identity/fonts"
     )
     """
     The files and folders the build reads, as `git ls-files` takes them.

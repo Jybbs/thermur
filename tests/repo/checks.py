@@ -48,8 +48,8 @@ CI     = ".github/workflows/ci.yml"
 DRAFT  = ".github/workflows/draft.yml"
 FLOOR  = "the floor of `requires-python` in `pyproject.toml` reads `{floor}`"
 MAIN   = ".github/rulesets/main.json"
-SHELL  = "#!/usr/bin/env -S bash -euo pipefail\n"
 PAGES  = ".github/workflows/pages.yml"
+SHELL  = "#!/usr/bin/env -S bash -euo pipefail\n"
 SITE   = ".github/workflows/site.yml"
 WARM   = ".github/workflows/warm.yml"
 
@@ -1220,31 +1220,40 @@ def test_a_hashed_file_no_push_warms_is_named(
 
 
 @mark.parametrize(
-    ("old", "new", "left"),
+    ("old", "new", "left", "kept"),
     [
-        param(" pyproject.toml,", "", ["pyproject.toml"], id="manifest"),
+        param(
+            " pyproject.toml,",
+            "",
+            ["pyproject.toml"],
+            ".mise/config.toml",
+            id = "manifest"
+        ),
         param(
             " .mise/tasks/site/**,",
             "",
             [
-                ".mise/tasks/site/affected",
-                ".mise/tasks/site/coverage",
-                ".mise/tasks/site/cruft",
-                ".mise/tasks/site/install",
-                ".mise/tasks/site/links",
-                ".mise/tasks/site/lint",
-                ".mise/tasks/site/press",
-                ".mise/tasks/site/serve",
-                ".mise/tasks/site/test",
-                ".mise/tasks/site/typecheck"
+                ".mise/tasks/site/affected", ".mise/tasks/site/coverage",
+                ".mise/tasks/site/cruft", ".mise/tasks/site/install",
+                ".mise/tasks/site/links", ".mise/tasks/site/lint",
+                ".mise/tasks/site/press", ".mise/tasks/site/serve",
+                ".mise/tasks/site/test", ".mise/tasks/site/typecheck"
             ],
+            "pyproject.toml",
             id = "tasks"
         ),
-        param(" docs/**,", " docs/pages/**,", ["docs/package.json"], id="site")
+        param(
+            " docs/**,",
+            " docs/pages/**,",
+            ["docs/package.json"],
+            "docs/pages/index.md",
+            id = "site"
+        )
     ]
 )
 def test_a_site_file_no_push_republishes_is_named(
     checkout : Checkout,
+    kept     : str,
     left     : list[str],
     new      : str,
     old      : str
@@ -1258,9 +1267,9 @@ def test_a_site_file_no_push_republishes_is_named(
     findings = PagesCheck(checkout=checkout).findings
 
     assert [finding.file for finding in findings] == [Path(PAGES)] * len(findings)
-    assert {
-        finding.message.split("`")[3] for finding in findings
-    } >= set(left)
+    named = {finding.message.split("`")[3] for finding in findings}
+    assert named >= set(left)
+    assert kept not in named
 
 
 @mark.parametrize(
