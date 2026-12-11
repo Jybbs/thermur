@@ -289,9 +289,14 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     def changed(self, **changes: object) -> Self:
         """
         Builds the plan carrying `changes`, validated as a plan built from
-        scratch is, where `model_copy` validates nothing.
+        scratch is, where `model_copy` validates nothing, refilling the
+        `reach_m` the plan filled where `changes` sets a cruise speed and no
+        `reach_m`.
         """
-        return self.model_validate(self.model_dump() | changes)
+        kept = self.model_dump()
+        if "cruise_m_s" in changes and "reach_m" not in changes:
+            kept.pop("reach_m")
+        return self.model_validate(kept | changes)
 
     def framed(self, seconds: float) -> int:
         """

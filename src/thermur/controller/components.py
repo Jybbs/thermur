@@ -503,8 +503,9 @@ class Home(Component):
             self.turn * linalg.norm(ground) / maximum(reach, finfo(reach).tiny),
             inf
         )
+        across  = outward - outward @ heading * heading
         lateral = -minimum(rate, self.bound_m_s2) * unit(
-            outward - outward @ heading * heading
+            where(across @ across > 0, across, outward)
         )
         return concat([lateral, asarray([self.vertical(observation)])])
 

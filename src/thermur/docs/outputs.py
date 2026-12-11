@@ -168,7 +168,7 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 slot.name: tabled(type(getattr(defaults, slot.name)))
                 for slot in fields(Composite)
                 if slot.name not in {trial.slot for trial in Trial.listed()}
-            } | {"plan": tabled(Plan)} | {
+            } | {"plan": tabled(Plan, Plan().model_dump())} | {
                 trial.slot: tabled(
                     kind = create_model(
                         trial.slot,
@@ -355,13 +355,15 @@ def fielded(
     definitions : Mapping[str, Mapping[str, object]],
     properties  : Mapping[str, Mapping[str, object]],
     *,
+    filled      : Mapping[str, object] = {},
     prefix      : str = ""
 ) -> Iterator[tuple[str, str, str, str]]:
     """
     Reads the name, the default, the bound, and the description of each
     field among a JSON Schema's `properties`, resolving a reference into
     `definitions`, and reads a field holding a record of its own as that
-    record's fields, each named after it with a dot.
+    record's fields, each named after it with a dot. A field whose schema
+    default is `None` reads the value `filled` holds for it.
     """
     for name, field in properties.items():
         resolved = definitions.get(
@@ -377,7 +379,11 @@ def fielded(
         else:
             yield (
                 f"{prefix}{name}",
-                str(resolved.get("default")),
+                str(
+                    resolved["default"]
+                    if resolved.get("default") is not None
+                    else filled.get(name)
+                ),
                 bounded(resolved),
                 " ".join(str(resolved.get("description", "")).split()).removesuffix(".")
             )
@@ -861,14 +867,17 @@ def specimens(identity: Identity) -> dict[str, str]:
     }
 
 
-def tabled(kind: type) -> str:
+def tabled(kind: type, filled: Mapping[str, object] = {}) -> str:
     """
     Lays out each field `kind` declares as a row of a Markdown table, in the
     order the class declares them, the name and the default in code beside
-    the description, with a column of bounds only where a field sets one.
+    the description, with a column of bounds only where a field sets one, a
+    default the schema leaves `None` read from `filled`.
     """
     schema = TypeAdapter(kind).json_schema()
-    rows   = list(fielded(schema.get("$defs", {}), schema["properties"]))
+    rows   = list(
+        fielded(schema.get("$defs", {}), schema["properties"], filled=filled)
+    )
     bounds = any(bound for _, _, bound, _ in rows)
     return markdown_table(
         header = ["Field", "Default", *["Bound"] * bounds, "Holds"],

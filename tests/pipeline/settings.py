@@ -132,6 +132,15 @@ def test_a_speed_slot_cruising_off_the_plan_s_speed_fails(installed: Checkout):
         Tuned(speed={"cruise_m_s": 12.0})
 
 
+def test_a_launch_reaching_past_the_roost_s_turning_band_fails(installed: Checkout):
+    """
+    Asserts that a roost whose disk less the turning distance falls inside
+    the plan's launch reach fails validation.
+    """
+    with raises(ValidationError, match="the 460 m the roost's disk leaves"):
+        Tuned(roost={"radius_m": 500.0})
+
+
 def test_a_speed_slot_too_stiff_for_the_step_fails(installed: Checkout):
     """
     Asserts that a speed slot whose stiffness at some speed of the range the

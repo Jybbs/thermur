@@ -13,7 +13,8 @@ from pydantic      import ValidationError
 from pytest        import mark, param, raises
 from scipy.spatial import KDTree
 
-from thermur.metrics.schemas import Plan
+from thermur.controller.components import Home
+from thermur.metrics.schemas         import Plan
 
 
 @mark.parametrize(
@@ -62,6 +63,18 @@ def test_a_changed_plan_is_validated_as_a_new_one_is():
         plan.changed(drones=3)
 
 
+def test_a_changed_cruise_speed_refills_the_reach():
+    """
+    Asserts that `changed` refills the `reach_m` a plan filled from its
+    cruise speed where it is given a new cruise speed, and keeps a `reach_m`
+    it is given.
+    """
+    plan = short()
+
+    assert plan.changed(cruise_m_s=15.0).reach_m == Plan(cruise_m_s=15.0).reach_m
+    assert plan.changed(cruise_m_s=15.0, reach_m=200.0).reach_m == 200.0
+
+
 def test_a_flock_of_100_launches_at_the_center_s_height_as_drawn():
     """
     Asserts that a flock of 100 launches at the height `center_m` sets with
@@ -92,6 +105,20 @@ def test_a_flock_of_2000_launches_above_the_ground():
     assert 0 < (heights == 0).sum() < 1e-4 * heights.size
     assert (launches.velocities[..., 2][heights == 0] > 0).all()
     assert (launches.commands == launches.velocities).all()
+
+
+def test_a_plan_reaches_the_roost_radius_less_its_turning_distance():
+    """
+    Asserts that a plan leaving `reach_m` unset reaches the roost's radius
+    less twice the cruise speed squared over its bound, from the cruise
+    speed it is given.
+    """
+    disk = Home()
+
+    assert Plan().reach_m == disk.radius_m - 2 * Plan().cruise_m_s**2 / disk.bound_m_s2
+    assert Plan(cruise_m_s=15.0).reach_m == (
+        disk.radius_m - 2 * 15.0**2 / disk.bound_m_s2
+    )
 
 
 def test_a_launch_stays_within_reach_m_of_its_center():
