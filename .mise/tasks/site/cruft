@@ -3,16 +3,6 @@
 #MISE depends     = ["site:install"]
 #MISE description = "Report every unused file, export, and dependency in the site, and every import cycle, through knip"
 #MISE dir         = "{{config_root}}/docs"
-#MISE sources     = [
-#MISE   ".vitepress/**",
-#MISE   "bun.lock",
-#MISE   "kit/**",
-#MISE   "package.json",
-#MISE   "pages/**",
-#MISE   "!**/node_modules/**",
-#MISE   "!.vitepress/cache/**",
-#MISE   "!.vitepress/dist/**"
-#MISE ]
 
 reporter=symbols
 [[ -z "${GITHUB_ACTIONS:-}" ]] || reporter=github-actions

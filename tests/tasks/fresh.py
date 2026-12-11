@@ -26,8 +26,9 @@ LINKS = (
     "docs/package.json", "pyproject.toml"
 )
 LINT = (
-    "docs/.vitepress/lib/paths.ts", "docs/bun.lock",
-    "docs/kit/src/index.ts", "docs/package.json"
+    "docs/.vitepress/lib/paths.ts", "docs/.vitepress/tests/config.test.ts",
+    "docs/bun.lock", "docs/kit/src/index.ts",
+    "docs/kit/tests/motion/gate.test.ts", "docs/package.json"
 )
 LOCK = (
     ".mise/config.toml", ".mise/lib/lockfiles.sh", ".mise/mise.lock",
@@ -37,18 +38,20 @@ LOCK = (
 PROGRAMS = ("coverage", "lychee", "node", "prose", "pytest", "zizmor")
 SKIPPED  = "sources up-to-date, skipping"
 TOOLS    = ("knip", "oxlint", "tsc", "vitepress", "vitest")
-VET      = (".github/workflows/ci.yml", ".mise/config.toml", ".mise/mise.lock")
+VET      = (
+    ".github/actions/provision/action.yml", ".github/workflows/ci.yml",
+    ".mise/config.toml", ".mise/mise.lock"
+)
 
-CRUFT = (*LINT, "docs/pages/index.md")
-PY    = (
-    ".gitattributes", ".github/workflows/ci.yml", ".gitignore",
-    "CITATION.cff", "LICENSE", "docs/pages/index.md",
+PY = (
+    ".gitattributes", ".github/workflows/ci.yml", ".gitignore", "CITATION.cff",
+    "LICENSE", "docs/.vitepress/lib/rendered/identity.json", "docs/pages/index.md",
     *CHECK
 )
 SITE = (
-    *CRUFT,
-    ".github/README.md", ".gitignore", ".mise/mise.lock",
-    "docs/mathematical-framework.md", "pyproject.toml",
+    *LINT,
+    "docs/pages/index.md", ".github/README.md", ".gitignore",
+    ".mise/mise.lock", "docs/mathematical-framework.md", "pyproject.toml",
     "src/thermur/identity/fonts/stand-in.woff2", "uv.lock"
 )
 
@@ -60,7 +63,6 @@ TASKS = [
         ("py:test",        PY),
         ("repo:vet",       VET),
         ("site:coverage",  SITE),
-        ("site:cruft",     CRUFT),
         ("site:links",     LINKS),
         ("site:lint",      LINT),
         ("site:test",      SITE),
@@ -116,16 +118,19 @@ def mise_run(root: Path, *arguments: str) -> str:
     return done.stdout + done.stderr
 
 
-def test_the_audit_declares_no_sources_since_a_passing_run_prints_warnings(
-    pytestconfig: Config
+@mark.parametrize("script", ("repo/audit.py", "site/cruft"))
+def test_a_task_declares_no_sources_since_a_passing_run_prints_warnings(
+    pytestconfig : Config,
+    script       : str
 ):
     """
-    Asserts that `repo:audit` declares no `sources`, since a run that exits
-    `0` still prints each warning its checks make, which a skip would hide.
+    Asserts that `repo:audit` and `site:cruft` declare no `sources`, since
+    a run that exits `0` still prints each warning its checks make, which a
+    skip would hide.
     """
-    audit = pytestconfig.rootpath / ".mise/tasks/repo/audit.py"
+    task = pytestconfig.rootpath / ".mise/tasks" / script
 
-    assert "MISE sources" not in audit.read_text(encoding="utf-8")
+    assert "MISE sources" not in task.read_text(encoding="utf-8")
 
 
 @mark.parametrize(("task", "files", "edited"), TASKS)
