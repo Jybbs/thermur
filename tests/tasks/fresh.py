@@ -1,0 +1,163 @@
+"""
+Pins that each test and check task declaring `sources` skips its run while
+every file it reads is unchanged, and runs again once one of them changes or
+a reader adds an argument, by running each through `mise run` twice over a
+scratch root holding stand-ins for the programs it starts.
+"""
+
+from collections.abc  import Callable
+from common.edits     import executable
+from common.stand_ins import StandIn
+from pathlib          import Path
+from pytest           import Config, MonkeyPatch, fixture, mark, param
+from shutil           import which
+from subprocess       import run
+from tomllib          import loads as from_toml
+
+MISE    = which("mise")
+SKIPPED = "sources up-to-date, skipping"
+
+PY = (
+    ".github/workflows/ci.yml", ".mise/tasks/py/format", "pyproject.toml",
+    "src/flock.py", "tests/flock.py", "uv.lock"
+)
+SITE = (
+    ".github/README.md", ".mise/mise.lock", "docs/.vitepress/lib/paths.ts",
+    "docs/bun.lock", "docs/kit/src/index.ts", "docs/package.json",
+    "docs/pages/index.md", "pyproject.toml", "uv.lock"
+)
+
+PROGRAMS = ("coverage", "lychee", "node", "prose", "pytest", "zizmor")
+TOOLS    = ("knip", "oxlint", "tsc", "vitepress", "vitest")
+
+TASKS = [
+    param("py:check",       PY,   "tests/flock.py",              id="py-check"),
+    param("py:coverage",    PY,   "src/flock.py",                id="py-coverage"),
+    param("py:test",        PY,   ".github/workflows/ci.yml",    id="py-test"),
+    param("repo:vet",       PY,   ".github/workflows/ci.yml",    id="repo-vet"),
+    param("site:coverage",  SITE, "docs/kit/src/index.ts",       id="site-coverage"),
+    param("site:cruft",     SITE, "docs/pages/index.md",         id="site-cruft"),
+    param("site:links",     SITE, "docs/.vitepress/lib/paths.ts", id="site-links"),
+    param("site:lint",      SITE, "docs/.vitepress/lib/paths.ts", id="site-lint"),
+    param("site:test",      SITE, "pyproject.toml",              id="site-test"),
+    param("site:typecheck", SITE, "docs/kit/src/index.ts",       id="site-typecheck")
+]
+
+
+@fixture
+def scratch(
+    monkeypatch  : MonkeyPatch,
+    pytestconfig : Config,
+    stand_in     : Callable[[str, str], StandIn],
+    tmp_path     : Path
+) -> Path:
+    """
+    Copies `.mise/config.toml` and every task script into `tmp_path`, keeping
+    each file's mode, trusts the copy and turns off each tool it pins, which
+    mise would otherwise install into the empty `HOME` before running a
+    task, and puts a stand-in that exits `0` on the path for each program
+    the tasks start, a `bun` that writes `node_modules` where it runs, and
+    one for each tool under `docs/node_modules/.bin`.
+
+    Returns:
+        The root of the copy.
+    """
+    (tmp_path / ".mise").mkdir()
+    for path in (".mise/config.toml", ".mise/tasks"):
+        (pytestconfig.rootpath / path).copy(tmp_path / path, preserve_metadata=True)
+
+    config = (tmp_path / ".mise/config.toml").read_text(encoding="utf-8")
+    monkeypatch.setenv("MISE_DISABLE_TOOLS", ",".join(from_toml(config)["tools"]))
+    monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(tmp_path))
+    for program in PROGRAMS:
+        stand_in(program, "exit 0")
+    stand_in("bun", "mkdir -p node_modules")
+    for tool in TOOLS:
+        executable(tmp_path / "docs/node_modules/.bin" / tool, "#!/bin/sh\nexit 0\n")
+    return tmp_path
+
+
+def mise_run(root: Path, *arguments: str) -> str:
+    """
+    Runs the `mise` found before any stand-in shadows it with `run` and
+    `arguments` from `root`, failing on a nonzero exit, and reads what it
+    printed.
+    """
+    done = run(
+        [MISE, "run", *arguments],
+        capture_output = True,
+        check          = True,
+        cwd            = root,
+        text           = True
+    )
+    return done.stdout + done.stderr
+
+
+@mark.parametrize(("task", "files", "edited"), TASKS)
+def test_a_task_skips_while_its_files_are_unchanged_and_reruns_on_a_change_or_an_argument(
+    edited  : str,
+    files   : tuple[str, ...],
+    scratch : Path,
+    task    : str
+):
+    """
+    Asserts that a second `mise run` of the task over an unchanged root
+    prints that its sources are up to date and skips, and that a run after
+    one file it reads changes, or a run with an argument a reader adds, runs
+    it again.
+    """
+    for file in files:
+        (scratch / file).parent.mkdir(parents=True, exist_ok=True)
+        (scratch / file).write_text("{}\n", encoding="utf-8")
+    dist = scratch / "docs/.vitepress/dist/index.html"
+    dist.parent.mkdir(parents=True, exist_ok=True)
+    dist.write_text("\n", encoding="utf-8")
+
+    skipped = f"[{task}] {SKIPPED}"
+
+    assert skipped not in mise_run(scratch, task)
+    assert skipped in mise_run(scratch, task)
+
+    (scratch / edited).write_text('{"changed": true}\n', encoding="utf-8")
+    assert skipped not in mise_run(scratch, task)
+    assert skipped in mise_run(scratch, task)
+
+    assert skipped not in mise_run(scratch, task, "--", "--marker")
+
+
+@mark.usefixtures("mise")
+def test_the_lock_check_skips_while_its_files_are_unchanged_and_reruns_on_a_change(
+    lock_copy   : Path,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a second `mise run lock:check` over an unchanged root skips,
+    and a run after `uv.lock` changes runs it again.
+    """
+    config = (lock_copy / ".mise/config.toml").read_text(encoding="utf-8")
+    monkeypatch.setenv("MISE_DISABLE_TOOLS", ",".join(from_toml(config)["tools"]))
+    monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(lock_copy))
+    skipped = f"[lock:check] {SKIPPED}"
+    (lock_copy / "uv.lock").write_text("\n", encoding="utf-8")
+    (lock_copy / "docs").mkdir()
+    for name in ("bun.lock", "package.json"):
+        (lock_copy / "docs" / name).write_text("{}\n", encoding="utf-8")
+
+    assert skipped not in mise_run(lock_copy, "lock:check")
+    assert skipped in mise_run(lock_copy, "lock:check")
+
+    (lock_copy / "uv.lock").write_text("changed\n", encoding="utf-8")
+    assert skipped not in mise_run(lock_copy, "lock:check")
+
+
+def test_the_audit_declares_no_sources_since_a_passing_run_prints_warnings(
+    pytestconfig : Config
+):
+    """
+    Asserts that `repo:audit` declares no `sources`, since a run that exits
+    `0` still prints each warning its checks make, which a skip would hide.
+    """
+    root = pytestconfig.rootpath
+    text = (root / ".mise/tasks/repo/audit.py").read_text(encoding="utf-8")
+
+    assert "MISE sources" not in text

@@ -3,6 +3,17 @@
 #MISE depends     = ["site:press"]
 #MISE description = "Check every link, asset, and heading fragment in the built site, the README, and the contributor guide offline, each guide's fragments as GitHub writes them"
 #MISE dir         = "{{config_root}}/docs"
+#MISE sources     = [
+#MISE   "../.github/CONTRIBUTING.md",
+#MISE   "../.github/README.md",
+#MISE   "../.mise/config.toml",
+#MISE   "../.mise/mise.lock",
+#MISE   "../pyproject.toml",
+#MISE   ".vitepress/dist/**",
+#MISE   ".vitepress/lib/**",
+#MISE   "bun.lock",
+#MISE   "package.json"
+#MISE ]
 
 dist="$PWD/.vitepress/dist"
 guides=(.github/README.md .github/CONTRIBUTING.md)

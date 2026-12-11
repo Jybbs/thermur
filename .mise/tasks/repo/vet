@@ -1,6 +1,7 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "vet"
 #MISE description = "Audit the workflows and the composite action through zizmor, online under GitHub Actions and offline elsewhere"
+#MISE sources     = [".github/**", ".mise/config.toml", ".mise/mise.lock"]
 
 format=plain
 offline=true

@@ -1,6 +1,17 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "lockfile"
 #MISE description = "Verify `uv.lock`, the lockfile beside each task script declaring its own dependencies, `.mise/mise.lock`, and `docs/bun.lock` against their manifests, that the lock holds every pinned tool for this platform and every platform it records, and that `mise ls-remote` lists each version `.mise/config.toml` pins as a release older than the window `[tool.uv]` sets as `exclude-newer`"
+#MISE sources     = [
+#MISE   ".mise/config.toml",
+#MISE   ".mise/lib/**",
+#MISE   ".mise/mise.lock",
+#MISE   ".mise/tasks/**",
+#MISE   "docs/bun.lock",
+#MISE   "docs/kit/package.json",
+#MISE   "docs/package.json",
+#MISE   "pyproject.toml",
+#MISE   "uv.lock"
+#MISE ]
 
 source "$MISE_PROJECT_ROOT/.mise/lib/lockfiles.sh"
 

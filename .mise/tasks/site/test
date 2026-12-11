@@ -2,5 +2,21 @@
 #MISE depends     = ["site:install"]
 #MISE description = "Run the site's suite, passing any further arguments to Vitest"
 #MISE dir         = "{{config_root}}/docs"
+#MISE sources     = [
+#MISE   "../.github/**",
+#MISE   "../.mise/**",
+#MISE   "../pyproject.toml",
+#MISE   "../src/thermur/identity/fonts/**",
+#MISE   "../uv.lock",
+#MISE   "*.md",
+#MISE   ".vitepress/**",
+#MISE   "bun.lock",
+#MISE   "kit/**",
+#MISE   "package.json",
+#MISE   "pages/**",
+#MISE   "!**/node_modules/**",
+#MISE   "!.vitepress/cache/**",
+#MISE   "!.vitepress/dist/**"
+#MISE ]
 
 node_modules/.bin/vitest run --config .vitepress/config/vitest.config.ts "$@"
