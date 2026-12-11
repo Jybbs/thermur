@@ -1,8 +1,8 @@
 """
 Pins that `lock:sync`, running the real `uv` against a stand-in registry,
 leaves out of `uv.lock` a release newer than the window `[tool.uv]`
-declares, and fails before locking on a window written other than as whole
-days.
+declares, fails before locking on a window written other than as whole days,
+and passes Bun the window in whole seconds.
 """
 
 from collections.abc  import Callable
@@ -19,6 +19,32 @@ from shutil           import which
 from tomllib          import loads
 
 from thermur.repo.checkout import Checkout
+
+
+def test_the_sync_fails_on_a_window_bun_cannot_be_given_before_locking(
+    lock_copy : Path,
+    stand_in  : Callable[[str, str], StandIn]
+):
+    """
+    Asserts that `lock:sync` fails on an `exclude-newer` uv accepts but
+    written other than as whole days, naming the value and the form it
+    reads, before `mise` or `uv` locks anything.
+    """
+    write_window(lock_copy, "P1W")
+    ran = [stand_in(program, "exit 0") for program in ("mise", "uv")]
+
+    result = run_lock(lock_copy, "sync")
+
+    assert (
+        result.returncode,
+        result.stderr.strip(),
+        [*ran[0].commands, *ran[1].commands]
+    ) == (
+        1,
+        "[tool.uv] sets exclude-newer to 'P1W', which the lock tasks pass mise and Bun "
+        "only when written as whole days, P<days>D",
+        []
+    )
 
 
 @mark.enable_socket
@@ -69,35 +95,6 @@ def test_the_sync_leaves_a_release_newer_than_the_window_out_of_uv_lock(
     assert 'name = "aged"\nversion = "1.0.0"' in (lock_copy / "uv.lock").read_text()
 
 
-def test_the_sync_fails_on_a_window_bun_cannot_be_given_before_locking(
-    lock_copy : Path,
-    stand_in  : Callable[[str, str], StandIn]
-):
-    """
-    Asserts that `lock:sync` fails on an `exclude-newer` uv accepts but
-    written other than as whole days, naming the value and the form it
-    reads, before `mise` or `uv` locks anything.
-    """
-    manifest = lock_copy / "pyproject.toml"
-    manifest.write_text(
-        sub(r'(?m)^(exclude-newer\s*=\s*)".*"$', r'\1"P1W"', manifest.read_text())
-    )
-    ran = [stand_in(program, "exit 0") for program in ("mise", "uv")]
-
-    result = run_lock(lock_copy, "sync")
-
-    assert (
-        result.returncode,
-        result.stderr.strip(),
-        [*ran[0].commands, *ran[1].commands]
-    ) == (
-        1,
-        "[tool.uv] sets exclude-newer to 'P1W', which the lock tasks pass mise and Bun "
-        "only when written as whole days, P<days>D",
-        []
-    )
-
-
 def test_the_sync_passes_bun_the_window_in_whole_seconds(
     lock_copy : Path,
     stand_in  : Callable[[str, str], StandIn]
@@ -107,10 +104,7 @@ def test_the_sync_passes_bun_the_window_in_whole_seconds(
     place of the committed one, passes Bun a minimum release age of `432000`
     seconds.
     """
-    manifest = lock_copy / "pyproject.toml"
-    manifest.write_text(
-        sub(r'(?m)^(exclude-newer\s*=\s*)".*"$', r'\1"P5D"', manifest.read_text())
-    )
+    write_window(lock_copy, "P5D")
     programs = {
         program: stand_in(program, "exit 0") for program in ("bun", "mise", "uv")
     }
@@ -121,3 +115,17 @@ def test_the_sync_passes_bun_the_window_in_whole_seconds(
     assert programs["bun"].commands == [
         "bun install --cwd docs --lockfile-only --minimum-release-age=432000"
     ]
+
+
+def write_window(lock_copy: Path, window: str):
+    """
+    Sets `exclude-newer` in the copy's `pyproject.toml` to `window`.
+    """
+    manifest = lock_copy / "pyproject.toml"
+    manifest.write_text(
+        sub(
+            r'(?m)^(exclude-newer\s*=\s*)".*"$',
+            rf'\1"{window}"',
+            manifest.read_text()
+        )
+    )
