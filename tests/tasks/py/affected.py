@@ -103,10 +103,12 @@ def test_the_affected_tests_select_unless_a_shared_input_changed(
     in `.cache/testmon` with `--testmon-noselect` where `uv.lock`,
     `pyproject.toml`, or a file under `.mise` changed or a file other than
     Python was added since the merge base with the upstream of `main`, a
-    file git renames included, whether committed on the branch, staged, or
-    left in the working tree, and with `--testmon-forceselect` where only
-    other files changed. A file committed to `main` or to its upstream after
-    the branch was cut counts as no change, and so does a file git ignores.
+    file git renames included, whether committed on the branch, staged,
+    or left in the working tree, and with `--testmon-forceselect` where
+    only other files changed. A file committed to `main` after the branch
+    was cut counts as no change, and so do a file the branch merged from
+    the upstream of `main` while the local `main` lags it and a file git
+    ignores.
     """
     stand_in("pytest", 'printf "%s\\n" "$TESTMON_DATAFILE" "$@"')
     for path, where in edits.items():
@@ -126,6 +128,7 @@ def test_the_affected_tests_select_unless_a_shared_input_changed(
         if where in {"main", "upstream"}:
             git(branch, "switch", "--quiet", "change")
         if where == "upstream":
+            git(branch, "merge", "--no-edit", "--quiet", "main")
             git(branch, "update-ref", "refs/heads/main", "main~")
 
     printed = run(

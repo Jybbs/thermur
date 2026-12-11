@@ -72,7 +72,8 @@ def test_the_affected_site_tests_diff_from_the_upstream_of_main(
     """
     Asserts that `site:affected` takes Vitest's `--changed` from the
     upstream of `main` and runs no whole suite for a page deleted there that
-    the local `main`, which only a pull moves, still holds.
+    the branch merged and the local `main`, which only a pull moves, still
+    holds.
     """
     repository = Checkout(root=site.parent)
     git(repository, "switch", "--create", "change", "--quiet")
@@ -81,6 +82,7 @@ def test_the_affected_site_tests_diff_from_the_upstream_of_main(
     git(repository, "commit", "--message=Delete", "--quiet")
     upstream(repository)
     git(repository, "switch", "--quiet", "change")
+    git(repository, "merge", "--no-edit", "--quiet", "main")
     git(repository, "update-ref", "refs/heads/main", "main~")
 
     assert run_site(site, pytestconfig, "affected").stdout.splitlines() == [
