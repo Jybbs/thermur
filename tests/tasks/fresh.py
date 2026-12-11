@@ -14,23 +14,21 @@ from shutil           import which
 from subprocess       import run
 from tomllib          import loads as from_toml
 
-MISE    = which("mise")
-SKIPPED = "sources up-to-date, skipping"
-
-PY = (
+MISE     = which("mise")
+PROGRAMS = ("coverage", "lychee", "node", "prose", "pytest", "zizmor")
+PY       = (
     ".github/workflows/ci.yml", ".mise/tasks/py/format", "pyproject.toml",
     "src/flock.py", "tests/flock.py", "uv.lock"
 )
 SITE = (
-    ".github/README.md", ".mise/mise.lock", "docs/.vitepress/lib/paths.ts",
-    "docs/bun.lock", "docs/kit/src/index.ts", "docs/package.json",
-    "docs/pages/index.md", "pyproject.toml", "uv.lock"
+    ".github/README.md", ".mise/mise.lock", "docs/.vitepress/dist/index.html",
+    "docs/.vitepress/lib/paths.ts", "docs/bun.lock", "docs/kit/src/index.ts",
+    "docs/package.json", "docs/pages/index.md",
+    "pyproject.toml", "uv.lock"
 )
-
-PROGRAMS = ("coverage", "lychee", "node", "prose", "pytest", "zizmor")
-TOOLS    = ("knip", "oxlint", "tsc", "vitepress", "vitest")
-
-TASKS = [
+SKIPPED = "sources up-to-date, skipping"
+TOOLS   = ("knip", "oxlint", "tsc", "vitepress", "vitest")
+TASKS   = [
     param("py:check",       PY,   "tests/flock.py",              id="py-check"),
     param("py:coverage",    PY,   "src/flock.py",                id="py-coverage"),
     param("py:test",        PY,   ".github/workflows/ci.yml",    id="py-test"),
@@ -52,12 +50,11 @@ def scratch(
     tmp_path     : Path
 ) -> Path:
     """
-    Copies `.mise/config.toml` and every task script into `tmp_path`, keeping
-    each file's mode, trusts the copy and turns off each tool it pins, which
-    mise would otherwise install into the empty `HOME` before running a
-    task, and puts a stand-in that exits `0` on the path for each program
-    the tasks start, a `bun` that writes `node_modules` where it runs, and
-    one for each tool under `docs/node_modules/.bin`.
+    Copies `.mise/config.toml` and every task script into `tmp_path`,
+    keeping each file's mode, trusts the copy as `trusted` does, and puts
+    a stand-in that exits `0` on the path for each program the tasks start,
+    a `bun` that writes `node_modules` where it runs, and one for each tool
+    under `docs/node_modules/.bin`.
 
     Returns:
         The root of the copy.
@@ -66,9 +63,7 @@ def scratch(
     for path in (".mise/config.toml", ".mise/tasks"):
         (pytestconfig.rootpath / path).copy(tmp_path / path, preserve_metadata=True)
 
-    config = (tmp_path / ".mise/config.toml").read_text(encoding="utf-8")
-    monkeypatch.setenv("MISE_DISABLE_TOOLS", ",".join(from_toml(config)["tools"]))
-    monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(tmp_path))
+    trusted(monkeypatch, tmp_path)
     for program in PROGRAMS:
         stand_in(program, "exit 0")
     stand_in("bun", "mkdir -p node_modules")
@@ -93,8 +88,20 @@ def mise_run(root: Path, *arguments: str) -> str:
     return done.stdout + done.stderr
 
 
+def test_the_audit_declares_no_sources_since_a_passing_run_prints_warnings(
+    pytestconfig: Config
+):
+    """
+    Asserts that `repo:audit` declares no `sources`, since a run that exits
+    `0` still prints each warning its checks make, which a skip would hide.
+    """
+    audit = pytestconfig.rootpath / ".mise/tasks/repo/audit.py"
+
+    assert "MISE sources" not in audit.read_text(encoding="utf-8")
+
+
 @mark.parametrize(("task", "files", "edited"), TASKS)
-def test_a_task_skips_while_its_files_are_unchanged_and_reruns_on_a_change_or_an_argument(
+def test_a_task_skips_while_unchanged_and_reruns_on_a_change_or_an_argument(
     edited  : str,
     files   : tuple[str, ...],
     scratch : Path,
@@ -107,11 +114,8 @@ def test_a_task_skips_while_its_files_are_unchanged_and_reruns_on_a_change_or_an
     it again.
     """
     for file in files:
-        (scratch / file).parent.mkdir(parents=True, exist_ok=True)
+        (scratch / file).parent.mkdir(exist_ok=True, parents=True)
         (scratch / file).write_text("{}\n", encoding="utf-8")
-    dist = scratch / "docs/.vitepress/dist/index.html"
-    dist.parent.mkdir(parents=True, exist_ok=True)
-    dist.write_text("\n", encoding="utf-8")
 
     skipped = f"[{task}] {SKIPPED}"
 
@@ -131,12 +135,11 @@ def test_the_lock_check_skips_while_its_files_are_unchanged_and_reruns_on_a_chan
     monkeypatch : MonkeyPatch
 ):
     """
-    Asserts that a second `mise run lock:check` over an unchanged root skips,
-    and a run after `uv.lock` changes runs it again.
+    Asserts that a second `mise run lock:check` over an unchanged root
+    skips, and a run after `uv.lock` changes, or with an argument a reader
+    adds, runs it again.
     """
-    config = (lock_copy / ".mise/config.toml").read_text(encoding="utf-8")
-    monkeypatch.setenv("MISE_DISABLE_TOOLS", ",".join(from_toml(config)["tools"]))
-    monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(lock_copy))
+    trusted(monkeypatch, lock_copy)
     skipped = f"[lock:check] {SKIPPED}"
     (lock_copy / "uv.lock").write_text("\n", encoding="utf-8")
     (lock_copy / "docs").mkdir()
@@ -148,16 +151,17 @@ def test_the_lock_check_skips_while_its_files_are_unchanged_and_reruns_on_a_chan
 
     (lock_copy / "uv.lock").write_text("changed\n", encoding="utf-8")
     assert skipped not in mise_run(lock_copy, "lock:check")
+    assert skipped in mise_run(lock_copy, "lock:check")
+
+    assert skipped not in mise_run(lock_copy, "lock:check", "--", "--marker")
 
 
-def test_the_audit_declares_no_sources_since_a_passing_run_prints_warnings(
-    pytestconfig : Config
-):
+def trusted(monkeypatch: MonkeyPatch, root: Path):
     """
-    Asserts that `repo:audit` declares no `sources`, since a run that exits
-    `0` still prints each warning its checks make, which a skip would hide.
+    Trusts the copy at `root` and turns off each tool its
+    `.mise/config.toml` pins, which mise would otherwise install into the
+    empty `HOME` before running a task.
     """
-    root = pytestconfig.rootpath
-    text = (root / ".mise/tasks/repo/audit.py").read_text(encoding="utf-8")
-
-    assert "MISE sources" not in text
+    config = (root / ".mise/config.toml").read_text(encoding="utf-8")
+    monkeypatch.setenv("MISE_DISABLE_TOOLS", ",".join(from_toml(config)["tools"]))
+    monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(root))
