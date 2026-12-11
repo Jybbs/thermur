@@ -803,12 +803,13 @@ class Conserved(InertialSpin):
     """
     The inertial spin whose friction acts on the differences between a
     drone's spin and each neighbor's, the discrete Laplacian of the fully
-    conserved inertial spin model, which leaves the total spin of the flock
-    as it stands and keeps the spin waves of the ordered phase.
+    conserved inertial spin model, which exerts no friction on the total spin
+    of the flock and keeps the spin waves of the ordered phase.
 
     The noise still reaches each drone alone, where the source's reaches
     each pair of neighbors with opposite signs, since a drone's slot draws
-    only its own increment.
+    only its own increment, so the uniform mode of the spin takes noise and
+    no friction.
     """
 
     friction: Positive = 0.1
