@@ -128,13 +128,12 @@ def hundred(composite: Composite, request: FixtureRequest) -> Flight:
 
 
 @fixture(scope="module")
-def thousand(composite: Composite) -> Flight:
+def thousand() -> Flight:
     """
-    Flies the default plan at 1,000 drones under the default composite
-    through the parametric threat's air for the five minutes the rules page
-    reads.
+    Flies the default plan at 1,000 drones through the parametric threat's
+    air for the five minutes the rules page reads.
     """
-    return threatened(composite, 1000, 300.0)
+    return launched(1000, 300.0)
 
 
 @fixture(scope="module")
@@ -1007,6 +1006,22 @@ def test_the_statistics_table_holds_each_statistic_by_seed(flight: Flight):
     assert isnan(table.turn_speed_m_s).all()
     assert flight.unturned is None
     assert (table.fragments >= 1).all()
+
+
+def launched(drones: int, duration_s: float) -> Flight:
+    """
+    Flies the default plan at `drones` for `duration_s` through the
+    parametric threat's air under the composite that plan's settings build,
+    whose roost band sits at the plan's launch height.
+    """
+    settings = Settings(
+        plan=Settings().plan.changed(drones=drones, duration_s=duration_s)
+    )
+    return Flight.flown(
+        WrfOutput.from_settings(settings).air,
+        Composite.from_settings(settings),
+        settings.plan
+    )
 
 
 def threatened(composite: Composite, drones: int, duration_s: float) -> Flight:
