@@ -1,11 +1,11 @@
 """
-Pins the selection `py:affected` makes for each change since `main`, and how
-it fails where no `main` resolves.
+Pins the selection `py:affected` makes for each change since the upstream of
+`main`, and how it fails where no `main` resolves.
 """
 
 from collections.abc  import Callable
 from common.children  import nested
-from common.edits     import committed, git
+from common.edits     import committed, git, upstream
 from common.stand_ins import StandIn
 from os               import environ, pathsep
 from pathlib          import Path
@@ -72,7 +72,7 @@ def branch(tmp_path: Path) -> Checkout:
         param({"uv.lock": "main"}, "--testmon-forceselect", id="main-only"),
         param({"uv.lock": "upstream"}, "--testmon-forceselect", id="upstream-only"),
         param(
-            {"uv.lock": "upstream", "tests/flock.py": "commit"},
+            {"tests/flock.py": "commit", "uv.lock": "upstream"},
             "--testmon-forceselect",
             id = "upstream-beside-python"
         ),
@@ -102,11 +102,11 @@ def test_the_affected_tests_select_unless_a_shared_input_changed(
     Asserts that `py:affected` runs pytest under the testmon data file
     in `.cache/testmon` with `--testmon-noselect` where `uv.lock`,
     `pyproject.toml`, or a file under `.mise` changed or a file other than
-    Python was added since the merge base with `main`, a file git renames
-    included, whether committed on the branch, staged, or left in the
-    working tree, and with `--testmon-forceselect` where only other files
-    changed. A file committed to `main` after the branch was cut counts as
-    no change, and so does a file git ignores.
+    Python was added since the merge base with the upstream of `main`, a
+    file git renames included, whether committed on the branch, staged, or
+    left in the working tree, and with `--testmon-forceselect` where only
+    other files changed. A file committed to `main` or to its upstream after
+    the branch was cut counts as no change, and so does a file git ignores.
     """
     stand_in("pytest", 'printf "%s\\n" "$TESTMON_DATAFILE" "$@"')
     for path, where in edits.items():
@@ -122,10 +122,7 @@ def test_the_affected_tests_select_unless_a_shared_input_changed(
         if where in {"commit", "main", "upstream"}:
             git(branch, "commit", "--message=Change", "--quiet")
         if where == "upstream":
-            git(branch, "remote", "add", "origin", ".")
-            git(branch, "update-ref", "refs/remotes/origin/main", "HEAD")
-            git(branch, "config", "branch.main.remote", "origin")
-            git(branch, "config", "branch.main.merge", "refs/heads/main")
+            upstream(branch)
         if where in {"main", "upstream"}:
             git(branch, "switch", "--quiet", "change")
         if where == "upstream":

@@ -1,9 +1,9 @@
 """
 Pins that `site:affected` runs the whole suite where a file other than
-Python was deleted since the merge base with `main`.
+Python was deleted since the merge base with the upstream of `main`.
 """
 
-from common.edits import git
+from common.edits import git, upstream
 from common.tasks import run_site
 from pathlib      import Path
 from pytest       import Config, mark, param
@@ -52,10 +52,10 @@ def test_the_affected_site_tests_run_whole_where_a_file_other_than_python_was_de
 ):
     """
     Asserts that `site:affected` runs the whole suite where a file other
-    than Python was deleted since the merge base with `main`, wherever it
-    sat, a file git renames included, since Vitest selects no test for a
-    deleted file that only a glob declared, and keeps `--changed main` where
-    only Python was deleted.
+    than Python was deleted since the merge base with the upstream of
+    `main`, wherever it sat, a file git renames included, since Vitest
+    selects no test for a deleted file that only a glob declared, and keeps
+    `--changed main` where only Python was deleted.
     """
     if moved is None:
         (site.parent / deleted).unlink()
@@ -71,18 +71,15 @@ def test_the_affected_site_tests_diff_from_the_upstream_of_main(
 ):
     """
     Asserts that `site:affected` takes Vitest's `--changed` from the
-    upstream of `main` and runs no whole suite for a page deleted there
-    that the local `main`, which only a pull moves, still holds.
+    upstream of `main` and runs no whole suite for a page deleted there that
+    the local `main`, which only a pull moves, still holds.
     """
     repository = Checkout(root=site.parent)
     git(repository, "switch", "--create", "change", "--quiet")
     git(repository, "switch", "--quiet", "main")
     git(repository, "rm", "--quiet", "docs/pages/index.md")
     git(repository, "commit", "--message=Delete", "--quiet")
-    git(repository, "remote", "add", "origin", ".")
-    git(repository, "update-ref", "refs/remotes/origin/main", "HEAD")
-    git(repository, "config", "branch.main.remote", "origin")
-    git(repository, "config", "branch.main.merge", "refs/heads/main")
+    upstream(repository)
     git(repository, "switch", "--quiet", "change")
     git(repository, "update-ref", "refs/heads/main", "main~")
 
