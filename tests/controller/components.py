@@ -189,6 +189,16 @@ def test_moving_a_drone_the_last_drone_cannot_hear_leaves_an_action_as_it_stands
         ),
         param(
             Salient(alpha=1.0, coupling_per_s=0.5, lag_s=1.0),
+            viewed(
+                [[10.0, 0.0, 0.0], [-10.0, 0.0, 0.0]],
+                delayed   = array([[10.0, 4.0, 0.0], [10.0, 4.0, 0.0]]),
+                neighbors = array([[10.0, 4.0, 0.0], [10.0, 4.0, 0.0]])
+            ),
+            [1.0, 0.0],
+            id = "salient-on-the-neighbor-ahead-alone"
+        ),
+        param(
+            Salient(alpha=1.0, coupling_per_s=0.5, lag_s=1.0),
             viewed([[10.0, 0.0, 0.0], [0.0, 10.0, 0.0]]),
             [0.5, 0.5],
             id = "salient-with-no-line-of-sight-turning"
@@ -565,6 +575,23 @@ def test_a_persistent_force_enters_the_acceleration_and_decays():
     assert_allclose(Persistent(persistence_s=2.0).relaxation(view), -force / 2.0)
     assert_allclose(White()(view), 0.0)
     assert_allclose(White().relaxation(view), 0.0)
+
+
+def test_a_salient_coupling_reads_each_neighbor_where_it_stood_a_window_earlier():
+    """
+    Asserts that neighbors abeam and at 45° ahead, each drifting 4 m/s
+    across the drone's flight, turn through `atan(0.4)` and `pi / 4 -
+    atan(0.6)` over a window of 1 s, and take rates in proportion.
+    """
+    rates = Salient(alpha=0.0, coupling_per_s=0.5, lag_s=1.0)(
+        viewed(
+            [[10.0, 0.0, 0.0], [10.0, 10.0, 0.0]],
+            delayed   = array([[10.0, 4.0, 0.0], [10.0, 4.0, 0.0]]),
+            neighbors = array([[10.0, 4.0, 0.0], [10.0, 4.0, 0.0]])
+        )
+    )
+
+    assert_allclose(rates, [0.60834, 0.39166], rtol=1e-4)
 
 
 def test_a_salient_coupling_shares_the_constant_coupling_s_sum_by_salience():
