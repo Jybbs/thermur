@@ -642,7 +642,10 @@ def test_sensing_holds_each_neighbor_s_heard_state_by_rank():
     """
     positions  = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
     velocities = array([[1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
-    flock      = flock_of(positions, velocities, 5 * velocities)
+    flock      = replace(
+        flock_of(positions, velocities, 5 * velocities),
+        spins = array([[0.0, 0.0, 0.1], [0.0, 0.0, 0.2], [0.0, 0.0, 0.3]])
+    )
 
     sensed = Observation.sensed(
         still_air(5.0),
@@ -652,7 +655,10 @@ def test_sensing_holds_each_neighbor_s_heard_state_by_rank():
         Inbox.from_broadcast(
             earlier = flock_of(positions, 2 * velocities),
             radio   = UNBOUNDED,
-            sent    = flock_of(positions - array([0.5, 0.0, 0.0]), 3 * velocities)
+            sent    = replace(
+                flock_of(positions - array([0.5, 0.0, 0.0]), 3 * velocities),
+                spins = flock.spins
+            )
         ),
         0.0
     )
@@ -664,6 +670,7 @@ def test_sensing_holds_each_neighbor_s_heard_state_by_rank():
     assert_array_equal(sensed.position, positions)
     assert_array_equal(sensed.velocity, flock.commands)
     assert_array_equal(sensed.spin, flock.spins)
+    assert_allclose(sensed.spins[0], [[0.0, 0.0, 0.2], [0.0, 0.0, 0.3]])
     assert_allclose(sensed.air["excess"], 5.0)
     assert_allclose(sensed.cruise, [10.0, 10.0, 10.0])
 

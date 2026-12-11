@@ -468,7 +468,7 @@ class Flight(Module):
             )
 
         return jit(vmap(vmap(drift), in_axes=(0, 0, 0, None)))(
-            taken(late - self.plan.framed(composite.heading.lag_s)),
+            taken(late - self.plan.framed(composite.lag_s)),
             taken(arange(times.size)),
             taken(late),
             times
@@ -617,7 +617,7 @@ def kept(
         tol   = plan.resolution_s
     )
     radio = composite.radio
-    lag   = round(composite.heading.lag_s / plan.step_s)
+    lag   = round(composite.lag_s / plan.step_s)
 
     def advance(
         state : tuple[Flock, Inbox, Flock],
