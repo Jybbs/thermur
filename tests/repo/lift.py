@@ -1231,11 +1231,13 @@ def test_tools_holds_each_tool_and_the_floor_to_the_window(
     checkout : Checkout
 ):
     """
-    Asserts that `Tools` reports only a tool whose newest release `mise
-    outdated` lists under the window is ahead of its pin. mise also lists a
-    tool and the floor it finds no installed release of at the pin itself or
-    at a release behind it, as a pin a lift moved inside the window is, and
-    neither makes a row.
+    Asserts that `Tools` runs `mise outdated` with no
+    `MISE_MINIMUM_RELEASE_AGE` set, through a stand-in `mise` failing under
+    one, so the window comes from `.mise/config.toml`, and reports only
+    a tool whose newest release `mise outdated` lists under the window
+    is ahead of its pin. mise also lists a tool and the floor it finds no
+    installed release of at the pin itself or at a release behind it, as a
+    pin a lift moved inside the window is, and neither makes a row.
     """
     config = checkout.config
     pinned = from_toml(checkout.read(CONFIG))["tools"]
@@ -1245,11 +1247,13 @@ def test_tools_holds_each_tool_and_the_floor_to_the_window(
         "zizmor" : {"latest": "0.0.1", "requested": pinned["zizmor"]}
     }
     floored = {"aqua:jdx/mise": {"latest": config.floor, "requested": config.floor}}
+    held    = 'test -z "${MISE_MINIMUM_RELEASE_AGE-}" || exit 1;'
     answer(
         "mise",
         answers = {
-            '"outdated --bump --json --no-global"': printed(tools),
-            f'"outdated --bump --json aqua:jdx/mise@{config.floor}"': printed(floored),
+            '"outdated --bump --json --no-global"': f"{held} {printed(tools)}",
+            f'"outdated --bump --json aqua:jdx/mise@{config.floor}"':
+                f"{held} {printed(floored)}",
             '"ls-remote "*': printed([])
         }
     )
