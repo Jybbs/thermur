@@ -1,10 +1,10 @@
 """
 Holds the edits a case makes to its copy of the checkout before a check
-reads it, meaning text added to the end of a file, one string replaced in a
-file, the holds `pyproject.toml` records, a task file written fresh, a git
-command run under a fixed author, and a repository committing every file it
-holds to `main`, beside the writer of an executable file each of them and
-the stand-ins share.
+reads it, meaning text added to the end of a file, one string replaced in
+a file, the holds `pyproject.toml` records, a task file written fresh, a
+git command run under a fixed author, a repository committing every file it
+holds to `main`, and a `main` tracking an upstream, beside the writer of an
+executable file each of them and the stand-ins share.
 """
 
 from json    import dumps
@@ -108,3 +108,18 @@ def task(checkout: Checkout, name: str, text: str) -> Path:
     path = Path(".mise/tasks", name)
     executable(checkout.root / path, text)
     return path
+
+
+def upstream(checkout: Checkout):
+    """
+    Adds `origin` as the repository itself, records its `main` at the commit
+    `main` holds, and sets `main` to track it, so a later move of the local
+    `main` leaves `main@{upstream}` where it was.
+    """
+    for command in (
+        ["remote", "add", "origin", "."],
+        ["update-ref", "refs/remotes/origin/main", "main"],
+        ["config", "branch.main.remote", "origin"],
+        ["config", "branch.main.merge", "refs/heads/main"]
+    ):
+        git(checkout, *command)
