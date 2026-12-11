@@ -271,6 +271,7 @@ def test_subcommands_reads_each_command_and_alias_the_usage_spec_declares(
         '    alias "--no-timing" hide=#true\n'
         'cmd backends help="Manage backends" {\n'
         "    alias b backend backend-list\n"
+        "    alias bk hide=#true\n"
         "    cmd ls {\n"
         "        alias list\n"
         "    }\n"
@@ -292,7 +293,7 @@ def test_subcommands_reads_each_command_and_alias_the_usage_spec_declares(
     )
 
     assert checkout.subcommands == {
-        "b", "backend", "backend-list", "backends", "current", "l", "local"
+        "b", "backend", "backend-list", "backends", "bk", "current", "l", "local"
     }
 
 

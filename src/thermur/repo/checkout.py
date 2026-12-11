@@ -311,17 +311,23 @@ class Checkout(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         Reads every command and alias the usage spec `mise usage` prints
         declares, hidden ones included, each of which `mise <word>` runs
         ahead of a task aliased the same. The spec names a command on a
-        `cmd` line at the left margin and its aliases on the `alias` line
-        right below, where `mise --help` leaves out each command marked
-        `hide=#true`.
+        `cmd` line at the left margin and its aliases on the `alias` lines
+        right below, hidden ones on a line of their own, where `mise --help`
+        leaves out each command marked `hide=#true`.
         """
         return {
             word
             for name, aliases in findall(
-                r"(?m)^cmd ([\w-]+).*\n(?:    alias (.*))?",
+                r"(?m)^cmd ([\w-]+).*((?:\n    alias .*)*)",
                 self.run("mise", "usage", capture = True).stdout
             )
-            for word in [name, *findall(r"[\w-]+", aliases.replace("hide=#true", ""))]
+            for word in [
+                name,
+                *findall(
+                    r"[\w-]+",
+                    aliases.replace("\n    alias ", " ").replace("hide=#true", "")
+                )
+            ]
         }
 
     @cached_property
