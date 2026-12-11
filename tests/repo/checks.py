@@ -114,8 +114,8 @@ def test_a_check_declaring_nothing_makes_no_finding(checked: Checkout):
         ),
         param(
             ".mise/config.toml",
-            'python                    = "{python}"',
-            'python                    = "3.99.0"',
+            'python = "{python}"',
+            'python = "3.99.0"',
             "The minor of the `python` pin in `.mise/config.toml` reads `3.99`, "
             f"where {FLOOR}",
             id = "mise-python"
@@ -662,8 +662,8 @@ def test_a_hatchling_pin_in_another_spelling_passes(
         ),
         param(
             ".mise/config.toml",
-            'python                    = "{python}"',
-            'python                    = "3"',
+            'python = "{python}"',
+            'python = "3"',
             [
                 "`tools.python` in `.mise/config.toml`: Value error, names no major "
                 "and minor version"
