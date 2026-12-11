@@ -30,6 +30,9 @@ _.path                         = ".mise/bin"
 [settings]
 auto_install = false
 
+[settings.task]
+source_freshness_hash_contents = true
+
 [tool_config]
 locked = true
 
