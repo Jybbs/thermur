@@ -19,7 +19,6 @@ from jax.numpy  import (
     expm1,
     finfo,
     full,
-    inf,
     linalg,
     log1p,
     maximum,
@@ -497,11 +496,7 @@ class Home(Component):
         outward = observation.position[:2] - asarray(self.center_m)
         reach   = self.rim_s(ground, outward)
         heading = unit(ground)
-        rate    = where(
-            outward @ outward < self.radius_m**2,
-            self.turn * linalg.norm(ground) / maximum(reach, finfo(reach).tiny),
-            inf
-        )
+        rate    = self.turn * linalg.norm(ground) / maximum(reach, finfo(reach).tiny)
         across  = -minimum(rate, self.bound_m_s2) * unit(
             outward - outward @ heading * heading
         )

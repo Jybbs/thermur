@@ -1032,9 +1032,9 @@ class Composite(Module):
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:
         """
-        Reads each slot from the settings field naming it, scaled from a
-        starling flock to the plan's launch by `Plan.similarity`, and centers
-        the roost slot's band at the launch's height.
+        Reads each slot from the settings field naming it, scaled from
+        a starling flock to the plan's launch by `Plan.similarity`, and
+        centers the roost slot's band at the launch's height.
         """
         composite = cls(
             **{
@@ -1043,7 +1043,9 @@ class Composite(Module):
             }
         )
         return tree_at(
-            lambda held: held.roost.height_m, composite, settings.plan.height_m
+            lambda held: held.roost.height_m,
+            composite,
+            settings.plan.height_m
         )
 
 

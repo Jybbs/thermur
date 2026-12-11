@@ -538,6 +538,24 @@ def test_from_settings_reads_each_slot_by_name_scaled_to_the_launch():
     }
 
 
+@mark.parametrize(("drones", "height_m"), [(1000, 150.0), (2000, 187.0)])
+def test_from_settings_centers_the_roost_band_at_the_launch_height(
+    drones   : int,
+    height_m : float
+):
+    """
+    Asserts that the roost slot's band sits at the height the plan launches
+    its flock at, which a flock of more than 1,026 drones lifts above the
+    default center.
+    """
+    plan = Settings().plan.changed(drones=drones)
+
+    built = Composite.from_settings(Settings(plan=plan))
+
+    assert built.roost.height_m == plan.height_m
+    assert_allclose(built.roost.height_m, height_m, atol=1.0)
+
+
 def test_nearest_leaves_a_drone_out_of_its_own_row_at_a_shared_position(
     subtests: Subtests
 ):
