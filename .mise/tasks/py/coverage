@@ -1,6 +1,17 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "coverage"
 #MISE description = "Run the test suite under coverage, passing any further arguments to `pytest`, then write the HTML report and the terminal report from the data every worker wrote, failing below `fail_under`"
+#MISE sources     = [
+#MISE   "**",
+#MISE   "!**/node_modules/**",
+#MISE   "!.cache/**",
+#MISE   "!.claude/**",
+#MISE   "!.venv/**",
+#MISE   "!data/**",
+#MISE   "!docs/.vitepress/.temp/**",
+#MISE   "!docs/.vitepress/cache/**",
+#MISE   "!docs/.vitepress/dist/**"
+#MISE ]
 
 pytest --cov --cov-fail-under=0 --cov-report= "$@" || measured=$?
 coverage html --fail-under=0
