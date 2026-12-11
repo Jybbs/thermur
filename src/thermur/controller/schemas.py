@@ -1089,8 +1089,8 @@ def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarr
     """
     Finds the `slots` nearest other drones within `range_m` of each drone on
     a uniform grid of cells `range_m` wide, so each drone measures only the
-    drones in the 27 cells around its own, the nearer first and the lower
-    index first among equals.
+    drones in its own cell and the 26 around it, the nearer first and the
+    lower index first among equals.
 
     Args:
         points: The positions, `(..., n_drones, 3)`.
