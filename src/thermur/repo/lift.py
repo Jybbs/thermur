@@ -744,7 +744,11 @@ class Site(Manager):
         with TemporaryDirectory(prefix="thermur-") as scratch:
             copy = Checkout(root=scratch)
             self.checkout.copy(
-                [*package.manifests, package.folder / "bun.lock"],
+                [
+                    *package.manifests,
+                    package.folder / "bun.lock",
+                    package.folder / "bunfig.toml"
+                ],
                 copy.root
             )
 

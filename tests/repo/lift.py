@@ -1020,13 +1020,14 @@ def test_site_runs_each_bun_command_from_the_folder_holding_the_site_s_manifest(
     --json`, and `bun install --lockfile-only` from the folder holding
     `docs/package.json`, in the checkout and in the copy of `docs/` it
     audits the lift in, through a stand-in `bun` that fails and prints no
-    report from any other folder. Bun reads the workspace, its lockfile,
-    and the registry from the folder it runs in, so a command run from the
-    checkout's root reads none of them.
+    report from any other folder. Bun reads the workspace, its lockfile, its
+    `bunfig.toml`, and the registry from the folder it runs in, so a command
+    run from the checkout's root reads none of them.
     """
     pins = override(checkout, {})["devDependencies"]
     here = (
         f'test "${{PWD##*/}}" = {checkout.package.folder.name} && test -f package.json '
+        "&& test -f bunfig.toml "
         "|| { echo elsewhere; exit 1; };"
     )
     table = (
