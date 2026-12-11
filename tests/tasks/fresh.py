@@ -44,8 +44,9 @@ VET      = (
 )
 
 PY = (
-    ".gitattributes", ".github/workflows/ci.yml", ".gitignore", "CITATION.cff",
-    "LICENSE", "docs/.vitepress/lib/rendered/identity.json", "docs/pages/index.md",
+    ".gitattributes", ".github/workflows/ci.yml", ".gitignore",
+    "CITATION.cff", "LICENSE", "NOTES.md",
+    "docs/.vitepress/lib/rendered/identity.json", "docs/pages/index.md",
     *CHECK
 )
 SITE = (
