@@ -127,13 +127,13 @@ def hundred(composite: Composite, request: FixtureRequest) -> Flight:
     return threatened(composite, 100, request.param)
 
 
-@fixture(scope="module")
-def thousand() -> Flight:
+@fixture(params=[1000, 2000], scope="module")
+def large(request: FixtureRequest) -> Flight:
     """
-    Flies the default plan at 1,000 drones through the parametric threat's
-    air for the five minutes the rules page reads.
+    Flies the default plan at 1,000 and at 2,000 drones through the
+    parametric threat's air for the five minutes the rules page reads.
     """
-    return launched(1000, 300.0)
+    return launched(request.param, 300.0)
 
 
 @fixture(scope="module")
@@ -381,19 +381,17 @@ def test_a_flight_of_100_drones_keeps_every_drone_over_the_roost(hundred: Flight
 
 
 @mark.slow
-def test_a_flight_of_1000_drones_keeps_every_drone_over_the_roost(thousand: Flight):
+def test_a_large_flight_keeps_every_drone_over_the_roost(large: Flight):
     """
-    Asserts that every drone of a flight of 1,000 drones through five
-    minutes sits within 1% of the roost's radius of its center, the plant's
-    lag carrying a drone past the rim by under a meter at the turn, and
+    Asserts that every drone of a flight of 1,000 and of 2,000 drones
+    through five minutes sits within the roost's radius of its center and
     above the ground at every kept frame.
     """
     roost = Settings().roost
-    spots = asarray(thousand.frames.positions)
+    spots = asarray(large.frames.positions)
 
     assert (
-        linalg.norm(spots[..., :2] - asarray(roost.center_m), axis=-1)
-        <= 1.01 * roost.radius_m
+        linalg.norm(spots[..., :2] - asarray(roost.center_m), axis=-1) <= roost.radius_m
     ).all()
     assert (spots[..., 2] >= 0).all()
 

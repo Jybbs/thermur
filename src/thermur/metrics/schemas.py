@@ -4,13 +4,17 @@ the seeds of one flight, which the settings nest as `plan`.
 """
 
 from jax        import Array
-from jax.numpy  import array, cbrt, cos, deg2rad, pi, sin, stack, where, zeros_like
+from jax.numpy  import (
+    array, cbrt, cos, deg2rad, finfo, linalg, maximum, minimum, pi, sin, stack,
+    where, zeros_like
+)
 from jax.random import normal, split
 from math       import gamma, prod, radians
 from numpy      import arange, ndarray
 from pydantic   import BaseModel, Field, model_validator
 from typing     import Annotated, Self
 
+from thermur.controller.components import Home
 from thermur.controller.schemas  import Flock, unit
 from thermur.environment.schemas import Count, NonNegative, Positive
 
@@ -81,6 +85,14 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     neighbors: Count = 7
     """
     The number of topological neighbors each drone senses.
+    """
+
+    reach_m: Positive | None = None
+    """
+    The horizontal distance from `center_m` the launch draw is clipped to,
+    in meters, by default the roost disk's radius less twice the cruise
+    speed squared over the disk's bound, the distance a drone takes to turn,
+    which keeps the plant's lag inside the disk.
     """
 
     resolution_s: Positive = 0.005
@@ -291,7 +303,8 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         """
         Draws a flock in the thin horizontal cloud `axes` shapes, as
         Gaussian offsets whose ellipsoid at one standard deviation holds
-        `spacing_m` cubed for each drone, centered at `height_m` and any
+        `spacing_m` cubed for each drone, clipped to `reach_m` horizontally
+        about the center, centered at `height_m` and any
         drone the draw sets under the ground set on it, flying the course
         within `scatter_deg` and climbing where it was drawn under the
         ground, each commanding the velocity it launches at.
@@ -305,6 +318,10 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
             [course, horizontal(self.course_deg + 90), array([0.0, 0.0, 1.0])]
         )
         offsets    = normal(where_key, shape) * lengths * scale @ basis
+        reach      = linalg.norm(offsets[:, :2], axis=1, keepdims=True)
+        offsets    = offsets.at[:, :2].multiply(
+            minimum(1.0, self.reach_m / maximum(reach, finfo(reach.dtype).tiny))
+        )
         scatter    = normal(heading_key, shape) * deg2rad(array(self.scatter_deg))
         velocities = self.cruise_m_s * unit(course + scatter)
         positions  = array((*self.center_m[:2], self.height_m)) + offsets
@@ -318,6 +335,19 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
             spins      = zeros_like(offsets),
             velocities = velocities
         )
+
+    @model_validator(mode="before")
+    @classmethod
+    def reached(cls, data: object) -> object:
+        """
+        Fills a `reach_m` the plan leaves unset from its cruise speed and
+        the roost disk's radius and bound.
+        """
+        if not isinstance(data, dict) or data.get("reach_m") is not None:
+            return data
+        disk   = Home()
+        cruise = data.get("cruise_m_s", cls.model_fields["cruise_m_s"].default)
+        return data | {"reach_m": disk.radius_m - 2 * cruise**2 / disk.bound_m_s2}
 
     @model_validator(mode="after")
     def outnumbered(self) -> Self:

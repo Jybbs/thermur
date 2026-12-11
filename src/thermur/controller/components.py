@@ -19,6 +19,7 @@ from jax.numpy  import (
     expm1,
     finfo,
     full,
+    inf,
     linalg,
     log1p,
     maximum,
@@ -432,8 +433,8 @@ class Home(Component):
     it, which keeps the flock flat while leaving its depth to grow with its
     size, beside the turn fish take from a wall, turning the drone across
     its heading away from the rim of a disk around the roost at a rate
-    rising as its time to reach that rim falls, and straight toward the
-    center once it is outside the disk.
+    rising as its time to reach that rim falls, to the bound once it is
+    outside the disk.
 
     The pull also opposes the drone's climb over the ground at twice the
     square root of the stiffness, which damps the height critically outside
@@ -491,21 +492,19 @@ class Home(Component):
         Pulls the drone along the vertical by `vertical`, and turns it
         away from the rim it would reach on its ground velocity's course
         by `turn` times its ground speed over the time to reach it, at most
-        `bound_m_s2`, and straight toward the center by `bound_m_s2` outside
-        the disk.
+        `bound_m_s2`, and by `bound_m_s2` outside the disk.
         """
         ground  = (observation.velocity + observation.wind)[:2]
         outward = observation.position[:2] - asarray(self.center_m)
         reach   = self.rim_s(ground, outward)
         heading = unit(ground)
-        rate    = self.turn * linalg.norm(ground) / maximum(reach, finfo(reach).tiny)
-        across  = -minimum(rate, self.bound_m_s2) * unit(
-            outward - outward @ heading * heading
-        )
-        lateral = where(
+        rate    = where(
             outward @ outward < self.radius_m**2,
-            across,
-            -self.bound_m_s2 * unit(outward)
+            self.turn * linalg.norm(ground) / maximum(reach, finfo(reach).tiny),
+            inf
+        )
+        lateral = -minimum(rate, self.bound_m_s2) * unit(
+            outward - outward @ heading * heading
         )
         return concat([lateral, asarray([self.vertical(observation)])])
 
@@ -513,14 +512,17 @@ class Home(Component):
         """
         Computes the time a drone at `outward` from the disk's center takes
         to reach its rim at the ground velocity `ground`, solving for where
-        that course meets the circle of `radius_m`.
+        that course meets the circle of `radius_m` less the distance the
+        speed takes to turn at `bound_m_s2`, which holds the plant's lag
+        inside the disk.
         """
         along   = outward @ ground
         squared = ground @ ground
+        radius  = self.radius_m - 2 * squared / self.bound_m_s2
         return (
             sqrt(
                 maximum(
-                    square(along) - squared * (outward @ outward - self.radius_m**2),
+                    square(along) - squared * (outward @ outward - radius**2),
                     0.0
                 )
             )

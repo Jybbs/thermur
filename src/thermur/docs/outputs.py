@@ -242,7 +242,7 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                         include = {
                             "axes", "center_m", "clearance_sd",
                             "course_deg", "cruise_m_s", "neighbors",
-                            "scatter_deg", "spacing_m", "step_s"
+                            "reach_m", "scatter_deg", "spacing_m", "step_s"
                         }
                     )
                 },

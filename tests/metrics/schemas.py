@@ -5,7 +5,7 @@ counts it derives from its length and its step, and the launch it draws.
 
 from common.drones import short
 from jax           import vmap
-from jax.numpy     import arccos, array, cos, deg2rad, sin, sqrt
+from jax.numpy     import arccos, array, asarray, cos, deg2rad, linalg, sin, sqrt
 from jax.random    import key, split
 from numpy         import arange
 from numpy.testing import assert_allclose
@@ -92,6 +92,20 @@ def test_a_flock_of_2000_launches_above_the_ground():
     assert 0 < (heights == 0).sum() < 1e-4 * heights.size
     assert (launches.velocities[..., 2][heights == 0] > 0).all()
     assert (launches.commands == launches.velocities).all()
+
+
+def test_a_launch_stays_within_reach_m_of_its_center():
+    """
+    Asserts that a flock of 2,000 with a `reach_m` of 200 launches no drone
+    farther than that from the center horizontally, and some on the circle,
+    the draw's tail clipped to it.
+    """
+    plan    = Plan(drones=2000, reach_m=200.0)
+    offsets = plan.launched(key(plan.seed)).positions[:, :2] - asarray(plan.center_m[:2])
+    reached = linalg.norm(offsets, axis=-1)
+
+    assert reached.max() <= plan.reach_m * (1 + 1e-6)
+    assert (reached > plan.reach_m * (1 - 1e-6)).any()
 
 
 def test_a_launch_flies_the_course_at_the_cruise_in_a_cloud_about_its_center():
