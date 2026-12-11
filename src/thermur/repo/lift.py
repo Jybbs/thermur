@@ -282,20 +282,14 @@ class Manager(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         """
         return loads(self.info(name, "time", "--json")).get(version)
 
-    def read(
-        self,
-        *command : str | Path,
-        env      : frozendict[str, str] = frozendict(),
-        folder   : Path                 = Path()
-    ) -> str:
+    def read(self, *command: str | Path, folder: Path = Path()) -> str:
         """
-        Runs `command` in `folder` under the root, with the variables `env`
-        sets, and reads what it prints.
+        Runs `command` in `folder` under the root and reads what it prints.
 
         Raises:
             CalledProcessError: Where the command exits nonzero.
         """
-        return self.checkout.run(*command, capture=True, env=env, folder=folder).stdout
+        return self.checkout.run(*command, capture=True, folder=folder).stdout
 
     def resolve(self, *requirements: str) -> Tree:
         """
@@ -798,12 +792,12 @@ class Tools(Manager):
     """
     mise, reporting each tool `.mise/config.toml` pins and the `min_version`
     floor it sets on mise itself, read as the release the aqua registry
-    names `aqua:jdx/mise`, against its newest release older than the window
-    `[tool.uv]` declares, which the `minimum_release_age` of
-    `.mise/config.toml` holds it to.
-    The `required-version` in `[tool.uv]` restates the `uv` pin, so a lift
-    of `uv` writes both, and a lift of `python` to another minor moves each
-    floor and restatement `repo:audit` holds to it.
+    names `aqua:jdx/mise`, against its newest release older than the
+    window `[tool.uv]` declares, which the `minimum_release_age` of
+    `.mise/config.toml` holds it to. The `required-version` in `[tool.uv]`
+    restates the `uv` pin, so a lift of `uv` writes both, and a lift of
+    `python` to another minor moves each floor and restatement `repo:audit`
+    holds to it.
     """
 
     mise: ClassVar[str] = "aqua:jdx/mise"
@@ -892,10 +886,10 @@ class Tools(Manager):
     def outdated(self, *arguments: str) -> dict[str, dict]:
         """
         Reads what `mise outdated --bump --json` reports for `arguments`
-        under the `minimum_release_age` `.mise/config.toml` sets, keeping each tool,
-        by its name, whose newest release is ahead of the one asked about,
-        since mise also lists an uninstalled tool such as the floor at or
-        behind it.
+        under the `minimum_release_age` `.mise/config.toml` sets, keeping
+        each tool, by its name, whose newest release is ahead of the one
+        asked about, since mise also lists an uninstalled tool such as the
+        floor at or behind it.
         """
         return {
             name: tool
