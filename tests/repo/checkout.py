@@ -256,27 +256,31 @@ def test_steps_lists_the_actions_ahead_of_the_workflows(checked: Checkout):
     assert set(paths) == {*checked.actions, *checked.workflows}
 
 
-def test_subcommands_reads_each_command_and_alias_the_help_lists(
+def test_subcommands_reads_each_command_and_alias_the_usage_spec_declares(
     checkout    : Checkout,
     monkeypatch : MonkeyPatch
 ):
     """
-    Asserts that every command the `Commands` section of `mise --help` lists
-    is read beside each alias, one wrapped onto the next line, even right
-    after `[aliases:`, among them, and that no word from a section after
-    it is.
+    Asserts that every top-level command of the `mise usage` spec is read
+    beside each alias on the lines below it, a hidden command and a hidden
+    alias included, and that no flag's alias, nested command, or nested
+    alias is.
     """
     printed = (
-        "Usage: mise [OPTIONS] [TASK] [COMMAND]\n\nCommands:\n"
-        "  activate      Print the script to activate mise in an\n"
-        "                interactive shell\n"
-        "  audit         Check tool versions\n"
-        "  backends      Manage backends [aliases: b, backend,\n"
-        "                backend-list]\n"
-        "  daemons       Manage project daemons [aliases:\n"
-        "                daemon]\n"
-        "  self-update   Update mise itself\n\n"
-        "Flags:\n  -C, --cd <DIR>  Run as if mise were started in DIR\n"
+        'flag "-n --dry-run" hide=#true\n'
+        '    alias "--no-timing" hide=#true\n'
+        'cmd backends help="Manage backends" {\n'
+        "    alias b backend backend-list\n"
+        "    alias bk hide=#true\n"
+        "    cmd ls {\n"
+        "        alias list\n"
+        "    }\n"
+        "}\n"
+        'cmd current hide=#true help="Show versions" {\n'
+        "}\n"
+        'cmd local hide=#true help="Set versions" {\n'
+        "    alias l hide=#true\n"
+        "}\n"
     )
     monkeypatch.setattr(
         Checkout,
@@ -284,37 +288,24 @@ def test_subcommands_reads_each_command_and_alias_the_help_lists(
         lambda checkout, *command, capture: CompletedProcess(
             command,
             0,
-            {("env", "NO_COLOR=1", "COLUMNS=100", "mise", "--help"): printed}[command]
+            {("mise", "usage"): printed}[command]
         )
     )
 
     assert checkout.subcommands == {
-        "activate", "audit", "b", "backend", "backend-list",
-        "backends", "daemon", "daemons", "self-update"
+        "b", "backend", "backend-list", "backends", "bk", "current", "l", "local"
     }
 
 
-@mark.parametrize(
-    ("variable", "value"),
-    [
-        param("CLICOLOR_FORCE", "1", id = "forced-color"),
-        param("COLUMNS", "300", id = "wide-terminal")
-    ]
-)
-def test_subcommands_reads_the_help_whatever_the_terminal(
-    checkout    : Checkout,
-    monkeypatch : MonkeyPatch,
-    value       : str,
-    variable    : str
+def test_subcommands_reads_the_hidden_commands_of_the_installed_mise(
+    checkout: Checkout
 ):
     """
-    Asserts that the commands `mise --help` lists are read under forced
-    color, which wraps the `Commands` heading in escape codes, and under a
-    wide terminal, which prints mise's logo on the heading's line.
+    Asserts that the commands of the installed `mise usage` spec include
+    `current` and `usage`, which `mise --help` leaves out, and `l`, the
+    alias of `local`.
     """
-    monkeypatch.setenv(variable, value)
-
-    assert "use" in checkout.subcommands
+    assert {"current", "l", "usage"} <= checkout.subcommands
 
 
 def test_tasks_carries_the_lines_a_toml_task_runs(checkout: Checkout):
