@@ -83,8 +83,8 @@ def test_the_affected_site_tests_diff_from_the_upstream_of_main(
     git(repository, "update-ref", "refs/remotes/origin/main", "HEAD")
     git(repository, "config", "branch.main.remote", "origin")
     git(repository, "config", "branch.main.merge", "refs/heads/main")
-    git(repository, "update-ref", "refs/heads/main", "HEAD~")
     git(repository, "switch", "--quiet", "change")
+    git(repository, "update-ref", "refs/heads/main", "main~")
 
     assert run_site(site, pytestconfig, "affected").stdout.splitlines() == [
         "vitest", "run", "--changed", "origin/main",

@@ -126,9 +126,10 @@ def test_the_affected_tests_select_unless_a_shared_input_changed(
             git(branch, "update-ref", "refs/remotes/origin/main", "HEAD")
             git(branch, "config", "branch.main.remote", "origin")
             git(branch, "config", "branch.main.merge", "refs/heads/main")
-            git(branch, "update-ref", "refs/heads/main", "HEAD~")
         if where in {"main", "upstream"}:
             git(branch, "switch", "--quiet", "change")
+        if where == "upstream":
+            git(branch, "update-ref", "refs/heads/main", "main~")
 
     printed = run(
         [pytestconfig.rootpath / ".mise/tasks/py/affected", "--marker"],
