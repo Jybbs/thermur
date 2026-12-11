@@ -431,7 +431,7 @@ mise doctor project
 
 ### Tasks
 
-Each operation runs as a mise task, and the tasks that run the formatter and pytest run them at the versions `uv.lock` holds rather than any copy the machine already carries:
+Each operation runs as a mise task, and the tasks that run the formatter and pytest run them at the versions `uv.lock` holds rather than any copy the machine already carries. A test or check task that declares its `sources` skips its run while no file it reads has changed since its last pass, and `mise run --force <task>` runs it anyway:
 
 | **Task** | **What It Does** |
 |---|---|
