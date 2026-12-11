@@ -5,13 +5,16 @@
 #MISE dir         = "{{config_root}}/docs"
 #MISE sources     = [
 #MISE   "../.github/CONTRIBUTING.md",
+#MISE   "../LICENSE",
 #MISE   "../.github/README.md",
 #MISE   "../.mise/config.toml",
 #MISE   "../.mise/mise.lock",
+#MISE   "../LICENSE",
 #MISE   "../pyproject.toml",
 #MISE   ".vitepress/dist/**",
 #MISE   ".vitepress/lib/**",
 #MISE   "bun.lock",
+#MISE   "mathematical-framework.md",
 #MISE   "package.json"
 #MISE ]
 

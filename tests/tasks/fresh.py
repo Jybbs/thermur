@@ -14,31 +14,53 @@ from shutil           import which
 from subprocess       import run
 from tomllib          import loads as from_toml
 
-MISE     = which("mise")
+MISE  = which("mise")
+CHECK = (
+    ".mise/tasks/py/format", "pyproject.toml", "src/flock.py",
+    "tests/flock.py", "uv.lock"
+)
+LINKS = (
+    ".github/CONTRIBUTING.md", ".github/README.md", ".mise/config.toml",
+    ".mise/mise.lock", "LICENSE", "docs/.vitepress/dist/index.html",
+    "docs/.vitepress/lib/paths.ts", "docs/bun.lock", "docs/mathematical-framework.md",
+    "docs/package.json", "pyproject.toml"
+)
+LINT = (
+    "docs/.vitepress/lib/paths.ts", "docs/bun.lock",
+    "docs/kit/src/index.ts", "docs/package.json"
+)
 PROGRAMS = ("coverage", "lychee", "node", "prose", "pytest", "zizmor")
-PY       = (
-    ".github/workflows/ci.yml", ".mise/tasks/py/format", "pyproject.toml",
-    "src/flock.py", "tests/flock.py", "uv.lock"
+SKIPPED  = "sources up-to-date, skipping"
+TOOLS    = ("knip", "oxlint", "tsc", "vitepress", "vitest")
+VET      = (".github/workflows/ci.yml", ".mise/config.toml", ".mise/mise.lock")
+
+CRUFT = (*LINT, "docs/pages/index.md")
+PY    = (
+    ".gitattributes", ".github/workflows/ci.yml", ".gitignore",
+    "CITATION.cff", "LICENSE", "docs/pages/index.md",
+    *CHECK
 )
 SITE = (
-    ".github/README.md", ".mise/mise.lock", "docs/.vitepress/dist/index.html",
-    "docs/.vitepress/lib/paths.ts", "docs/bun.lock", "docs/kit/src/index.ts",
-    "docs/package.json", "docs/pages/index.md",
-    "pyproject.toml", "uv.lock"
+    *CRUFT,
+    ".github/README.md", ".mise/mise.lock", "docs/mathematical-framework.md",
+    "pyproject.toml", "src/thermur/identity/fonts/stand-in.woff2", "uv.lock"
 )
-SKIPPED = "sources up-to-date, skipping"
-TOOLS   = ("knip", "oxlint", "tsc", "vitepress", "vitest")
-TASKS   = [
-    param("py:check",       PY,   "tests/flock.py",              id="py-check"),
-    param("py:coverage",    PY,   "src/flock.py",                id="py-coverage"),
-    param("py:test",        PY,   ".github/workflows/ci.yml",    id="py-test"),
-    param("repo:vet",       PY,   ".github/workflows/ci.yml",    id="repo-vet"),
-    param("site:coverage",  SITE, "docs/kit/src/index.ts",       id="site-coverage"),
-    param("site:cruft",     SITE, "docs/pages/index.md",         id="site-cruft"),
-    param("site:links",     SITE, "docs/.vitepress/lib/paths.ts", id="site-links"),
-    param("site:lint",      SITE, "docs/.vitepress/lib/paths.ts", id="site-lint"),
-    param("site:test",      SITE, "pyproject.toml",              id="site-test"),
-    param("site:typecheck", SITE, "docs/kit/src/index.ts",       id="site-typecheck")
+
+TASKS = [
+    param(task, files, edited, id=f"{task}-{edited}")
+    for task, files in (
+        ("py:check",       CHECK),
+        ("py:coverage",    PY),
+        ("py:test",        PY),
+        ("repo:vet",       VET),
+        ("site:coverage",  SITE),
+        ("site:cruft",     CRUFT),
+        ("site:links",     LINKS),
+        ("site:lint",      LINT),
+        ("site:test",      SITE),
+        ("site:typecheck", LINT)
+    )
+    for edited in files
 ]
 
 
@@ -100,9 +122,9 @@ def test_the_audit_declares_no_sources_since_a_passing_run_prints_warnings(
     assert "MISE sources" not in audit.read_text(encoding="utf-8")
 
 
-@mark.parametrize(("task", "files", "edited"), TASKS)
+@mark.parametrize(("task", "files", "edits"), TASKS)
 def test_a_task_skips_while_unchanged_and_reruns_on_a_change_or_an_argument(
-    edited  : str,
+    edits   : tuple[str, ...],
     files   : tuple[str, ...],
     scratch : Path,
     task    : str
@@ -110,19 +132,21 @@ def test_a_task_skips_while_unchanged_and_reruns_on_a_change_or_an_argument(
     """
     Asserts that a second `mise run` of the task over an unchanged root
     prints that its sources are up to date and skips, and that a run after
-    one file it reads changes, or a run with an argument a reader adds, runs
+    any one file it reads changes, or a run with an argument a reader adds, runs
     it again.
     """
     for file in files:
         (scratch / file).parent.mkdir(exist_ok=True, parents=True)
-        (scratch / file).write_text("{}\n", encoding="utf-8")
+        if not (scratch / file).exists():
+            (scratch / file).write_text("{}\n", encoding="utf-8")
 
     skipped = f"[{task}] {SKIPPED}"
 
     assert skipped not in mise_run(scratch, task)
     assert skipped in mise_run(scratch, task)
 
-    (scratch / edited).write_text('{"changed": true}\n', encoding="utf-8")
+    with (scratch / edited).open("a", encoding="utf-8") as appended:
+        appended.write("\n")
     assert skipped not in mise_run(scratch, task)
     assert skipped in mise_run(scratch, task)
 
