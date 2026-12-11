@@ -817,6 +817,12 @@ def test_a_zig_copies_no_neighbor_short_of_its_push(
             (-5.0, 0.0, 0.0),
             id = "outside"
         ),
+        param(
+            (2500.0, 1000.0, 150.0),
+            (10.0, 10.0, 0.0),
+            (-5.0, 0.0, 0.0),
+            id = "outside-slanted"
+        ),
         param((1000.0, 1999.9, 150.0), (10.0, 0.0, 0.0), (0.0, -5.0, 0.0), id="bounded")
     ]
 )
