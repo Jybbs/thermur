@@ -88,6 +88,22 @@ def holds(inbox: Inbox, receiver: int, sender: int) -> bool:
     return bool((inbox.heard[receiver] & (inbox.senders[receiver] == sender)).any())
 
 
+@mark.parametrize(
+    "act",
+    [
+        param(lambda view: Component()(view), id="component"),
+        param(lambda view: Noise().amplitudes(view), id="noise")
+    ]
+)
+def test_a_bare_component_declares_no_action(act: Callable[[Observation], object]):
+    """
+    Asserts that the abstract slot and the abstract noise each raise until a
+    subclass fills them.
+    """
+    with raises(NotImplementedError):
+        act(viewed([[1.0, 0.0, 0.0]]))
+
+
 @mark.parametrize("drones", [3, 40, 300])
 def test_the_grid_finds_the_senders_the_pairwise_search_does(drones: int):
     """
@@ -144,22 +160,6 @@ def test_a_drone_learns_a_sender_beyond_its_table_from_a_member_s_list():
 
     assert holds(heard, 0, 3)
     assert not holds(heard, 0, 2)
-
-
-@mark.parametrize(
-    "act",
-    [
-        param(lambda view: Component()(view), id="component"),
-        param(lambda view: Noise().amplitudes(view), id="noise")
-    ]
-)
-def test_a_bare_component_declares_no_action(act: Callable[[Observation], object]):
-    """
-    Asserts that the abstract slot and the abstract noise each raise until a
-    subclass fills them.
-    """
-    with raises(NotImplementedError):
-        act(viewed([[1.0, 0.0, 0.0]]))
 
 
 def test_a_drone_learns_only_the_list_a_member_broadcast_its_delay_earlier():
@@ -850,6 +850,23 @@ def test_the_grid_runs_inside_a_batched_jit():
 
     for seed in range(2):
         assert_array_equal(batched.senders[seed], build(positions[seed]).senders)
+
+
+def test_the_grid_takes_a_sender_at_exactly_the_range_below_the_origin_by_index():
+    """
+    Asserts that drones at negative coordinates hear a sender exactly the
+    range away, and that senders at one distance rank by the lower index.
+    """
+    points = array(
+        [[-10.0, 0.0, 0.0], [0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [0.0, 10.0, 0.0]]
+    )
+
+    senders, heard = gridded(points, 10.0, 4)
+
+    assert_array_equal(heard[1], [True, True, True, False])
+    assert_array_equal(senders[1], [0, 2, 3, 1])
+    assert_array_equal(heard[0], [True, False, False, False])
+    assert_array_equal(senders[0], [1, 0, 0, 0])
 
 
 def test_the_radio_carried_to_a_larger_flock_stays_a_drone_radio():
