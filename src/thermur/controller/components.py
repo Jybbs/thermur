@@ -8,6 +8,7 @@ one contact, the roost, and the speeds.
 from equinox import tree_at
 from jax     import Array, grad, hessian
 from jax.numpy  import (
+    arctan2,
     array,
     asarray,
     clip,
@@ -727,6 +728,13 @@ class InertialSpin(Overdamped):
     distance to its seven neighbors at a starling's scale.
     """
 
+    def damping(self, observation: Observation) -> Array:
+        """
+        Computes what the friction takes from the drone's spin, `friction`
+        times the spin itself, in radians per second.
+        """
+        return self.friction * observation.spin
+
     def kicked(self, increment: Array, observation: Observation) -> tuple[Array, Array]:
         """
         Passes the torque of a Brownian increment of the command across
@@ -785,9 +793,40 @@ class InertialSpin(Overdamped):
             (torque(
                 self(observation),
                 command
-            ) - self.friction * spin) / self.inertia_s
+            ) - self.damping(observation)) / self.inertia_s
             + cross(turning, spin)
         )
+
+
+@documented
+class Conserved(InertialSpin):
+    """
+    The inertial spin whose friction acts on the differences between a
+    drone's spin and each neighbor's, the discrete Laplacian of the fully
+    conserved inertial spin model, which exerts no friction on the total
+    spin of the flock and keeps the spin waves of the ordered phase.
+
+    The noise still reaches each drone alone, where the source's reaches
+    each pair of neighbors with opposite signs, since a drone's slot draws
+    only its own increment, so the uniform mode of the spin takes noise and
+    no friction.
+    """
+
+    friction: Positive = 0.1
+    """
+    The friction on the differences in spin, which relaxes a drone's spin
+    toward its neighbors' mean at `friction / inertia_s`, by default the one
+    of the 12 values from 0.003 to 3 tried at which the mean polarization
+    over 30, 100, and 200 drones came nearest 0.96, since none held it at 0.96.
+    """
+
+    def damping(self, observation: Observation) -> Array:
+        """
+        Computes `friction` times the mean difference between the drone's
+        spin and each neighbor's, a rank no sender fills reading the drone's
+        own spin and so adding none.
+        """
+        return self.friction * (observation.spin - observation.spins).mean(0)
 
 
 @documented
@@ -883,6 +922,83 @@ class Quartic(InertialSpin):
         differences = observation.neighbors - observation.velocity
         growth = self.quartic * square(differences).sum(-1) / square(observation.cruise)
         return observation.weights * (1 + growth) @ differences
+
+
+@documented
+class Salient(Component):
+    """
+    The coupling weighting each neighbor by its motion salience over the
+    window the radio's delayed velocities span, after the aligning of
+    jackdaw and chimney swift flocks on neighbors whose motion changes
+    most as a bird sees it, its weights normalized so the rates sum to the
+    constant coupling's sum.
+
+    The salience of a neighbor is the rate at which its line of sight turns
+    over the window, times the forward weighting of the bearing at each
+    end of it, and the drone's own velocity stands for its velocity at the
+    window's start, since the radio carries no earlier state of the drone's
+    own. A flock in which no neighbor's line of sight turns takes the
+    constant coupling's rates.
+    """
+
+    alpha: NonNegative = 1.0
+    """
+    The power of the forward weighting, which gives a neighbor straight
+    ahead one and a neighbor straight behind zero, and applies none at zero.
+    """
+
+    coupling_per_s: NonNegative = 0.904
+    """
+    The mean rate at which a drone aligns with its neighbors, in reciprocal
+    seconds, the constant coupling's rate.
+    """
+
+    lag_s: Positive = 0.5
+    """
+    The length of the window, in seconds, by default the delay of the
+    delayed heading.
+    """
+
+    def __call__(self, observation: Observation) -> Array:
+        """
+        Shares the constant coupling's sum of rates among the neighbors in
+        proportion to their salience.
+        """
+        saliences = self.saliences(observation)
+        total     = saliences.sum()
+        return self.coupling_per_s * saliences.size * where(
+            total > 0,
+            saliences / maximum(total, finfo(total).tiny),
+            1 / saliences.size
+        )
+
+    def saliences(self, observation: Observation) -> Array:
+        """
+        Computes each neighbor's salience, in radians per second.
+        """
+        velocity = unit(observation.velocity)
+        before   = observation.offsets - self.lag_s * (
+            (observation.neighbors + observation.delayed) / 2 - observation.velocity
+        )
+        now    = unit(observation.offsets)
+        then   = unit(before)
+        turned = arctan2(
+            linalg.norm(cross(then, now), axis=-1),
+            (then * now).sum(-1)
+        )
+        return turned / self.lag_s * (
+            (1 + now @ velocity) / 2 * (1 + then @ velocity) / 2
+        ) ** self.alpha
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the rate by `factor`, as the constant coupling's is.
+        """
+        return tree_at(
+            lambda coupling: coupling.coupling_per_s,
+            self,
+            self.coupling_per_s / factor
+        )
 
 
 @documented

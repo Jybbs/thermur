@@ -193,6 +193,19 @@
     annote   = {Cavagna and colleagues show that a control stiff enough to hold a group's speed suppresses the speed correlations starling flocks carry, and resolve the conflict with a marginal potential, the fourth power of the difference between a bird's squared speed and the squared reference speed, whose curvature at the reference speed is zero. Under it the speed correlation length grows with the flock's size while the typical speed stays near the reference speed in a large flock. Flocks of about 10 to 2,500 starlings tracked over a roost in Rome across campaigns from 2007 to 2020 show the speed correlation length growing linearly with size and a mean speed of about 12 m/s with no dependence on the number of birds. The dynamics vary each bird's speed directly, whereas the inertial spin model holds speed fixed, and the authors do not rule out other mechanisms. Thermur gives speed a channel of its own under this potential, confining each drone's airspeed around its cruise speed, so the study shapes the composite strongly, its norm of a speed correlation crossing zero at 0.36 of the flock's size pairing with Cavagna et al. 2010.}
 }
 
+@article{cavagna2024,
+    author   = {Cavagna, Andrea and Crist{\'i}n, Javier and Giardina, Irene and Grigera, Tom{\'a}s S. and Veca, Mario},
+    title    = {Discrete Laplacian thermostat for flocks and swarms: the fully conserved Inertial Spin Model},
+    journal  = {Journal of Physics A: Mathematical and Theoretical},
+    year     = {2024},
+    volume   = {57},
+    number   = {41},
+    pages    = {415002},
+    doi      = {10.1088/1751-8121/ad7ca0},
+    priority = {prio2},
+    annote   = {Cavagna and colleagues rebuild the inertial spin model so the total spin is conserved, replacing the friction on each spin and the noise on each bird with a friction on the differences between a bird's spin and its neighbors' and a noise on each pair of neighbors with opposite signs, a discrete Laplacian thermostat over the interaction network. The conserved model keeps the spin waves of the ordered phase and the propagation of a turn at any friction the thermostat sets, where the original's friction on each spin damps them, and the study carries the result for a fixed network and in the continuum limit. Thermur's conserved heading takes the friction on the differences with its heard neighbors and keeps its noise on each drone alone, so the study shapes the heading slot moderately.}
+}
+
 @article{cavagna2026,
     author   = {Cavagna, Andrea and Cimino, Guido and Cristín, Javier and Fiorini, Matteo and Giardina, Irene and Giustiniani, Angelo and Grigera, Tomás S. and Melillo, Stefania and Palombella, Roberto A. and Parisi, Leonardo and Ponno, Antonio and Scandolo, Mattia and Stamler, Zachary S.},
     title    = {Spin Waves without Spin Waves: A Case for Soliton Propagation in Starling Flocks},
@@ -744,4 +757,17 @@
     doi      = {10.1088/1748-3182/9/2/025012},
     priority = {prio2},
     annote   = {Virágh and colleagues set out a model of flying robots that adds real constraints to a flocking rule, each robot's velocity relaxing toward its command with a time constant near 1 s, its acceleration capped at 6 m/s squared, its position read through the noise of GPS, and its neighbors' states arriving every 0.2 s after a constant delay of up to 2 s within a range of 30 to 140 m. Simulations of 10 and 20 agents test the flocking rule against these constraints, and 9 quadcopters flocked outdoors at 3.5 m/s in a 120 m arena and followed a moving car. The authors treat the synchronous updates and the constant delay as artifacts of the simulation and represent outages only through the update period and the delay, leaving packet loss out of the model. Thermur's plant takes the first-order lag from command to velocity and its radio the delay, the period, and the range, so the study shapes the drone layer moderately, as the realistic agent a credible drone flock flies with.}
+}
+
+@article{xiao2024,
+    author   = {Xiao, Yandong and Lei, Xiaokang and Zheng, Zhicheng and Xiang, Yalun and Liu, Yang-Yu and Peng, Xingguang},
+    title    = {Perception of motion salience shapes the emergence of collective motions},
+    journal  = {Nature Communications},
+    year     = {2024},
+    volume   = {15},
+    number   = {1},
+    pages    = {4779},
+    doi      = {10.1038/s41467-024-49151-x},
+    priority = {prio3},
+    annote   = {Xiao and colleagues show that in jackdaw and chimney swift flocks a bird's velocity converges faster on the neighbors whose motion is more salient to it, salience being the rate at which the angle of the line of sight to a neighbor turns, weighted toward a neighbor ahead, and a model weighting each neighbor by it reproduces the flocks' ordering where metric and topological weights do not. The source tests exponents of 0, 1, and 10 on the forward weighting and reads positions the bird sees over a window. Thermur's coupling slot flies the weighting with the radio's delayed velocities in place of seen positions, so the study shapes the coupling slot weakly.}
 }

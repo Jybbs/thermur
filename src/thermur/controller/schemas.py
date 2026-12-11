@@ -156,7 +156,7 @@ class Inbox(Module):
 
     delayed: Array
     """
-    Each held sender's velocity `Heading.lag_s` before the broadcast the
+    Each held sender's velocity `Composite.lag_s` before the broadcast the
     receiver last heard, in meters per second.
     """
 
@@ -194,6 +194,12 @@ class Inbox(Module):
     The drone each slot holds.
     """
 
+    spins: Array
+    """
+    Each held sender's spin in the broadcast the receiver last heard, in
+    radians per second.
+    """
+
     velocities: Array
     """
     Each held sender's velocity in the broadcast the receiver last heard, in
@@ -211,8 +217,8 @@ class Inbox(Module):
         Builds the inbox in which every drone last heard the broadcast
         `sent` from the `radio.slots` nearest other drones within
         `radio.range_m` of it as `sent` went out, each sender's velocity
-        `Heading.lag_s` before it read from `earlier`, and each packet taken
-        at step zero.
+        `Composite.lag_s` before it read from `earlier`, and each packet
+        taken at step zero.
 
         The search bins the drones into a grid of cells `radio.range_m` wide
         on the host, each drone measuring only the drones in its own cell
@@ -237,6 +243,7 @@ class Inbox(Module):
             positions  = sent.positions[senders],
             received   = zeros_like(senders),
             senders    = senders,
+            spins      = sent.spins[senders],
             velocities = sent.velocities[senders]
         )
 
@@ -337,7 +344,7 @@ class Radio(Module):
 
         Args:
             broadcast: The broadcast each drone sent `delay_s` earlier.
-            earlier: The flock `Heading.lag_s` before `broadcast`.
+            earlier: The flock `Composite.lag_s` before `broadcast`.
             flock: The state each drone now holds.
             inbox: What each drone heard by the step before.
             key: The key each packet's loss derives from.
@@ -414,7 +421,7 @@ class Radio(Module):
         return tree_at(
             lambda table: (
                 table.delayed, table.forces, table.heard, table.positions,
-                table.received, table.senders, table.velocities
+                table.received, table.senders, table.spins, table.velocities
             ),
             inbox,
             (
@@ -424,6 +431,7 @@ class Radio(Module):
                 told(broadcast.positions, inbox.positions),
                 where(taken, step, inbox.received[rows, held]),
                 senders,
+                told(broadcast.spins, inbox.spins),
                 told(broadcast.velocities, inbox.velocities)
             )
         )
@@ -472,7 +480,7 @@ class Radio(Module):
             flock: The state each drone broadcasts.
             inbox: What each drone heard by the step before.
             key: The key each packet's loss derives from.
-            lag: The number of steps `Heading.lag_s` spans.
+            lag: The number of steps `Composite.lag_s` spans.
             sent: The flock at each of the last steps the radio keeps, each
                   array laid out as `(n_kept, n_drones, 3)`, the step `s`
                   under the index `s % n_kept`.
@@ -570,7 +578,7 @@ class Observation(Module):
 
     delayed: Array
     """
-    Each neighbor's velocity `Heading.lag_s` before the state its radio last
+    Each neighbor's velocity `Composite.lag_s` before the state its radio last
     heard, `(n_neighbors, 3)`, in meters per second, in the order of its rank.
     """
 
@@ -612,6 +620,12 @@ class Observation(Module):
     """
     The drone's own spin, the angular velocity at which its command turns,
     in radians per second.
+    """
+
+    spins: Array
+    """
+    Each neighbor's spin as its radio last heard it, `(n_neighbors, 3)`, in
+    radians per second, in the order of its rank.
     """
 
     velocity: Array
@@ -719,6 +733,7 @@ class Observation(Module):
             offsets   = offsets,
             position  = positions,
             spin      = flock.spins,
+            spins     = told(inbox.spins, flock.spins),
             velocity  = flock.commands,
             weights   = zeros_like(indices, dtype="float32")
         )
@@ -729,6 +744,11 @@ class Component(Module):
     One slot of the controller, whose fields are its parameters and whose
     call reads one drone's `Observation`, so it holds no route to any drone
     its radio does not hear.
+    """
+
+    lag_s: ClassVar[float] = 0.0
+    """
+    The age of the neighbor states the slot reads, in seconds.
     """
 
     def __call__(self, observation: Observation) -> Array:
@@ -751,11 +771,6 @@ class Heading(Component):
     """
     The slot turning a drone toward its neighbors, whose call returns the
     pull of its neighbors in meters per second squared.
-    """
-
-    lag_s: ClassVar[float] = 0.0
-    """
-    The age of the neighbor states the slot reads, in seconds.
     """
 
     steering: ClassVar[bool] = True
@@ -961,6 +976,15 @@ class Composite(Module):
             else turned + self.speed(weighted),
             spun
         )
+
+    @property
+    def lag_s(self) -> float:
+        """
+        Reads the age of the delayed velocities the radio carries beside the
+        broadcast ones, the longer of the two a heading and a coupling read,
+        in seconds.
+        """
+        return max(self.heading.lag_s, self.coupling.lag_s)
 
     def diffusion(
         self,

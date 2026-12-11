@@ -17,6 +17,7 @@ from thermur.controller.components import (
     Centered,
     Centroid,
     Consensus,
+    Conserved,
     Constant,
     Cruise,
     Delayed,
@@ -32,6 +33,7 @@ from thermur.controller.components import (
     Overdamped,
     Persistent,
     Quartic,
+    Salient,
     Vectorial,
     Weighted,
     White,
@@ -184,6 +186,32 @@ def test_moving_a_drone_the_last_drone_cannot_hear_leaves_an_action_as_it_stands
             viewed([[10.0, 0.0, 0.0], [30.0, 0.0, 0.0]], excess=10.0),
             [0.6, 0.0],
             id = "metric-hot"
+        ),
+        param(
+            Salient(alpha=1.0, coupling_per_s=0.5, lag_s=1.0),
+            viewed(
+                [[10.0, 0.0, 0.0], [-10.0, 0.0, 0.0]],
+                delayed   = array([[10.0, 4.0, 0.0], [10.0, 4.0, 0.0]]),
+                neighbors = array([[10.0, 4.0, 0.0], [10.0, 4.0, 0.0]])
+            ),
+            [1.0, 0.0],
+            id = "salient-on-the-neighbor-ahead-alone"
+        ),
+        param(
+            Salient(alpha=1.0, coupling_per_s=0.5, lag_s=1.0),
+            viewed([[10.0, 0.0, 0.0], [0.0, 10.0, 0.0]]),
+            [0.5, 0.5],
+            id = "salient-with-no-line-of-sight-turning"
+        ),
+        param(
+            Salient(alpha=1.0, coupling_per_s=0.5, lag_s=1.0),
+            viewed(
+                [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0]],
+                delayed   = array([[10.0, 0.0, 0.0], [10.0, 0.0, 0.0]]),
+                neighbors = array([[10.0, 4.0, 0.0], [10.0, 0.0, 0.0]])
+            ),
+            [1.0, 0.0],
+            id = "salient-on-the-one-neighbor-whose-motion-changed"
         ),
         param(
             Metric(coupling_per_s=0.6, onset_k=5.0, range_m=25.0),
@@ -421,6 +449,32 @@ def test_each_noise_scales_its_increments_by_its_source_s_form(
     assert_allclose(noise.amplitudes(observation), expected, rtol=1e-6)
 
 
+def test_a_conserved_spin_relaxes_toward_the_mean_of_its_neighbors_spins():
+    """
+    Asserts that a drone spinning at 0.4 beside neighbors spinning at 0.2
+    and 0 relaxes at `friction / inertia_s` times its mean difference from
+    them, 0.3, and relaxes no further once they spin as it does.
+    """
+    conserved = Conserved(friction=0.5, inertia_s=2.0)
+    apart     = viewed(
+        [[10.0, 0.0, 0.0], [20.0, 0.0, 0.0]],
+        spin  = array([0.0, 0.0, 0.4]),
+        spins = array([[0.0, 0.0, 0.2], [0.0, 0.0, 0.0]])
+    )
+    alike = viewed(
+        [[10.0, 0.0, 0.0], [20.0, 0.0, 0.0]],
+        spin  = array([0.0, 0.0, 0.4]),
+        spins = array([[0.0, 0.0, 0.4], [0.0, 0.0, 0.4]])
+    )
+
+    assert_allclose(
+        conserved.steered(zeros(3), apart)[1],
+        [0.0, 0.0, -0.075],
+        atol = 1e-6
+    )
+    assert_allclose(conserved.steered(zeros(3), alike)[1], 0.0, atol=1e-6)
+
+
 def test_a_copied_zig_starts_at_once_where_the_radio_s_delay_outlasts_the_cue():
     """
     Asserts that a drone copying a zig the radio delivers later than its
@@ -521,6 +575,42 @@ def test_a_persistent_force_enters_the_acceleration_and_decays():
     assert_allclose(Persistent(persistence_s=2.0).relaxation(view), -force / 2.0)
     assert_allclose(White()(view), 0.0)
     assert_allclose(White().relaxation(view), 0.0)
+
+
+def test_a_salient_coupling_reads_each_neighbor_where_it_stood_a_window_earlier():
+    """
+    Asserts that neighbors abeam and at 45° ahead, each drifting 4 m/s
+    across the drone's flight, turn through `atan(0.4)` and `pi / 4 -
+    atan(0.6)` over a window of 1 s, and take rates in proportion.
+    """
+    rates = Salient(alpha=0.0, coupling_per_s=0.5, lag_s=1.0)(
+        viewed(
+            [[10.0, 0.0, 0.0], [10.0, 10.0, 0.0]],
+            delayed   = array([[10.0, 4.0, 0.0], [10.0, 4.0, 0.0]]),
+            neighbors = array([[10.0, 4.0, 0.0], [10.0, 4.0, 0.0]])
+        )
+    )
+
+    assert_allclose(rates, [0.60834, 0.39166], rtol=1e-4)
+
+
+def test_a_salient_coupling_shares_the_constant_coupling_s_sum_by_salience():
+    """
+    Asserts that two neighbors whose lines of sight turn through 0.1974 and
+    0.0500 radians over the window, `atan(0.2)` and `atan(0.05)`, take rates
+    in proportion to those angles, summing to the constant coupling's sum
+    over the two.
+    """
+    rates = Salient(alpha=0.0, coupling_per_s=0.5, lag_s=1.0)(
+        viewed(
+            [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0]],
+            delayed   = array([[10.0, 0.0, 0.0], [10.0, 0.0, 0.0]]),
+            neighbors = array([[10.0, 4.0, 0.0], [11.0, 0.0, 0.0]])
+        )
+    )
+
+    assert_allclose(rates.sum(), 1.0, rtol=1e-5)
+    assert_allclose(rates[0], 0.79803, rtol=1e-4)
 
 
 def test_a_zig_s_chance_of_spreading_grows_with_each_zigging_neighbor():
@@ -1027,6 +1117,16 @@ def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
             InertialSpin(friction=0.3, inertia_s=0.5),
             InertialSpin(friction=0.3, inertia_s=2.0),
             id = "inertial-spin"
+        ),
+        param(
+            Conserved(friction=0.3, inertia_s=0.5),
+            Conserved(friction=0.3, inertia_s=2.0),
+            id = "conserved"
+        ),
+        param(
+            Salient(coupling_per_s=0.8, lag_s=0.5),
+            Salient(coupling_per_s=0.2, lag_s=0.5),
+            id = "salient"
         ),
         param(Marginal(), Marginal(), id="marginal"),
         param(Overdamped(), Overdamped(), id="overdamped"),

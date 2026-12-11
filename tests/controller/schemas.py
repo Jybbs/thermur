@@ -38,11 +38,13 @@ from thermur.controller.components import (
     Consensus,
     Constant,
     Cruise,
+    Delayed,
     HardSphere,
     InertialSpin,
     Marginal,
     Overdamped,
     Persistent,
+    Salient,
     White,
     Zig
 )
@@ -102,6 +104,21 @@ def test_a_bare_component_declares_no_action(act: Callable[[Observation], object
     """
     with raises(NotImplementedError):
         act(viewed([[1.0, 0.0, 0.0]]))
+
+
+def test_a_composite_carries_the_longer_lag_its_heading_and_coupling_read():
+    """
+    Asserts that a composite carries the longer of the lags its heading and
+    its coupling read, the coupling's under a heading reading none.
+    """
+    composite = Composite.from_settings(Settings())
+
+    assert replace(composite, coupling=Salient()).lag_s == 0.5
+    assert replace(
+        composite,
+        coupling = Salient(),
+        heading  = Delayed(lag_s=1.0)
+    ).lag_s == 1.0
 
 
 @mark.parametrize("drones", [3, 40, 300])
@@ -666,11 +683,15 @@ def test_sensing_holds_each_neighbor_s_heard_state_by_rank():
     Asserts that an observation ranks the neighbors by the distance the
     drone heard and holds each one's offset, distance, velocity and delayed
     velocity as the drone heard them, beside the drone's own position,
-    command, and spin, the cruise speed, and the air at its position.
+    command, and spin, the cruise speed, and the air at its position, and
+    reads the drone's own spin at a rank no sender fills.
     """
     positions  = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
     velocities = array([[1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
-    flock      = flock_of(positions, velocities, 5 * velocities)
+    flock      = replace(
+        flock_of(positions, velocities, 5 * velocities),
+        spins = array([[0.0, 0.0, 0.1], [0.0, 0.0, 0.2], [0.0, 0.0, 0.3]])
+    )
 
     sensed = Observation.sensed(
         still_air(5.0),
@@ -680,7 +701,10 @@ def test_sensing_holds_each_neighbor_s_heard_state_by_rank():
         Inbox.from_broadcast(
             earlier = flock_of(positions, 2 * velocities),
             radio   = UNBOUNDED,
-            sent    = flock_of(positions - array([0.5, 0.0, 0.0]), 3 * velocities)
+            sent    = replace(
+                flock_of(positions - array([0.5, 0.0, 0.0]), 3 * velocities),
+                spins = flock.spins
+            )
         ),
         0.0
     )
@@ -692,6 +716,22 @@ def test_sensing_holds_each_neighbor_s_heard_state_by_rank():
     assert_array_equal(sensed.position, positions)
     assert_array_equal(sensed.velocity, flock.commands)
     assert_array_equal(sensed.spin, flock.spins)
+    assert_allclose(sensed.spins[0], [[0.0, 0.0, 0.2], [0.0, 0.0, 0.3]])
+    assert_allclose(
+        Observation.sensed(
+            still_air(5.0),
+            3,
+            10.0,
+            flock,
+            Inbox.from_broadcast(
+                earlier = flock_of(positions, 2 * velocities),
+                radio   = UNBOUNDED,
+                sent    = flock
+            ),
+            0.0
+        ).spins[0, 2],
+        [0.0, 0.0, 0.1]
+    )
     assert_allclose(sensed.air["excess"], 5.0)
     assert_allclose(sensed.cruise, [10.0, 10.0, 10.0])
 
@@ -888,13 +928,16 @@ def test_the_radio_carried_to_a_larger_flock_stays_a_drone_radio():
 def test_the_radio_delivers_each_broadcast_its_delay_late_at_each_packet():
     """
     Asserts that the radio delivers, at each packet, the broadcast sent
-    `delay_s` earlier and the velocity the lag before it, holds what each
-    drone heard between packets, and opens with the launch heard by every
-    drone and kept as every broadcast.
+    `delay_s` earlier, its spin included, and the velocity the lag before
+    it, holds what each drone heard between packets, and opens with the
+    launch heard by every drone and kept as every broadcast.
     """
     radio  = Radio(delay_s=0.3, loss=0.0, rate_hz=5.0)
     flocks = [
-        flock_of(full((3, 3), step), full((3, 3), 10.0 * step))
+        replace(
+            flock_of(full((3, 3), step), full((3, 3), 10.0 * step)),
+            spins = full((3, 3), 0.1 * step)
+        )
         for step in range(8)
     ]
     inbox, sent = radio.opened(flocks[0], 1, 0.1)
@@ -909,6 +952,7 @@ def test_the_radio_delivers_each_broadcast_its_delay_late_at_each_packet():
     assert_allclose(heard[5].positions[heard[5].heard], 1.0)
     assert_allclose(heard[6].positions[heard[6].heard], 3.0)
     assert_allclose(heard[6].velocities[heard[6].heard], 30.0)
+    assert_allclose(heard[6].spins[heard[6].heard], 0.3, rtol=1e-6)
     assert_allclose(heard[6].delayed[heard[6].heard], 20.0)
     assert_allclose(heard[7].positions[heard[7].heard], 3.0)
 
