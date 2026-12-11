@@ -29,6 +29,7 @@ from thermur.repo.checks   import (
     KitCheck,
     LabelCheck,
     LockfileCheck,
+    PagesCheck,
     ParityCheck,
     PinCheck,
     ProvisionCheck,
@@ -47,6 +48,7 @@ CI     = ".github/workflows/ci.yml"
 DRAFT  = ".github/workflows/draft.yml"
 FLOOR  = "the floor of `requires-python` in `pyproject.toml` reads `{floor}`"
 MAIN   = ".github/rulesets/main.json"
+PAGES  = ".github/workflows/pages.yml"
 SHELL  = "#!/usr/bin/env -S bash -euo pipefail\n"
 SITE   = ".github/workflows/site.yml"
 WARM   = ".github/workflows/warm.yml"
@@ -1215,6 +1217,88 @@ def test_a_hashed_file_no_push_warms_is_named(
         )
         for file in left
     ]
+
+
+@mark.parametrize(
+    ("old", "new", "left", "kept"),
+    [
+        param(
+            " pyproject.toml,",
+            "",
+            ["pyproject.toml"],
+            ".mise/config.toml",
+            id = "manifest"
+        ),
+        param(
+            " .mise/tasks/site/**,",
+            "",
+            [
+                ".mise/tasks/site/affected", ".mise/tasks/site/coverage",
+                ".mise/tasks/site/cruft", ".mise/tasks/site/install",
+                ".mise/tasks/site/links", ".mise/tasks/site/lint",
+                ".mise/tasks/site/press", ".mise/tasks/site/serve",
+                ".mise/tasks/site/test", ".mise/tasks/site/typecheck"
+            ],
+            "pyproject.toml",
+            id = "tasks"
+        ),
+        param(
+            " docs/**,",
+            " docs/pages/**,",
+            ["docs/package.json"],
+            "docs/pages/index.md",
+            id = "site"
+        ),
+        param(
+            "[.github/actions/provision/**, ",
+            "[",
+            [".github/actions/provision/action.yml"],
+            "pyproject.toml",
+            id = "action"
+        ),
+        param(
+            " .mise/config.toml,",
+            "",
+            [".mise/config.toml"],
+            ".mise/mise.lock",
+            id = "configuration"
+        ),
+        param(
+            " .mise/mise.lock,",
+            "",
+            [".mise/mise.lock"],
+            ".mise/config.toml",
+            id = "lockfile"
+        ),
+        param(
+            ", src/thermur/identity/fonts/**]",
+            "]",
+            ["src/thermur/identity/fonts/bellefair/Bellefair-Regular.ttf"],
+            "pyproject.toml",
+            id    = "fonts",
+            marks = mark.reads("src/thermur/identity/fonts/**")
+        )
+    ]
+)
+def test_a_site_file_no_push_republishes_is_named(
+    checkout : Checkout,
+    kept     : str,
+    left     : list[str],
+    new      : str,
+    old      : str
+):
+    """
+    Asserts that each tracked file the site build reads is named where the
+    push filter of the pages workflow leaves it out, and that the file the
+    filter keeps is not.
+    """
+    edit(checkout, PAGES, new=new, old=old)
+    findings = PagesCheck(checkout=checkout).findings
+
+    assert [finding.file for finding in findings] == [Path(PAGES)] * len(findings)
+    named = {finding.message.split("`")[3] for finding in findings}
+    assert named >= set(left)
+    assert kept not in named
 
 
 @mark.parametrize(
