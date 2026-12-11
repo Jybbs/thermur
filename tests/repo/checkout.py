@@ -262,7 +262,7 @@ def test_subcommands_reads_each_command_and_alias_the_usage_spec_declares(
 ):
     """
     Asserts that every top-level command of the `mise usage` spec is read
-    beside each alias on the line below it, a hidden command and a hidden
+    beside each alias on the lines below it, a hidden command and a hidden
     alias included, and that no flag's alias, nested command, or nested
     alias is.
     """
