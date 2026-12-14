@@ -21,11 +21,14 @@ from numpy         import (
     asarray,
     bincount,
     clip,
+    concat,
     diff,
     einsum,
+    empty,
     exp,
     fft,
     flatnonzero,
+    full,
     histogram,
     isin,
     linalg,
@@ -40,6 +43,7 @@ from numpy         import (
     take_along_axis,
     trapezoid
 )
+from numpy.random           import Generator, default_rng
 from scipy.ndimage          import uniform_filter1d
 from scipy.signal           import find_peaks
 from scipy.sparse.csgraph   import connected_components
@@ -350,6 +354,17 @@ class Flight(Module):
                 ),
                 "alignment_by_rank"     : (("seed", "rank"), self.alignment_by_rank),
                 **{
+                    name: (("seed", "rank"), value)
+                    for name, value in zip(
+                        (
+                            "neighbor_anisotropy", "neighbor_cosine_sq",
+                            "uniform_anisotropy", "uniform_cosine_sq"
+                        ),
+                        (*self.anisotropy(), *self.anisotropy(uniform=True)),
+                        strict = True
+                    )
+                },
+                **{
                     name: ("seed", getattr(self, name))
                     for name in (
                         "aspect_ratio", "autocorrelation_s", "border_density",
@@ -427,6 +442,55 @@ class Flight(Module):
                 ]
             ).T
         )
+
+    def anisotropy(self, uniform: bool = False) -> tuple[ndarray, ndarray]:
+        """
+        Reads how each rank's neighbors sit about the flock's motion over the
+        largest group of each settled frame, pooling the matrix of neighbor
+        directions over the frames of a seed, as the starling study defines
+        it, and skipping a frame whose largest group holds no more drones than
+        a drone has neighbors.
+
+        Args:
+            uniform: Whether to read points drawn uniformly inside the
+                     convex hull of each group in its place.
+
+        Returns:
+            The squared projection of the group's mean velocity on the
+            eigenvector of the pooled matrix's smallest eigenvalue, averaged
+            over the frames, and the mean squared cosine between a neighbor's
+            direction and that velocity, each `(n_seeds, n_neighbors)`, `nan`
+            for a seed with no frame to read.
+        """
+        plan       = self.plan
+        positions  = asarray(self.frames.positions)
+        velocities = asarray(self.frames.velocities)
+        reads      = []
+        for seed in range(plan.seeds):
+            draws   = default_rng([plan.seed, seed])
+            clouds  = []
+            motions = []
+            for frame in range(plan.framed(plan.settled_s), plan.frames):
+                cloud  = positions[seed, frame]
+                labels = self.grouped(cloud)
+                inside = labels == bincount(labels).argmax()
+                if inside.sum() <= plan.neighbors:
+                    continue
+
+                clouds.append(
+                    uniform_in_hull(cloud[inside], draws) if uniform else cloud[inside]
+                )
+                motions.append(velocities[seed, frame][inside].mean(0))
+
+            reads.append(
+                pooled(
+                    [directions(cloud, plan.neighbors) for cloud in clouds],
+                    asarray(unit(asarray(motions)))
+                )
+                if clouds else (full(plan.neighbors, nan),) * 2
+            )
+
+        return tuple(stack(part) for part in zip(*reads, strict=True))
 
     def drifts(self, air: Air, composite: Composite) -> Array:
         """
@@ -573,6 +637,14 @@ class Flight(Module):
         )
 
 
+def directions(cloud: ndarray, count: int) -> ndarray:
+    """
+    Points a unit vector from each drone of `cloud` to each of its `count`
+    nearest neighbors, `(n_drones, count, 3)`.
+    """
+    return asarray(unit(cloud[nearest(count, cloud)] - cloud[:, newaxis]))
+
+
 def first_zero(curve: ndarray) -> int:
     """
     Finds the index of the first value at or below zero, or the length of a
@@ -673,6 +745,33 @@ def kept(
         (launch, *radio.opened(launch, lag, plan.step_s)),
         plan.frame_every * lax.iota("int32", plan.frames)
     )[1]
+
+
+def pooled(frames: list[ndarray], motions: ndarray) -> tuple[ndarray, ndarray]:
+    """
+    Reads the neighbors' anisotropy from the matrix of their directions
+    pooled over frames, `<u u^T>` at each rank, whose eigenvalues lie within
+    a few percent of each other, so one frame's eigenvector is near random.
+
+    Args:
+        frames: Each frame's neighbor directions, `(n_drones, n_neighbors,
+                3)`.
+        motions: The unit vector along each frame's motion, `(n_frames, 3)`.
+
+    Returns:
+        The mean over the frames of the squared projection of the motion on
+        the eigenvector of the pooled matrix's smallest eigenvalue, and the
+        mean squared cosine between a neighbor's direction and the motion,
+        each `(n_neighbors,)`.
+    """
+    total  = sum(len(found) for found in frames)
+    matrix = sum(einsum("ird,ire->rde", found, found) for found in frames) / total
+    cosine = sum(
+        (einsum("ird,d->ir", found, motion) ** 2).sum(0)
+        for found, motion in zip(frames, motions, strict=True)
+    ) / total
+    least = linalg.eigh(matrix)[1][..., 0]
+    return ((motions @ least.T) ** 2).mean(0), cosine
 
 
 def ratio_on_hull(cloud: ndarray, spacings: ndarray) -> float:
@@ -791,3 +890,18 @@ def stepped(
         composite.plant.held(turned.commands)
     )
     return composite.excited(held, key, sensed, plan.step_s)
+
+
+def uniform_in_hull(cloud: ndarray, draws: Generator) -> ndarray:
+    """
+    Draws as many points as `cloud` holds, uniformly inside its convex hull,
+    keeping the points of a box about the cloud that every facet's half-space
+    holds.
+    """
+    facets = ConvexHull(cloud).equations
+    drawn  = empty((0, 3))
+    while len(drawn) < len(cloud):
+        box   = draws.uniform(cloud.min(0), cloud.max(0), cloud.shape)
+        drawn = concat([drawn, box[(box @ facets[:, :3].T + facets[:, 3] <= 0).all(1)]])
+
+    return drawn[: len(cloud)]

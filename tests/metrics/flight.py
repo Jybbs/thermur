@@ -38,8 +38,10 @@ from numpy         import (
     where,
     zeros
 )
+from numpy.random  import default_rng
 from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import FixtureRequest, fixture, mark, param
+from scipy.spatial import ConvexHull
 
 from thermur.controller.components import (
     Centered,
@@ -57,7 +59,17 @@ from thermur.controller.components import (
 from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
 from thermur.environment.plant  import Plant
 from thermur.environment.wrf    import WrfOutput
-from thermur.metrics.flight     import Flight, first_zero, kept, ratio_on_hull, response, stepped
+from thermur.metrics.flight     import (
+    Flight,
+    directions,
+    first_zero,
+    kept,
+    pooled,
+    ratio_on_hull,
+    response,
+    stepped,
+    uniform_in_hull
+)
 from thermur.metrics.schemas    import Plan
 from thermur.pipeline.settings  import Settings
 
@@ -445,6 +457,84 @@ def test_a_long_box_reads_its_border_denser_by_the_cube_of_the_spacings():
         8.0,
         rtol = 1e-5
     )
+
+
+def test_a_group_no_larger_than_the_neighbor_count_reads_no_anisotropy():
+    """
+    Asserts that a flock of seven drones, no more than the plan's seven
+    neighbors, leaves every frame unread, so the anisotropy and the cosine
+    read `nan`.
+    """
+    spots = stack([10.0 * arange(7), zeros(7), zeros(7)], -1)
+
+    for read in laid(spots, [10.0, 0.0, 0.0]).anisotropy():
+        assert isnan(read).all()
+
+
+def test_a_lattice_stretched_along_the_motion_leaves_the_motion_off_the_eigenvector():
+    """
+    Asserts that a lattice 1 m apart along the motion and 10 m across it,
+    whose nearest neighbors lie along the motion, reads a squared cosine of
+    one and a squared projection of zero at the nearest rank, and that
+    points drawn uniformly inside its hull read a squared cosine under a
+    half.
+    """
+    lattice = stack(
+        meshgrid(*[linspace(0.0, 3.0, 4) * step for step in (1.0, 10.0, 10.0)]),
+        -1
+    ).reshape(-1, 3)
+    flight             = laid(lattice, [10.0, 0.0, 0.0])
+    anisotropy, cosine = flight.anisotropy()
+
+    assert anisotropy.shape == cosine.shape == (flight.plan.seeds, flight.plan.neighbors)
+    assert_allclose(anisotropy[:, 0], 0.0, atol=1e-9)
+    assert_allclose(cosine[:, 0], 1.0)
+    assert (flight.anisotropy(uniform=True)[1][:, 0] < 0.5).all()
+
+
+def test_a_uniform_draw_fills_the_cloud_s_hull_with_as_many_points():
+    """
+    Asserts that a draw inside the hull of a tetrahedron holds as many
+    points as its corners and every facet's half-space holds each.
+    """
+    corners = array([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 4.0]])
+    drawn   = uniform_in_hull(concat([corners] * 25), default_rng(0))
+    facets  = ConvexHull(corners).equations
+
+    assert drawn.shape == (100, 3)
+    assert (drawn @ facets[:, :3].T + facets[:, 3] <= 1e-9).all()
+
+
+def test_a_drone_points_at_each_neighbor_by_rank():
+    """
+    Asserts that four drones on a line at 0, 1, 3, and 7 m point a unit
+    vector to their nearest neighbor, along the line toward it, and to their
+    second nearest.
+    """
+    line   = stack([array([0.0, 1.0, 3.0, 7.0]), zeros(4), zeros(4)], -1)
+    first  = directions(line, 2)
+
+    assert_allclose(first[:, 0, 0], [1.0, -1.0, -1.0, -1.0])
+    assert_allclose(first[:, 1, 0], [1.0, 1.0, -1.0, -1.0])
+    assert_allclose(linalg.norm(first, axis=-1), 1.0)
+
+
+def test_a_pooled_matrix_reads_the_motion_off_its_smallest_eigenvector():
+    """
+    Asserts that neighbors in the plane across a motion along z read its
+    projection on the smallest eigenvector as one and their cosine as zero,
+    and neighbors in the plane holding the motion read a projection of zero
+    and a squared cosine of a half.
+    """
+    across_z = array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]])
+    along_z  = array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]])
+    frames   = [stack([across_z, along_z], 1)] * 3
+    motions  = array([[0.0, 0.0, 1.0]] * 3)
+
+    anisotropy, cosine = pooled(frames, motions)
+
+    assert_allclose(anisotropy, [1.0, 0.0], atol=1e-9)
+    assert_allclose(cosine, [0.0, 0.5], atol=1e-9)
 
 
 def test_a_persistent_force_leaves_zero_in_flight(composite: Composite):
@@ -981,7 +1071,8 @@ def test_the_radio_s_table_reaches_the_replay():
 def test_the_statistics_table_holds_each_statistic_by_seed(flight: Flight):
     """
     Asserts that the statistics table holds one value per seed of each
-    statistic, the alignments by distance bin and by rank, the polarization
+    statistic, the alignments by distance bin and by rank, the neighbors'
+    anisotropy and cosine by rank beside their uniform null, the polarization
     between zero and one, and no turn's response where the plan sets none.
     """
     table = flight.statistics
@@ -989,9 +1080,11 @@ def test_the_statistics_table_holds_each_statistic_by_seed(flight: Flight):
     assert set(table.data_vars) == {
         "alignment_by_distance", "alignment_by_rank", "aspect_ratio",
         "autocorrelation_s", "border_density", "fragments",
+        "neighbor_anisotropy", "neighbor_cosine_sq",
         "peak_height", "peak_m", "polarization",
         "spacing_m", "spectral_peak_hz", "turn_rate_per_s",
-        "turn_reach", "turn_speed_m_s"
+        "turn_reach", "turn_speed_m_s",
+        "uniform_anisotropy", "uniform_cosine_sq"
     }
     assert dict(table.sizes) == {"distance": 32, "rank": 7, "seed": 2}
     assert_allclose(table.distance[[0, -1]], (1 / 16, 4 - 1 / 16))
