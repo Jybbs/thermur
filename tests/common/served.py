@@ -13,7 +13,6 @@ from http.server     import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib         import Path
 from pydantic        import BaseModel
 from threading       import Thread
-from time            import sleep
 from typing          import Literal
 
 
@@ -36,8 +35,8 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
     The answers the next requests take, one each in order, meaning a body
     cut short, a multipart body leaving out the part of the first range, a
     multipart body of one part running from the first range to the last, a
-    body whose first byte is followed by a pause of a second before the
-    connection closes, a status of 503, and the whole file with a status of
+    body of which only the first byte is sent, the connection held open
+    until the client closes it, a status of 503, and the whole file with a status of
     200.
     """
 
@@ -166,7 +165,7 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 if fault == "stalled":
                     self.wfile.write(body[:1])
                     self.wfile.flush()
-                    sleep(1.0)
+                    self.connection.recv(1)
                     self.close_connection = True
                     return
 

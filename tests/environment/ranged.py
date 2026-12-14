@@ -21,15 +21,16 @@ over HTTP, served here from the loopback address by `Served`:
 from collections.abc import Iterable, Iterator
 from common.served   import Served
 from contextlib      import closing, suppress
-from http.client     import HTTPException, RemoteDisconnected
+from http.client     import HTTPException, HTTPResponse, RemoteDisconnected
 from io              import BytesIO
 from math            import prod
 from numpy           import arange, full, int16
 from pathlib         import Path
-from pytest          import CaptureFixture, FixtureRequest, fixture, mark, param, raises
+from pytest          import (
+    CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param, raises
+)
 from socket          import SOL_SOCKET, SO_LINGER
 from struct          import pack
-from time            import sleep
 from xarray          import Dataset, open_dataset
 from xarray.testing  import assert_identical
 
@@ -39,24 +40,28 @@ from thermur.environment.schemas import Grid, ParametricThreat
 pytestmark = [mark.enable_socket, mark.allow_hosts(["127.0.0.1"])]
 
 
-class Lagging[T](list[T]):
+class Ordered[T](list[T]):
     """
-    The entries a server records, pausing for 0.3 s before each record, as a
-    loaded runner holds back the thread serving a request.
+    The entries a server records, logging each record to `order` as it
+    lands.
     """
+
+    def __init__(self, order: list[str]):
+        super().__init__()
+        self.order = order
 
     def append(self, entry: T):
         """
-        Records `entry` after the pause.
+        Logs a record to `order`, then records `entry`.
         """
-        sleep(0.3)
+        self.order.append("recorded")
         super().append(entry)
 
     def extend(self, entries: Iterable[T]):
         """
-        Records `entries` after the pause.
+        Logs a record to `order`, then records `entries`.
         """
-        sleep(0.3)
+        self.order.append("recorded")
         super().extend(entries)
 
 
@@ -352,16 +357,32 @@ def test_a_part_holding_several_ranges_is_read_for_each(
     assert remote.fetch([(0, 4), (8, 4)]) == data[:4] + data[8:12]
 
 
-def test_a_range_is_recorded_before_its_answer_is_read(remote: Remote, served: Served):
+def test_a_range_is_recorded_before_its_answer_is_read(
+    monkeypatch : MonkeyPatch,
+    remote      : Remote,
+    served      : Served
+):
     """
-    Asserts that `Served.requests` and `Served.sent` hold a range once the
-    client has read its answer, even where the server pauses before each
-    record.
+    Asserts that `Served.requests` and `Served.sent` each log their record
+    before the client's read of the answer returns.
     """
-    served.requests = Lagging()
-    served.sent     = Lagging()
+    order: list[str] = []
+    read             = HTTPResponse.read
+
+    def logged(response: HTTPResponse, *args: int | None) -> bytes:
+        """
+        Reads the answer, then logs the read to `order`.
+        """
+        body = read(response, *args)
+        order.append("read")
+        return body
+
+    monkeypatch.setattr(HTTPResponse, "read", logged)
+    served.requests = Ordered(order)
+    served.sent     = Ordered(order)
 
     assert remote.fetch([(0, 4)]) == b"CDF\x02"
+    assert order == ["recorded", "recorded", "read"]
     assert (served.requests, served.sent) == (["bytes=0-3"], [(0, 4)])
 
 
