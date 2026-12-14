@@ -33,6 +33,7 @@ from numpy         import (
     pi,
     sin,
     sort,
+    sqrt,
     stack,
     trapezoid,
     where,
@@ -470,10 +471,9 @@ def test_a_lattice_s_border_is_as_dense_as_its_inside():
 
 def test_a_lattice_s_outer_shell_sits_nearer_the_hull_than_its_neighbors():
     """
-    Asserts that in a lattice a meter apart and five drones across, only
-    the center drone's nearest neighbor sits nearer than the hull, the two
-    drones in from each face being a meter from it, no farther than their
-    neighbor.
+    Asserts that in a lattice a meter apart and five drones across, only the
+    center drone's nearest neighbor sits nearer than the hull, the layer in
+    from each face being a meter from it, no farther than that neighbor.
     """
     lattice = stack(meshgrid(*[linspace(0.0, 4.0, 5)] * 3), -1).reshape(-1, 3)
 
@@ -486,7 +486,9 @@ def test_a_lattice_stretched_along_the_motion_leaves_the_motion_off_the_eigenvec
     whose nearest neighbors lie along the motion, reads a squared cosine
     of one and a squared projection of zero at the nearest rank, and that
     points drawn uniformly inside its hull read a squared cosine under
-    a half.
+    a half, that the same draw repeats under one seed and differs under
+    another, and that ranks past the third, each neighbor no nearer than the
+    hull, read `nan`.
     """
     lattice = stack(
         meshgrid(
@@ -506,6 +508,8 @@ def test_a_lattice_stretched_along_the_motion_leaves_the_motion_off_the_eigenvec
     )
     assert_allclose(anisotropy[:, 0], 0.0, atol=1e-9)
     assert_allclose(cosine[:, 0], 1.0)
+    assert isnan(anisotropy[:, 2:]).all()
+    assert isnan(cosine[:, 2:]).all()
     assert (null[1][:, 0] < 0.5).all()
     assert_array_equal(null[1], flight.anisotropy(uniform=True)[1])
     assert (
@@ -547,22 +551,47 @@ def test_a_persistent_force_leaves_zero_in_flight(composite: Composite):
     ).any()
 
 
+def test_a_pooled_matrix_reads_a_climbing_frame_in_axes_of_unit_length():
+    """
+    Asserts that a frame climbing at 45 degrees, four of its sixteen
+    neighbors along its motion and the rest across it, reads a projection
+    of one and a squared cosine of a quarter, its axes across the motion of
+    unit length rather than shrunk by the climb.
+    """
+    motion = array([1.0, 0.0, 1.0]) / sqrt(2)
+    across = array([0.0, 1.0, 0.0])
+    above  = array([-1.0, 0.0, 1.0]) / sqrt(2)
+    found  = stack([motion, -motion] * 2 + [across, -across, above, -above] * 3)
+
+    anisotropy, cosine = pooled([found[:, None]], [ones((16, 1), bool)], motion[None])
+
+    assert_allclose(anisotropy, [1.0], atol=1e-9)
+    assert_allclose(cosine, [0.25], atol=1e-9)
+
+
 def test_a_pooled_matrix_reads_each_frame_in_the_axes_moving_with_its_motion():
     """
-    Asserts that two frames whose neighbors lie across their own motion, one
-    flying east and one north, read a projection of one and a cosine of zero
-    pooled together, rather than the half the world axes smear them to, and
-    that a neighbor the mask leaves out leaves its rank unread.
+    Asserts that two frames whose neighbors lie across their own motion,
+    one flying east and one north, read a projection of one and a cosine of
+    zero pooled together, rather than the half the world axes smear them to,
+    that a frame of neighbors along the motion the mask leaves out changes
+    neither, and that a rank whose every neighbor the mask leaves out reads
+    `nan`.
     """
     east = array([[0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]])
     north = array(
         [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]
     )
+    along   = array([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]] * 4)
     kept    = ones((4, 1), bool)
-    motions = array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    motions = array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]])
 
-    anisotropy, cosine = pooled([east[:, None], north[:, None]], [kept, kept], motions)
-    unread             = pooled([east[:, None]], [zeros((4, 1), bool)], motions[:1])
+    anisotropy, cosine = pooled(
+        [east[:, None], north[:, None], along[:, None]],
+        [kept, kept, zeros((8, 1), bool)],
+        motions
+    )
+    unread = pooled([east[:, None]], [zeros((4, 1), bool)], motions[:1])
 
     assert_allclose(anisotropy, [1.0], atol=1e-9)
     assert_allclose(cosine, [0.0], atol=1e-9)
