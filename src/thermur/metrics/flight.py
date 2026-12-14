@@ -360,7 +360,10 @@ class Flight(Module):
                             "neighbor_anisotropy", "neighbor_cosine_sq",
                             "uniform_anisotropy", "uniform_cosine_sq"
                         ),
-                        (*self.anisotropy(), *self.anisotropy(uniform=True)),
+                        (
+                            *self.anisotropy(groups=(groups := self.settled_groups())),
+                            *self.anisotropy(uniform=True, groups=groups)
+                        ),
                         strict = True
                     )
                 },
@@ -443,7 +446,11 @@ class Flight(Module):
             ).T
         )
 
-    def anisotropy(self, uniform: bool = False) -> tuple[ndarray, ndarray]:
+    def anisotropy(
+        self,
+        uniform : bool                                       = False,
+        groups  : list[list[tuple[ndarray, ndarray]]] | None = None
+    ) -> tuple[ndarray, ndarray]:
         """
         Reads how each rank's neighbors sit about the flock's motion over
         the largest group of each settled frame, pooling the matrix of
@@ -454,6 +461,9 @@ class Flight(Module):
         Args:
             uniform: Whether to read points drawn uniformly inside the
                      convex hull of each group in its place.
+            groups:  The groups `settled_groups` reads, which a caller
+                     reading both a group and its uniform null passes in
+                     to group each frame once.
 
         Returns:
             The squared projection of the group's mean velocity on the
@@ -462,30 +472,18 @@ class Flight(Module):
             direction and that velocity, each `(n_seeds, n_neighbors)`, `nan`
             for a seed with no frame to read.
         """
-        plan       = self.plan
-        positions  = asarray(self.frames.positions)
-        velocities = asarray(self.frames.velocities)
-        reads      = []
-        for seed in range(plan.seeds):
-            draws   = default_rng([plan.seed, seed])
-            clouds  = []
-            motions = []
-            for frame in range(plan.framed(plan.settled_s), plan.frames):
-                cloud  = positions[seed, frame]
-                labels = self.grouped(cloud)
-                inside = labels == bincount(labels).argmax()
-                if inside.sum() <= plan.neighbors:
-                    continue
-
-                clouds.append(
-                    uniform_in_hull(cloud[inside], draws) if uniform else cloud[inside]
-                )
-                motions.append(velocities[seed, frame][inside].mean(0))
-
+        plan  = self.plan
+        reads = []
+        for seed, found in enumerate(groups or self.settled_groups()):
+            draws  = default_rng([plan.seed, seed])
+            clouds = [
+                uniform_in_hull(cloud, draws) if uniform else cloud
+                for cloud, _ in found
+            ]
             reads.append(
                 pooled(
                     frames  = [directions(cloud, plan.neighbors) for cloud in clouds],
-                    motions = asarray(unit(asarray(motions)))
+                    motions = asarray(unit(asarray([motion for _, motion in found])))
                 )
                 if clouds else (full(plan.neighbors, nan),) * 2
             )
@@ -635,6 +633,31 @@ class Flight(Module):
             },
             coords = {"model": list(drifts)}
         )
+
+    def settled_groups(self) -> list[list[tuple[ndarray, ndarray]]]:
+        """
+        Reads, for each seed, the positions and the mean velocity of the
+        largest group of each settled frame, skipping a frame whose largest
+        group holds no more drones than a drone has neighbors.
+        """
+        plan       = self.plan
+        positions  = asarray(self.frames.positions)
+        velocities = asarray(self.frames.velocities)
+        groups     = []
+        for seed in range(plan.seeds):
+            found = []
+            for frame in range(plan.framed(plan.settled_s), plan.frames):
+                cloud  = positions[seed, frame]
+                labels = self.grouped(cloud)
+                inside = labels == bincount(labels).argmax()
+                if inside.sum() > plan.neighbors:
+                    found.append(
+                        (cloud[inside], velocities[seed, frame][inside].mean(0))
+                    )
+
+            groups.append(found)
+
+        return groups
 
 
 def directions(cloud: ndarray, count: int) -> ndarray:
