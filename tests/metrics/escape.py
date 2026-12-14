@@ -8,7 +8,7 @@ seeds.
 
 from common.declarations import PACKAGED
 from common.drones       import flock_of, short, small
-from numpy               import arange, asarray, broadcast_to, full, ones
+from numpy               import arange, asarray, broadcast_to, full, inf, ones
 from numpy.testing       import assert_allclose
 from pytest              import fixture, mark
 from xarray              import Dataset
@@ -60,17 +60,17 @@ def banded(**values: float | list[float]) -> Air:
 
 def held(composite: Composite, heights: dict[int, float] | None = None) -> Flight:
     """
-    Builds a flight of the flock lying along the course, 10 m apart at 50 m
-    and flying east, every frame the same, where `heights` sets a drone's
+    Builds a flight of the flock lying along the course, 10 m apart at 50
+    m and flying east, every frame the same, where `heights` sets a drone's
     height.
     """
-    positions = full((2, FRAMES, DRONES, 3), 50.0)
+    positions         = full((2, FRAMES, DRONES, 3), 50.0)
     positions[..., 0] = 1000.0 + 10.0 * arange(DRONES)
     positions[..., 1] = 1000.0
     for drone, height in (heights or {}).items():
         positions[:, :, drone, 2] = height
 
-    velocities = full((2, FRAMES, DRONES, 3), 0.0)
+    velocities         = full((2, FRAMES, DRONES, 3), 0.0)
     velocities[..., 0] = 10.0
     return Flight(
         composite = composite,
@@ -85,65 +85,6 @@ def composite() -> Composite:
     Reads the default composite from the settings.
     """
     return Composite.from_settings(Settings())
-
-
-def test_the_launch_and_the_roost_move_to_the_fire_head(composite: Composite):
-    """
-    Asserts that the plan keeps its launch height at the new center, and that
-    the composite keeps every slot but the roost's center.
-    """
-    escape = Escape(center_m=(10.0, 20.0))
-    plan   = short(center_m=(1.0, 2.0, 30.0))
-
-    moved = escape.composite_at(composite)
-
-    assert escape.plan_at(plan).center_m == (10.0, 20.0, 30.0)
-    assert moved.roost.center_m == (10.0, 20.0)
-    assert moved.roost.radius_m == composite.roost.radius_m
-    assert moved.cohesion is composite.cohesion
-
-
-def test_a_flock_in_air_of_known_values_scores_them(composite: Composite):
-    """
-    Asserts that a flock holding one height in air with an excess of 2 K, a
-    temperature of 330 K, and a rise of 4 m/s over the plant's descent bound
-    reads the excess as its heat, the excess over its two seconds as its
-    dose, two seconds in warm air, every drone warm, no time outside the
-    data, and one group.
-    """
-    air = banded(excess=2.0, temperature=330.0, w=4.0)
-
-    scores = Escape().scored(air, held(composite))
-
-    assert_allclose(scores.heat_k, 2.0, rtol=1e-6)
-    assert_allclose(scores.dose_k_s, 4.0, rtol=1e-6)
-    assert_allclose(scores.dose_p90_k_s, 4.0, rtol=1e-6)
-    assert_allclose(scores.hot_s, 2.0, rtol=1e-6)
-    assert_allclose(scores.hot_share, 1.0)
-    assert_allclose(scores.hottest_k, 330.0, rtol=1e-6)
-    assert_allclose(scores.rising_share, 1.0)
-    assert_allclose(scores.outside_share, 0.0)
-    assert_allclose(scores.largest_share, 1.0)
-    assert_allclose(scores.polarization, 1.0)
-
-
-def test_air_under_each_bound_is_not_warm_or_rising(composite: Composite):
-    """
-    Asserts that air rising at 0.5 m/s under the plant's descent bound is not
-    rising faster than it, and that air under the warm limit sets no seconds
-    or share.
-    """
-    air = banded(
-        excess      = 0.0,
-        temperature = 323.0,
-        w           = composite.plant.descent_m_s - 0.5
-    )
-
-    scores = Escape().scored(air, held(composite))
-
-    assert_allclose(scores.rising_share, 0.0)
-    assert_allclose(scores.hot_s, 0.0)
-    assert_allclose(scores.hot_share, 0.0)
 
 
 def test_a_drone_above_the_band_is_outside_the_data(composite: Composite):
@@ -165,12 +106,73 @@ def test_a_drone_above_the_band_is_outside_the_data(composite: Composite):
     assert_allclose(scores.largest_share, (DRONES - 1) / DRONES)
 
 
+def test_a_flock_in_air_of_known_values_scores_them(composite: Composite):
+    """
+    Asserts that a flock holding one height in air with an excess of 2 K,
+    a temperature of 330 K, and a rise of 4 m/s over the plant's descent
+    bound reads the excess as its heat, the excess over its two seconds as
+    its dose, two seconds in warm air, every drone warm, no time outside the
+    data, and one group.
+    """
+    air = banded(excess=2.0, temperature=330.0, w=4.0)
+
+    scores = Escape().scored(air, held(composite))
+
+    assert_allclose(scores.heat_k, 2.0, rtol=1e-6)
+    assert_allclose(scores.dose_k_s, 4.0, rtol=1e-6)
+    assert_allclose(scores.dose_p90_k_s, 4.0, rtol=1e-6)
+    assert_allclose(scores.hot_s, 2.0, rtol=1e-6)
+    assert_allclose(scores.hot_share, 1.0)
+    assert_allclose(scores.hottest_k, 330.0, rtol=1e-6)
+    assert_allclose(scores.rising_share, 1.0)
+    assert_allclose(scores.outside_share, 0.0)
+    assert_allclose(scores.largest_share, 1.0)
+    assert_allclose(scores.polarization, 1.0)
+
+
+def test_a_flock_wholly_above_the_band_scores_no_air(composite: Composite):
+    """
+    Asserts that a flock flying above the top of the band throughout takes
+    no heat, no dose, no warm or rising share, a hottest air of negative
+    infinity, and all of its time outside the data.
+    """
+    air = banded(excess=2.0, temperature=330.0, w=4.0)
+
+    scores = Escape().scored(air, held(composite, dict.fromkeys(range(DRONES), 500.0)))
+
+    assert_allclose(scores.outside_share, 1.0)
+    assert_allclose(scores.heat_k, 0.0)
+    assert_allclose(scores.dose_k_s, 0.0)
+    assert_allclose(scores.hot_share, 0.0)
+    assert_allclose(scores.rising_share, 0.0)
+    assert (scores.hottest_k == -inf).all()
+
+
+def test_air_under_each_bound_is_not_warm_or_rising(composite: Composite):
+    """
+    Asserts that air rising at 0.5 m/s under the plant's descent bound is
+    not rising faster than it, and that air under the warm limit sets no
+    seconds or share.
+    """
+    air = banded(
+        excess      = 0.0,
+        temperature = 323.0,
+        w           = composite.plant.descent_m_s - 0.5
+    )
+
+    scores = Escape().scored(air, held(composite))
+
+    assert_allclose(scores.rising_share, 0.0)
+    assert_allclose(scores.hot_s, 0.0)
+    assert_allclose(scores.hot_share, 0.0)
+
+
 def test_the_dose_sums_each_drones_excess_over_its_flight(composite: Composite):
     """
-    Asserts that two drones flying 25 m higher in air whose excess rises with
-    height read 3 K against the others' 2 K, taking doses of 6 and 4 K s, a
-    mean heat over every drone's time, and a 90th percentile dose between
-    the two.
+    Asserts that two drones flying 25 m higher in air whose excess rises
+    with height read 3 K against the others' 2 K, taking doses of 6 and 4
+    K s, a mean heat over every drone's time, and a 90th percentile dose
+    between the two.
     """
     air = banded(excess=[0.0, 2.0, 4.0], temperature=300.0, w=0.0)
 
@@ -206,3 +208,19 @@ def test_the_fire_and_the_air_with_no_fire_are_flown_over_the_same_seeds():
         scores.polarization.sel(air="fire"),
         scores.polarization.sel(air="quiet")
     )
+
+
+def test_the_launch_and_the_roost_move_to_the_fire_head(composite: Composite):
+    """
+    Asserts that the plan keeps its launch height at the new center, and
+    that the composite keeps every slot but the roost's center.
+    """
+    escape = Escape(center_m=(10.0, 20.0))
+    plan   = short(center_m=(1.0, 2.0, 30.0))
+
+    moved = escape.composite_at(composite)
+
+    assert escape.plan_at(plan).center_m == (10.0, 20.0, 30.0)
+    assert moved.roost.center_m == (10.0, 20.0)
+    assert moved.roost.radius_m == composite.roost.radius_m
+    assert moved.cohesion is composite.cohesion

@@ -20,8 +20,8 @@ class Escape(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
     """
     The flight of the sample with the roost's disk and the launch centered
     where its fire front arrives 60 s into a flight of 120 s, flown through
-    the fire's air and through the same winds with no fire, each scored
-    over the drone-time inside the band the air is regridded onto.
+    the fire's air and through the same winds with no fire, each scored over
+    the drone-time inside the band the air is regridded onto.
     """
 
     center_m: tuple[float, float] = (1700.0, 5460.0)
@@ -41,7 +41,10 @@ class Escape(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         """
         Moves the roost's disk to `center_m`.
         """
-        return replace(composite, roost=replace(composite.roost, center_m=self.center_m))
+        return replace(
+            composite,
+            roost = replace(composite.roost, center_m=self.center_m)
+        )
 
     def flown(
         self,
@@ -89,11 +92,11 @@ class Escape(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
 
     def scored(self, air: Air, flight: Flight) -> Dataset:
         """
-        Scores a flight through `air`, each frame standing for the
-        seconds to the next, and a drone above the top of the band `air`
-        holds counted as outside the data in `outside_share`, where
-        `Air.sampled` would hold the band's edge values, and left out of
-        every other score.
+        Scores a flight through `air`, each frame standing for the seconds
+        to the next, and a drone above the top of the band `air` holds
+        counted as outside the data in `outside_share`, where `Air.sampled`
+        would hold the band's edge values, and left out of every other
+        score.
 
         Returns:
             By seed, and by drone where noted:
@@ -118,17 +121,15 @@ class Escape(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         top      = air.origin[1] + air.spacing[1] * (air.channels.shape[2] - 1)
         inside   = asarray(flight.frames.positions)[..., 2] <= top
         measured = inside.sum((1, 2)).clip(1)
-        dose     = where(inside, read["excess"], 0.0).sum(1) * frame_s
+        excess   = where(inside, read["excess"], 0.0)
+        dose     = excess.sum(1) * frame_s
         hot      = (read["temperature"] > self.warm_k) & inside
         rising   = (read["w"] > flight.composite.plant.descent_m_s) & inside
         return Dataset(
             {
                 "dose_k_s"      : (("seed", "drone"), dose),
                 "dose_p90_k_s"  : ("seed", quantile(dose, 0.9, axis=1)),
-                "heat_k"        : (
-                    "seed",
-                    where(inside, read["excess"], 0.0).sum((1, 2)) / measured
-                ),
+                "heat_k"        : ("seed", excess.sum((1, 2)) / measured),
                 "hot_s"         : (("seed", "drone"), hot.sum(1) * frame_s),
                 "hot_share"     : ("seed", hot.any(1).mean(1)),
                 "hottest_k"     : (

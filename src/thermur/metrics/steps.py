@@ -1,8 +1,8 @@
 """
 Declares the flight's Hamilton steps, meaning the reference flight the
 settings describe, its frames and its statistics as saved tables, the flight
-at the sample's advancing fire head scored, and one step per open slot flying
-the slot's candidates against that reference.
+at the sample's advancing fire head scored, and one step per open slot
+flying the slot's candidates against that reference.
 """
 
 from hamilton.function_modifiers import parameterize, value
@@ -24,8 +24,8 @@ def escape(
     settings       : Settings
 ) -> Dataset:
     """
-    Flies the flock from the fire head through the air and through the
-    same winds with no fire, and scores each flight.
+    Flies the flock from the fire head through the air and through the same
+    winds with no fire, and scores each flight.
     """
     return Escape().flown(air, composite, settings.plan, quiet_air)
 

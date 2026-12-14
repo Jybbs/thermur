@@ -59,7 +59,18 @@ def test_a_trial_step_flies_its_trial_against_the_settings_composite(
     replaced.assert_called_once_with(trial, air, composite, settings.plan)
 
 
-def test_the_escape_step_flies_the_fire_head_through_both_airs(monkeypatch: MonkeyPatch):
+def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):
+    """
+    Asserts that the graph declares one trial step for each listed trial.
+    """
+    nodes = Graph(checkout=clone).driver.graph.nodes
+
+    assert {trial.name for trial in Trial.listed()} <= set(nodes)
+
+
+def test_the_escape_step_flies_the_fire_head_through_both_airs(
+    monkeypatch: MonkeyPatch
+):
     """
     Asserts that the `escape` step passes `Escape.flown` the air, the
     composite, the plan the settings hold, and the air with no fire,
@@ -76,19 +87,8 @@ def test_the_escape_step_flies_the_fire_head_through_both_airs(monkeypatch: Monk
         replaced := create_autospec(Escape.flown, return_value=scores)
     )
 
-    flown = steps.escape(air, composite, "digest", quiet, settings)
-
-    assert flown is scores
+    assert steps.escape(air, composite, "digest", quiet, settings) is scores
     replaced.assert_called_once_with(Escape(), air, composite, settings.plan, quiet)
-
-
-def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):
-    """
-    Asserts that the graph declares one trial step for each listed trial.
-    """
-    nodes = Graph(checkout=clone).driver.graph.nodes
-
-    assert {trial.name for trial in Trial.listed()} <= set(nodes)
 
 
 def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):
