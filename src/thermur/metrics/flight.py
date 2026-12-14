@@ -989,19 +989,6 @@ def integrated(curve: ndarray, step: float) -> float:
     return times[auto_window(times, 5) or -1] * step
 
 
-def opened(composite: Composite, key: Array, plan: Plan) -> tuple[Flock, Inbox, Flock]:
-    """
-    Launches one flock and opens what each drone heard and the broadcasts
-    the radio keeps, from the key `kept` flies it under.
-    """
-    launch = plan.launched(split(key, 4)[0])
-    return launch, *composite.radio.opened(
-        launch,
-        round(composite.heading.lag_s / plan.step_s),
-        plan.step_s
-    )
-
-
 def kept(
     air       : Air,
     composite : Composite,
@@ -1027,8 +1014,8 @@ def kept(
         key: The key the launch, the Brownian path, each lost packet, and
              each step of the noise slot's state derive from.
         plan: The plan the flock flies to.
-        state: The flock, what each drone heard, and the broadcasts at
-               frame `first`, as `opened` returns them at frame 0.
+        state: The flock, what each drone heard, and the broadcasts at frame
+               `first`, as `opened` returns them at frame 0.
         turning: Whether the first drone turns, which leaves every draw as
                  it is either way.
 
@@ -1099,6 +1086,19 @@ def kept(
         frame,
         state,
         plan.frame_every * (first + lax.iota("int32", count))
+    )
+
+
+def opened(composite: Composite, key: Array, plan: Plan) -> tuple[Flock, Inbox, Flock]:
+    """
+    Launches one flock and opens what each drone heard and the broadcasts
+    the radio keeps, from the key `kept` flies it under.
+    """
+    launch = plan.launched(split(key, 4)[0])
+    return launch, *composite.radio.opened(
+        launch,
+        round(composite.heading.lag_s / plan.step_s),
+        plan.step_s
     )
 
 

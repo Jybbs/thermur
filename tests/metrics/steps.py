@@ -9,7 +9,7 @@ from common.drones       import short, small, still_air
 from numpy.testing       import assert_array_equal
 from pytest              import MonkeyPatch, mark
 from unittest.mock       import create_autospec
-from xarray              import Dataset, DataTree
+from xarray              import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.metrics            import steps
