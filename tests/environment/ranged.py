@@ -21,7 +21,7 @@ over HTTP, served here from the loopback address by `Served`:
 from collections.abc import Iterable, Iterator
 from common.served   import Served
 from contextlib      import closing, suppress
-from http.client     import HTTPException, HTTPResponse, RemoteDisconnected
+from http.client     import HTTPException, RemoteDisconnected
 from io              import BytesIO
 from math            import prod
 from numpy           import arange, full, int16
@@ -30,6 +30,7 @@ from pytest          import (
     CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param, raises
 )
 from socket         import SOL_SOCKET, SO_LINGER
+from socketserver   import _SocketWriter
 from struct         import pack
 from xarray         import Dataset, open_dataset
 from xarray.testing import assert_identical
@@ -360,33 +361,32 @@ def test_a_part_holding_several_ranges_is_read_for_each(
     assert remote.fetch([(0, 4), (8, 4)]) == data[:4] + data[8:12]
 
 
-def test_a_range_is_recorded_before_its_answer_is_read(
+def test_a_range_is_recorded_before_its_answer_is_written(
     monkeypatch : MonkeyPatch,
     remote      : Remote,
     served      : Served
 ):
     """
     Asserts that `Served.requests` and `Served.sent` each log their record
-    before the client's read of the answer returns.
+    after the server writes the headers of the answer and before it writes
+    the body.
     """
     order: list[str] = []
-    read             = HTTPResponse.read
+    write            = _SocketWriter.write
 
-    def logged(response: HTTPResponse, *args: int | None) -> bytes:
+    def logged(writer: _SocketWriter, *data: bytes) -> int:
         """
-        Reads the answer, then logs the read to `order`.
+        Logs a write to `order`, then writes `data` to the client.
         """
-        try:
-            return read(response, *args)
-        finally:
-            order.append("read")
+        order.append("written")
+        return write(writer, *data)
 
-    monkeypatch.setattr(HTTPResponse, "read", logged)
+    monkeypatch.setattr(_SocketWriter, "write", logged)
     served.requests = Ordered(order)
     served.sent     = Ordered(order)
 
     assert remote.fetch([(0, 4)]) == b"CDF\x02"
-    assert order == ["recorded", "recorded", "read"]
+    assert order == ["written", "recorded", "recorded", "written"]
     assert (served.requests, served.sent) == (["bytes=0-3"], [(0, 4)])
 
 
@@ -407,15 +407,35 @@ def test_a_server_ignoring_the_range_is_refused(
     assert capsys.readouterr() == ("", "")
 
 
-def test_a_stalled_read_is_requested_again_over_a_new_connection(threat: Path):
+def test_a_stalled_read_fails_on_the_timeout(threat: Path):
+    """
+    Asserts that a request whose answer stalls past `Remote.timeout_s`
+    fails on the timeout rather than on a body cut short, where it has one
+    attempt.
+    """
+    with Served(faults=["stalled"], path=threat).serving() as address:
+        remote = Remote.from_url(address).model_copy(
+            update = {"attempts": 1, "timeout_s": 0.2}
+        )
+        with closing(remote), raises(TimeoutError):
+            remote.fetch([(0, 4)])
+
+
+def test_a_stalled_read_is_requested_again_over_a_new_connection(
+    capsys : CaptureFixture[str],
+    threat : Path
+):
     """
     Asserts that a request whose answer stalls past `Remote.timeout_s` is
-    sent again over its connection opened anew, and read whole.
+    sent again over its connection opened anew, and read whole, with the
+    server printing nothing.
     """
     with Served(faults=["stalled"], path=threat).serving() as address:
         remote = Remote.from_url(address).model_copy(update={"timeout_s": 0.2})
         with closing(remote):
             assert remote.fetch([(0, 4)]) == b"CDF\x02"
+
+    assert capsys.readouterr().err == ""
 
 
 def test_an_address_is_read_where_its_redirect_leads(threat: Path):

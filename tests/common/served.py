@@ -36,8 +36,8 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
     cut short, a multipart body leaving out the part of the first range, a
     multipart body of one part running from the first range to the last, a
     body of which only the first byte is sent, the connection held open
-    until the client closes it, a status of 503, and the whole file with a
-    status of 200.
+    until the client closes it and failing the case where `timeout` passes
+    first, a status of 503, and the whole file with a status of 200.
     """
 
     kept_alive: int = 100
@@ -165,7 +165,13 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 if fault == "stalled":
                     self.wfile.write(body[:1])
                     self.wfile.flush()
-                    self.connection.recv(1)
+                    try:
+                        self.connection.recv(1)
+                    except TimeoutError as error:
+                        raise AssertionError(
+                            "The client held a stalled connection open past "
+                            f"{self.timeout} s"
+                        ) from error
                     self.close_connection = True
                     return
 
