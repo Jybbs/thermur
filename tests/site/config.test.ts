@@ -107,6 +107,7 @@ test.for([
       '../tests/site/lib/moving.test.ts',
       '../tests/site/lib/page-data.test.ts',
       '../tests/site/theme/components.test.ts',
+      '../tests/site/theme/credits/figures.test.ts',
       '../tests/site/theme/pause.test.ts'
     ]
   ],
@@ -115,8 +116,10 @@ test.for([
     [
       '../tests/site/config.test.ts',
       '../tests/site/lib/kit/readers.test.ts',
+      '../tests/site/lib/markdown.test.ts',
       '../tests/site/lib/math.test.ts',
-      '../tests/site/lib/page-data.test.ts'
+      '../tests/site/lib/page-data.test.ts',
+      '../tests/site/theme/credits/figures.test.ts'
     ]
   ],
   [
@@ -133,6 +136,7 @@ test.for([
       '../tests/site/lib/kit/readers.test.ts',
       '../tests/site/lib/page-data.test.ts',
       '../tests/site/theme/components.test.ts',
+      '../tests/site/theme/credits/figures.test.ts',
       '../tests/site/theme/crop.test.ts'
     ]
   ]

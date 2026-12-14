@@ -4,12 +4,15 @@ import type { VNode }               from 'vue'
 import theme from '../../../docs/.vitepress/theme/index.ts'
 
 vi.mock('vitepress/theme-without-fonts', () => ({ default: { Layout: 'Layout' } }))
+vi.mock('../../../docs/.vitepress/theme/credits/section.ts', () => ({ default: 'CreditsSection' }))
+vi.mock('../../../docs/.vitepress/theme/credits/snapshots.ts', () => ({ default: 'CreditsSnapshots' }))
 vi.mock('../../../docs/.vitepress/theme/crop.ts', () => ({ default: 'CropKept' }))
 vi.mock('../../../docs/.vitepress/theme/identity/faces.ts', () => ({ default: 'IdentityFaces' }))
 vi.mock('../../../docs/.vitepress/theme/identity/heat.ts', () => ({ default: 'IdentityHeat' }))
 vi.mock('../../../docs/.vitepress/theme/identity/marks.ts', () => ({ default: 'IdentityMarks' }))
 vi.mock('../../../docs/.vitepress/theme/identity/palette.ts', () => ({ default: 'IdentityPalette' }))
 vi.mock('../../../docs/.vitepress/theme/kit/catalog.ts', () => ({ default: 'KitCatalog' }))
+vi.mock('../../../docs/.vitepress/theme/lookout.ts', () => ({ default: 'LookoutFlight' }))
 vi.mock('../../../docs/.vitepress/theme/front/hero.ts', () => ({ default: 'FrontHero' }))
 vi.mock('../../../docs/.vitepress/theme/front/sky.ts', () => ({ default: 'FrontSky' }))
 vi.mock('../../../docs/.vitepress/theme/not-found/page.ts', () => ({ default: 'NotFoundPage' }))
@@ -17,6 +20,7 @@ vi.mock('../../../docs/.vitepress/theme/pause.ts', () => ({ default: 'MotionPaus
 vi.mock('../../../docs/.vitepress/theme/rules/neighbors.ts', () => ({ default: 'RulesNeighbors' }))
 vi.mock('../../../docs/.vitepress/theme/rules/reach.ts', () => ({ default: 'RulesReach' }))
 vi.mock('../../../docs/.vitepress/theme/rules/spacing.ts', () => ({ default: 'RulesSpacing' }))
+vi.mock('../../../docs/.vitepress/theme/sources.ts', () => ({ default: 'SourcesFlock' }))
 vi.mock('../../../docs/.vitepress/theme/threat.ts', () => ({ default: 'ThreatFront' }))
 
 describe('the theme', () => {
@@ -24,20 +28,24 @@ describe('the theme', () => {
     expect(theme.extends).toEqual({ Layout: 'Layout' })
   })
 
-  it('registers the widgets a page’s rules write by name', () => {
+  it('registers the widgets a page’s rules and its footnotes write by name', () => {
     const component = vi.fn<(name: string, widget: unknown) => void>()
     theme.enhanceApp({ app: { component } } as unknown as Parameters<typeof theme.enhanceApp>[0])
     expect(component.mock.calls).toEqual([
+      ['CreditsSection', 'CreditsSection'],
+      ['CreditsSnapshots', 'CreditsSnapshots'],
       ['CropKept', 'CropKept'],
       ['IdentityFaces', 'IdentityFaces'],
       ['IdentityHeat', 'IdentityHeat'],
       ['IdentityMarks', 'IdentityMarks'],
       ['IdentityPalette', 'IdentityPalette'],
       ['KitCatalog', 'KitCatalog'],
+      ['LookoutFlight', 'LookoutFlight'],
       ['RulesNeighbors', 'RulesNeighbors'],
       ['RulesReach', 'RulesReach'],
       ['RulesSpacing', 'RulesSpacing'],
-      ['ThreatFront', 'ThreatFront']
+      ['ThreatFront', 'ThreatFront'],
+      ['SourcesFlock', 'SourcesFlock']
     ])
   })
 

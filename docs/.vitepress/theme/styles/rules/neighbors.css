@@ -22,7 +22,7 @@
   min-width   : 0;
 }
 
-.rules-range .kit-slider { flex: 1 1 auto; }
+.rules-range .kit-slider { flex : 1 1 auto; }
 
 .rules-stage {
   aspect-ratio  : 2 / 1;
@@ -42,7 +42,7 @@
   width        : 100%;
 }
 
-.rules-stage[data-mode='select'] canvas { cursor: pointer; }
+.rules-stage[data-mode='select'] canvas { cursor : pointer; }
 
 @media (width < 40rem) {
   .rules-range {

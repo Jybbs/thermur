@@ -8,6 +8,8 @@ import { Flock }                           from '../../../docs/.vitepress/lib/fr
 import CropKept                            from '../../../docs/.vitepress/theme/crop.ts'
 import { type Browser, RELEASED, browser } from '../common/browser.ts'
 
+vi.mock('vitepress', () => ({ withBase: (path: string) => path }))
+
 /**
  * A mounted widget over the stand-in browser, beside the stand-ins.
  */

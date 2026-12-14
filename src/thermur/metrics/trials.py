@@ -16,6 +16,7 @@ from xarray      import DataArray, Dataset, concat
 from thermur.controller.components import (
     Anisotropic,
     Centroid,
+    Conserved,
     Constant,
     Cruise,
     Delayed,
@@ -29,6 +30,7 @@ from thermur.controller.components import (
     Overdamped,
     Persistent,
     Quartic,
+    Salient,
     Vectorial,
     Weighted
 )
@@ -292,6 +294,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 candidates = {
                     "anisotropic" : Anisotropic(),
                     "metric"      : Metric(onset_k=-1.0),
+                    "salient"     : Salient(),
                     "weighted"    : Weighted()
                 },
                 conditions = {
@@ -307,12 +310,14 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             ),
             cls(
                 candidates = {
+                    "conserved"  : Conserved(),
                     "delayed"    : Delayed(),
                     "inertial"   : InertialSpin(),
                     "nonmutual"  : Nonmutual(),
                     "overdamped" : Overdamped(),
                     "quartic"    : Quartic()
                 },
+                controls   = {"salient": {"coupling": Salient()}},
                 conditions = {
                     "large"       : {"frame_every": 5, "turn_deg": 90.0},
                     "small"       : {"frame_every": 5, "turn_deg": 20.0},

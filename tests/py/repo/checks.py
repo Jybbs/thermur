@@ -16,6 +16,7 @@ from shutil              import copystat
 from thermur.docs.outputs  import Outputs
 from thermur.repo.checkout import Checkout
 from thermur.repo.checks   import (
+    AliasCheck,
     AnchorCheck,
     BinCheck,
     Check,
@@ -28,6 +29,7 @@ from thermur.repo.checks   import (
     KitCheck,
     LabelCheck,
     LockfileCheck,
+    PagesCheck,
     ParityCheck,
     PinCheck,
     ProvisionCheck,
@@ -46,6 +48,7 @@ CI     = ".github/workflows/ci.yml"
 DRAFT  = ".github/workflows/draft.yml"
 FLOOR  = "the floor of `requires-python` in `pyproject.toml` reads `{floor}`"
 MAIN   = ".github/rulesets/main.json"
+PAGES  = ".github/workflows/pages.yml"
 SHELL  = "#!/usr/bin/env -S bash -euo pipefail\n"
 SITE   = ".github/workflows/site.yml"
 WARM   = ".github/workflows/warm.yml"
@@ -113,8 +116,8 @@ def test_a_check_declaring_nothing_makes_no_finding(checked: Checkout):
         ),
         param(
             ".mise/config.toml",
-            'python                    = "{python}"',
-            'python                    = "3.99.0"',
+            'python = "{python}"',
+            'python = "3.99.0"',
             "The minor of the `python` pin in `.mise/config.toml` reads `3.99`, "
             f"where {FLOOR}",
             id = "mise-python"
@@ -661,8 +664,8 @@ def test_a_hatchling_pin_in_another_spelling_passes(
         ),
         param(
             ".mise/config.toml",
-            'python                    = "{python}"',
-            'python                    = "3"',
+            'python = "{python}"',
+            'python = "3"',
             [
                 "`tools.python` in `.mise/config.toml`: Value error, names no major "
                 "and minor version"
@@ -961,19 +964,30 @@ def test_a_gate_that_cannot_carry_every_verdict_is_named(
         ),
         param(
             CI,
-            "${{ case(github.event.pull_request.draft, '-draft', '') }}",
+            "${{ case(github.event.pull_request.draft == true, '-draft', '') }}",
             "",
-            f"`{CI}` cancels a ready run from a draft, since its concurrency "
-            "group leaves out `github.event.pull_request.draft`",
+            f"`{CI}` cancels a ready run from a draft or fails a "
+            "run no pull request started, since its concurrency group leaves out "
+            "`github.event.pull_request.draft == true`",
             id = "ci-group"
         ),
         param(
             SITE,
-            "${{ case(github.event.pull_request.draft, '-draft', '') }}",
+            "${{ case(github.event.pull_request.draft == true, '-draft', '') }}",
             "",
-            f"`{SITE}` cancels a ready run from a draft, since its concurrency "
-            "group leaves out `github.event.pull_request.draft`",
+            f"`{SITE}` cancels a ready run from a draft or fails a "
+            "run no pull request started, since its concurrency group leaves out "
+            "`github.event.pull_request.draft == true`",
             id = "site-group"
+        ),
+        param(
+            CI,
+            "draft == true, '-draft'",
+            "draft, '-draft'",
+            f"`{CI}` cancels a ready run from a draft or fails a "
+            "run no pull request started, since its concurrency group leaves out "
+            "`github.event.pull_request.draft == true`",
+            id = "ci-group-null"
         ),
         param(
             CI,
@@ -1010,8 +1024,8 @@ def test_a_workflow_running_on_a_draft_is_named(
 ):
     """
     Asserts that a pull-request workflow whose activity types leave out
-    `ready_for_review` or whose concurrency group leaves out the draft
-    state is named, as is each of its jobs whose condition carries no guard
+    `ready_for_review` or whose concurrency group compares no draft state to
+    `true` is named, as is each of its jobs whose condition carries no guard
     skipping a draft.
     """
     edit(checkout, path, new=new, old=old)
@@ -1203,6 +1217,88 @@ def test_a_hashed_file_no_push_warms_is_named(
         )
         for file in left
     ]
+
+
+@mark.parametrize(
+    ("old", "new", "left", "kept"),
+    [
+        param(
+            " pyproject.toml,",
+            "",
+            ["pyproject.toml"],
+            ".mise/config.toml",
+            id = "manifest"
+        ),
+        param(
+            " .mise/tasks/site/**,",
+            "",
+            [
+                ".mise/tasks/site/affected", ".mise/tasks/site/coverage",
+                ".mise/tasks/site/cruft", ".mise/tasks/site/install",
+                ".mise/tasks/site/links", ".mise/tasks/site/lint",
+                ".mise/tasks/site/press", ".mise/tasks/site/serve",
+                ".mise/tasks/site/test", ".mise/tasks/site/typecheck"
+            ],
+            "pyproject.toml",
+            id = "tasks"
+        ),
+        param(
+            " docs/**,",
+            " docs/pages/**,",
+            ["docs/package.json"],
+            "docs/pages/index.md",
+            id = "site"
+        ),
+        param(
+            "[.github/actions/provision/**, ",
+            "[",
+            [".github/actions/provision/action.yml"],
+            "pyproject.toml",
+            id = "action"
+        ),
+        param(
+            " .mise/config.toml,",
+            "",
+            [".mise/config.toml"],
+            ".mise/mise.lock",
+            id = "configuration"
+        ),
+        param(
+            " .mise/mise.lock,",
+            "",
+            [".mise/mise.lock"],
+            ".mise/config.toml",
+            id = "lockfile"
+        ),
+        param(
+            ", src/thermur/identity/fonts/**]",
+            "]",
+            ["src/thermur/identity/fonts/bellefair/Bellefair-Regular.ttf"],
+            "pyproject.toml",
+            id    = "fonts",
+            marks = mark.reads("src/thermur/identity/fonts/**")
+        )
+    ]
+)
+def test_a_site_file_no_push_republishes_is_named(
+    checkout : Checkout,
+    kept     : str,
+    left     : list[str],
+    new      : str,
+    old      : str
+):
+    """
+    Asserts that each tracked file the site build reads is named where the
+    push filter of the pages workflow leaves it out, and that the file the
+    filter keeps is not.
+    """
+    edit(checkout, PAGES, new=new, old=old)
+    findings = PagesCheck(checkout=checkout).findings
+
+    assert [finding.file for finding in findings] == [Path(PAGES)] * len(findings)
+    named = {finding.message.split("`")[3] for finding in findings}
+    assert named >= set(left)
+    assert kept not in named
 
 
 @mark.parametrize(
@@ -1469,12 +1565,58 @@ def test_a_task_failing_validation_is_named_at_mise_s_severity(checkout: Checkou
     an alias two tasks share, is named on the file holding the task at the
     severity mise reports.
     """
-    path = task(checkout, "py/sweep", f'{SHELL}#MISE alias = "audit"\ntrue\n')
+    path = task(checkout, "py/sweep", f'{SHELL}#MISE alias = "inspect"\ntrue\n')
 
     assert [
         (finding.file, finding.level)
         for finding in TaskCheck(checkout=checkout).findings
     ] == [(path, Level.ERROR)]
+
+
+@mark.parametrize(
+    "alias",
+    ["use", "x", "current", "l"],
+    ids = ["command", "alias", "hidden-command", "hidden-alias"]
+)
+def test_a_task_alias_naming_a_command_of_mise_s_own_is_named(
+    alias    : str,
+    checkout : Checkout
+):
+    """
+    Asserts that a task taking as its alias a command the `mise usage` spec
+    declares, hidden or not, or one of that command's aliases, is named on
+    the file holding the task, while the alias beside it that mise leaves
+    free is not.
+    """
+    path = task(
+        checkout,
+        "py/sweep",
+        f'{SHELL}#MISE alias = ["sweep", "{alias}"]\ntrue\n'
+    )
+
+    assert AliasCheck(checkout=checkout).findings == [
+        Finding(
+            file    = path,
+            message = f"`py:sweep` takes the alias `{alias}`, a command of mise's own "
+            f"that `mise {alias}` runs in place of the task"
+        )
+    ]
+
+
+def test_a_template_opening_on_no_front_matter_is_named(checkout: Checkout):
+    """
+    Asserts that a Markdown template opening on no front matter is named on
+    its file rather than read as naming no label.
+    """
+    edit(checkout, ".github/ISSUE_TEMPLATE/bug.md", new="", old="---\n")
+
+    assert LabelCheck(checkout=checkout).findings == [
+        Finding(
+            file    = Path(".github/ISSUE_TEMPLATE/bug.md"),
+            message = "`.github/ISSUE_TEMPLATE/bug.md`: Value error, opens on no "
+            "front matter"
+        )
+    ]
 
 
 @mark.parametrize(
@@ -1734,19 +1876,21 @@ def test_a_moved_manifest_declaration_names_every_copy(
     ]
 
 
-def test_a_template_opening_on_no_front_matter_is_named(checkout: Checkout):
+def test_a_toml_task_alias_naming_a_command_of_mise_s_own_is_named_on_its_configuration(
+    checkout: Checkout
+):
     """
-    Asserts that a Markdown template opening on no front matter is named on
-    its file rather than read as naming no label.
+    Asserts that a task `.mise/config.toml` declares in TOML, taking as its
+    alias a command `mise usage` declares, is named on that configuration.
     """
-    edit(checkout, ".github/ISSUE_TEMPLATE/bug.md", new="", old="---\n")
+    append(
+        checkout,
+        ".mise/config.toml",
+        '\n[tasks."py:sweep"]\nalias = "use"\nrun = "true"\n'
+    )
 
-    assert LabelCheck(checkout=checkout).findings == [
-        Finding(
-            file    = Path(".github/ISSUE_TEMPLATE/bug.md"),
-            message = "`.github/ISSUE_TEMPLATE/bug.md`: Value error, opens on no "
-            "front matter"
-        )
+    assert [finding.file for finding in AliasCheck(checkout=checkout).findings] == [
+        Path(".mise/config.toml")
     ]
 
 
@@ -2065,7 +2209,7 @@ def test_a_workflow_sharing_no_concurrency_group_passes(checkout: Checkout):
         "  cancel-in-progress : ${{ github.event_name == 'pull_request' }}\n"
         "  group              : ${{ github.workflow }}-"
         "${{ github.head_ref || github.ref }}"
-        "${{ case(github.event.pull_request.draft, '-draft', '') }}\n"
+        "${{ case(github.event.pull_request.draft == true, '-draft', '') }}\n"
     )
 
     assert DraftCheck(checkout=checkout).findings == []

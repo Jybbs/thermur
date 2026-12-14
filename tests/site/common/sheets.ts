@@ -84,3 +84,48 @@ export function labeled(element: SVGElement): Record<string, string> {
 export function styled(sheet: string): CSSStyleRule[] {
   return flattened(opened(sheet).style.sheet!.cssRules)
 }
+
+/**
+ * A declaration's text and the line it opens on.
+ */
+interface Declaration {
+  line : number
+  text : string
+}
+
+/**
+ * Lists the line and text of every declaration that stands alone in its block,
+ * as the sheet whose text is `sheet` writes it.
+ */
+export function lone(sheet: string): Declaration[] {
+  const text   = sheet.replaceAll(/\/\*[\s\S]*?\*\//gu, comment => comment.replaceAll(/[^\n]/gu, ' '))
+  const blocks = [[] as Declaration[]]
+  const found  = [] as Declaration[]
+  let parens   = 0
+  let start    = 0
+
+  const declare = (end: number): void => {
+    const body = text.slice(start, end)
+    if (body.trim() !== '') {
+      const first = start + body.length - body.trimStart().length
+      blocks.at(-1)!.push({ line: text.slice(0, first).split('\n').length, text: body.trim() })
+    }
+    start = end + 1
+  }
+
+  for (const [index, char] of text.split('').entries()) {
+    parens += char === '(' ? 1 : char === ')' ? -1 : 0
+    if (parens > 0) continue
+    if (char === '{') {
+      blocks.push([])
+      start = index + 1
+    } else if (char === ';') {
+      declare(index)
+    } else if (char === '}') {
+      declare(index)
+      const [only, ...rest] = blocks.pop()!
+      if (only !== undefined && rest.length === 0) found.push(only)
+    }
+  }
+  return found
+}

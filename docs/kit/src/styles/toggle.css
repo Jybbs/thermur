@@ -8,7 +8,7 @@
   transition      : border-color var(--th-settle) var(--th-settle-curve);
 }
 
-.kit-toggle:hover { border-color: var(--vp-c-text-3); }
+.kit-toggle:hover { border-color : var(--vp-c-text-3); }
 
 .kit-toggle:focus-visible {
   outline        : 2px solid var(--th-lead);
