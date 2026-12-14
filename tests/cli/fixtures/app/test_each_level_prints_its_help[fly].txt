@@ -139,10 +139,10 @@ Flies the flock, or computes the steps of the graph named.
 │                               senses. [default: 7]                           │
 │ --plan.reach-m FLOAT          The horizontal distance from center_m the      │
 │                               launch draw is clipped to, in meters, by       │
-│                               default the roost disk's radius less twice the │
-│                               cruise speed squared over the disk's bound,    │
-│                               the distance a drone takes to turn, which      │
-│                               keeps the plant's lag inside the disk.         │
+│                               default the settings' roost disk's radius less │
+│                               twice the cruise speed squared over the disk's │
+│                               bound, the distance a drone takes to turn,     │
+│                               which keeps the plant's lag inside the disk.   │
 │ --plan.resolution-s FLOAT     The time resolution of the Brownian path, in   │
 │                               seconds, which a flight at a smaller step_s    │
 │                               replays unchanged. [default: 0.005]            │

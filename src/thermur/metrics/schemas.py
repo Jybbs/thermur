@@ -90,9 +90,9 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     reach_m: Positive | None = None
     """
     The horizontal distance from `center_m` the launch draw is clipped to,
-    in meters, by default the roost disk's radius less twice the cruise
-    speed squared over the disk's bound, the distance a drone takes to turn,
-    which keeps the plant's lag inside the disk.
+    in meters, by default the settings' roost disk's radius less twice the
+    cruise speed squared over the disk's bound, the distance a drone takes
+    to turn, which keeps the plant's lag inside the disk.
     """
 
     resolution_s: Positive = 0.005
@@ -369,14 +369,14 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     @classmethod
     def reached(cls, data: object) -> object:
         """
-        Fills a `reach_m` the plan leaves unset from its cruise speed and
-        the roost disk's radius and bound.
+        Fills a `reach_m` the plan leaves unset from its cruise speed
+        and the default roost disk, which `Settings` refills from its own
+        `roost`.
         """
         if not isinstance(data, dict) or data.get("reach_m") is not None:
             return data
-        disk   = Home()
         cruise = data.get("cruise_m_s", cls.model_fields["cruise_m_s"].default)
-        return data | {"reach_m": disk.radius_m - 2 * cruise**2 / disk.bound_m_s2}
+        return data | {"reach_m": Home().turning_m(cruise)}
 
     @model_validator(mode="after")
     def spanned(self) -> Self:

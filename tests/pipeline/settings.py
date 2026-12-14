@@ -95,13 +95,38 @@ def test_a_key_no_field_declares_fails(installed: Checkout):
     ]
 
 
-def test_a_launch_reaching_past_the_roost_s_turning_band_fails(installed: Checkout):
+@mark.parametrize(
+    ("settings", "reach_m"),
+    [
+        param({}, 960.0, id="default"),
+        param({"roost": {"radius_m": 500.0}}, 460.0, id="smaller-disk"),
+        param(
+            {
+                "plan"  : {"cruise_m_s": 15.0},
+                "roost" : {"radius_m": 500.0},
+                "speed" : {"cruise_m_s": 15.0}
+            },
+            500.0 - 2 * 15.0**2 / 5.0,
+            id = "cruise-and-disk"
+        ),
+        param(
+            {"plan": {"reach_m": 300.0}, "roost": {"radius_m": 500.0}},
+            300.0,
+            id = "given"
+        )
+    ]
+)
+def test_the_plan_reaches_the_roost_s_disk_less_its_turning_distance(
+    installed : Checkout,
+    reach_m   : float,
+    settings  : dict[str, object]
+):
     """
-    Asserts that a roost whose disk less the turning distance falls inside
-    the plan's launch reach fails validation.
+    Asserts that a plan leaving `reach_m` unset reaches the settings' roost
+    disk's radius less the turning distance, 960 m at the defaults, and that
+    a `reach_m` the plan is given holds.
     """
-    with raises(ValidationError, match="the 460 m the roost's disk leaves"):
-        Tuned(roost={"radius_m": 500.0})
+    assert Tuned(**settings).plan.reach_m == reach_m
 
 
 @mark.parametrize(

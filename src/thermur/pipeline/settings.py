@@ -172,19 +172,17 @@ class Settings(
     @model_validator(mode="after")
     def reachable(self) -> Self:
         """
-        Holds the launch's `plan.reach_m` inside the roost's disk less the
-        distance the cruise speed takes to turn at the roost's bound.
-
-        Raises:
-            ValueError: Where `plan.reach_m` reaches past that circle.
+        Refills the launch's `plan.reach_m` from `roost` where the plan
+        holds the reach it filled from the default roost, the disk's radius
+        less the distance the cruise speed takes to turn at its bound, and
+        keeps a `reach_m` the plan was given.
         """
-        turning = (
-            self.roost.radius_m - 2 * self.plan.cruise_m_s**2 / self.roost.bound_m_s2
-        )
-        if self.plan.reach_m > turning:
-            raise ValueError(
-                f"The launch reaches {self.plan.reach_m:g} m from its center, past "
-                f"the {turning:g} m the roost's disk leaves for a turn"
+        plan = self.plan
+        if plan.reach_m == Home().turning_m(plan.cruise_m_s):
+            object.__setattr__(
+                self,
+                "plan",
+                plan.changed(reach_m=self.roost.turning_m(plan.cruise_m_s))
             )
 
         return self

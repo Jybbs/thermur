@@ -32,7 +32,7 @@ The table is written from the record each flight reads, set under `[tool.thermur
 | `duration_s` | `120.0` | above 0 | The length of the flight, in seconds |
 | `frame_every` | `25` | at least 1 | The number of steps between two kept frames |
 | `neighbors` | `7` | at least 1 | The number of topological neighbors each drone senses |
-| `reach_m` | `960.0` | above 0 | The horizontal distance from `center_m` the launch draw is clipped to, in meters, by default the roost disk's radius less twice the cruise speed squared over the disk's bound, the distance a drone takes to turn, which keeps the plant's lag inside the disk |
+| `reach_m` | `960.0` | above 0 | The horizontal distance from `center_m` the launch draw is clipped to, in meters, by default the settings' roost disk's radius less twice the cruise speed squared over the disk's bound, the distance a drone takes to turn, which keeps the plant's lag inside the disk |
 | `resolution_s` | `0.005` | above 0 | The time resolution of the Brownian path, in seconds, which a flight at a smaller `step_s` replays unchanged |
 | `scatter_deg` | `10.0` | at least 0 and below 90 | The spread of the launch headings about the course, in degrees |
 | `seed` | `0` |  | The value every draw of a flight derives from |

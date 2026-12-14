@@ -843,7 +843,9 @@ def test_home_turns_a_drone_from_the_rim_by_its_time_to_reach_it(
     the rim, at most the bound, and by the bound outside the disk.
     """
     assert_allclose(
-        Home(height_m=150.0)(viewed([[1.0, 0.0, 0.0]], velocity=velocity, position=array(position))),
+        Home(height_m=150.0)(
+            viewed([[1.0, 0.0, 0.0]], velocity=velocity, position=array(position))
+        ),
         expected,
         atol = 1e-4,
         rtol = 1e-4
@@ -856,7 +858,8 @@ def test_home_turns_a_drone_from_the_rim_by_its_time_to_reach_it(
         param((0.0, 0.0), (10.0, 0.0), 96.0, id="center"),
         param((500.0, 0.0), (10.0, 0.0), 46.0, id="ahead"),
         param((500.0, 0.0), (-10.0, 0.0), 146.0, id="behind"),
-        param((0.0, 0.0), (0.0, 0.0), 0.0, id="still")
+        param((0.0, 0.0), (0.0, 0.0), 0.0, id="still"),
+        param((0.0, 0.0), (60.0, 0.0), 0.0, id="past-the-turning-reach")
     ]
 )
 def test_the_time_to_reach_the_rim_follows_the_course_to_the_circle(

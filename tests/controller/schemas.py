@@ -715,11 +715,10 @@ def test_the_composite_adds_each_slot_holding_the_flock_to_its_sum(
         cruise   = array(10.0),
         position = array([-10.0, 1700.0, 130.0])
     )
-    settings = Settings()
 
     assert_allclose(
         composite()(view)[0] - composite(**{slot: idle})(view)[0],
-        getattr(Composite.from_settings(settings), slot)(view),
+        getattr(Composite.from_settings(Settings()), slot)(view),
         atol = 1e-5
     )
 

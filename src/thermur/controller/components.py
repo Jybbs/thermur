@@ -516,11 +516,12 @@ class Home(Component):
         to reach its rim at the ground velocity `ground`, solving for where
         that course meets the circle of `radius_m` less the distance the
         speed takes to turn at `bound_m_s2`, which holds the plant's lag
-        inside the disk.
+        inside the disk, which at a speed past the disk's turning reach is
+        the center.
         """
         along   = outward @ ground
         squared = ground @ ground
-        radius  = self.radius_m - 2 * squared / self.bound_m_s2
+        radius  = maximum(self.turning_m(sqrt(squared)), 0.0)
         return (
             sqrt(
                 maximum(
@@ -542,6 +543,14 @@ class Home(Component):
             self,
             (self.band_m * factor, self.stiffness_per_s2 / factor**2)
         )
+
+    def turning_m(self, speed_m_s: float | Array) -> float | Array:
+        """
+        Computes the radius a drone at `speed_m_s` holds inside the disk
+        through its turn, `radius_m` less twice the speed squared over
+        `bound_m_s2`, the distance the speed takes to turn at the bound.
+        """
+        return self.radius_m - 2 * speed_m_s**2 / self.bound_m_s2
 
     def vertical(self, observation: Observation) -> Array:
         """
