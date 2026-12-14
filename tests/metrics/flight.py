@@ -64,6 +64,7 @@ from thermur.metrics.flight     import (
     directions,
     first_zero,
     kept,
+    nearer,
     pooled,
     ratio_on_hull,
     response,
@@ -467,6 +468,18 @@ def test_a_lattice_s_border_is_as_dense_as_its_inside():
     assert ratio_on_hull(lattice, where(inside, 0.5, 1.0)) < 1.0
 
 
+def test_a_lattice_s_outer_shell_sits_nearer_the_hull_than_its_neighbors():
+    """
+    Asserts that in a lattice a meter apart and five drones across, only
+    the center drone's nearest neighbor sits nearer than the hull, the two
+    drones in from each face being a meter from it, no farther than their
+    neighbor.
+    """
+    lattice = stack(meshgrid(*[linspace(0.0, 4.0, 5)] * 3), -1).reshape(-1, 3)
+
+    assert_array_equal(nearer(lattice, 1)[:, 0], (lattice == 2.0).all(-1))
+
+
 def test_a_lattice_stretched_along_the_motion_leaves_the_motion_off_the_eigenvector():
     """
     Asserts that a lattice 1 m apart along the motion and 10 m across it,
@@ -476,18 +489,28 @@ def test_a_lattice_stretched_along_the_motion_leaves_the_motion_off_the_eigenvec
     a half.
     """
     lattice = stack(
-        meshgrid(*[linspace(0.0, 3.0, 4) * step for step in (1.0, 10.0, 10.0)]),
+        meshgrid(
+            linspace(0.0, 5.0, 6),
+            linspace(0.0, 30.0, 4),
+            linspace(0.0, 30.0, 4),
+            indexing = "ij"
+        ),
         -1
     ).reshape(-1, 3)
     flight             = laid(lattice, [10.0, 0.0, 0.0])
     anisotropy, cosine = flight.anisotropy()
+    null               = flight.anisotropy(uniform=True)
 
     assert anisotropy.shape == cosine.shape == (
         flight.plan.seeds, flight.plan.neighbors
     )
     assert_allclose(anisotropy[:, 0], 0.0, atol=1e-9)
     assert_allclose(cosine[:, 0], 1.0)
-    assert (flight.anisotropy(uniform=True)[1][:, 0] < 0.5).all()
+    assert (null[1][:, 0] < 0.5).all()
+    assert_array_equal(null[1], flight.anisotropy(uniform=True)[1])
+    assert (
+        laid(lattice, [10.0, 0.0, 0.0], seed=1).anisotropy(uniform=True)[1] != null[1]
+    ).any()
 
 
 def test_a_long_box_reads_its_border_denser_by_the_cube_of_the_spacings():
@@ -524,6 +547,29 @@ def test_a_persistent_force_leaves_zero_in_flight(composite: Composite):
     ).any()
 
 
+def test_a_pooled_matrix_reads_each_frame_in_the_axes_moving_with_its_motion():
+    """
+    Asserts that two frames whose neighbors lie across their own motion, one
+    flying east and one north, read a projection of one and a cosine of zero
+    pooled together, rather than the half the world axes smear them to, and
+    that a neighbor the mask leaves out leaves its rank unread.
+    """
+    east = array([[0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]])
+    north = array(
+        [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]
+    )
+    kept    = ones((4, 1), bool)
+    motions = array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+
+    anisotropy, cosine = pooled([east[:, None], north[:, None]], [kept, kept], motions)
+    unread             = pooled([east[:, None]], [zeros((4, 1), bool)], motions[:1])
+
+    assert_allclose(anisotropy, [1.0], atol=1e-9)
+    assert_allclose(cosine, [0.0], atol=1e-9)
+    assert isnan(unread[0]).all()
+    assert isnan(unread[1]).all()
+
+
 def test_a_pooled_matrix_reads_the_motion_off_its_smallest_eigenvector():
     """
     Asserts that neighbors in the plane across a motion along z read its
@@ -539,6 +585,7 @@ def test_a_pooled_matrix_reads_the_motion_off_its_smallest_eigenvector():
     )
     anisotropy, cosine = pooled(
         [stack([across_z, along_z], 1)] * 3,
+        [ones((4, 2), bool)] * 3,
         array([[0.0, 0.0, 1.0]] * 3)
     )
 
@@ -1114,6 +1161,18 @@ def test_the_statistics_table_holds_each_statistic_by_seed(flight: Flight):
         "spectral_peak_hz", "turn_rate_per_s", "turn_reach",
         "turn_speed_m_s", "uniform_anisotropy", "uniform_cosine_sq"
     }
+    for name, read in zip(
+        ("neighbor_anisotropy", "neighbor_cosine_sq"),
+        flight.anisotropy(),
+        strict = True
+    ):
+        assert_allclose(table[name], read)
+    for name, read in zip(
+        ("uniform_anisotropy", "uniform_cosine_sq"),
+        flight.anisotropy(uniform=True),
+        strict = True
+    ):
+        assert_allclose(table[name], read)
     assert dict(table.sizes) == {"distance": 32, "rank": 7, "seed": 2}
     assert_allclose(table.distance[[0, -1]], (1 / 16, 4 - 1 / 16))
     assert ((table.polarization > 0) & (table.polarization <= 1)).all()

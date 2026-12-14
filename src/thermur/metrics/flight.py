@@ -22,6 +22,7 @@ from numpy         import (
     bincount,
     clip,
     concat,
+    cross as np_cross,
     diff,
     einsum,
     empty,
@@ -34,6 +35,7 @@ from numpy         import (
     linalg,
     linspace,
     log,
+    maximum,
     nan,
     ndarray,
     newaxis,
@@ -454,10 +456,12 @@ class Flight(Module):
     ) -> tuple[ndarray, ndarray]:
         """
         Reads how each rank's neighbors sit about the flock's motion over
-        the largest group of each settled frame, pooling the matrix of
-        neighbor directions over the frames of a seed, as the starling study
-        defines it, and skipping a frame whose largest group holds no more
-        drones than a drone has neighbors.
+        the largest group of each settled frame, counting a neighbor only
+        where it sits nearer the drone than the group's convex hull and
+        pooling the matrix of neighbor directions, in the frame moving with
+        the flock, over the frames of a seed, as the starling study defines
+        it, and skipping a frame whose largest group holds no more drones
+        than a drone has neighbors.
 
         Args:
             groups:  The groups `settled_groups` reads, which a caller
@@ -468,10 +472,10 @@ class Flight(Module):
 
         Returns:
             The squared projection of the group's mean velocity on the
-            eigenvector of the pooled matrix's smallest eigenvalue, averaged
-            over the frames, and the mean squared cosine between a neighbor's
-            direction and that velocity, each `(n_seeds, n_neighbors)`, `nan`
-            for a seed with no frame to read.
+            eigenvector of the pooled matrix's smallest eigenvalue, and the
+            mean squared cosine between a neighbor's direction and that
+            velocity, each `(n_seeds, n_neighbors)`, `nan` for a seed with
+            no frame to read and for a rank no neighbor counts at.
         """
         plan  = self.plan
         reads = []
@@ -484,6 +488,7 @@ class Flight(Module):
             reads.append(
                 pooled(
                     frames  = [directions(cloud, plan.neighbors) for cloud in clouds],
+                    masks   = [nearer(cloud, plan.neighbors) for cloud in clouds],
                     motions = asarray(unit(asarray([motion for _, motion in found])))
                 )
                 if clouds else (full(plan.neighbors, nan),) * 2
@@ -771,30 +776,72 @@ def kept(
     )[1]
 
 
-def pooled(frames: list[ndarray], motions: ndarray) -> tuple[ndarray, ndarray]:
+def moving(motion: ndarray) -> ndarray:
+    """
+    Lays out the axes moving with a flock as rows, the unit `motion`, the
+    horizontal axis across it, and the one completing a right-handed frame,
+    taking the east axis as the reference where the motion is near vertical.
+    """
+    reference = array([0.0, 0.0, 1.0] if abs(motion[2]) < 0.99 else [1.0, 0.0, 0.0])
+    sideways  = np_cross(reference, motion)
+    sideways /= linalg.norm(sideways)
+    return stack([motion, sideways, np_cross(motion, sideways)])
+
+
+def nearer(cloud: ndarray, count: int) -> ndarray:
+    """
+    Marks which of each drone's `count` nearest neighbors sit nearer to it
+    than the convex hull of `cloud` does, `(n_drones, count)`.
+    """
+    facets = ConvexHull(cloud).equations
+    return (
+        linalg.norm(cloud[nearest(count, cloud)] - cloud[:, newaxis], axis=-1)
+        < -(cloud @ facets[:, :3].T + facets[:, 3]).max(1)[:, newaxis]
+    )
+
+
+def pooled(
+    frames  : list[ndarray],
+    masks   : list[ndarray],
+    motions : ndarray
+) -> tuple[ndarray, ndarray]:
     """
     Reads the neighbors' anisotropy from the matrix of their directions
     pooled over frames, `<u u^T>` at each rank, whose eigenvalues lie within
-    a few percent of each other, so one frame's eigenvector is near random.
+    a few percent of each other, so one frame's eigenvector is near random,
+    each frame's directions taken in the axes moving with its motion.
 
     Args:
         frames: Each frame's neighbor directions, `(n_drones, n_neighbors,
                 3)`.
+        masks: Whether each frame's neighbor counts, `(n_drones,
+               n_neighbors)`.
         motions: The unit vector along each frame's motion, `(n_frames, 3)`.
 
     Returns:
-        The mean over the frames of the squared projection of the motion on
-        the eigenvector of the pooled matrix's smallest eigenvalue, and the
-        mean squared cosine between a neighbor's direction and the motion,
-        each `(n_neighbors,)`.
+        The squared projection of the motion on the eigenvector of the
+        pooled matrix's smallest eigenvalue, and the mean squared cosine
+        between a neighbor's direction and the motion, each `(n_neighbors,)`,
+        `nan` at a rank no frame counts a neighbor at.
     """
-    total  = sum(len(found) for found in frames)
-    matrix = sum(einsum("ird,ire->rde", found, found) for found in frames) / total
-    cosine = sum(
-        (einsum("ird,d->ir", found, motion) ** 2).sum(0)
+    moved = [
+        einsum("ird,ed->ire", found, moving(motion))
         for found, motion in zip(frames, motions, strict=True)
-    ) / total
-    return ((motions @ linalg.eigh(matrix)[1][..., 0].T) ** 2).mean(0), cosine
+    ]
+    counts = sum(mask.sum(0) for mask in masks)
+    safe   = maximum(counts, 1)
+    matrix = sum(
+        einsum("ir,ire,irf->ref", mask, turned, turned)
+        for mask, turned in zip(masks, moved, strict=True)
+    ) / safe[:, newaxis, newaxis]
+    cosine = sum(
+        (mask * turned[..., 0] ** 2).sum(0)
+        for mask, turned in zip(masks, moved, strict=True)
+    ) / safe
+    unread     = counts == 0
+    anisotropy = linalg.eigh(matrix)[1][:, 0, 0] ** 2
+    anisotropy[unread] = cosine[unread] = nan
+    return anisotropy, cosine
 
 
 def ratio_on_hull(cloud: ndarray, spacings: ndarray) -> float:
