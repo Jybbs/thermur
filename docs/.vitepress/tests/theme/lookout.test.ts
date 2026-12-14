@@ -130,7 +130,7 @@ describe('the Lookout’s fire', () => {
 
   it('asks `thermur watch` for the flight through the fire and back through clear air, from one size', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
-    const asked = vi.fn((address: string) => Promise.resolve(served(Number(new URLSearchParams(address.split('?')[1]).get('drones')))))
+    const asked = vi.fn<(address: string) => Promise<Response>>(() => Promise.resolve(served(DRONES.value)))
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
@@ -147,9 +147,11 @@ describe('the Lookout’s fire', () => {
 
   it('leaves the fire as it was where `thermur watch` refuses the flight through it', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
-    vi.stubGlobal('fetch', (address: string) =>
-      Promise.resolve(address.includes('fire') ? new Response(null, { status: 400 }) : served(DRONES.value))
-    )
+    const answers = new Map<string, Response>([
+      [`/flight?drones=${DRONES.value}`, served(DRONES.value)],
+      [`/flight?drones=${DRONES.value}&fire=1`, new Response(null, { status: 400 })]
+    ])
+    vi.stubGlobal('fetch', (address: string) => Promise.resolve(answers.get(address)))
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
     await widget.get('.lookout-fire').trigger('click')

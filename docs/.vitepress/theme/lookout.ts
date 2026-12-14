@@ -22,13 +22,12 @@ const SHARE = `${100 * (DRONES.value - DRONES.min) / (DRONES.max - DRONES.min)}%
  * Draws the header holding the slider that sets the flock's size at `size`,
  * its default marked on the track, flying the size let go through `fly`, and
  * the button that sets the fire beneath the flock at `fire`, flying the flock
- * again through `kindle` at each press.
+ * again through `fly` at each press.
  */
 const bar = (
-  size   : Ref<number>,
-  fire   : Ref<boolean>,
-  fly    : (count: number) => Promise<void>,
-  kindle : (burning: boolean) => Promise<void>
+  size : Ref<number>,
+  fire : Ref<boolean>,
+  fly  : (count: number, burning?: boolean) => Promise<void>
 ) =>
   h('div', { class: 'lookout-bar' }, [
     h('span', { class: 'lookout-size' }, [
@@ -50,9 +49,12 @@ const bar = (
         h('span', { 'aria-hidden': 'true', 'class': 'lookout-default', 'style': { left: SHARE } })
       ])
     ]),
-    h(Toggle, { class: 'lookout-fire', label: 'Fire beneath the flock', onChange: kindle, pressed: fire.value }, {
-      default: () => 'Fire'
-    })
+    h(Toggle, {
+      class    : 'lookout-fire',
+      label    : 'Fire beneath the flock',
+      onChange : (burning: boolean) => fly(size.value, burning),
+      pressed  : fire.value
+    }, { default: () => 'Fire' })
   ])
 
 /**
@@ -94,8 +96,8 @@ export default defineComponent({
   setup() {
     const size  = ref<number>(DRONES.value)
     const boxes = { drones: ref<HTMLElement>(), groups: ref<HTMLElement>(), polarization: ref<HTMLElement>(), time: ref<HTMLElement>() }
-    let asked   = 0
     const fire  = ref(false)
+    let asked   = 0
     let flown   = DRONES.value
     let lit     = false
     let drawing: LookoutStage | undefined
@@ -134,9 +136,8 @@ export default defineComponent({
         }
       }
     }
-    const kindle = (burning: boolean): Promise<void> => fly(size.value, burning)
     return () => h('figure', { class: 'lookout' }, [
-      bar(size, fire, fly, kindle),
+      bar(size, fire, fly),
       h('div', { class: 'lookout-flight' }, [h('div', { class: 'lookout-stage', ref: host }), chips(boxes)])
     ])
   }
