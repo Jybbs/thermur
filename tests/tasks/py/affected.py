@@ -1,11 +1,11 @@
 """
-Pins the selection `py:affected` makes for each change since `main`, and how
-it fails where no `main` resolves.
+Pins the selection `py:affected` makes for each change since the upstream of
+`main`, and how it fails where no `main` resolves.
 """
 
 from collections.abc  import Callable
 from common.children  import nested
-from common.edits     import committed, git
+from common.edits     import committed, git, upstream
 from common.stand_ins import StandIn
 from os               import environ, pathsep
 from pathlib          import Path
@@ -70,6 +70,12 @@ def branch(tmp_path: Path) -> Checkout:
             id = "source-data-staged"
         ),
         param({"uv.lock": "main"}, "--testmon-forceselect", id="main-only"),
+        param({"uv.lock": "upstream"}, "--testmon-forceselect", id="upstream-only"),
+        param(
+            {"tests/flock.py": "commit", "uv.lock": "upstream"},
+            "--testmon-forceselect",
+            id = "upstream-beside-python"
+        ),
         param({".cache/testmon/data": "tree"}, "--testmon-forceselect", id="ignored"),
         param({"uv.lock": "commit"}, "--testmon-noselect", id="lockfile"),
         param(
@@ -96,27 +102,34 @@ def test_the_affected_tests_select_unless_a_shared_input_changed(
     Asserts that `py:affected` runs pytest under the testmon data file
     in `.cache/testmon` with `--testmon-noselect` where `uv.lock`,
     `pyproject.toml`, or a file under `.mise` changed or a file other than
-    Python was added since the merge base with `main`, a file git renames
-    included, whether committed on the branch, staged, or left in the
-    working tree, and with `--testmon-forceselect` where only other files
-    changed. A file committed to `main` after the branch was cut counts as
-    no change, and so does a file git ignores.
+    Python was added since the merge base with the upstream of `main`, a
+    file git renames included, whether committed on the branch, staged,
+    or left in the working tree, and with `--testmon-forceselect` where
+    only other files changed. A file committed to `main` after the branch
+    was cut counts as no change, and so do a file the branch merged from
+    the upstream of `main` while the local `main` lags it and a file git
+    ignores.
     """
     stand_in("pytest", 'printf "%s\\n" "$TESTMON_DATAFILE" "$@"')
     for path, where in edits.items():
         if where == "moved":
             git(branch, "mv", path, f"{path}.moved")
             continue
-        if where == "main":
+        if where in {"main", "upstream"}:
             git(branch, "switch", "--quiet", "main")
         (branch.root / path).parent.mkdir(exist_ok=True, parents=True)
         (branch.root / path).write_text("changed", encoding="utf-8")
         if where != "tree":
             git(branch, "add", "--all")
-        if where in {"commit", "main"}:
+        if where in {"commit", "main", "upstream"}:
             git(branch, "commit", "--message=Change", "--quiet")
-        if where == "main":
+        if where == "upstream":
+            upstream(branch)
+        if where in {"main", "upstream"}:
             git(branch, "switch", "--quiet", "change")
+        if where == "upstream":
+            git(branch, "merge", "--no-edit", "--quiet", "main")
+            git(branch, "update-ref", "refs/heads/main", "main~")
 
     printed = run(
         [pytestconfig.rootpath / ".mise/tasks/py/affected", "--marker"],
