@@ -68,6 +68,7 @@ from thermur.metrics.flight     import (
     first_zero,
     integrated,
     kept,
+    opened,
     ratio_on_border,
     response,
     stepped
@@ -989,11 +990,15 @@ def test_each_seed_of_the_batch_flies_as_it_does_alone(
     """
     plan = short()
 
-    alone = jit(kept, static_argnames="plan")(
+    seed = split(key(plan.seed), plan.seeds)[1]
+    _, alone = jit(kept, static_argnames=("count", "plan"))(
         air       = AIR,
         composite = composite,
-        key       = split(key(plan.seed), plan.seeds)[1],
-        plan      = plan
+        count     = plan.frames,
+        first     = 0,
+        key       = seed,
+        plan      = plan,
+        state     = opened(composite, seed, plan)
     )
 
     assert_allclose(flight.frames.positions[1], alone.positions, atol=1e-3)
