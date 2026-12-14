@@ -73,8 +73,9 @@ export function excited(
  * Writes the roost's acceleration on the drone at `at` of `positions` and
  * `commands` into `into` at the same place: the pull toward the band about the
  * height `place` sets, damped against its climb, and the turn away from the
- * rim of the disk `place` sets that its course would reach, as the package's
- * `Home` gives.
+ * rim of the disk `place` sets, less the distance its speed takes to turn at
+ * the bound, that its course would reach, and by the bound outside the disk,
+ * as the package's `Home` gives.
  */
 export function home(
   at        : number,
@@ -93,13 +94,17 @@ export function home(
   const squared = gx * gx + gy * gy
   const pace    = Math.sqrt(squared)
   const outside = ox * ox + oy * oy - radius_m ** 2
-  const reach   = (Math.sqrt(Math.max(along * along - squared * outside, 0)) - along)
+  const turning = radius_m - 2 * squared / roost.bound_m_s2
+  const inner   = ox * ox + oy * oy - turning ** 2
+  const reach   = (Math.sqrt(Math.max(along * along - squared * inner, 0)) - along)
                 / Math.max(squared, TINY)
   const rate    = outside < 0 ? roost.turn * pace / Math.max(reach, TINY) : Infinity
   const ground  = Math.max(pace, TINY)
   const hx      = gx / ground, hy = gy / ground
   const share   = ox * hx + oy * hy
-  const px      = ox - share * hx, py = oy - share * hy
+  const sx      = ox - share * hx, sy = oy - share * hy
+  const radial  = sx * sx + sy * sy > 0
+  const px      = radial ? sx : ox, py = radial ? sy : oy
   const lateral = -Math.min(rate, roost.bound_m_s2) / Math.max(Math.hypot(px, py), TINY)
   into[at]      = lateral * px
   into[at + 1]  = lateral * py
