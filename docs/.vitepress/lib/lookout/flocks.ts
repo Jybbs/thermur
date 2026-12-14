@@ -21,11 +21,14 @@ export const DRONES = {
  * Builds the flight of `count` drones the Lookout plays, flown in the page from
  * the plan's seed where `served` is `null`, and otherwise the flight `thermur
  * watch` flies through the package's graph at the address `served`, rejecting
- * where that address answers with an error.
+ * where that address answers with an error. A flight set `fire` asks the
+ * address for the flock flown through the fire, which the page flies only once
+ * the composite reads heat from the air.
  */
-export async function played(count: number, served: string | null): Promise<Playing> {
+export async function played(count: number, served: string | null, fire = false): Promise<Playing> {
   if (served === null) return new Flying(count, source.plan.seed)
-  const answer = await fetch(`${served}?${new URLSearchParams({ drones: String(count) })}`)
+  const asked  = new URLSearchParams({ drones: String(count), ...fire && { fire: '1' } })
+  const answer = await fetch(`${served}?${asked}`)
   if (!answer.ok) throw new Error(`${served} answered ${answer.status} for ${count} drones`)
   return new Replayed(await answer.json() as Watched)
 }

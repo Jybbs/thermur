@@ -53,3 +53,13 @@
   gap       : 0.5rem 1rem;
   padding   : 0.5rem 0 0;
 }
+
+.lookout-fire {
+  border-radius : 1rem;
+  padding       : 0.125rem 0.75rem;
+}
+
+.lookout-fire[aria-pressed='true'] {
+  border-color : var(--th-lead);
+  color        : var(--vp-c-text-1);
+}

@@ -1,4 +1,4 @@
-import { Chip, Slider }                      from '@thermur/kit'
+import { Chip, Slider, Toggle }              from '@thermur/kit'
 import { type Ref, defineComponent, h, ref } from 'vue'
 
 import { useStage }               from '../lib/canvas/mount.ts'
@@ -20,9 +20,16 @@ const SHARE = `${100 * (DRONES.value - DRONES.min) / (DRONES.max - DRONES.min)}%
 
 /**
  * Draws the header holding the slider that sets the flock's size at `size`,
- * its default marked on the track, flying the size let go through `fly`.
+ * its default marked on the track, flying the size let go through `fly`, and
+ * the button that sets the fire beneath the flock at `fire`, flying the flock
+ * again through `kindle` at each press.
  */
-const bar = (size: Ref<number>, fly: (count: number) => Promise<void>) =>
+const bar = (
+  size   : Ref<number>,
+  fire   : Ref<boolean>,
+  fly    : (count: number) => Promise<void>,
+  kindle : (burning: boolean) => Promise<void>
+) =>
   h('div', { class: 'lookout-bar' }, [
     h('span', { class: 'lookout-size' }, [
       h('span', { 'aria-hidden': 'true', 'class': 'kit-slider-label' }, 'Drones'),
@@ -42,7 +49,10 @@ const bar = (size: Ref<number>, fly: (count: number) => Promise<void>) =>
         }),
         h('span', { 'aria-hidden': 'true', 'class': 'lookout-default', 'style': { left: SHARE } })
       ])
-    ])
+    ]),
+    h(Toggle, { class: 'lookout-fire', label: 'Fire beneath the flock', onChange: kindle, pressed: fire.value }, {
+      default: () => 'Fire'
+    })
   ])
 
 /**
@@ -74,7 +84,10 @@ const readout = (boxes: Boxes): Readout => ({
  * polarization, and the number of groups, read as the flight plays. A size let
  * go flies the flight again from the same seed, in the page, or through the
  * package's graph where `thermur watch` opened the page, the size let go last
- * playing however the flights before it finish. A size the package refuses leaves the flight playing, the slider back at its size.
+ * playing however the flights before it finish. A button beside it sets the
+ * fire beneath the flock, off to begin with, and flies the flight again from
+ * the same seed at each press. A size or a fire the package refuses leaves the
+ * flight playing, the slider and the button back as they were.
  */
 export default defineComponent({
   name: 'LookoutFlight',
@@ -82,7 +95,9 @@ export default defineComponent({
     const size  = ref<number>(DRONES.value)
     const boxes = { drones: ref<HTMLElement>(), groups: ref<HTMLElement>(), polarization: ref<HTMLElement>(), time: ref<HTMLElement>() }
     let asked   = 0
+    const fire  = ref(false)
     let flown   = DRONES.value
+    let lit     = false
     let drawing: LookoutStage | undefined
     let served: string | null = null
     let show: ((playing: Playing) => void) | null = null
@@ -102,20 +117,26 @@ export default defineComponent({
         }
       }
     })
-    const fly   = async (count: number): Promise<void> => {
+    const fly   = async (count: number, burning = fire.value): Promise<void> => {
       const flight  = ++asked
       size.value    = count
+      fire.value    = burning
       try {
-        const playing = await played(count, served)
+        const playing = await played(count, served, burning)
         if (flight !== asked) return
         flown = count
+        lit   = burning
         show?.(playing)
       } catch {
-        if (flight === asked) size.value = flown
+        if (flight === asked) {
+          size.value = flown
+          fire.value = lit
+        }
       }
     }
+    const kindle = (burning: boolean): Promise<void> => fly(size.value, burning)
     return () => h('figure', { class: 'lookout' }, [
-      bar(size, fly),
+      bar(size, fire, fly, kindle),
       h('div', { class: 'lookout-flight' }, [h('div', { class: 'lookout-stage', ref: host }), chips(boxes)])
     ])
   }

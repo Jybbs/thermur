@@ -109,6 +109,55 @@ describe('the Lookout under `thermur watch`', () => {
   })
 })
 
+describe('the Lookout’s fire', () => {
+  it('names its button for the fire, off to begin with', async () => {
+    const { widget } = await mounted()
+    expect(widget.get('.lookout-fire').attributes()).toMatchObject({
+      'aria-label'   : 'Fire beneath the flock',
+      'aria-pressed' : 'false'
+    })
+  })
+
+  it('flies the flock again from its start at each press, the size kept', async () => {
+    const { stand, widget } = await mounted()
+    await commit(widget, 40)
+    stand.frames.run(10, 50)
+    await widget.get('.lookout-fire').trigger('click')
+    await flushPromises()
+    expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('true')
+    expect(chips(widget).slice(0, 2)).toEqual(['Drones40', 'Time0.0 s'])
+  })
+
+  it('asks `thermur watch` for the flight through the fire and back through clear air, from one size', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const asked = vi.fn((address: string) => Promise.resolve(served(Number(new URLSearchParams(address.split('?')[1]).get('drones')))))
+    vi.stubGlobal('fetch', asked)
+    const { widget } = charted(LookoutFlight, 672)
+    await flushPromises()
+    await widget.get('.lookout-fire').trigger('click')
+    await flushPromises()
+    await widget.get('.lookout-fire').trigger('click')
+    await flushPromises()
+    expect(asked.mock.calls.map(([address]) => address)).toEqual([
+      `/flight?drones=${DRONES.value}`,
+      `/flight?drones=${DRONES.value}&fire=1`,
+      `/flight?drones=${DRONES.value}`
+    ])
+  })
+
+  it('leaves the fire as it was where `thermur watch` refuses the flight through it', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    vi.stubGlobal('fetch', (address: string) =>
+      Promise.resolve(address.includes('fire') ? new Response(null, { status: 400 }) : served(DRONES.value))
+    )
+    const { widget } = charted(LookoutFlight, 672)
+    await flushPromises()
+    await widget.get('.lookout-fire').trigger('click')
+    await flushPromises()
+    expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('false')
+  })
+})
+
 describe('the Lookout where `thermur watch` refuses a size', () => {
   it('keeps the flight playing and the slider at its size, at the first flight and at a size let go', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
