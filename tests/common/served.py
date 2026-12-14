@@ -36,8 +36,8 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
     cut short, a multipart body leaving out the part of the first range, a
     multipart body of one part running from the first range to the last, a
     body of which only the first byte is sent, the connection held open
-    until the client closes it, a status of 503, and the whole file with a status of
-    200.
+    until the client closes it, a status of 503, and the whole file with a
+    status of 200.
     """
 
     kept_alive: int = 100

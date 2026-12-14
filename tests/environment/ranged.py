@@ -29,10 +29,10 @@ from pathlib         import Path
 from pytest          import (
     CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param, raises
 )
-from socket          import SOL_SOCKET, SO_LINGER
-from struct          import pack
-from xarray          import Dataset, open_dataset
-from xarray.testing  import assert_identical
+from socket         import SOL_SOCKET, SO_LINGER
+from struct         import pack
+from xarray         import Dataset, open_dataset
+from xarray.testing import assert_identical
 
 from thermur.environment.ranged  import Header, RangedBackend, Remote
 from thermur.environment.schemas import Grid, ParametricThreat
@@ -47,6 +47,9 @@ class Ordered[T](list[T]):
     """
 
     def __init__(self, order: list[str]):
+        """
+        Starts an empty list that logs each record to `order`.
+        """
         super().__init__()
         self.order = order
 
@@ -373,9 +376,10 @@ def test_a_range_is_recorded_before_its_answer_is_read(
         """
         Reads the answer, then logs the read to `order`.
         """
-        body = read(response, *args)
-        order.append("read")
-        return body
+        try:
+            return read(response, *args)
+        finally:
+            order.append("read")
 
     monkeypatch.setattr(HTTPResponse, "read", logged)
     served.requests = Ordered(order)
