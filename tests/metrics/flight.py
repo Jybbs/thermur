@@ -41,7 +41,7 @@ from numpy         import (
 )
 from numpy.random  import default_rng
 from numpy.testing import assert_allclose, assert_array_equal
-from pytest        import FixtureRequest, fixture, mark, param
+from pytest        import FixtureRequest, MonkeyPatch, fixture, mark, param
 from scipy.signal  import lfilter
 from scipy.spatial import KDTree
 
@@ -59,6 +59,7 @@ from thermur.controller.components import (
 )
 from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
 from thermur.environment.plant  import Plant
+from thermur.metrics            import flight as flights
 from thermur.environment.wrf    import WrfOutput
 from thermur.metrics.flight     import (
     Flight,
@@ -1003,6 +1004,24 @@ def test_each_seed_of_the_batch_flies_as_it_does_alone(
 
     assert_allclose(flight.frames.positions[1], alone.positions, atol=1e-3)
     assert_allclose(flight.frames.velocities[1], alone.velocities, atol=1e-4)
+
+
+def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
+    composite   : Composite,
+    flight      : Flight,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a flight resumed across chunks of six frames, the last
+    shorter, holds the frames a flight in one chunk holds.
+    """
+    plan = short()
+    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
+
+    chunked = Flight.flown(AIR, composite, plan)
+
+    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
+    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
 
 
 @mark.parametrize(

@@ -71,7 +71,8 @@ from thermur.metrics.schemas    import Plan
 CHUNK_S = 10.0
 """
 The seconds of flight each chunk of `Flight.flown` covers between two
-progress lines, a length chosen for output cadence, not for the result.
+progress lines, a length chosen for output cadence, whose frames differ
+from a single pass only by float rounding.
 """
 
 
