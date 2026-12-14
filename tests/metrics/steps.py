@@ -1,6 +1,7 @@
 """
 Pins the flight's steps, meaning the reference flight the settings describe,
-its frames and statistics as tables, and one trial step per open slot.
+its frames and statistics as tables, the fire head's scores, and one trial
+step per open slot.
 """
 
 from common.declarations import PACKAGED
@@ -12,6 +13,7 @@ from xarray              import Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.metrics            import steps
+from thermur.metrics.escape     import Escape
 from thermur.metrics.flight     import Flight
 from thermur.metrics.trials     import Trial
 from thermur.pipeline.graph     import Graph
@@ -55,6 +57,29 @@ def test_a_trial_step_flies_its_trial_against_the_settings_composite(
 
     assert flown is table
     replaced.assert_called_once_with(trial, air, composite, settings.plan)
+
+
+def test_the_escape_step_flies_the_fire_head_through_both_airs(monkeypatch: MonkeyPatch):
+    """
+    Asserts that the `escape` step passes `Escape.flown` the air, the
+    composite, the plan the settings hold, and the air with no fire,
+    returning the scores it returns.
+    """
+    settings  = Settings(plan=short())
+    air       = still_air()
+    quiet     = still_air(excess=1.0)
+    composite = Composite.from_settings(settings)
+    scores    = Dataset()
+    monkeypatch.setattr(
+        Escape,
+        "flown",
+        replaced := create_autospec(Escape.flown, return_value=scores)
+    )
+
+    flown = steps.escape(air, composite, "digest", quiet, settings)
+
+    assert flown is scores
+    replaced.assert_called_once_with(Escape(), air, composite, settings.plan, quiet)
 
 
 def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):

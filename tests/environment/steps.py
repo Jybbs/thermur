@@ -63,6 +63,22 @@ def test_a_second_run_reads_the_air_back_from_the_cache(
     assert_array_equal(second.channels, first.channels)
 
 
+def test_the_quiet_air_step_lays_out_the_air_with_no_fire(
+    clone    : Checkout,
+    settings : Settings
+):
+    """
+    Asserts that the `quiet_air` step lays out the air the output's winds
+    blow through with no excess, on the grid the `air` step lays out.
+    """
+    computed = graphed(clone, settings).compute("air", "quiet_air")
+    air, quiet = computed["air"], computed["quiet_air"]
+
+    assert isinstance(quiet, Air)
+    assert (quiet.origin, quiet.spacing) == (air.origin, air.spacing)
+    assert (quiet.channels[quiet.names.index("excess")] == 0).all()
+
+
 def test_an_output_changed_on_disk_lays_its_air_out_again(
     clone    : Checkout,
     settings : Settings,

@@ -16,7 +16,7 @@ the dataset a parametric threat builds:
 
 from common.served  import Served
 from contextlib     import AbstractContextManager, nullcontext
-from numpy          import arange, array, inf, isfinite, isnan, nan, sqrt, zeros
+from numpy          import arange, array, finfo, inf, isfinite, isnan, nan, sqrt, zeros
 from numpy.testing  import assert_allclose
 from pathlib        import Path
 from pytest         import MonkeyPatch, fixture, mark, param, raises
@@ -828,6 +828,35 @@ def test_the_air_lays_out_every_channel_finitely(output: WrfOutput):
     assert air.names == ("u", "v", "w", "smoke", "temperature", "excess", "front")
     assert air.channels.shape == (7, 3, 5, 3, 20)
     assert isfinite(air.channels).all()
+
+
+def test_the_quiet_air_keeps_the_winds_and_holds_no_fire(output: WrfOutput):
+    """
+    Asserts that the air with no fire names the channels the air does and
+    carries its winds, holds the ambient temperature at each height and
+    snapshot over every row and column, and reads no excess, no smoke, and
+    the front at the largest finite value.
+    """
+    air    = dict(zip(output.air.names, output.air.channels, strict=True))
+    quiet  = output.quiet
+    values = dict(zip(quiet.names, quiet.channels, strict=True))
+
+    assert quiet.names == output.air.names
+    for wind in "uvw":
+        assert_allclose(values[wind], air[wind])
+    assert_allclose(values["excess"], 0.0)
+    assert_allclose(values["smoke"], 0.0)
+    assert_allclose(
+        values["temperature"] - values["temperature"][..., :1, :1],
+        0.0,
+        atol = 1e-4
+    )
+    assert_allclose(
+        values["temperature"][..., 0, 0],
+        output.ambient.transpose("Time", "height").values,
+        rtol = 1e-6
+    )
+    assert (values["front"] == finfo("float32").max / 2).all()
 
 
 @mark.parametrize(
