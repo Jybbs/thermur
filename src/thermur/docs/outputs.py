@@ -165,7 +165,10 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "threat"  : tabled(ParametricThreat)
             },
             Path("docs/pages/methods/rules.md")      : {
-                slot.name: tabled(type(getattr(defaults, slot.name)))
+                slot.name: tabled(
+                    kind   = type(getattr(defaults, slot.name)),
+                    filled = {"height_m": Plan().height_m}
+                )
                 for slot in fields(Composite)
                 if slot.name not in {trial.slot for trial in Trial.listed()}
             } | {"plan": tabled(Plan, Plan().model_dump())} | {
@@ -240,9 +243,9 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 | {
                     "plan": settings.plan.model_dump(
                         include = {
-                            "axes", "center_m", "clearance_sd",
-                            "course_deg", "cruise_m_s", "neighbors",
-                            "reach_m", "scatter_deg", "spacing_m", "step_s"
+                            "axes", "center_m", "clearance_sd", "course_deg",
+                            "cruise_m_s", "neighbors", "reach_m",
+                            "scatter_deg", "spacing_m", "step_s"
                         }
                     )
                 },
@@ -366,8 +369,12 @@ def fielded(
     default is `None` reads the value `filled` holds for it.
     """
     for name, field in properties.items():
+        member = next(
+            (kind for kind in field.get("anyOf", []) if kind.get("type") != "null"),
+            field
+        )
         resolved = definitions.get(
-            str(field.get("$ref", "")).rpartition("/")[2],
+            str(member.get("$ref", "")).rpartition("/")[2],
             {}
         ) | field
         if "properties" in resolved:

@@ -15,8 +15,8 @@ from pydantic   import BaseModel, Field, model_validator
 from typing     import Annotated, Self
 
 from thermur.controller.components import Home
-from thermur.controller.schemas  import Flock, unit
-from thermur.environment.schemas import Count, NonNegative, Positive
+from thermur.controller.schemas    import Flock, unit
+from thermur.environment.schemas   import Count, NonNegative, Positive
 
 
 class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -290,11 +290,17 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         """
         Builds the plan carrying `changes`, validated as a plan built from
         scratch is, where `model_copy` validates nothing, refilling the
-        `reach_m` the plan filled where `changes` sets a cruise speed and no
-        `reach_m`.
+        `reach_m` the plan filled from its cruise speed where `changes`
+        sets a cruise speed and no `reach_m`, and keeping a `reach_m` it
+        was given.
         """
-        kept = self.model_dump()
-        if "cruise_m_s" in changes and "reach_m" not in changes:
+        kept   = self.model_dump()
+        filled = self.reached({"cruise_m_s": kept["cruise_m_s"]})["reach_m"]
+        if (
+            "cruise_m_s"            in changes
+            and "reach_m"       not in changes
+            and kept["reach_m"]     == filled
+        ):
             kept.pop("reach_m")
         return self.model_validate(kept | changes)
 
@@ -309,10 +315,10 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         Draws a flock in the thin horizontal cloud `axes` shapes, as
         Gaussian offsets whose ellipsoid at one standard deviation holds
         `spacing_m` cubed for each drone, clipped to `reach_m` horizontally
-        about the center, centered at `height_m` and any
-        drone the draw sets under the ground set on it, flying the course
-        within `scatter_deg` and climbing where it was drawn under the
-        ground, each commanding the velocity it launches at.
+        about the center, centered at `height_m` and any drone the draw sets
+        under the ground set on it, flying the course within `scatter_deg`
+        and climbing where it was drawn under the ground, each commanding
+        the velocity it launches at.
         """
         where_key, heading_key = split(key)
         lengths                = array(self.axes) / cbrt(array(self.axes).prod())
@@ -322,9 +328,9 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         basis  = stack(
             [course, horizontal(self.course_deg + 90), array([0.0, 0.0, 1.0])]
         )
-        offsets    = normal(where_key, shape) * lengths * scale @ basis
-        reach      = linalg.norm(offsets[:, :2], axis=1, keepdims=True)
-        offsets    = offsets.at[:, :2].multiply(
+        offsets = normal(where_key, shape) * lengths * scale @ basis
+        reach   = linalg.norm(offsets[:, :2], axis=1, keepdims=True)
+        offsets = offsets.at[:, :2].multiply(
             minimum(1.0, self.reach_m / maximum(reach, finfo(reach.dtype).tiny))
         )
         scatter    = normal(heading_key, shape) * deg2rad(array(self.scatter_deg))
@@ -340,19 +346,6 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
             spins      = zeros_like(offsets),
             velocities = velocities
         )
-
-    @model_validator(mode="before")
-    @classmethod
-    def reached(cls, data: object) -> object:
-        """
-        Fills a `reach_m` the plan leaves unset from its cruise speed and
-        the roost disk's radius and bound.
-        """
-        if not isinstance(data, dict) or data.get("reach_m") is not None:
-            return data
-        disk   = Home()
-        cruise = data.get("cruise_m_s", cls.model_fields["cruise_m_s"].default)
-        return data | {"reach_m": disk.radius_m - 2 * cruise**2 / disk.bound_m_s2}
 
     @model_validator(mode="after")
     def outnumbered(self) -> Self:
@@ -371,6 +364,19 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
             )
 
         return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def reached(cls, data: object) -> object:
+        """
+        Fills a `reach_m` the plan leaves unset from its cruise speed and
+        the roost disk's radius and bound.
+        """
+        if not isinstance(data, dict) or data.get("reach_m") is not None:
+            return data
+        disk   = Home()
+        cruise = data.get("cruise_m_s", cls.model_fields["cruise_m_s"].default)
+        return data | {"reach_m": disk.radius_m - 2 * cruise**2 / disk.bound_m_s2}
 
     @model_validator(mode="after")
     def spanned(self) -> Self:

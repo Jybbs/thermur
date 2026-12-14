@@ -460,11 +460,12 @@ class Home(Component):
     The disk's center east and north, in meters, by default the launch's.
     """
 
-    height_m: float = 150.0
+    height_m: float | None = None
     """
     The height of the band's middle, in meters above the ground, by default
-    that of the launch's center, which `Composite.from_settings` raises
-    with the launch for a flock of more than 1,026 drones.
+    that of the launch's center, which `Composite.from_settings` reads from
+    the plan and raises with the launch for a flock of more than 1,026
+    drones, a value set here holding as it is.
     """
 
     radius_m: Positive = 1000.0

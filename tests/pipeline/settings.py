@@ -95,14 +95,13 @@ def test_a_key_no_field_declares_fails(installed: Checkout):
     ]
 
 
-def test_a_speed_slot_cruising_at_the_plan_s_speed_holds(installed: Checkout):
+def test_a_launch_reaching_past_the_roost_s_turning_band_fails(installed: Checkout):
     """
-    Asserts that a speed slot and a plan set to one cruise speed together
-    pass validation.
+    Asserts that a roost whose disk less the turning distance falls inside
+    the plan's launch reach fails validation.
     """
-    tuned = Tuned(plan={"cruise_m_s": 12.0}, speed={"cruise_m_s": 12.0})
-
-    assert tuned.speed.cruise_m_s == tuned.plan.cruise_m_s == 12.0
+    with raises(ValidationError, match="the 460 m the roost's disk leaves"):
+        Tuned(roost={"radius_m": 500.0})
 
 
 @mark.parametrize(
@@ -123,6 +122,16 @@ def test_a_speed_slot_inside_the_step_s_bound_or_a_fixed_speed_holds(
     assert Tuned(speed=speed).speed.relaxation_s == speed["relaxation_s"]
 
 
+def test_a_speed_slot_cruising_at_the_plan_s_speed_holds(installed: Checkout):
+    """
+    Asserts that a speed slot and a plan set to one cruise speed together
+    pass validation.
+    """
+    tuned = Tuned(plan={"cruise_m_s": 12.0}, speed={"cruise_m_s": 12.0})
+
+    assert tuned.speed.cruise_m_s == tuned.plan.cruise_m_s == 12.0
+
+
 def test_a_speed_slot_cruising_off_the_plan_s_speed_fails(installed: Checkout):
     """
     Asserts that a speed slot whose cruise speed differs from the speed the
@@ -130,15 +139,6 @@ def test_a_speed_slot_cruising_off_the_plan_s_speed_fails(installed: Checkout):
     """
     with raises(ValidationError, match="cruises at 12 m/s, where the plan launches"):
         Tuned(speed={"cruise_m_s": 12.0})
-
-
-def test_a_launch_reaching_past_the_roost_s_turning_band_fails(installed: Checkout):
-    """
-    Asserts that a roost whose disk less the turning distance falls inside
-    the plan's launch reach fails validation.
-    """
-    with raises(ValidationError, match="the 460 m the roost's disk leaves"):
-        Tuned(roost={"radius_m": 500.0})
 
 
 def test_a_speed_slot_too_stiff_for_the_step_fails(installed: Checkout):

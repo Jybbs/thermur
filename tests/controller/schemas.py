@@ -36,6 +36,7 @@ from thermur.controller.components import (
     Constant,
     Cruise,
     HardSphere,
+    Home,
     InertialSpin,
     Marginal,
     Overdamped,
@@ -523,19 +524,14 @@ def test_exciting_the_flock_counts_down_and_starts_a_zig_at_the_rim():
     )
 
 
-def test_from_settings_reads_each_slot_by_name_scaled_to_the_launch():
+def test_from_settings_keeps_a_roost_height_the_settings_set():
     """
-    Asserts that each slot of the composite is the settings field naming it,
-    carried from a starling flock to the launch by the plan's similarity.
+    Asserts that a roost height set in the settings holds in the composite,
+    where the launch's height fills only one left unset.
     """
-    settings = Settings(coupling=Constant(coupling_per_s=2.0))
+    built = Composite.from_settings(Settings(roost=Home(height_m=300.0)))
 
-    built = Composite.from_settings(settings)
-
-    assert {slot.name: getattr(built, slot.name) for slot in fields(Composite)} == {
-        slot.name: getattr(settings, slot.name).scaled(settings.plan.similarity)
-        for slot in fields(Composite)
-    }
+    assert built.roost.height_m == 300.0
 
 
 @mark.parametrize(("drones", "height_m"), [(1000, 150.0), (2000, 187.0)])
@@ -554,6 +550,27 @@ def test_from_settings_centers_the_roost_band_at_the_launch_height(
 
     assert built.roost.height_m == plan.height_m
     assert_allclose(built.roost.height_m, height_m, atol=1.0)
+
+
+def test_from_settings_reads_each_slot_by_name_scaled_to_the_launch():
+    """
+    Asserts that each slot of the composite is the settings field naming it,
+    carried from a starling flock to the launch by the plan's similarity,
+    the roost's band at the launch's height.
+    """
+    settings = Settings(coupling=Constant(coupling_per_s=2.0))
+
+    built = Composite.from_settings(settings)
+
+    assert {slot.name: getattr(built, slot.name) for slot in fields(Composite)} == {
+        slot.name: getattr(settings, slot.name).scaled(settings.plan.similarity)
+        for slot in fields(Composite)
+    } | {
+        "roost": replace(
+            settings.roost.scaled(settings.plan.similarity),
+            height_m = settings.plan.height_m
+        )
+    }
 
 
 def test_nearest_leaves_a_drone_out_of_its_own_row_at_a_shared_position(
@@ -702,7 +719,7 @@ def test_the_composite_adds_each_slot_holding_the_flock_to_its_sum(
 
     assert_allclose(
         composite()(view)[0] - composite(**{slot: idle})(view)[0],
-        getattr(settings, slot).scaled(settings.plan.similarity)(view),
+        getattr(Composite.from_settings(settings), slot)(view),
         atol = 1e-5
     )
 

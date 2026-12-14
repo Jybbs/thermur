@@ -592,7 +592,7 @@ def test_the_rules_page_tables_each_slot_s_default_beside_its_candidates(
     assert regions["plan"] == tabled(Plan, Plan().model_dump())
     assert regions["plant"] == tabled(Plant)
     assert regions["radio"] == tabled(Radio)
-    assert regions["roost"] == tabled(Home)
+    assert regions["roost"] == tabled(Home, {"height_m": Plan().height_m})
     assert set(regions) == {
         "contact",
         "plan",

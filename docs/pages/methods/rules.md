@@ -32,7 +32,7 @@ The table is written from the record each flight reads, set under `[tool.thermur
 | `duration_s` | `120.0` | above 0 | The length of the flight, in seconds |
 | `frame_every` | `25` | at least 1 | The number of steps between two kept frames |
 | `neighbors` | `7` | at least 1 | The number of topological neighbors each drone senses |
-| `reach_m` | `960.0` |  | The horizontal distance from `center_m` the launch draw is clipped to, in meters, by default the roost disk's radius less twice the cruise speed squared over the disk's bound, the distance a drone takes to turn, which keeps the plant's lag inside the disk |
+| `reach_m` | `960.0` | above 0 | The horizontal distance from `center_m` the launch draw is clipped to, in meters, by default the roost disk's radius less twice the cruise speed squared over the disk's bound, the distance a drone takes to turn, which keeps the plant's lag inside the disk |
 | `resolution_s` | `0.005` | above 0 | The time resolution of the Brownian path, in seconds, which a flight at a smaller `step_s` replays unchanged |
 | `scatter_deg` | `10.0` | at least 0 and below 90 | The spread of the launch headings about the course, in degrees |
 | `seed` | `0` |  | The value every draw of a flight derives from |
@@ -98,7 +98,7 @@ The roost slot keeps the flock flat through the vertical part of the starling mo
 | `band_m` | `5.33` | at least 0 | The depth of the band centered on `height_m` that no pull acts in, in meters, at a starling's scale, by default the thickness measured on the starling flock of 781 birds, whose counterpart in the starling model sets that scale |
 | `bound_m_s2` | `5.0` | above 0 | The largest turning acceleration, in meters per second squared, by default the plant's bound on a horizontal acceleration |
 | `center_m` | `[1000.0, 1000.0]` |  | The disk's center east and north, in meters, by default the launch's |
-| `height_m` | `150.0` |  | The height of the band's middle, in meters above the ground, by default that of the launch's center, which `Composite.from_settings` raises with the launch for a flock of more than 1,026 drones |
+| `height_m` | `150.0` |  | The height of the band's middle, in meters above the ground, by default that of the launch's center, which `Composite.from_settings` reads from the plan and raises with the launch for a flock of more than 1,026 drones, a value set here holding as it is |
 | `radius_m` | `1000.0` | above 0 | The disk's radius, in meters |
 | `stiffness_per_s2` | `2.5` | at least 0 | The acceleration toward the band per meter outside it, in reciprocal square seconds, at a starling's scale, by default the starling model's vertical weight of 0.2 newtons per meter over its bird's mass of 80 grams, read per meter since the model multiplies it by the height away, although its table of parameters lists it in newtons |
 | `turn` | `0.94` | at least 0 | The turn rate times the time to reach the rim, in radians, by default the strength fitted to fish turning from the wall of their tank |

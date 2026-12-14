@@ -1034,7 +1034,8 @@ class Composite(Module):
         """
         Reads each slot from the settings field naming it, scaled from
         a starling flock to the plan's launch by `Plan.similarity`, and
-        centers the roost slot's band at the launch's height.
+        centers the roost slot's band at the launch's height where the
+        settings leave it unset.
         """
         composite = cls(
             **{
@@ -1045,7 +1046,9 @@ class Composite(Module):
         return tree_at(
             lambda held: held.roost.height_m,
             composite,
-            settings.plan.height_m
+            settings.plan.height_m if settings.roost.height_m is None
+            else settings.roost.height_m,
+            is_leaf = lambda leaf: leaf is None
         )
 
 

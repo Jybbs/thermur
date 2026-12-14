@@ -843,7 +843,7 @@ def test_home_turns_a_drone_from_the_rim_by_its_time_to_reach_it(
     the rim, at most the bound, and by the bound outside the disk.
     """
     assert_allclose(
-        Home()(viewed([[1.0, 0.0, 0.0]], velocity=velocity, position=array(position))),
+        Home(height_m=150.0)(viewed([[1.0, 0.0, 0.0]], velocity=velocity, position=array(position))),
         expected,
         atol = 1e-4,
         rtol = 1e-4
@@ -874,12 +874,14 @@ def test_the_time_to_reach_the_rim_follows_the_course_to_the_circle(
 
 def test_home_defaults_to_the_launch_s_center():
     """
-    Asserts that the roost's disk and band sit by default on the launch's
-    center, east, north, and above the ground.
+    Asserts that the roost's disk sits by default on the launch's center,
+    east and north, and its band at no height of its own, which the launch's
+    height fills.
     """
     home = Home()
 
-    assert (*home.center_m, home.height_m) == Plan().center_m
+    assert home.center_m == Plan().center_m[:2]
+    assert home.height_m is None
 
 
 @mark.parametrize(
@@ -957,7 +959,7 @@ def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
     plant's lag, as a flight steps them.
     """
     plant = Plant()
-    roost = Settings().roost.scaled(Plan().similarity)
+    roost = Composite.from_settings(Settings()).roost
     top   = roost.height_m + roost.band_m / 2
     alone = viewed([[1.0, 0.0, 0.0]])
 

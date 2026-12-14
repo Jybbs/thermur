@@ -14,7 +14,7 @@ from pytest        import mark, param, raises
 from scipy.spatial import KDTree
 
 from thermur.controller.components import Home
-from thermur.metrics.schemas         import Plan
+from thermur.metrics.schemas       import Plan
 
 
 @mark.parametrize(
@@ -51,18 +51,6 @@ def test_a_plan_whose_statistics_read_past_its_flight_is_refused(
         short(**changes)
 
 
-def test_a_changed_plan_is_validated_as_a_new_one_is():
-    """
-    Asserts that `changed` carries each change it is given and refuses one
-    that a new plan refuses, where `model_copy` keeps it unchecked.
-    """
-    plan = short()
-
-    assert plan.changed(drones=20).drones == 20
-    with raises(ValidationError, match="too few drones"):
-        plan.changed(drones=3)
-
-
 def test_a_changed_cruise_speed_refills_the_reach():
     """
     Asserts that `changed` refills the `reach_m` a plan filled from its
@@ -73,6 +61,19 @@ def test_a_changed_cruise_speed_refills_the_reach():
 
     assert plan.changed(cruise_m_s=15.0).reach_m == Plan(cruise_m_s=15.0).reach_m
     assert plan.changed(cruise_m_s=15.0, reach_m=200.0).reach_m == 200.0
+    assert Plan(reach_m=500.0).changed(cruise_m_s=12.0).reach_m == 500.0
+
+
+def test_a_changed_plan_is_validated_as_a_new_one_is():
+    """
+    Asserts that `changed` carries each change it is given and refuses one
+    that a new plan refuses, where `model_copy` keeps it unchecked.
+    """
+    plan = short()
+
+    assert plan.changed(drones=20).drones == 20
+    with raises(ValidationError, match="too few drones"):
+        plan.changed(drones=3)
 
 
 def test_a_flock_of_100_launches_at_the_center_s_height_as_drawn():
@@ -105,34 +106,6 @@ def test_a_flock_of_2000_launches_above_the_ground():
     assert 0 < (heights == 0).sum() < 1e-4 * heights.size
     assert (launches.velocities[..., 2][heights == 0] > 0).all()
     assert (launches.commands == launches.velocities).all()
-
-
-def test_a_plan_reaches_the_roost_radius_less_its_turning_distance():
-    """
-    Asserts that a plan leaving `reach_m` unset reaches the roost's radius
-    less twice the cruise speed squared over its bound, from the cruise
-    speed it is given.
-    """
-    disk = Home()
-
-    assert Plan().reach_m == disk.radius_m - 2 * Plan().cruise_m_s**2 / disk.bound_m_s2
-    assert Plan(cruise_m_s=15.0).reach_m == (
-        disk.radius_m - 2 * 15.0**2 / disk.bound_m_s2
-    )
-
-
-def test_a_launch_stays_within_reach_m_of_its_center():
-    """
-    Asserts that a flock of 2,000 with a `reach_m` of 200 launches no drone
-    farther than that from the center horizontally, and some on the circle,
-    the draw's tail clipped to it.
-    """
-    plan    = Plan(drones=2000, reach_m=200.0)
-    offsets = plan.launched(key(plan.seed)).positions[:, :2] - asarray(plan.center_m[:2])
-    reached = linalg.norm(offsets, axis=-1)
-
-    assert reached.max() <= plan.reach_m * (1 + 1e-6)
-    assert (reached > plan.reach_m * (1 - 1e-6)).any()
 
 
 def test_a_launch_flies_the_course_at_the_cruise_in_a_cloud_about_its_center():
@@ -187,6 +160,22 @@ def test_a_launch_scatters_each_heading_about_the_course_by_scatter_deg():
     )
 
 
+def test_a_launch_stays_within_reach_m_of_its_center():
+    """
+    Asserts that a flock of 2,000 with a `reach_m` of 200 launches no drone
+    farther than that from the center horizontally, and some on the circle,
+    the draw's tail clipped to it.
+    """
+    plan    = Plan(drones=2000, reach_m=200.0)
+    offsets = plan.launched(key(plan.seed)).positions[:, :2] - asarray(
+        plan.center_m[:2]
+    )
+    reached = linalg.norm(offsets, axis=-1)
+
+    assert reached.max() <= plan.reach_m * (1 + 1e-6)
+    assert (reached > plan.reach_m * (1 - 1e-6)).any()
+
+
 def test_a_plan_counts_its_steps_and_frames_from_its_length():
     """
     Asserts that a plan counts its integrator's steps and its kept frames
@@ -202,6 +191,20 @@ def test_a_plan_counts_its_steps_and_frames_from_its_length():
     assert_allclose(plan.times[[0, -1]], (0.1, 2.0))
     assert short(turning_window_s=0.04).window == 1
     assert_allclose((plan.turn_rad, plan.turning_rad_s), (1.5707963, 3.1415927))
+
+
+def test_a_plan_reaches_the_roost_radius_less_its_turning_distance():
+    """
+    Asserts that a plan leaving `reach_m` unset reaches the roost's radius
+    less twice the cruise speed squared over its bound, from the cruise
+    speed it is given.
+    """
+    disk = Home()
+
+    assert Plan().reach_m == disk.radius_m - 2 * Plan().cruise_m_s**2 / disk.bound_m_s2
+    assert Plan(cruise_m_s=15.0).reach_m == (
+        disk.radius_m - 2 * 15.0**2 / disk.bound_m_s2
+    )
 
 
 def test_a_plan_s_launch_ellipsoid_holds_its_spacing_cubed_per_drone():
