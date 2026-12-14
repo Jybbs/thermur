@@ -23,6 +23,7 @@ from numpy           import (
     asarray,
     bincount,
     clip,
+    concatenate,
     cumsum,
     diff,
     divide,
@@ -66,6 +67,12 @@ from xarray                 import Dataset
 from thermur.controller.schemas import Composite, Flock, Inbox, Observation, across, nearest, unit
 from thermur.environment.air    import Air
 from thermur.metrics.schemas    import Plan
+
+CHUNK_S = 10.0
+"""
+The seconds of flight each chunk of `Flight.flown` covers between two
+progress lines, a length chosen for output cadence, not for the result.
+"""
 
 
 class Flight(Module):
@@ -667,29 +674,46 @@ class Flight(Module):
         Flies one flock per seed under `vmap`, compiling once for the batch,
         with each launch and each Brownian path deriving from `plan.seed`,
         and under a plan setting a turn, each flock again in the same batch
-        with the first drone left unturned.
+        with the first drone left unturned. The flight runs in chunks of
+        `plan.framed(CHUNK_S)` frames, printing the frames flown after each.
         """
-        lanes = tree.map(
-            asarray,
-            jit(
-                vmap(
-                    vmap(
-                        lambda key, turning: kept(
-                            air       = air,
-                            composite = composite,
-                            key       = key,
-                            plan      = plan,
-                            turning   = turning
-                        ),
-                        in_axes = (0, None)
-                    ),
-                    in_axes = (None, 0)
-                )
-            )(
-                split(seeded(plan.seed), plan.seeds),
-                array([True, False]) if plan.turn_deg else array([True])
+        keys    = split(seeded(plan.seed), plan.seeds)
+        turning = array([True, False]) if plan.turn_deg else array([True])
+        state   = jit(
+            vmap(
+                vmap(lambda key, _: opened(composite, key, plan), in_axes=(0, None)),
+                in_axes = (None, 0)
             )
-        )
+        )(keys, turning)
+        flights = {}
+        chunks  = []
+        first   = 0
+        while first < plan.frames:
+            count = min(plan.framed(CHUNK_S) or 1, plan.frames - first)
+            if count not in flights:
+                flights[count] = jit(
+                    vmap(
+                        vmap(
+                            lambda key, turn, held, start, count=count: kept(
+                                air       = air,
+                                composite = composite,
+                                count     = count,
+                                first     = start,
+                                key       = key,
+                                plan      = plan,
+                                state     = held,
+                                turning   = turn
+                            ),
+                            in_axes = (0, None, 0, None)
+                        ),
+                        in_axes = (None, 0, 0, None)
+                    )
+                )
+            state, frames = flights[count](keys, turning, state, first)
+            chunks.append(tree.map(asarray, frames))
+            first += count
+            print(f"{first}/{plan.frames} frames flown", flush=True)
+        lanes = tree.map(lambda *parts: concatenate(parts, axis=2), *chunks)
         return cls(
             composite = composite,
             frames    = tree.map(lambda leaf: leaf[0], lanes),
@@ -964,38 +988,58 @@ def integrated(curve: ndarray, step: float) -> float:
     return times[auto_window(times, 5) or -1] * step
 
 
+def opened(composite: Composite, key: Array, plan: Plan) -> tuple[Flock, Inbox, Flock]:
+    """
+    Launches one flock and opens what each drone heard and the broadcasts
+    the radio keeps, from the key `kept` flies it under.
+    """
+    launch = plan.launched(split(key, 4)[0])
+    return launch, *composite.radio.opened(
+        launch,
+        round(composite.heading.lag_s / plan.step_s),
+        plan.step_s
+    )
+
+
 def kept(
     air       : Air,
     composite : Composite,
+    count     : int,
+    first     : Array | int,
     key       : Array,
     plan      : Plan,
+    state     : tuple[Flock, Inbox, Flock],
     turning   : Array | bool = True
-) -> Flock:
+) -> tuple[tuple[Flock, Inbox, Flock], Flock]:
     """
-    Flies one flock, an outer `lax.scan` keeping every `frame_every`-th
-    step of an inner one, each inner step hearing over the radio, moving the
-    flock through `stepped`, and then setting the first drone's turn where
-    `turning` holds.
+    Flies one flock from `state` through `count` frames from frame `first`,
+    an outer `lax.scan` keeping every `frame_every`-th step of an inner
+    one, each inner step hearing over the radio, moving the flock through
+    `stepped`, and then setting the first drone's turn where `turning`
+    holds.
 
     Args:
         air: The channels each drone reads.
         composite: The slots the flock flies under.
+        count: The frames to fly.
+        first: The frame the flight resumes at.
         key: The key the launch, the Brownian path, each lost packet, and
              each step of the noise slot's state derive from.
         plan: The plan the flock flies to.
+        state: The flock, what each drone heard, and the broadcasts at
+               frame `first`, as `opened` returns them at frame 0.
         turning: Whether the first drone turns, which leaves every draw as
                  it is either way.
 
     Returns:
-        The flock at each kept frame.
+        The state after the last frame, and the flock at each frame flown.
     """
-    launch_key, path_key, radio_key, noise_key = split(key, 4)
-    launch = plan.launched(launch_key)
-    path   = VirtualBrownianTree(
+    _, path_key, radio_key, noise_key = split(key, 4)
+    path = VirtualBrownianTree(
         0.0,
         plan.duration_s + plan.step_s,
         key   = path_key,
-        shape = launch.shapes,
+        shape = state[0].shapes,
         tol   = plan.resolution_s
     )
     radio = composite.radio
@@ -1052,9 +1096,9 @@ def kept(
 
     return lax.scan(
         frame,
-        (launch, *radio.opened(launch, lag, plan.step_s)),
-        plan.frame_every * lax.iota("int32", plan.frames)
-    )[1]
+        state,
+        plan.frame_every * (first + lax.iota("int32", count))
+    )
 
 
 def ratio_on_border(cloud: ndarray, reach_m: float, spacings: ndarray) -> float:
