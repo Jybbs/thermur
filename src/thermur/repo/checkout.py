@@ -1,12 +1,12 @@
 """
 Holds `Checkout`, the clone the `repo` tasks read and the pipeline resolves
 every path under, which keeps each document it validates for every later
-check that reads it. It lists the tasks, the programs, the workflows, the
-composite actions, the issue templates, the rulesets, every file git tracks,
-and the Markdown pages among them beside the checks each pull request
-runs. It reads the bibliography, the commit checked out, and the digest of
-`uv.lock`, runs a command from the root, and clones itself into a scratch
-folder.
+check that reads it. It lists the tasks, the commands mise ships, the
+programs, the workflows, the composite actions, the issue templates, the
+rulesets, every file git tracks, and the Markdown pages among them beside
+the checks each pull request runs. It reads the bibliography, the commit
+checked out, and the digest of `uv.lock`, runs a command from the root, and
+clones itself into a scratch folder.
 """
 
 from collections.abc    import Iterable
@@ -17,7 +17,7 @@ from json               import loads
 from os                 import environ, pathsep
 from pathlib            import Path
 from pydantic           import AfterValidator, BaseModel, Field, TypeAdapter
-from re                 import sub
+from re                 import findall, sub
 from subprocess         import CompletedProcess, run
 from typing             import Annotated, Self
 
@@ -306,6 +306,31 @@ class Checkout(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         ]
 
     @cached_property
+    def subcommands(self) -> set[str]:
+        """
+        Reads every command and alias the usage spec `mise usage` prints
+        declares, hidden ones included, each of which `mise <word>` runs
+        ahead of a task aliased the same. The spec names a command on a
+        `cmd` line at the left margin and its aliases on the `alias` lines
+        right below, hidden ones on a line of their own, where `mise --help`
+        leaves out each command marked `hide=#true`.
+        """
+        return {
+            word
+            for name, aliases in findall(
+                r"(?m)^cmd ([\w-]+).*((?:\n    alias .*)*)",
+                self.run("mise", "usage", capture = True).stdout
+            )
+            for word in [
+                name,
+                *findall(
+                    r"[\w-]+",
+                    aliases.replace("\n    alias ", " ").replace("hide=#true", "")
+                )
+            ]
+        }
+
+    @cached_property
     def tasks(self) -> list[Task]:
         """
         Keeps each task mise lists that a file under the root declares.
@@ -397,9 +422,10 @@ class Checkout(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     def run(
         self,
         *command : str | Path,
-        capture  : bool = False,
-        check    : bool = True,
-        folder   : Path = Path()
+        capture  : bool                 = False,
+        check    : bool                 = True,
+        env      : frozendict[str, str] = frozendict(),
+        folder   : Path                 = Path()
     ) -> CompletedProcess[str]:
         """
         Runs `command` in `folder` under the root, with mise trusting the
@@ -410,6 +436,7 @@ class Checkout(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         Args:
             capture: Whether the output is captured rather than printed.
             check: Whether a nonzero exit raises.
+            env: The variables set for the command over the environment.
             folder: The folder to run in, relative to the root.
 
         Raises:
@@ -427,7 +454,8 @@ class Checkout(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             env            = {
                 name: value for name, value in environ.items() if name != "VIRTUAL_ENV"
             }
-            | {"MISE_TRUSTED_CONFIG_PATHS": trusted},
+            | {"MISE_TRUSTED_CONFIG_PATHS": trusted}
+            | env,
             text = True
         )
 

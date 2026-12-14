@@ -11,13 +11,13 @@ from dataclasses import fields
 from enum        import IntEnum
 from equinox     import Module, field, filter_jit, tree_at
 from functools   import partial
-from jax         import Array, ShapeDtypeStruct, lax, tree, vmap
+from itertools   import product
+from jax         import Array, ShapeDtypeStruct, lax, pure_callback, tree, vmap
 from jax.numpy     import (
     broadcast_to,
     concatenate,
     cross,
     einsum,
-    eye,
     finfo,
     full,
     isfinite,
@@ -31,10 +31,26 @@ from jax.numpy     import (
     where,
     zeros_like
 )
-from jax.random    import fold_in, uniform
-from lineax        import FunctionLinearOperator
-from math          import inf
-from numpy         import arange, argsort, asarray, ndarray, newaxis, take_along_axis
+from jax.random import fold_in, uniform
+from lineax     import FunctionLinearOperator
+from math       import inf
+from numpy         import (
+    arange,
+    argsort,
+    array,
+    asarray,
+    cumsum,
+    floor,
+    lexsort,
+    ndarray,
+    newaxis,
+    ravel_multi_index,
+    repeat,
+    searchsorted,
+    take_along_axis,
+    zeros
+)
+from numpy.linalg  import norm
 from pydantic      import Field
 from scipy.spatial import KDTree
 from typing        import Annotated, ClassVar, Self
@@ -185,7 +201,7 @@ class Inbox(Module):
 
     delayed: Array
     """
-    Each held sender's velocity `Heading.lag_s` before the broadcast the
+    Each held sender's velocity `Composite.lag_s` before the broadcast the
     receiver last heard, in meters per second.
     """
 
@@ -223,6 +239,12 @@ class Inbox(Module):
     The drone each slot holds.
     """
 
+    spins: Array
+    """
+    Each held sender's spin in the broadcast the receiver last heard, in
+    radians per second.
+    """
+
     velocities: Array
     """
     Each held sender's velocity in the broadcast the receiver last heard, in
@@ -233,30 +255,29 @@ class Inbox(Module):
     def from_broadcast(
         cls,
         earlier : Flock,
-        range_m : float,
-        sent    : Flock,
-        slots   : int | None = None
+        radio   : Radio,
+        sent    : Flock
     ) -> Self:
         """
         Builds the inbox in which every drone last heard the broadcast
-        `sent` from its `slots` nearest other drones within `range_m` of
-        it as `sent` went out, by default the radio's own `slots`, each
-        sender's velocity `Heading.lag_s` before it read from `earlier`, and
-        each packet taken at step zero.
+        `sent` from the `radio.slots` nearest other drones within
+        `radio.range_m` of it as `sent` went out, each sender's velocity
+        `Composite.lag_s` before it read from `earlier`, and each packet
+        taken at step zero.
 
-        The search compares every pair of drones once, and a flight runs it
-        only as it opens or replays a frame.
+        The search bins the drones into a grid of cells `radio.range_m` wide
+        on the host, each drone measuring only the drones in its own cell
+        and the cells beside it, ties going to the lower index.
         """
-        slots    = slots or Radio.slots
-        drones   = sent.positions.shape[-2]
-        apart    = linalg.norm(sent.positions[:, newaxis] - sent.positions, axis=-1)
-        distance = where((apart <= range_m) & ~eye(drones, dtype=bool), apart, inf)
-        indices, heard = closest(
-            count     = slots,
-            distances = concatenate(
-                [distance, full((drones, max(slots - drones, 0)), inf)],
-                1
-            )
+        drones         = sent.positions.shape[-2]
+        indices, heard = pure_callback(
+            partial(gridded, range_m=radio.range_m, slots=radio.slots),
+            (
+                ShapeDtypeStruct((drones, radio.slots), "int32"),
+                ShapeDtypeStruct((drones, radio.slots), "bool")
+            ),
+            sent.positions,
+            vmap_method = "expand_dims"
         )
         senders = where(heard, indices, arange(drones)[:, newaxis])
         return cls(
@@ -268,6 +289,7 @@ class Inbox(Module):
             positions  = sent.positions[senders],
             received   = zeros_like(senders),
             senders    = senders,
+            spins      = sent.spins[senders],
             velocities = sent.velocities[senders]
         )
 
@@ -325,14 +347,14 @@ class Radio(Module):
     The number of packets each drone sends each second.
     """
 
-    slots: ClassVar[int] = 16
+    slots: Count = field(default=16, static=True)
     """
     The number of senders each drone's table holds, at least the plan's
-    `neighbors`, the smallest of 8, 12, 16, and 24 at which the seven
-    nearest senders a table yields matched an exact search over the same
-    broadcasts for more than 99.5% of the neighbors, measured at 1,000 and
-    3,000 drones whose velocities scatter by 1.5 m/s, after 12 s under the
-    default link.
+    `neighbors`, by default the smallest of 8, 12, 16, and 24 at which the
+    seven nearest senders a table yields matched an exact search over the
+    same broadcasts for more than 99.5% of the neighbors, measured at 1,000
+    and 3,000 drones whose velocities scatter by 1.5 m/s, after 12 s under
+    the default link, where it matched 99.70% and 99.65% of them.
     """
 
     def delay_steps(self, step_s: float) -> int:
@@ -368,7 +390,7 @@ class Radio(Module):
 
         Args:
             broadcast: The broadcast each drone sent `delay_s` earlier.
-            earlier: The flock `Heading.lag_s` before `broadcast`.
+            earlier: The flock `Composite.lag_s` before `broadcast`.
             flock: The state each drone now holds.
             inbox: What each drone heard by the step before.
             key: The key each packet's loss derives from.
@@ -445,7 +467,8 @@ class Radio(Module):
         return tree_at(
             lambda table: (
                 table.alarms, table.delayed, table.forces, table.heard,
-                table.positions, table.received, table.senders, table.velocities
+                table.positions, table.received, table.senders, table.spins,
+                table.velocities
             ),
             inbox,
             (
@@ -456,6 +479,7 @@ class Radio(Module):
                 told(broadcast.positions, inbox.positions),
                 where(taken, step, inbox.received[rows, held]),
                 senders,
+                told(broadcast.spins, inbox.spins),
                 told(broadcast.velocities, inbox.velocities)
             )
         )
@@ -504,7 +528,7 @@ class Radio(Module):
             flock: The state each drone broadcasts.
             inbox: What each drone heard by the step before.
             key: The key each packet's loss derives from.
-            lag: The number of steps `Heading.lag_s` spans.
+            lag: The number of steps `Composite.lag_s` spans.
             sent: The flock at each of the last steps the radio keeps, each
                   array laid out as `(n_kept, n_drones, 3)`, the step `s`
                   under the index `s % n_kept`.
@@ -554,7 +578,7 @@ class Radio(Module):
             What each drone heard at launch, and the broadcasts kept.
         """
         kept  = self.delay_steps(step_s) + lag + 1
-        inbox = Inbox.from_broadcast(flock, self.range_m, flock, self.slots)
+        inbox = Inbox.from_broadcast(flock, self, flock)
         return tree_at(
             lambda table: table.lists,
             inbox,
@@ -613,7 +637,7 @@ class Observation(Module):
 
     delayed: Array
     """
-    Each neighbor's velocity `Heading.lag_s` before the state its radio last
+    Each neighbor's velocity `Composite.lag_s` before the state its radio last
     heard, `(n_neighbors, 3)`, in meters per second, in the order of its rank.
     """
 
@@ -655,6 +679,12 @@ class Observation(Module):
     """
     The drone's own spin, the angular velocity at which its command turns,
     in radians per second.
+    """
+
+    spins: Array
+    """
+    Each neighbor's spin as its radio last heard it, `(n_neighbors, 3)`, in
+    radians per second, in the order of its rank.
     """
 
     velocity: Array
@@ -723,7 +753,7 @@ class Observation(Module):
             flock: The state each drone senses.
             inbox: The states each drone last heard of each sender its table
                    holds.
-            t: The time, in seconds since the simulation started.
+            t: The time, in seconds since the flight started.
 
         Returns:
             The observation of the flock, one row per drone.
@@ -764,6 +794,7 @@ class Observation(Module):
             offsets   = offsets,
             position  = positions,
             spin      = flock.spins,
+            spins     = told(inbox.spins, flock.spins),
             velocity  = flock.commands,
             weights   = zeros_like(indices, dtype="float32")
         )
@@ -774,6 +805,11 @@ class Component(Module):
     One slot of the controller, whose fields are its parameters and whose
     call reads one drone's `Observation`, so it holds no route to any drone
     its radio does not hear.
+    """
+
+    lag_s: ClassVar[float] = 0.0
+    """
+    The age of the neighbor states the slot reads, in seconds.
     """
 
     def __call__(self, observation: Observation) -> Array:
@@ -822,11 +858,6 @@ class Heading(Component):
     """
     The slot turning a drone toward its neighbors, whose call returns the
     pull of its neighbors in meters per second squared.
-    """
-
-    lag_s: ClassVar[float] = 0.0
-    """
-    The age of the neighbor states the slot reads, in seconds.
     """
 
     steering: ClassVar[bool] = True
@@ -1068,6 +1099,15 @@ class Composite(Module):
             spun
         )
 
+    @property
+    def lag_s(self) -> float:
+        """
+        Reads the age of the delayed velocities the radio carries beside the
+        broadcast ones, the longer of the two a heading and a coupling read,
+        in seconds.
+        """
+        return max(self.heading.lag_s, self.coupling.lag_s)
+
     def diffusion(
         self,
         _           : Array,
@@ -1203,6 +1243,55 @@ def closest(count: int, distances: Array) -> tuple[Array, Array]:
     """
     nearer, columns = lax.top_k(-distances, count)
     return columns, isfinite(nearer)
+
+
+def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarray]:
+    """
+    Finds the `slots` nearest other drones within `range_m` of each drone on
+    a uniform grid of cells `range_m` wide, so each drone measures only the
+    drones in its own cell and the 26 around it, the nearer first and the
+    lower index first among equals.
+
+    Args:
+        points: The positions, `(..., n_drones, 3)`.
+        range_m: The cell width and the greatest distance, in meters.
+        slots: The number of senders per drone.
+
+    Returns:
+        The index of each rank, the drone's own where none fills it, and
+        whether a sender fills it, each `(..., n_drones, slots)`.
+    """
+    clouds = asarray(points)
+    drones = clouds.shape[-2]
+    batch  = clouds.reshape(-1, drones, 3)
+    heard  = zeros((len(batch), drones, slots), bool)
+    found  = repeat(arange(drones, dtype="int32")[:, newaxis], slots, 1)
+    found  = repeat(found[newaxis], len(batch), 0)
+    steps  = array(list(product((-1, 0, 1), repeat=3)))
+    for at, cloud in enumerate(batch):
+        cells  = floor(cloud / range_m).astype("int64")
+        cells -= cells.min(0) - 1
+        shape  = cells.max(0) + 2
+        keys   = ravel_multi_index(tuple(cells.T), shape)
+        order  = argsort(keys, kind="stable")
+        beside = ravel_multi_index(tuple((cells[:, newaxis] + steps).T), shape).T
+        first  = searchsorted(keys[order], beside, "left")
+        sizes  = searchsorted(keys[order], beside, "right") - first
+        flat   = sizes.ravel()
+        offset = arange(flat.sum()) - repeat(cumsum(flat) - flat, flat)
+        sender = order[repeat(first.ravel(), flat) + offset]
+        taker  = repeat(arange(drones), sizes.sum(1))
+        apart  = norm(cloud[taker] - cloud[sender], axis=1)
+        within = (apart <= range_m) & (taker != sender)
+        taker, sender, apart = taker[within], sender[within], apart[within]
+        ranked               = lexsort((sender, apart, taker))
+        taker, sender        = taker[ranked], sender[ranked]
+        rank                 = arange(len(taker)) - searchsorted(taker, taker, "left")
+        fits                 = rank < slots
+        found[at, taker[fits], rank[fits]] = sender[fits]
+        heard[at, taker[fits], rank[fits]] = True
+    shaped = (*clouds.shape[:-2], drones, slots)
+    return found.reshape(shaped), heard.reshape(shaped)
 
 
 def nearest(count: int, points: Array) -> ndarray:

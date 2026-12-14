@@ -19,7 +19,7 @@ from yaml            import NodeEvent, parse
 
 from thermur.docs.outputs  import Outputs
 from thermur.repo.checkout import Checkout
-from thermur.repo.schemas  import Finding, Job, Parity, read_pin
+from thermur.repo.schemas  import Finding, Parity, Workflow, read_pin
 
 
 class Check(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -72,6 +72,30 @@ class Check(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         reads anything but the original.
         """
         yield from filter(None, (pair.finding for pair in self.pairs))
+
+
+class AliasCheck(Check):
+    """
+    No task the checkout declares takes an alias naming a command or an
+    alias `mise usage` declares, hidden or not, since `mise <alias>` runs
+    mise's command ahead of the task and `mise tasks validate` reports no
+    such collision.
+    """
+
+    def scan(self) -> Iterator[Finding]:
+        """
+        Names each alias a task declares that `mise usage` declares, on the
+        file holding or declaring the task.
+        """
+        for task in self.checkout.tasks:
+            for alias in task.aliases:
+                if alias in self.checkout.subcommands:
+                    yield Finding(
+                        file    = task.path.relative_to(self.checkout.root),
+                        message = f"`{task.name}` takes the alias `{alias}`, a "
+                        f"command of mise's own that `mise {alias}` runs in place "
+                        "of the task"
+                    )
 
 
 class AnchorCheck(Check):
@@ -173,8 +197,9 @@ class DraftCheck(Check):
     def scan(self) -> Iterator[Finding]:
         """
         Names each workflow running on a pull request that does not run as
-        it is marked ready or shares its concurrency group with a draft,
-        then each of its jobs carrying no guard skipping a draft.
+        it is marked ready or whose concurrency group compares no `draft`
+        state to `true`, then each of its jobs carrying no guard skipping
+        a draft.
         """
         for path, workflow in self.checkout.pulls.items():
             if not workflow.on_ready:
@@ -186,8 +211,9 @@ class DraftCheck(Check):
             if not workflow.splits_drafts:
                 yield Finding(
                     file    = path,
-                    message = f"`{path}` cancels a ready run from a draft, since its "
-                    f"concurrency group leaves out `{Job.draft.removeprefix('!')}`"
+                    message = f"`{path}` cancels a ready run from a draft or fails a "
+                    "run no pull request started, since its concurrency group "
+                    f"leaves out `{Workflow.drafted}`"
                 )
 
             for key, job in workflow.jobs.items():
@@ -489,6 +515,41 @@ class LockfileCheck(Check):
         ):
             if search(pattern, lines):
                 yield Finding(file=path, message=f"`{path}` runs {runs}")
+
+
+class PagesCheck(Check):
+    """
+    The push filter of `.github/workflows/pages.yml` lists every tracked
+    file the site build reads, so a push changing one republishes the site:
+    the pages and the site's code and packages under `docs/`, the manifest
+    the site states its facts from, the fonts its cards draw, the mise
+    configuration and lockfile, the tasks the job runs, and the composite
+    action provisioning its tools.
+    """
+
+    reads: ClassVar[tuple[str, ...]] = (
+        ".github/actions/provision", ".mise/config.toml", ".mise/mise.lock",
+        ".mise/tasks/site", "docs",
+        "pyproject.toml", "src/thermur/identity/fonts"
+    )
+    """
+    The files and folders the build reads, as `git ls-files` takes them.
+    """
+
+    def scan(self) -> Iterator[Finding]:
+        """
+        Names each tracked file the build reads that a push to `main`
+        changing it leaves `pages.yml` unrun on.
+        """
+        path     = Path(".github/workflows/pages.yml")
+        workflow = self.checkout.workflows[path]
+        for file in self.checkout.tracked(*self.reads):
+            if not workflow.pushes(file.as_posix()):
+                yield Finding(
+                    file    = path,
+                    message = f"The push filter of `{path}` leaves out `{file}`, "
+                    "which the site build reads"
+                )
 
 
 class ParityCheck(Check):

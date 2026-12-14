@@ -14,7 +14,7 @@
   padding-bottom        : 16px;
 }
 
-.not-found-track li:last-child { padding-bottom: 0; }
+.not-found-track li:last-child { padding-bottom : 0; }
 
 .not-found-track li:not(:last-child)::after {
   content    : '';
@@ -26,7 +26,7 @@
   background : color-mix(in srgb, var(--hue) 60%, transparent);
 }
 
-.not-found-track a { display: contents; }
+.not-found-track a { display : contents; }
 
 .not-found-ring {
   display       : inline-grid;
@@ -42,7 +42,7 @@
   font          : 500 0.7rem/1 var(--vp-font-family-mono);
 }
 
-.not-found-start .not-found-ring { border-style: dashed; }
+.not-found-start .not-found-ring { border-style : dashed; }
 
 .not-found-track b {
   align-self : center;

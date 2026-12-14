@@ -4,7 +4,7 @@
   initial-value : 50%;
 }
 
-.identity-marks { animation: identity-dusk calc(var(--th-settle) * 5) var(--th-settle-curve) backwards; }
+.identity-marks { animation : identity-dusk calc(var(--th-settle) * 5) var(--th-settle-curve) backwards; }
 
 .identity-cards {
   display               : grid;
@@ -41,7 +41,7 @@
   text-decoration : none;
 }
 
-.vp-doc .identity-side-dark { clip-path: inset(0 0 0 var(--th-dusk)); }
+.vp-doc .identity-side-dark { clip-path : inset(0 0 0 var(--th-dusk)); }
 
 .identity-side img {
   height     : 70%;
@@ -62,9 +62,9 @@
   position       : absolute;
 }
 
-.identity-side-light .identity-file { left: 0.75rem; }
+.identity-side-light .identity-file { left : 0.75rem; }
 
-.identity-side-dark .identity-file { right: 0.75rem; }
+.identity-side-dark .identity-file { right : 0.75rem; }
 
 .identity-seam {
   background     : linear-gradient(var(--th-lead), color-mix(in oklab, var(--th-lead) 30%, transparent));
@@ -96,11 +96,11 @@
 }
 
 @keyframes identity-dusk {
-  from { --th-dusk: 100%; }
+  from { --th-dusk : 100%; }
 }
 
 @media (width < 40rem) {
-  .identity-file { display: none; }
+  .identity-file { display : none; }
 
-  .identity-card-wordmark .identity-file { display: block; }
+  .identity-card-wordmark .identity-file { display : block; }
 }

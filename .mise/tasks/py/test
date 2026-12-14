@@ -1,5 +1,12 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "test"
-#MISE description = "Run the test suite, passing any further arguments to `pytest`"
+#MISE description = "Run the test suite, passing any further arguments to `pytest`, on no workers where they only collect"
+
+for argument in "$@"; do
+  if [[ "$argument" == --collect-only || "$argument" == --co ]]; then
+    set -- --numprocesses=0 "$@"
+    break
+  fi
+done
 
 pytest "$@"
