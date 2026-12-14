@@ -39,5 +39,5 @@
 }
 
 @media (width < 40rem) {
-  .not-found-stage { height: 24rem; }
+  .not-found-stage { height : 24rem; }
 }

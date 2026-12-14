@@ -26,9 +26,9 @@
 }
 
 .identity-on-dark,
-.dark .identity-on-light { display: none; }
+.dark .identity-on-light { display : none; }
 
-.dark .identity-on-dark { display: inline; }
+.dark .identity-on-dark { display : inline; }
 
 :is(.identity-palette, .identity-heat, .identity-faces) button {
   border-radius : 0.625rem;
@@ -101,7 +101,7 @@
   width         : 0.625rem;
 }
 
-.identity-key .identity-hex { color: var(--vp-c-text-3); }
+.identity-key .identity-hex { color : var(--vp-c-text-3); }
 
-:is(.identity-palette, .identity-heat, .identity-faces) [data-copied] .identity-hex { color: var(--vp-c-text-1); }
+:is(.identity-palette, .identity-heat, .identity-faces) [data-copied] .identity-hex { color : var(--vp-c-text-1); }
 

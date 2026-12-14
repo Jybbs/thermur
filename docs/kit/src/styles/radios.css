@@ -26,7 +26,7 @@
 }
 
 .kit-radios-item:hover,
-.kit-radios-item[data-state='checked'] { color: var(--vp-c-text-1); }
+.kit-radios-item[data-state='checked'] { color : var(--vp-c-text-1); }
 
 .kit-radios-item[data-focus-visible] {
   outline        : 2px solid var(--th-lead);
@@ -39,7 +39,7 @@
   width  : 14px;
 }
 
-.kit-radios-item[data-state='checked'] svg { fill: var(--th-lead); }
+.kit-radios-item[data-state='checked'] svg { fill : var(--th-lead); }
 
 .kit-radios-thumb {
   --transition-duration        : var(--th-settle);
@@ -62,7 +62,7 @@
   position       : absolute;
 }
 
-.kit-radios-over .kit-radios-thumb { display: none; }
+.kit-radios-over .kit-radios-thumb { display : none; }
 
 .kit-radios-over .kit-radios-item {
   border-radius  : 50%;

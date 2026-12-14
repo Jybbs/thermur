@@ -118,6 +118,32 @@ def test_air_spreads_a_variable_along_an_axis_it_lacks():
     assert_allclose(air.channels[1, 0, :, 0, 0], [ground.item()] * 2)
 
 
+def test_sampling_counts_time_from_the_first_snapshot():
+    """
+    Asserts that a drone reads the snapshot at its time since the grid's
+    first one, whatever time the first holds, and that a grid whose first
+    snapshot is at 0 s reads the time as given.
+    """
+    spots  = numpy.array([[40.0, 30.0, 7.5]])
+    fields = [
+        linear(
+            Time        = [start, start + 10.0],
+            height      = [5.0, 10.0],
+            south_north = [20.0, 60.0],
+            west_east   = [20.0, 60.0]
+        )
+        for start in (0.0, 4680.0)
+    ]
+
+    readings = [
+        Air.from_dataset(Dataset({"field": field})).sampled(spots, 4.0)["field"]
+        for field in fields
+    ]
+
+    assert_allclose(readings[0], [4.0 + 2 * 7.5 + 3 * 30.0 + 4 * 40.0])
+    assert_allclose(readings[1], readings[0] + 4680.0)
+
+
 def test_sampling_holds_every_reading_over_clipped_values_finite(subtests: Subtests):
     """
     Asserts that each reading over a grid holding only clipped values, or

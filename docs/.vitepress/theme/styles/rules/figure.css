@@ -11,17 +11,17 @@
   touch-action : pan-y;
 }
 
-.rules-figure svg text { font-variant-numeric: tabular-nums; }
+.rules-figure svg text { font-variant-numeric : tabular-nums; }
 
-.rules-chart { cursor: crosshair; }
+.rules-chart { cursor : crosshair; }
 
-.rules-fade { transition: opacity var(--th-settle) var(--th-settle-curve); }
+.rules-fade { transition : opacity var(--th-settle) var(--th-settle-curve); }
 
-.rules-over { position: relative; }
+.rules-over { position : relative; }
 
-.rules-knob[data-on='false'] .rules-knob-dot { opacity: 0; }
+.rules-knob[data-on='false'] .rules-knob-dot { opacity : 0; }
 
-.rules-knob-dot { transition: opacity var(--th-settle) var(--th-settle-curve); }
+.rules-knob-dot { transition : opacity var(--th-settle) var(--th-settle-curve); }
 
 .rules-track {
   cursor       : ew-resize;

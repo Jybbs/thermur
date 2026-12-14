@@ -18,7 +18,7 @@ from os         import X_OK, access, pathsep
 from pathlib    import Path
 from pytest     import Config, MonkeyPatch, Subtests, TempPathFactory, mark, param, raises
 from re         import findall
-from subprocess import CalledProcessError, check_output
+from subprocess import CalledProcessError, CompletedProcess, check_output
 
 from thermur.repo.checkout import Checkout
 from thermur.repo.schemas  import Task
@@ -256,6 +256,58 @@ def test_steps_lists_the_actions_ahead_of_the_workflows(checked: Checkout):
     assert set(paths) == {*checked.actions, *checked.workflows}
 
 
+def test_subcommands_reads_each_command_and_alias_the_usage_spec_declares(
+    checkout    : Checkout,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that every top-level command of the `mise usage` spec is read
+    beside each alias on the lines below it, a hidden command and a hidden
+    alias included, and that no flag's alias, nested command, or nested
+    alias is.
+    """
+    printed = (
+        'flag "-n --dry-run" hide=#true\n'
+        '    alias "--no-timing" hide=#true\n'
+        'cmd backends help="Manage backends" {\n'
+        "    alias b backend backend-list\n"
+        "    alias bk hide=#true\n"
+        "    cmd ls {\n"
+        "        alias list\n"
+        "    }\n"
+        "}\n"
+        'cmd current hide=#true help="Show versions" {\n'
+        "}\n"
+        'cmd local hide=#true help="Set versions" {\n'
+        "    alias l hide=#true\n"
+        "}\n"
+    )
+    monkeypatch.setattr(
+        Checkout,
+        "run",
+        lambda checkout, *command, capture: CompletedProcess(
+            command,
+            0,
+            {("mise", "usage"): printed}[command]
+        )
+    )
+
+    assert checkout.subcommands == {
+        "b", "backend", "backend-list", "backends", "bk", "current", "l", "local"
+    }
+
+
+def test_subcommands_reads_the_hidden_commands_of_the_installed_mise(
+    checkout: Checkout
+):
+    """
+    Asserts that the commands of the installed `mise usage` spec include
+    `current` and `usage`, which `mise --help` leaves out, and `l`, the
+    alias of `local`.
+    """
+    assert {"current", "l", "usage"} <= checkout.subcommands
+
+
 def test_tasks_carries_the_lines_a_toml_task_runs(checkout: Checkout):
     """
     Asserts that a task `.mise/config.toml` declares in TOML reads as one
@@ -408,8 +460,8 @@ def test_tracked_leaves_out_the_file_mise_lock_writes_and_keeps_the_lock(
     """
     Asserts that the files a checkout tracks take in `.mise/mise.lock` and
     leave out the temporary file `mise lock` writes beside it, so a reader
-    listing them while `lock:check` runs names no file `mise lock` may
-    remove before the reader opens it.
+    listing them while `mise lock` runs names no file it may remove before
+    the reader opens it.
     """
     written = Path(".mise/.mise.lock.jQXMo2")
     (checkout.root / written).touch()

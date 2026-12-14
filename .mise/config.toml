@@ -1,4 +1,4 @@
-min_version = "2026.11.9"
+min_version = "2026.11.12"
 
 [doctor.checks.gh]
 description = "`gh` is installed and signed in to GitHub"
@@ -28,15 +28,19 @@ UV_LOCKED                      = "1"
 _.path                         = ".mise/bin"
 
 [settings]
-auto_install = false
+auto_install        = false
+minimum_release_age = "3d"
+
+[settings.task]
+source_freshness_hash_contents = true
 
 [tool_config]
 locked = true
 
 [tools]
-"aqua:lycheeverse/lychee" = "0.24.2"
-bun                       = "1.4.4"
-node                      = "26.13.1"
-python                    = "3.15.2"
-uv                        = "0.13.8"
-zizmor                    = "1.32.0"
+bun    = "1.4.4"
+lychee = "0.24.2"
+node   = "26.13.1"
+python = "3.15.2"
+uv     = "0.13.9"
+zizmor = "1.32.0"

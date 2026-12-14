@@ -647,7 +647,7 @@ class Flight(Module):
                 count  = self.plan.neighbors,
                 cruise = self.plan.cruise_m_s,
                 flock  = flock,
-                inbox  = Inbox.from_broadcast(earlier, composite.radio.range_m, sent),
+                inbox  = Inbox.from_broadcast(earlier, composite.radio, sent),
                 t      = t
             )
             return across(vmap(composite)(sensed)[0], flock.commands)
@@ -663,7 +663,7 @@ class Flight(Module):
             )
 
         return jit(vmap(vmap(drift), in_axes=(0, 0, 0, None)))(
-            taken(late - self.plan.framed(composite.heading.lag_s)),
+            taken(late - self.plan.framed(composite.lag_s)),
             taken(arange(times.size)),
             taken(late),
             times
@@ -1044,7 +1044,7 @@ def kept(
         tol   = plan.resolution_s
     )
     radio = composite.radio
-    lag   = round(composite.heading.lag_s / plan.step_s)
+    lag   = round(composite.lag_s / plan.step_s)
 
     def advance(
         state : tuple[Flock, Inbox, Flock],
