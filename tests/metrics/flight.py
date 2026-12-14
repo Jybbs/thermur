@@ -70,8 +70,8 @@ from thermur.metrics.flight     import (
     stepped,
     uniform_in_hull
 )
-from thermur.metrics.schemas    import Plan
-from thermur.pipeline.settings  import Settings
+from thermur.metrics.schemas   import Plan
+from thermur.pipeline.settings import Settings
 
 AIR = still_air()
 
@@ -216,23 +216,17 @@ def test_a_cloud_on_its_axes_reads_its_longest_axis_over_its_thinnest():
     assert_allclose(laid(spots, [10.0, 0.0, 0.0]).aspect_ratio, 3.0, rtol=1e-5)
 
 
-def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
+def test_a_drone_points_at_each_neighbor_by_rank():
     """
-    Asserts that noise strong enough to carry a command past the plant's
-    speed bounds within a step leaves every command at every kept frame
-    within them, some at a bound, so the command stops at the speed the
-    plant can fly rather than integrating past it.
+    Asserts that four drones on a line at 0, 1, 3, and 7 m point a unit
+    vector to their nearest neighbor, along the line toward it, and to their
+    second nearest.
     """
-    plant    = Plant()
-    commands = Flight.flown(
-        AIR,
-        replace(STILL, heading=Consensus(), noise=White(amplitude=30.0)),
-        short(turn_deg=0.0)
-    ).frames.commands
-    assert (linalg.norm(commands[..., :2], axis=-1) <= plant.level_m_s + 1e-4).all()
-    assert (commands[..., 2] <= plant.climb_m_s + 1e-4).all()
-    assert (commands[..., 2] >= -plant.descent_m_s - 1e-4).all()
-    assert allclose(abs(commands[..., 2]).max(), plant.climb_m_s)
+    found = directions(stack([array([0.0, 1.0, 3.0, 7.0]), zeros(4), zeros(4)], -1), 2)
+
+    assert_allclose(found[:, 0, 0], [1.0, -1.0, -1.0, -1.0])
+    assert_allclose(found[:, 1, 0], [1.0, 1.0, -1.0, -1.0])
+    assert_allclose(linalg.norm(found, axis=-1), 1.0)
 
 
 @mark.parametrize(
@@ -384,6 +378,25 @@ def test_a_flight_of_100_drones_keeps_every_drone_over_the_roost(hundred: Flight
     assert (spots[..., 2] >= 0).all()
 
 
+def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
+    """
+    Asserts that noise strong enough to carry a command past the plant's
+    speed bounds within a step leaves every command at every kept frame
+    within them, some at a bound, so the command stops at the speed the
+    plant can fly rather than integrating past it.
+    """
+    plant    = Plant()
+    commands = Flight.flown(
+        AIR,
+        replace(STILL, heading=Consensus(), noise=White(amplitude=30.0)),
+        short(turn_deg=0.0)
+    ).frames.commands
+    assert (linalg.norm(commands[..., :2], axis=-1) <= plant.level_m_s + 1e-4).all()
+    assert (commands[..., 2] <= plant.climb_m_s + 1e-4).all()
+    assert (commands[..., 2] >= -plant.descent_m_s - 1e-4).all()
+    assert allclose(abs(commands[..., 2]).max(), plant.climb_m_s)
+
+
 def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
     composite : Composite,
     flight    : Flight
@@ -399,6 +412,18 @@ def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
     assert_array_equal(again.frames.positions, flight.frames.positions)
     assert (flight.frames.positions[0] != flight.frames.positions[1]).any()
     assert (another.frames.positions != flight.frames.positions).any()
+
+
+def test_a_group_no_larger_than_the_neighbor_count_reads_no_anisotropy():
+    """
+    Asserts that a flock of seven drones, no more than the plan's seven
+    neighbors, leaves every frame unread, so the anisotropy and the cosine
+    read `nan`.
+    """
+    spots = stack([10.0 * arange(7), zeros(7), zeros(7)], -1)
+
+    for read in laid(spots, [10.0, 0.0, 0.0]).anisotropy():
+        assert isnan(read).all()
 
 
 def test_a_heading_swinging_back_and_forth_integrates_to_its_first_zero():
@@ -442,6 +467,29 @@ def test_a_lattice_s_border_is_as_dense_as_its_inside():
     assert ratio_on_hull(lattice, where(inside, 0.5, 1.0)) < 1.0
 
 
+def test_a_lattice_stretched_along_the_motion_leaves_the_motion_off_the_eigenvector():
+    """
+    Asserts that a lattice 1 m apart along the motion and 10 m across it,
+    whose nearest neighbors lie along the motion, reads a squared cosine
+    of one and a squared projection of zero at the nearest rank, and that
+    points drawn uniformly inside its hull read a squared cosine under
+    a half.
+    """
+    lattice = stack(
+        meshgrid(*[linspace(0.0, 3.0, 4) * step for step in (1.0, 10.0, 10.0)]),
+        -1
+    ).reshape(-1, 3)
+    flight             = laid(lattice, [10.0, 0.0, 0.0])
+    anisotropy, cosine = flight.anisotropy()
+
+    assert anisotropy.shape == cosine.shape == (
+        flight.plan.seeds, flight.plan.neighbors
+    )
+    assert_allclose(anisotropy[:, 0], 0.0, atol=1e-9)
+    assert_allclose(cosine[:, 0], 1.0)
+    assert (flight.anisotropy(uniform=True)[1][:, 0] < 0.5).all()
+
+
 def test_a_long_box_reads_its_border_denser_by_the_cube_of_the_spacings():
     """
     Asserts that drones on the corners of a box 100 m long and 10 m across,
@@ -459,84 +507,6 @@ def test_a_long_box_reads_its_border_denser_by_the_cube_of_the_spacings():
     )
 
 
-def test_a_group_no_larger_than_the_neighbor_count_reads_no_anisotropy():
-    """
-    Asserts that a flock of seven drones, no more than the plan's seven
-    neighbors, leaves every frame unread, so the anisotropy and the cosine
-    read `nan`.
-    """
-    spots = stack([10.0 * arange(7), zeros(7), zeros(7)], -1)
-
-    for read in laid(spots, [10.0, 0.0, 0.0]).anisotropy():
-        assert isnan(read).all()
-
-
-def test_a_lattice_stretched_along_the_motion_leaves_the_motion_off_the_eigenvector():
-    """
-    Asserts that a lattice 1 m apart along the motion and 10 m across it,
-    whose nearest neighbors lie along the motion, reads a squared cosine of
-    one and a squared projection of zero at the nearest rank, and that
-    points drawn uniformly inside its hull read a squared cosine under a
-    half.
-    """
-    lattice = stack(
-        meshgrid(*[linspace(0.0, 3.0, 4) * step for step in (1.0, 10.0, 10.0)]),
-        -1
-    ).reshape(-1, 3)
-    flight             = laid(lattice, [10.0, 0.0, 0.0])
-    anisotropy, cosine = flight.anisotropy()
-
-    assert anisotropy.shape == cosine.shape == (flight.plan.seeds, flight.plan.neighbors)
-    assert_allclose(anisotropy[:, 0], 0.0, atol=1e-9)
-    assert_allclose(cosine[:, 0], 1.0)
-    assert (flight.anisotropy(uniform=True)[1][:, 0] < 0.5).all()
-
-
-def test_a_uniform_draw_fills_the_cloud_s_hull_with_as_many_points():
-    """
-    Asserts that a draw inside the hull of a tetrahedron holds as many
-    points as its corners and every facet's half-space holds each.
-    """
-    corners = array([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 4.0]])
-    drawn   = uniform_in_hull(concat([corners] * 25), default_rng(0))
-    facets  = ConvexHull(corners).equations
-
-    assert drawn.shape == (100, 3)
-    assert (drawn @ facets[:, :3].T + facets[:, 3] <= 1e-9).all()
-
-
-def test_a_drone_points_at_each_neighbor_by_rank():
-    """
-    Asserts that four drones on a line at 0, 1, 3, and 7 m point a unit
-    vector to their nearest neighbor, along the line toward it, and to their
-    second nearest.
-    """
-    line   = stack([array([0.0, 1.0, 3.0, 7.0]), zeros(4), zeros(4)], -1)
-    first  = directions(line, 2)
-
-    assert_allclose(first[:, 0, 0], [1.0, -1.0, -1.0, -1.0])
-    assert_allclose(first[:, 1, 0], [1.0, 1.0, -1.0, -1.0])
-    assert_allclose(linalg.norm(first, axis=-1), 1.0)
-
-
-def test_a_pooled_matrix_reads_the_motion_off_its_smallest_eigenvector():
-    """
-    Asserts that neighbors in the plane across a motion along z read its
-    projection on the smallest eigenvector as one and their cosine as zero,
-    and neighbors in the plane holding the motion read a projection of zero
-    and a squared cosine of a half.
-    """
-    across_z = array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]])
-    along_z  = array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]])
-    frames   = [stack([across_z, along_z], 1)] * 3
-    motions  = array([[0.0, 0.0, 1.0]] * 3)
-
-    anisotropy, cosine = pooled(frames, motions)
-
-    assert_allclose(anisotropy, [1.0, 0.0], atol=1e-9)
-    assert_allclose(cosine, [0.0, 0.5], atol=1e-9)
-
-
 def test_a_persistent_force_leaves_zero_in_flight(composite: Composite):
     """
     Asserts that a flight under the persistent force holds a nonzero force
@@ -552,6 +522,40 @@ def test_a_persistent_force_leaves_zero_in_flight(composite: Composite):
             ).frames.forces
         ) != 0
     ).any()
+
+
+def test_a_pooled_matrix_reads_the_motion_off_its_smallest_eigenvector():
+    """
+    Asserts that neighbors in the plane across a motion along z read its
+    projection on the smallest eigenvector as one and their cosine as zero,
+    and neighbors in the plane holding the motion read a projection of zero
+    and a squared cosine of a half.
+    """
+    across_z = array(
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]]
+    )
+    along_z = array(
+        [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]]
+    )
+    anisotropy, cosine = pooled(
+        [stack([across_z, along_z], 1)] * 3,
+        array([[0.0, 0.0, 1.0]] * 3)
+    )
+
+    assert_allclose(anisotropy, [1.0, 0.0], atol=1e-9)
+    assert_allclose(cosine, [0.0, 0.5], atol=1e-9)
+
+
+def test_a_push_across_the_command_keeps_each_drone_s_speed():
+    """
+    Asserts that two drones a contact pushes apart across their command keep
+    the 10 m/s they commanded, the speed being the stepped command's part
+    along the heading rather than its length of `sqrt(10^2 + 5^2)`.
+    """
+    commands = pushed(flock_of(SPOTS.at[1, 1].set(SPOTS[0, 1] + 3.0), EAST))
+
+    assert_allclose(linalg.norm(commands[:2], axis=-1), 10.0, rtol=1e-5)
+    assert abs(commands[1, 1]) > 1.0
 
 
 @mark.parametrize(
@@ -625,18 +629,6 @@ def test_two_strings_of_drones_read_their_spacing_and_their_groups(
     assert_allclose(flight.fragments, groups)
 
 
-def test_a_push_across_the_command_keeps_each_drone_s_speed():
-    """
-    Asserts that two drones a contact pushes apart across their command keep
-    the 10 m/s they commanded, the speed being the stepped command's part
-    along the heading rather than its length of `sqrt(10^2 + 5^2)`.
-    """
-    commands = pushed(flock_of(SPOTS.at[1, 1].set(SPOTS[0, 1] + 3.0), EAST))
-
-    assert_allclose(linalg.norm(commands[:2], axis=-1), 10.0, rtol=1e-5)
-    assert abs(commands[1, 1]) > 1.0
-
-
 def test_a_relaxing_mode_over_a_static_deformation_peaks_in_the_lowest_bin():
     """
     Asserts that a line of drones whose velocities across the course hold
@@ -705,6 +697,29 @@ def test_a_replay_reads_the_likelihood_of_its_residual_across_each_command():
     )
 
 
+def test_a_response_spreading_at_a_constant_speed_reads_that_speed():
+    """
+    Asserts that shells of drones turning at times proportional to their
+    distance from the first drone read the speed of that spread, and a reach
+    of one where the farthest shell ends the flight turned through the whole
+    turn.
+    """
+    plan      = short(turn_deg=90.0, turning_window_s=0.1)
+    distances = array([0.0, 10.0, 10.0, 30.0, 30.0, 50.0, 50.0, 70.0, 70.0, 90.0, 90.0])
+
+    speed, reach = response(
+        distances = distances,
+        plan      = plan,
+        rotation  = exp(
+            1j * pi / 2 * (arange(
+                60
+            )[:, None] >= (distances / 20.0 / plan.frame_s)[None])
+        )
+    )
+
+    assert_allclose((speed, reach), (20.0, 1.0), rtol=1e-6)
+
+
 @mark.parametrize(
     ("fixed", "held"),
     [param(True, True, id="fixed"), param(False, False, id="free")]
@@ -770,29 +785,6 @@ def test_a_flock_rotating_as_a_whole_reads_only_the_rotation_its_turn_adds(
     )
 
 
-def test_a_response_spreading_at_a_constant_speed_reads_that_speed():
-    """
-    Asserts that shells of drones turning at times proportional to their
-    distance from the first drone read the speed of that spread, and a reach
-    of one where the farthest shell ends the flight turned through the whole
-    turn.
-    """
-    plan      = short(turn_deg=90.0, turning_window_s=0.1)
-    distances = array([0.0, 10.0, 10.0, 30.0, 30.0, 50.0, 50.0, 70.0, 70.0, 90.0, 90.0])
-
-    speed, reach = response(
-        distances = distances,
-        plan      = plan,
-        rotation  = exp(
-            1j * pi / 2 * (arange(
-                60
-            )[:, None] >= (distances / 20.0 / plan.frame_s)[None])
-        )
-    )
-
-    assert_allclose((speed, reach), (20.0, 1.0), rtol=1e-6)
-
-
 def test_a_spin_the_friction_stops_within_the_step_leaves_the_heading():
     """
     Asserts that each command turns at the spin the step reaches, so a
@@ -826,6 +818,21 @@ def test_a_traveling_wave_reads_its_frequency_at_the_spectral_peak():
     )
 
     assert_allclose(flight.spectral_peak_hz, 4 / 3, rtol=1e-5)
+
+
+def test_a_uniform_draw_fills_the_cloud_s_hull_with_as_many_points():
+    """
+    Asserts that a draw inside the hull of a tetrahedron holds as many
+    points as its corners and every facet's half-space holds each.
+    """
+    corners = array(
+        [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 4.0]]
+    )
+    drawn  = uniform_in_hull(concat([corners] * 25), default_rng(0))
+    facets = ConvexHull(corners).equations
+
+    assert drawn.shape == (100, 3)
+    assert (drawn @ facets[:, :3].T + facets[:, 3] <= 1e-9).all()
 
 
 def test_each_seed_of_the_batch_flies_as_it_does_alone(
@@ -1072,19 +1079,19 @@ def test_the_statistics_table_holds_each_statistic_by_seed(flight: Flight):
     """
     Asserts that the statistics table holds one value per seed of each
     statistic, the alignments by distance bin and by rank, the neighbors'
-    anisotropy and cosine by rank beside their uniform null, the polarization
-    between zero and one, and no turn's response where the plan sets none.
+    anisotropy and cosine by rank beside their uniform null, the
+    polarization between zero and one, and no turn's response where the plan
+    sets none.
     """
     table = flight.statistics
 
     assert set(table.data_vars) == {
         "alignment_by_distance", "alignment_by_rank", "aspect_ratio",
         "autocorrelation_s", "border_density", "fragments",
-        "neighbor_anisotropy", "neighbor_cosine_sq",
-        "peak_height", "peak_m", "polarization",
-        "spacing_m", "spectral_peak_hz", "turn_rate_per_s",
-        "turn_reach", "turn_speed_m_s",
-        "uniform_anisotropy", "uniform_cosine_sq"
+        "neighbor_anisotropy", "neighbor_cosine_sq", "peak_height",
+        "peak_m", "polarization", "spacing_m",
+        "spectral_peak_hz", "turn_rate_per_s", "turn_reach",
+        "turn_speed_m_s", "uniform_anisotropy", "uniform_cosine_sq"
     }
     assert dict(table.sizes) == {"distance": 32, "rank": 7, "seed": 2}
     assert_allclose(table.distance[[0, -1]], (1 / 16, 4 - 1 / 16))

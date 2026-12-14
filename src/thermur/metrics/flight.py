@@ -445,11 +445,11 @@ class Flight(Module):
 
     def anisotropy(self, uniform: bool = False) -> tuple[ndarray, ndarray]:
         """
-        Reads how each rank's neighbors sit about the flock's motion over the
-        largest group of each settled frame, pooling the matrix of neighbor
-        directions over the frames of a seed, as the starling study defines
-        it, and skipping a frame whose largest group holds no more drones than
-        a drone has neighbors.
+        Reads how each rank's neighbors sit about the flock's motion over
+        the largest group of each settled frame, pooling the matrix of
+        neighbor directions over the frames of a seed, as the starling study
+        defines it, and skipping a frame whose largest group holds no more
+        drones than a drone has neighbors.
 
         Args:
             uniform: Whether to read points drawn uniformly inside the
@@ -484,8 +484,8 @@ class Flight(Module):
 
             reads.append(
                 pooled(
-                    [directions(cloud, plan.neighbors) for cloud in clouds],
-                    asarray(unit(asarray(motions)))
+                    frames  = [directions(cloud, plan.neighbors) for cloud in clouds],
+                    motions = asarray(unit(asarray(motions)))
                 )
                 if clouds else (full(plan.neighbors, nan),) * 2
             )
@@ -770,8 +770,7 @@ def pooled(frames: list[ndarray], motions: ndarray) -> tuple[ndarray, ndarray]:
         (einsum("ird,d->ir", found, motion) ** 2).sum(0)
         for found, motion in zip(frames, motions, strict=True)
     ) / total
-    least = linalg.eigh(matrix)[1][..., 0]
-    return ((motions @ least.T) ** 2).mean(0), cosine
+    return ((motions @ linalg.eigh(matrix)[1][..., 0].T) ** 2).mean(0), cosine
 
 
 def ratio_on_hull(cloud: ndarray, spacings: ndarray) -> float:
@@ -894,9 +893,9 @@ def stepped(
 
 def uniform_in_hull(cloud: ndarray, draws: Generator) -> ndarray:
     """
-    Draws as many points as `cloud` holds, uniformly inside its convex hull,
-    keeping the points of a box about the cloud that every facet's half-space
-    holds.
+    Draws as many points as `cloud` holds, uniformly inside its convex
+    hull, keeping the points of a box about the cloud that every facet's
+    half-space holds.
     """
     facets = ConvexHull(cloud).equations
     drawn  = empty((0, 3))
