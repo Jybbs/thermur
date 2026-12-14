@@ -346,6 +346,7 @@ class Flight(Module):
         the launch's `spacing_m`, so flights launched at different spacings
         share their bins.
         """
+        groups = self.settled_groups()
         return Dataset(
             {
                 "alignment_by_distance" : (
@@ -361,8 +362,8 @@ class Flight(Module):
                             "uniform_anisotropy", "uniform_cosine_sq"
                         ),
                         (
-                            *self.anisotropy(groups=(groups := self.settled_groups())),
-                            *self.anisotropy(uniform=True, groups=groups)
+                            *self.anisotropy(groups=groups),
+                            *self.anisotropy(groups=groups, uniform=True)
                         ),
                         strict = True
                     )
@@ -448,8 +449,8 @@ class Flight(Module):
 
     def anisotropy(
         self,
-        uniform : bool                                       = False,
-        groups  : list[list[tuple[ndarray, ndarray]]] | None = None
+        groups  : list[list[tuple[ndarray, ndarray]]] | None = None,
+        uniform : bool = False
     ) -> tuple[ndarray, ndarray]:
         """
         Reads how each rank's neighbors sit about the flock's motion over
@@ -459,11 +460,11 @@ class Flight(Module):
         drones than a drone has neighbors.
 
         Args:
+            groups:  The groups `settled_groups` reads, which a caller
+                     reading both a group and its uniform null passes in to
+                     group each frame once.
             uniform: Whether to read points drawn uniformly inside the
                      convex hull of each group in its place.
-            groups:  The groups `settled_groups` reads, which a caller
-                     reading both a group and its uniform null passes in
-                     to group each frame once.
 
         Returns:
             The squared projection of the group's mean velocity on the

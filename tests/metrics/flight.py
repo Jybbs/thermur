@@ -785,6 +785,27 @@ def test_a_flock_rotating_as_a_whole_reads_only_the_rotation_its_turn_adds(
     )
 
 
+def test_a_settled_group_keeps_the_largest_group_and_its_mean_velocity():
+    """
+    Asserts that a string of eight drones 10 m apart flying east, beside a
+    pair 500 m off flying north, reads as its largest group at every settled
+    frame, the eight drones and the east velocity, once the group holds more
+    drones than the plan's seven neighbors.
+    """
+    string = stack([10.0 * arange(8), zeros(8), zeros(8)], -1)
+    flight = laid(
+        positions  = concat([string, [[500.0, 0.0, 0.0], [510.0, 0.0, 0.0]]]),
+        velocities = concat([[[10.0, 0.0, 0.0]] * 8, [[0.0, 10.0, 0.0]] * 2])
+    )
+    first = flight.plan.framed(flight.plan.settled_s)
+
+    for found in flight.settled_groups():
+        assert len(found) == flight.plan.frames - first
+        for cloud, motion in found:
+            assert_allclose(cloud, string)
+            assert_allclose(motion, [10.0, 0.0, 0.0])
+
+
 def test_a_spin_the_friction_stops_within_the_step_leaves_the_heading():
     """
     Asserts that each command turns at the spin the step reaches, so a
