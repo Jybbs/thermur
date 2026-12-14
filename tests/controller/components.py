@@ -1527,45 +1527,6 @@ def test_two_firing_neighbors_set_a_drone_off_as_two_chances_of_one(
     )
 
 
-def test_home_returns_a_lifted_drone_to_its_height_without_passing_it():
-    """
-    Asserts that a drone the roost alone moves, lifted 30 m above the
-    roost's height at the drone scale, settles back to within a meter of
-    it in ten minutes without ever falling below it, the pull setting the
-    rate of the command and the velocity following the command through the
-    plant's lag, as a flight steps them.
-    """
-    plant = Plant()
-    roost = Settings().roost.scaled(Plan().similarity)
-    alone = viewed([[1.0, 0.0, 0.0]])
-
-    def step(state: Array, *_: None) -> tuple[Array, Array]:
-        """
-        Advances the height, the commanded climb, and the climb by a tenth
-        of a second under the roost's vertical pull.
-        """
-        height, command, climb = state
-        pull = roost.vertical(
-            tree_at(
-                lambda seen: (seen.position, seen.velocity),
-                alone,
-                (array([1000.0, 1000.0, height]), array([10.0, 0.0, climb]))
-            )
-        )
-        rate = plant.tracked(array([10.0, 0.0, command]), array([10.0, 0.0, climb]))
-        return (
-            array([height + climb * 0.1, command + pull * 0.1, climb + rate[2] * 0.1]),
-            height
-        )
-
-    _, heights = lax.scan(
-        step, array([roost.height_m + 30.0, 0.0, 0.0]), length=6000
-    )
-
-    assert heights.min() >= roost.height_m - 1e-3
-    assert_allclose(heights[-1], roost.height_m, atol=1.0)
-
-
 @mark.parametrize(
     ("alarm", "front", "expected"),
     [

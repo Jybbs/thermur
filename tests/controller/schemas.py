@@ -264,7 +264,7 @@ def test_a_drone_senses_a_neighbor_s_alarm_only_as_its_radio_last_heard_it():
         1,
         10.0,
         flock_of(positions, velocities, alarms=[[0.0] * 3, [2.0, 1.0, 0.3]]),
-        Inbox.from_broadcast(heard, 50.0, heard),
+        Inbox.from_broadcast(heard, Radio(range_m=50.0), heard),
         0.0
     )
 
@@ -1116,7 +1116,7 @@ def test_the_radio_carries_each_sender_s_alarm_to_the_drones_hearing_it():
         2,
         10.0,
         flock,
-        Inbox.from_broadcast(flock, 50.0, flock),
+        Inbox.from_broadcast(flock, Radio(range_m=50.0), flock),
         0.0
     )
 
