@@ -381,13 +381,15 @@ class Radio(Module):
             unique_indices        = True,
             wrap_negative_indices = False
         )
-        places  = rank[:, newaxis] + arange(slots) - slots // 2
         members = arrived(inbox.senders)
         found   = concatenate(
             [
                 where(members[..., newaxis], listed[inbox.senders], rows[..., newaxis])
                 .reshape(drones, -1),
-                curve[places.clip(0, drones - 1)]
+                curve[(rank[:, newaxis] + arange(slots) - slots // 2).clip(
+                    0,
+                    drones - 1
+                )]
             ],
             1
         )
