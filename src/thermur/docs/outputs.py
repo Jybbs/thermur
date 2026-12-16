@@ -413,7 +413,7 @@ def flown(
     )
     inbox = Inbox.from_broadcast(flock, composite.radio, flock)
     key   = seeded(plan.seed)
-    still = jnp.zeros_like(flock.positions)
+    still = jnp.zeros_like(flock.forces)
     t     = jnp.asarray(0.0)
     moved = stepped(
         air       = air,
@@ -421,16 +421,9 @@ def flown(
         flock     = flock,
         inbox     = inbox,
         key       = key,
-        path      = lambda *_: Flock(
-            alarms     = jnp.zeros_like(flock.alarms),
-            commands   = jnp.asarray(increments, dtype="float32"),
-            forces     = still,
-            positions  = still,
-            spins      = still,
-            velocities = still
-        ),
-        plan = plan,
-        t    = t
+        path      = lambda *_: (jnp.asarray(increments, dtype="float32"), still),
+        plan      = plan,
+        t         = t
     )
     if draws is None:
         draws = around(asarray(uniform(key, (len(increments),)), dtype=float), 4)
