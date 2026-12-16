@@ -3,6 +3,17 @@
 #MISE depends     = ["site:install"]
 #MISE description = "Lint the site's TypeScript and its suites under `tests/` through Oxlint, as annotations under GitHub Actions"
 #MISE dir         = "{{config_root}}"
+#MISE sources     = [
+#MISE   "docs/.vitepress/**",
+#MISE   "docs/bun.lock",
+#MISE   "docs/kit/**",
+#MISE   "docs/package.json",
+#MISE   "tests/kit/**",
+#MISE   "tests/site/**",
+#MISE   "!**/node_modules/**",
+#MISE   "!docs/.vitepress/cache/**",
+#MISE   "!docs/.vitepress/dist/**"
+#MISE ]
 
 format=default
 [[ -z "${GITHUB_ACTIONS:-}" ]] || format=github
