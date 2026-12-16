@@ -7,7 +7,7 @@ Pins the core's records, meaning the properties of a `Flock`, what the
 from collections.abc import Callable
 from common.drones   import flock_of, still_air, viewed
 from dataclasses     import fields, replace
-from jax             import Array, jit, lax, tree, vmap
+from jax             import Array, jit, lax, vmap
 from jax.numpy       import (
     arange,
     argsort,
@@ -435,7 +435,8 @@ def test_diffusion_drives_the_command_and_the_force_and_never_a_position():
     Asserts that the operator the Brownian path enters through scales the
     increment across each command by the noise's amplitude and the one along
     it by the speed slot's, scales the force's by the noise's, and reaches
-    no position or velocity.
+    no alarm, position, or velocity. The force draw is twice the command
+    draw so an exchange of their streams changes both readings.
     """
     sensed = Observation.sensed(
         still_air(),
@@ -445,7 +446,7 @@ def test_diffusion_drives_the_command_and_the_force_and_never_a_position():
         Inbox.from_broadcast(EASTWARD, UNBOUNDED, EASTWARD),
         0.0
     )
-    increment = tree.map(ones_like, EASTWARD)
+    increment = (ones_like(EASTWARD.commands), 2 * ones_like(EASTWARD.forces))
     slots     = {"heading": Overdamped(), "speed": Marginal(amplitude=0.5)}
 
     white = composite(**slots, noise=White(amplitude=2.0)).diffusion(
@@ -464,13 +465,15 @@ def test_diffusion_drives_the_command_and_the_force_and_never_a_position():
     forced = persistent.mv(increment)
 
     assert isinstance(white, FunctionLinearOperator)
+    assert white.in_structure() == EASTWARD.increments
+    assert_allclose(kicked.alarms, 0.0)
     assert_allclose(kicked.positions, 0.0)
     assert_allclose(kicked.velocities, 0.0)
     assert_allclose(kicked.commands, [[0.5, 2.0, 2.0]] * 8)
     assert_allclose(kicked.forces, 0.0)
     assert_allclose(kicked.spins, 0.0)
     assert_allclose(forced.commands, [[0.5, 0.0, 0.0]] * 8)
-    assert_allclose(forced.forces, 6.0)
+    assert_allclose(forced.forces, 12.0)
 
 
 def test_diffusion_under_a_spin_drives_the_spin_rather_than_the_heading():
@@ -496,7 +499,7 @@ def test_diffusion_under_a_spin_drives_the_spin_rather_than_the_heading():
             0.0
         )
     ).mv(
-        flock_of(zeros((8, 3)), array([1.0, 0.0, 1.0]) * ones((8, 3)))
+        (array([1.0, 0.0, 1.0]) * ones((8, 3)), zeros((8, 3)))
     )
 
     assert_allclose(kicked.commands, [[0.5, 0.0, 0.0]] * 8)

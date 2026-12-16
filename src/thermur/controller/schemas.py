@@ -167,12 +167,16 @@ class Flock(Module):
         return linalg.norm(self.headings.mean(-2), axis=-1)
 
     @property
-    def shapes(self) -> Self:
+    def increments(self) -> tuple[ShapeDtypeStruct, ShapeDtypeStruct]:
         """
-        Lays out the shape and the type of each array, the structure a
-        Brownian path over the flock or an operator onto it reads.
+        Lays out the two Brownian increments in seed order, the command
+        first and the force second. A new state such as the alarm must
+        leave those draws unchanged.
         """
-        return tree.map(lambda leaf: ShapeDtypeStruct(leaf.shape, leaf.dtype), self)
+        return tree.map(
+            lambda leaf: ShapeDtypeStruct(leaf.shape, leaf.dtype),
+            (self.commands, self.forces)
+        )
 
     def cruising(self, speed_m_s: float | Array) -> Self:
         """
@@ -1126,26 +1130,25 @@ class Composite(Module):
         """
         command, force = vmap(self.noise.amplitudes)(observation)
 
-        def kicked(increment: Flock) -> Flock:
+        def kicked(increments: tuple[Array, Array]) -> Flock:
             """
-            Scales and splits one set of increments, one per array of the
-            flock.
+            Scales and splits the command and force increments.
             """
+            motion, noise = increments
             commands, spins = vmap(self.heading.kicked)(
-                command[:, newaxis] * across(increment.commands, observation.velocity),
+                command[:, newaxis] * across(motion, observation.velocity),
                 observation
             )
             return Flock(
-                alarms   = zeros_like(increment.alarms),
-                commands = commands
-                + vmap(self.speed.kicked)(increment.commands, observation),
-                forces     = force[:, newaxis] * increment.forces,
-                positions  = zeros_like(increment.positions),
+                alarms     = zeros_like(flock.alarms),
+                commands   = commands + vmap(self.speed.kicked)(motion, observation),
+                forces     = force[:, newaxis] * noise,
+                positions  = zeros_like(flock.positions),
                 spins      = spins,
-                velocities = zeros_like(increment.velocities)
+                velocities = zeros_like(flock.velocities)
             )
 
-        return FunctionLinearOperator(kicked, flock.shapes)
+        return FunctionLinearOperator(kicked, flock.increments)
 
     def drift(self, _: Array, flock: Flock, observation: Observation) -> Flock:
         """

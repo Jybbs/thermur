@@ -1027,7 +1027,7 @@ def kept(
         0.0,
         plan.duration_s + plan.step_s,
         key   = path_key,
-        shape = state[0].shapes,
+        shape = state[0].increments,
         tol   = plan.resolution_s
     )
     radio = composite.radio
@@ -1167,7 +1167,7 @@ def stepped(
     flock     : Flock,
     inbox     : Inbox,
     key       : Array,
-    path      : AbstractPath | Callable[[Array, Array], Flock],
+    path      : AbstractPath | Callable[[Array, Array], tuple[Array, Array]],
     plan      : Plan,
     t         : Array
 ) -> Flock:

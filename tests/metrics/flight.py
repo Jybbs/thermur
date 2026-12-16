@@ -215,7 +215,7 @@ def pushed(flock: Flock) -> Array:
         flock     = flock,
         inbox     = Inbox.from_broadcast(flock, PUSHED.radio, flock),
         key       = key(0),
-        path      = lambda *_: flock_of(still, still),
+        path      = lambda *_: (still, still),
         plan      = Plan(drones=len(flock.positions)),
         t         = array(0.0)
     ).commands
@@ -1002,7 +1002,7 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
         flock     = launch,
         inbox     = Inbox.from_broadcast(launch, composite.radio, launch),
         key       = key(plan.seed),
-        path      = lambda *_: flock_of(still, still),
+        path      = lambda *_: (still, still),
         plan      = plan,
         t         = array(0.0)
     )
