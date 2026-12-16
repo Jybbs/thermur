@@ -12,6 +12,7 @@ The table is written from `norms.toml`, and `mise render` rewrites it.
 
 | **Statistic** | **Norm** | **Spread** | **Flocks** | **System** | **Source** |
 |---|---|---|---|---|---|
+| `anisotropy_rank` | 6.5 | ±0.9, standard error | 10 | starlings | [10.1073/pnas.0711437105](https://doi.org/10.1073/pnas.0711437105) |
 | `aspect_ratio` | 5.6 | ±1, 95% confidence interval | 10 | starlings | [10.1016/j.anbehav.2008.02.004](https://doi.org/10.1016/j.anbehav.2008.02.004) |
 | `border_density` | above 1 | none stated | 10 | starlings | [10.1016/j.anbehav.2008.02.004](https://doi.org/10.1016/j.anbehav.2008.02.004) |
 | `middle_aspect_ratio` | 2.8 | ±0.4, 95% confidence interval | 10 | starlings | [10.1016/j.anbehav.2008.02.004](https://doi.org/10.1016/j.anbehav.2008.02.004) |

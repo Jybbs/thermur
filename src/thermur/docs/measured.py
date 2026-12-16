@@ -7,6 +7,7 @@ of the sweep a run saved, and `MEASURED` and `STILL_AIR`, the files the
 """
 
 from math        import isnan
+from numpy       import flatnonzero, interp, isfinite
 from pathlib     import Path
 from scipy.stats import spearmanr
 from xarray      import Dataset, open_dataset, open_datatree
@@ -31,6 +32,50 @@ DIGITS = 4
 """
 The decimal places each mean and standard error keeps.
 """
+
+
+def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, object]]]:
+    """
+    Reads, at each size, the mean and standard error across seeds of the
+    squared projection of the motion on the eigenvector of each rank's
+    smallest eigenvalue, for the flock and for its uniform null, beside the
+    rank where each mean first falls to a third, interpolated between the
+    two ranks about it.
+
+    Returns:
+        By size and then by `neighbor` and `uniform`, the `error` and the
+        `mean` by rank, and the `rank` that crossing reads, `None` where the
+        mean starts at or under a third, a preceding rank is missing,
+        or it never falls to a third. A sweep saved before these readings
+        has no entry.
+    """
+    third = 1 / 3
+    found = {}
+    for size, table in tables.items():
+        if "neighbor_anisotropy" not in table and "uniform_anisotropy" not in table:
+            continue
+
+        found[str(size)] = {}
+        for kind in ("neighbor", "uniform"):
+            summary = summarized(table[f"{kind}_anisotropy"])
+            means   = summary["mean"].values
+            under   = flatnonzero(means <= third)
+            rank    = None
+            if under.size and under[0] and isfinite(means[:under[0]]).all():
+                pair = [under[0], under[0] - 1]
+                rank = round(
+                    float(interp(third, means[pair], table["rank"].values[pair])),
+                    DIGITS
+                )
+            found[str(size)][kind] = {
+                "error" : [nullable(float(value)) for value in summary["error"].round(
+                    DIGITS
+                ).values],
+                "mean"  : [nullable(float(value)) for value in means.round(DIGITS)],
+                "rank"  : rank
+            }
+
+    return found
 
 
 def measured(run: Path) -> dict[str, dict[str, dict[str, dict[str, float]]]]:
@@ -81,8 +126,9 @@ def swept(run: Path) -> dict[str, object]:
     size of the sweep a run saved, for the composite and for its fixed-speed
     control, beside each size's run length and pilot relaxation times,
     each norm `Norms` declares, each statistic's slope against the size on
-    logarithmic axes, and the rank correlation of the group speed with the
-    size across every flight.
+    logarithmic axes, the rank correlation of the group speed with the size
+    across every flight, and the anisotropy of each rank by flight and size
+    that `anisotropic` reads.
 
     Args:
         run: The run's folder under `data/runs/`, holding the `sweep.nc`
@@ -108,8 +154,9 @@ def swept(run: Path) -> dict[str, object]:
     ]
     ranked = spearmanr(*zip(*speeds, strict=True))
     return {
-        "norms"  : Norms.shipped().model_dump(mode="json"),
-        "runs"   : {
+        "anisotropy" : {flight: anisotropic(table) for flight, table in tables.items()},
+        "norms"      : Norms.shipped().model_dump(mode="json"),
+        "runs"       : {
             str(size): {
                 name: round(float(value), DIGITS)
                 for name, value in table.attrs.items()
@@ -117,8 +164,8 @@ def swept(run: Path) -> dict[str, object]:
             }
             for size, table in flocking.items()
         },
-        "sizes"  : sizes,
-        "slopes" : (
+        "sizes"      : sizes,
+        "slopes"     : (
             Sweep.slopes(tree)
                  .round(DIGITS)
                  .to_dataframe()

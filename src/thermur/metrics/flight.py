@@ -4,11 +4,10 @@ flock per seed, beside each statistic its frames give, which the `flight`,
 `frames`, `statistics`, and `sweep` steps and `thermur fly` read.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from diffrax         import AbstractPath, ControlTerm, Euler, MultiTerm, ODETerm, VirtualBrownianTree
 from emcee.autocorr  import auto_window, function_1d
 from equinox         import Module, field, tree_at
-from itertools       import combinations
 from jax             import Array, jit, lax, tree, vmap
 from jax.numpy       import cross, where
 from jax.random      import fold_in, key as seeded, split
@@ -29,7 +28,6 @@ from numpy           import (
     diff,
     divide,
     einsum,
-    empty,
     exp,
     fft,
     finfo,
@@ -45,24 +43,26 @@ from numpy           import (
     linspace,
     log,
     maximum,
+    minimum,
     nan,
     ndarray,
     newaxis,
     ones,
     pi,
+    repeat,
     sign,
     sort,
     sqrt,
     stack,
     take_along_axis,
-    unique,
+    where as np_where,
     zeros
 )
 from numpy.random           import Generator, default_rng
 from scipy.ndimage          import uniform_filter1d
 from scipy.signal           import find_peaks, peak_widths
 from scipy.sparse.csgraph   import connected_components
-from scipy.spatial          import ConvexHull, Delaunay, KDTree
+from scipy.spatial          import ConvexHull, Delaunay, KDTree, QhullError
 from scipy.spatial.distance import pdist
 from scipy.stats            import linregress
 from typing                 import Self
@@ -352,6 +352,24 @@ class Flight(Module):
         return asarray(self.settled.polarization).mean(1)
 
     @property
+    def ranked(self) -> dict[str, tuple[tuple[str, str], ndarray]]:
+        """
+        Names each rank's two readings for both statistics tables, with the
+        same group, border and frame of motion for the flock and null.
+        """
+        return {
+            name: (("seed", "rank"), value)
+            for name, value in zip(
+                (
+                    "neighbor_anisotropy", "neighbor_cosine_sq",
+                    "uniform_anisotropy", "uniform_cosine_sq"
+                ),
+                self.anisotropy(uniform=None),
+                strict = True
+            )
+        }
+
+    @property
     def reach_m(self) -> float:
         """
         Triples `spacing_m`, the hop under which two drones fly in one group
@@ -498,7 +516,6 @@ class Flight(Module):
         the launch's `spacing_m`, so flights launched at different spacings
         share their bins.
         """
-        groups = self.settled_groups()
         return Dataset(
             {
                 "alignment_by_distance" : (
@@ -506,20 +523,7 @@ class Flight(Module):
                     self.alignment_by_distance
                 ),
                 "alignment_by_rank"     : (("seed", "rank"), self.alignment_by_rank),
-                **{
-                    name: (("seed", "rank"), value)
-                    for name, value in zip(
-                        (
-                            "neighbor_anisotropy", "neighbor_cosine_sq",
-                            "uniform_anisotropy", "uniform_cosine_sq"
-                        ),
-                        (
-                            *self.anisotropy(groups=groups),
-                            *self.anisotropy(groups=groups, uniform=True)
-                        ),
-                        strict = True
-                    )
-                },
+                **self.ranked,
                 **{
                     name: ("seed", getattr(self, name))
                     for name in (
@@ -548,10 +552,12 @@ class Flight(Module):
         """
         Lays out the statistics a flight through still air is set beside the
         starling and drone norms with, by seed, beside the speed correlation
-        by the share of the flock's extent.
+        by the share of the flock's extent and the neighbors' anisotropy
+        by rank, read on the flock and on points drawn uniformly inside
+        its α-shape.
         """
         return self.speed_correlation.assign(
-            {
+            self.ranked | {
                 name: ("seed", getattr(self, name))
                 for name in (
                     "aspect_ratio", "autocorrelation_s", "border_density", "connected",
@@ -559,7 +565,7 @@ class Flight(Module):
                     "rearrangement_s", "spacing_m", "wave_speed_m_s"
                 )
             }
-        )
+        ).assign_coords(rank=arange(1, self.plan.neighbors + 1))
 
     @property
     def turn_rate_per_s(self) -> ndarray:
@@ -617,53 +623,6 @@ class Flight(Module):
             ).T
         )
 
-    def anisotropy(
-        self,
-        groups  : list[list[tuple[ndarray, ndarray]]] | None = None,
-        uniform : bool = False
-    ) -> tuple[ndarray, ndarray]:
-        """
-        Reads how each rank's neighbors sit about the flock's motion over
-        the largest group of each settled frame, counting a neighbor only
-        where it sits nearer the drone than the group's convex hull and
-        pooling the matrix of neighbor directions, in the frame moving with
-        the flock, over the frames of a seed, as the starling study defines
-        it, and skipping a frame whose largest group holds no more drones
-        than a drone has neighbors.
-
-        Args:
-            groups:  The groups `settled_groups` reads, which a caller
-                     reading both a group and its uniform null passes in to
-                     group each frame once.
-            uniform: Whether to read points drawn uniformly inside the
-                     convex hull of each group in its place.
-
-        Returns:
-            The squared projection of the group's mean velocity on the
-            eigenvector of the pooled matrix's smallest eigenvalue, and the
-            mean squared cosine between a neighbor's direction and that
-            velocity, each `(n_seeds, n_neighbors)`, `nan` for a seed with
-            no frame to read and for a rank no neighbor counts at.
-        """
-        plan  = self.plan
-        reads = []
-        for seed, found in enumerate(groups or self.settled_groups()):
-            draws  = default_rng([plan.seed, seed])
-            clouds = [
-                uniform_in_hull(cloud, draws) if uniform else cloud
-                for cloud, _ in found
-            ]
-            reads.append(
-                pooled(
-                    frames  = [directions(cloud, plan.neighbors) for cloud in clouds],
-                    masks   = [nearer(cloud, plan.neighbors) for cloud in clouds],
-                    motions = asarray(unit(asarray([motion for _, motion in found])))
-                )
-                if clouds else (full(plan.neighbors, nan),) * 2
-            )
-
-        return tuple(stack(part) for part in zip(*reads, strict=True))
-
     @property
     def wave_speed_m_s(self) -> ndarray:
         """
@@ -688,6 +647,46 @@ class Flight(Module):
                 )
             ]
         )
+
+    def anisotropy(self, uniform: bool | None = False) -> tuple[ndarray, ...]:
+        """
+        Pools the neighbors' directions in axes moving with the largest
+        group at each settled frame `Plan.shape_frames` picks, counting a
+        neighbor only where it sits nearer than the group's α-shape border.
+
+        Args:
+            uniform: Whether to read uniform points inside that border in
+                     place of the group. With `None`, read both in one pass.
+
+        Returns:
+            The squared projection of the motion on the eigenvector of the
+            smallest eigenvalue and the mean squared cosine with the motion,
+            each `(n_seeds, n_neighbors)`, the flock first when reading both,
+            with `nan` at a rank no frame counts a neighbor at.
+        """
+        modes = (False, True) if uniform is None else (uniform,)
+        reads = []
+        for seed, found in enumerate(self.settled_groups()):
+            draws             = default_rng([self.plan.seed, seed])
+            projected, cosine = pooled(
+                samples = (
+                    ranked_frame(
+                        cloud   = cloud,
+                        count   = self.plan.neighbors,
+                        draws   = draws,
+                        modes   = modes,
+                        motion  = motion,
+                        reach_m = self.reach_m
+                    )
+                    for cloud, motion in found
+                ),
+                shape = (len(modes), self.plan.neighbors)
+            )
+            reads.append(
+                stack([projected, cosine], axis=1).reshape(-1, self.plan.neighbors)
+            )
+
+        return tuple(stack(reads, axis=1))
 
     def drifts(self, air: Air, composite: Composite) -> Array:
         """
@@ -836,49 +835,34 @@ class Flight(Module):
             coords = {"model": list(drifts)}
         )
 
-    def settled_groups(self) -> list[list[tuple[ndarray, ndarray]]]:
+    def settled_groups(self) -> Iterator[list[tuple[ndarray, ndarray]]]:
         """
         Reads, for each seed, the positions and the mean velocity of the
-        largest group of each settled frame, skipping a frame whose largest
-        group holds no more drones than a drone has neighbors.
+        largest group of each frame `Plan.shape_frames` picks, skipping
+        a frame whose largest group holds no more drones than a drone has
+        neighbors.
         """
         plan       = self.plan
         positions  = asarray(self.frames.positions)
         velocities = asarray(self.frames.velocities)
-        groups     = []
         for seed in range(plan.seeds):
             found = []
-            for frame in range(plan.framed(plan.settled_s), plan.frames):
+            for frame in plan.shape_frames:
                 cloud  = positions[seed, frame]
-                labels = self.grouped(cloud)
+                labels = grouped(cloud, self.reach_m)
                 inside = labels == bincount(labels).argmax()
                 if inside.sum() > plan.neighbors:
                     found.append(
                         (cloud[inside], velocities[seed, frame][inside].mean(0))
                     )
 
-            groups.append(found)
-
-        return groups
-
-
-def directions(cloud: ndarray, count: int) -> ndarray:
-    """
-    Points a unit vector from each drone of `cloud` to each of its `count`
-    nearest neighbors, `(n_drones, count, 3)`.
-    """
-    return asarray(unit(cloud[nearest(count, cloud)] - cloud[:, newaxis]))
+            yield found
 
 
 def alpha_shape(cloud: ndarray, reach_m: float) -> tuple[ndarray, ndarray, float]:
     """
-    Builds the α-shape of `cloud` at `reach_m`, the tetrahedra of its
-    `Delaunay` triangulation whose circumscribed sphere is narrower than
-    `reach_m`. A flat tetrahedron, which the triangulation lays across
-    points sharing one sphere and whose volume falls within the precision of
-    `cloud` of the product of its edges, takes the circle through its first
-    three corners in place of a sphere, unbounded where those corners share
-    a line.
+    Builds the α-shape of `cloud` at `reach_m` from the tetrahedra
+    `alpha_simplices` keeps.
 
     Returns:
         Whether each drone sits on a triangle exactly one kept tetrahedron
@@ -887,7 +871,36 @@ def alpha_shape(cloud: ndarray, reach_m: float) -> tuple[ndarray, ndarray, float
         tetrahedron reaches counts as neither, and the shape's volume, in
         cubic meters.
     """
-    simplices = Delaunay(cloud).simplices
+    cells, faces, volumes = alpha_simplices(cloud, reach_m)
+    border                = isin(arange(len(cloud)), faces)
+    return border, isin(arange(len(cloud)), cells) & ~border, float(volumes.sum())
+
+
+def alpha_simplices(
+    cloud   : ndarray,
+    reach_m : float
+) -> tuple[ndarray, ndarray, ndarray]:
+    """
+    Triangulates `cloud` and marks the tetrahedra of the α-shape at
+    `reach_m`, those whose circumscribed sphere is narrower than `reach_m`,
+    a flat tetrahedron, which the triangulation lays across points sharing
+    one sphere and whose volume falls within the precision of `cloud` of the
+    product of its edges, taking the circle through its first three corners
+    in place of a sphere, unbounded where those corners share a line.
+
+    Returns:
+        Each retained tetrahedron and each exposed face by corner index,
+        and each retained tetrahedron's volume, in cubic meters.
+    """
+    cloud = asarray(cloud)
+    try:
+        triangulation = Delaunay(cloud)
+    except QhullError:
+        if linalg.matrix_rank(cloud - cloud[0]) == 3:
+            raise
+        return zeros((0, 4), int), zeros((0, 3), int), zeros(0)
+
+    simplices = triangulation.simplices
     corners   = cloud[simplices]
     edges     = corners[:, 1:] - corners[:, :1]
     volumes   = abs(linalg.det(edges)) / 6
@@ -910,18 +923,28 @@ def alpha_shape(cloud: ndarray, reach_m: float) -> tuple[ndarray, ndarray, float
         out   = full(len(flat), inf),
         where = across > 0
     )
-    held  = radii < reach_m
-    faces = sort(
-        simplices[held][:, list(combinations(range(4), 3))].reshape(-1, 3),
-        axis = 1
-    )
-    found, counts = unique(faces, axis=0, return_counts=True)
-    border        = isin(arange(len(cloud)), found[counts == 1])
-    return (
-        border,
-        isin(arange(len(cloud)), simplices[held]) & ~border,
-        float(volumes[held].sum())
-    )
+    held          = radii < reach_m
+    adjacent      = triangulation.neighbors[held]
+    cells         = simplices[held]
+    row, opposite = ((adjacent < 0) | ~held[adjacent]).nonzero()
+    faces         = cells[row][arange(4) != opposite[:, newaxis]].reshape(-1, 3)
+    return cells, faces, volumes[held]
+
+
+def clearance(points: ndarray, triangles: ndarray) -> ndarray:
+    """
+    Reads the distance from each point to its triangle, perpendicular over
+    the face and to the nearest segment elsewhere.
+    """
+    edges   = triangles[:, [1, 2, 0]] - triangles
+    offsets = points[:, newaxis] - triangles
+    normal  = linalg.cross(edges[:, 0], edges[:, 1])
+    normal /= maximum(linalg.norm(normal, axis=-1, keepdims=True), finfo(float).tiny)
+    over    = (einsum("ijk,ik->ij", linalg.cross(edges, offsets), normal) >= 0).all(1)
+    lengths = einsum("ijk,ijk->ij", edges, edges)
+    along   = clip(einsum("ijk,ijk->ij", edges, offsets) / lengths, 0, 1)
+    nearest_edge = linalg.norm(offsets - along[..., newaxis] * edges, axis=-1).min(1)
+    return np_where(over, abs(einsum("ij,ij->i", offsets[:, 0], normal)), nearest_edge)
 
 
 def correlated(
@@ -1053,6 +1076,17 @@ def crossed(
 
     reached = (arange(1, turned.size + 1) * volume / held.sum()) ** (1 / 3)
     return float(linregress(turned, reached).slope)
+
+
+def directions(cloud: ndarray, count: int) -> tuple[ndarray, ndarray]:
+    """
+    Reads each drone's `count` nearest neighbors once, returning the unit
+    vectors toward them and their distances in meters.
+    """
+    points  = asarray(cloud, dtype=float)
+    offsets = points[nearest(count, points)] - points[:, newaxis]
+    lengths = linalg.norm(offsets, axis=-1)
+    return offsets / maximum(lengths[..., newaxis], finfo(float).tiny), lengths
 
 
 def first_zero(curve: ndarray) -> int:
@@ -1200,60 +1234,29 @@ def moving(motion: ndarray) -> ndarray:
     return stack([motion, sideways, np_cross(motion, sideways)])
 
 
-def nearer(cloud: ndarray, count: int) -> ndarray:
+def nearer(distances: ndarray, points: ndarray, surface: ndarray) -> ndarray:
     """
-    Marks which of each drone's `count` nearest neighbors sit nearer to it
-    than the convex hull of `cloud` does, `(n_drones, count)`.
+    Marks the neighbors strictly nearer than the α-shape border. A triangle
+    can come within the farthest neighbor only if its center is within that
+    distance plus the triangle's radius. Check those faces alone.
     """
-    facets = ConvexHull(cloud).equations
-    return (
-        linalg.norm(cloud[nearest(count, cloud)] - cloud[:, newaxis], axis=-1)
-        < -(cloud @ facets[:, :3].T + facets[:, 3]).max(1)[:, newaxis]
+    centers    = surface.mean(1)
+    radii      = linalg.norm(surface - centers[:, newaxis], axis=-1).max(1)
+    candidates = KDTree(centers).query_ball_point(
+        points,
+        distances[:, -1] + radii.max()
     )
+    rows     = repeat(arange(len(points)), [len(found) for found in candidates])
+    boundary = full(len(points), inf)
+    if rows.size:
+        faces = concatenate(candidates).astype(int)
+        close = linalg.norm(points[rows] - centers[faces], axis=-1) <= (
+            distances[rows, -1] + radii[faces]
+        )
+        rows = rows[close]
+        minimum.at(boundary, rows, clearance(points[rows], surface[faces[close]]))
 
-
-def pooled(
-    frames  : list[ndarray],
-    masks   : list[ndarray],
-    motions : ndarray
-) -> tuple[ndarray, ndarray]:
-    """
-    Reads the neighbors' anisotropy from the matrix of their directions
-    pooled over frames, `<u u^T>` at each rank, whose eigenvalues lie within
-    a few percent of each other, so one frame's eigenvector is near random,
-    each frame's directions taken in the axes moving with its motion.
-
-    Args:
-        frames: Each frame's neighbor directions, `(n_drones, n_neighbors,
-                3)`.
-        masks: Whether each frame's neighbor counts, `(n_drones,
-               n_neighbors)`.
-        motions: The unit vector along each frame's motion, `(n_frames, 3)`.
-
-    Returns:
-        The squared projection of the motion on the eigenvector of the
-        pooled matrix's smallest eigenvalue, and the mean squared cosine
-        between a neighbor's direction and the motion, each `(n_neighbors,)`,
-        `nan` at a rank no frame counts a neighbor at.
-    """
-    moved = [
-        einsum("ird,ed->ire", found, moving(motion))
-        for found, motion in zip(frames, motions, strict=True)
-    ]
-    counts = sum(mask.sum(0) for mask in masks)
-    safe   = maximum(counts, 1)
-    matrix = sum(
-        einsum("ir,ire,irf->ref", mask, turned, turned)
-        for mask, turned in zip(masks, moved, strict=True)
-    ) / safe[:, newaxis, newaxis]
-    cosine = sum(
-        (mask * turned[..., 0] ** 2).sum(0)
-        for mask, turned in zip(masks, moved, strict=True)
-    ) / safe
-    unread     = counts == 0
-    anisotropy = linalg.eigh(matrix)[1][:, 0, 0] ** 2
-    anisotropy[unread] = cosine[unread] = nan
-    return anisotropy, cosine
+    return distances < boundary[:, newaxis]
 
 
 def opened(composite: Composite, key: Array, plan: Plan) -> tuple[Flock, Inbox, Flock]:
@@ -1267,6 +1270,83 @@ def opened(composite: Composite, key: Array, plan: Plan) -> tuple[Flock, Inbox, 
         round(composite.heading.lag_s / plan.step_s),
         plan.step_s
     )
+
+
+def pooled(
+    samples : Iterable[tuple[ndarray, ndarray, ndarray]],
+    shape   : tuple[int, ...]
+) -> tuple[ndarray, ndarray]:
+    """
+    Pools the neighbor direction matrices in axes moving with each frame.
+    The first diagonal entry is the mean squared cosine with the motion.
+
+    Args:
+        samples: Each frame's directions, counted ranks and mean velocity.
+        shape: The shape of the counts, one per mode and rank.
+
+    Returns:
+        The squared projection of the motion on the eigenvector of the
+        smallest eigenvalue, and the mean squared cosine, with `nan` at
+        any rank no frame counts.
+    """
+    counts = zeros(shape, int)
+    matrix = zeros((*shape, 3, 3))
+    for vectors, mask, motion in samples:
+        speed = linalg.norm(motion)
+        if not speed:
+            continue
+        turned  = einsum("...ird,ed->...ire", vectors, moving(asarray(motion) / speed))
+        counts += mask.sum(-2)
+        matrix += einsum("...ir,...ire,...irf->...ref", mask, turned, turned)
+
+    matrix    /= maximum(counts, 1)[..., newaxis, newaxis]
+    cosine     = matrix[..., 0, 0]
+    anisotropy = linalg.eigh(matrix)[1][..., 0, 0] ** 2
+    anisotropy[counts == 0] = cosine[counts == 0] = nan
+    return anisotropy, cosine
+
+
+def ranked_frame(
+    cloud   : ndarray,
+    count   : int,
+    draws   : Generator,
+    modes   : tuple[bool, ...],
+    motion  : ndarray,
+    reach_m : float
+) -> tuple[ndarray, ndarray, ndarray]:
+    """
+    Reads each rank's directions and border mask on the group and its
+    uniform null, triangulating the group once for both. Points outside
+    every kept tetrahedron and those on the border contribute no ranks.
+    """
+    cells, faces, volumes = alpha_simplices(cloud, reach_m)
+    surface               = asarray(cloud, dtype=float)[faces]
+    frames, masks         = [], []
+    for uniform in modes:
+        if uniform:
+            points = uniform_in_shape(
+                cells   = cells,
+                cloud   = cloud,
+                draws   = draws,
+                volumes = volumes
+            )
+            inside = ones(len(cloud), bool)
+        else:
+            points = cloud
+            inside = isin(arange(len(cloud)), cells) & ~isin(arange(len(cloud)), faces)
+
+        vectors, distances = directions(points, count)
+        mask               = zeros(distances.shape, bool)
+        if inside.any() and volumes.sum() > 0:
+            mask[inside] = nearer(
+                points    = asarray(points[inside], dtype=float),
+                distances = distances[inside],
+                surface   = surface
+            )
+        frames.append(vectors)
+        masks.append(mask)
+
+    return stack(frames), stack(masks), motion
 
 
 def ratio_on_border(cloud: ndarray, reach_m: float, spacings: ndarray) -> float:
@@ -1391,16 +1471,24 @@ def stepped(
     return composite.excited(held, key, sensed, plan.step_s)
 
 
-def uniform_in_hull(cloud: ndarray, draws: Generator) -> ndarray:
+def uniform_in_shape(
+    cells   : ndarray,
+    cloud   : ndarray,
+    draws   : Generator,
+    volumes : ndarray
+) -> ndarray:
     """
-    Draws as many points as `cloud` holds, uniformly inside its convex
-    hull, keeping the points of a box about the cloud that every facet's
-    half-space holds.
+    Draws one point per drone inside the group's α-shape. Each tetrahedron
+    draws in proportion to its volume, each point uniformly by barycentric
+    weights. An empty shape leaves the cloud in place with no counted ranks.
     """
-    facets = ConvexHull(cloud).equations
-    drawn  = empty((0, 3))
-    while len(drawn) < len(cloud):
-        box   = draws.uniform(cloud.min(0), cloud.max(0), cloud.shape)
-        drawn = concatenate([drawn, box[(box @ facets[:, :3].T + facets[:, 3] <= 0).all(1)]])
+    if not volumes.sum():
+        return cloud
 
-    return drawn[: len(cloud)]
+    weights = asarray(volumes, dtype=float)
+    drawn   = draws.choice(len(cells), size=len(cloud), p=weights / weights.sum())
+    return einsum(
+        "ij,ijk->ik",
+        draws.dirichlet(ones(4), size=len(cloud)),
+        asarray(cloud)[cells[drawn]]
+    )
