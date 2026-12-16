@@ -33,6 +33,6 @@
     "overrides"       : {
         "fflate"    : "0.8.3",
         "glob"      : "14.0.6",
-        "minimatch" : "11.0.8"
+        "minimatch" : "11.0.10"
     }
 }

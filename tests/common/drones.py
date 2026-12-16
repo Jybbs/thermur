@@ -129,6 +129,7 @@ def viewed(
             "offsets"    : spots,
             "position"   : array(Plan().center_m),
             "spin"       : zeros(3),
+            "spins"      : zeros((len(offsets), 3)),
             "velocity"   : own,
             "weights"    : ones(len(offsets)),
             **fields

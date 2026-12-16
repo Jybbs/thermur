@@ -431,12 +431,12 @@ mise doctor project
 
 ### Tasks
 
-Each operation runs as a mise task, and the tasks that run the formatter and pytest run them at the versions `uv.lock` holds rather than any copy the machine already carries:
+Each operation runs as a mise task, and the tasks that run the formatter and pytest run them at the versions `uv.lock` holds rather than any copy the machine already carries. A test or check task that declares its `sources` skips its run while no file it reads has changed since its last pass, and `mise run --force <task>` runs it anyway:
 
 | **Task** | **What It Does** |
 |---|---|
-| `mise test` | Runs the test suite through pytest on every core, passing any further arguments to it, so `--numprocesses=0` runs it on one process and `--share=<index>/<count>` runs one share of the suite split by test across several machines |
-| `mise affected` | Runs the tests [pytest-testmon](https://testmon.org/) selects for the changes since the merge base with `main`, each test counted as reading the Python it ran and every tracked text file with an extension it opened, tracing no child process a test starts, or the whole suite where `uv.lock`, `pyproject.toml`, or a file under `.mise` changed or a file other than Python was added or renamed, passing any further arguments to pytest |
+| `mise test` | Runs the test suite through pytest on every core, passing any further arguments to it, so `--numprocesses=0` runs it on one process, `--collect-only` lists the tests on one process and exits 0, which `mise run --force py:test -- --collect-only` repeats where no file the suite reads has changed, and `--share=<index>/<count>` runs one share of the suite split by test across several machines |
+| `mise affected` | Runs the tests [pytest-testmon](https://testmon.org/) selects for the changes since the merge base with `main`'s upstream, or `main` where it tracks none, each test counted as reading the Python it ran and every tracked text file with an extension it opened, tracing no child process a test starts, or the whole suite where `uv.lock`, `pyproject.toml`, or a file under `.mise` changed or a file other than Python was added or renamed, passing any further arguments to pytest |
 | `mise coverage` | Runs the suite under coverage, writes the HTML report under `.cache/coverage/html`, and prints the report for each file, failing below 95% on the total every worker measured |
 | `mise check` | Reports every rewrite and lint finding [*Prose*](https://prose.fyi) makes over `.mise/tasks`, `src`, and `tests` |
 | `mise format` | Rewrites the Python source to *Prose*'s style |
@@ -444,7 +444,7 @@ Each operation runs as a mise task, and the tasks that run the formatter and pyt
 | `mise ci` | Runs `mise doctor project`, then every task a row of the pull-request workflows runs, the way the rows run them, finishing every one even where one fails |
 | `mise labels` | Creates or updates every label `.github/labels.toml` declares on GitHub after a prompt, then lists each live label it omits |
 | `mise rulesets` | Applies the rulesets under `.github/rulesets/` and every setting `.github/settings.toml` declares to GitHub after a prompt, beside the description, the homepage, and the topics `pyproject.toml` declares, and lists each live ruleset no file names |
-| `mise lockfile` | Verifies `uv.lock`, the lockfile beside each task script declaring its own dependencies, `.mise/mise.lock`, and `docs/bun.lock` against their manifests, and that the lock holds every pinned tool for the running platform and every platform it records |
+| `mise lockfile` | Verifies `uv.lock`, the lockfile beside each task script declaring its own dependencies, `.mise/mise.lock`, and `docs/bun.lock` against their manifests, that the lock holds every pinned tool for the running platform and every platform it records, and that `mise ls-remote` lists each version `.mise/config.toml` pins as a release older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
 | `mise relock` | Re-resolves every lockfile after its manifest changes, to releases older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
 | `mise scan` | Holds every package `uv.lock`, the lockfile beside each task script, and `docs/bun.lock` resolve to the published advisories through `uv audit` and `bun audit`, setting aside each `AUDIT_IGNORE` id no release fixes yet |
 | `mise lift` | Prints one table of every pin lagging its newest release across mise, uv, Bun, the actions the workflows pin, the runner image every job runs on, and the wrangler release `🐦‍⬛ Pages` deploys through, counting for mise, uv, Bun, and the actions only a release older than the window `exclude-newer` declares in `[tool.uv]`, then tries the lift through `mise ci` in a scratch clone under `--try` and writes it under `--write`, leaving each pin a `--hold` names where it stands for that run, and each pin `[tool.thermur.holds]` in `pyproject.toml` records there on every run, its reason printed beside it |
@@ -455,14 +455,14 @@ Each operation runs as a mise task, and the tasks that run the formatter and pyt
 | `mise render` | Writes the identity the docs site reads out of the declaration in `src/thermur/identity/`, and into each Markdown page the table or list of each region out of the record that region is written from, and the footnote definition of every study it cites out of `docs/pages/references.bib` |
 | `mise measure` | Writes the means and standard errors the docs site's charts of the interaction rules draw, out of the coupling and heading trials of the run under `data/runs/` it is given |
 | `mise cite` | Prints the footnote definition of each study whose key it is given, out of `docs/pages/references.bib`, for pasting into an issue, a pull request, or a comment |
-| `mise press` | Builds the docs site into `docs/.vitepress/dist`, failing on a link between pages that leads nowhere |
+| `mise press` | Builds the docs site into `docs/.vitepress/dist`, failing on a link between pages that leads nowhere, and skipping the build while no file it reads has changed |
 | `mise serve` | Serves the docs site, reloading a page as it is edited |
-| `mise links` | Checks every link, asset, and heading fragment in the built site, the README, and the contributor guide offline through lychee |
+| `mise links` | Checks every link, asset, and heading fragment in the built site, the README, and the contributor guide offline, holding each guide's fragments to the headings GitHub writes |
 | `mise lint` | Lints the site's TypeScript through Oxlint |
 | `mise typecheck` | Type-checks the site's TypeScript through `tsc` |
 | `mise cruft` | Reports every unused file, export, and dependency in the site, and every import cycle, through knip |
 | `mise run site:test` | Runs the site's Vitest suite, passing any further arguments to it |
-| `mise run site:affected` | Runs the site's tests that the changes since the merge base with `main` reach, through Vitest's `--changed`, counting each file a test names through `import.meta.glob`, or the whole suite where a lockfile, a `package.json`, a file under `.mise`, or the Vitest configuration or a module it imports changed, or a file other than Python was deleted or renamed, passing any further arguments to Vitest |
+| `mise run site:affected` | Runs the site's tests that the changes since the merge base with `main`'s upstream, or `main` where it tracks none, reach, through Vitest's `--changed`, counting each file a test names through `import.meta.glob`, or the whole suite where a lockfile, a `package.json`, a file under `.mise`, or the Vitest configuration or a module it imports changed, or a file other than Python was deleted or renamed, passing any further arguments to Vitest |
 | `mise run site:coverage` | Runs the site's suite under coverage, failing below 95% on statements, branches, functions, or lines |
 
 [`.github/CONTRIBUTING.md`](CONTRIBUTING.md) takes a contributor from a clone to a merged pull request, then sets out the code's style, the checks each pull request runs, and the labels each issue and pull request takes.
