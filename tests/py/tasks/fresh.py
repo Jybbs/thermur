@@ -17,7 +17,7 @@ from tomllib          import loads as from_toml
 MISE  = which("mise")
 CHECK = (
     ".mise/tasks/py/format", "pyproject.toml", "src/flock.py",
-    "tests/flock.py", "uv.lock"
+    "tests/py/flock.py", "uv.lock"
 )
 LINKS = (
     ".github/CONTRIBUTING.md", ".github/README.md", ".mise/config.toml",
@@ -85,12 +85,14 @@ def scratch(
     keeping each file's mode, trusts the copy as `trusted` does, and puts
     a stand-in that exits `0` on the path for each program the tasks start,
     a `bun` that writes `node_modules` where it runs, and one for each tool
-    under `docs/node_modules/.bin`.
+    under `docs/node_modules/.bin`. Creates the `tests` folder where
+    `site:install` links the site's packages even for `site:links`.
 
     Returns:
         The root of the copy.
     """
     (tmp_path / ".mise").mkdir()
+    (tmp_path / "tests").mkdir()
     for path in (".mise/config.toml", ".mise/tasks"):
         (pytestconfig.rootpath / path).copy(tmp_path / path, preserve_metadata=True)
 

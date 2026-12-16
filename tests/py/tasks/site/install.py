@@ -2,7 +2,7 @@
 Pins that the install runs Bun under the frozen lockfile, prunes, and links
 `tests/node_modules` to the site's packages, skipping all three while
 `docs/package.json` and `docs/bun.lock` are unchanged and
-`docs/node_modules/.installed` exists.
+`tests/node_modules/.installed` reaches the site's marker.
 """
 
 from collections.abc  import Callable
@@ -82,6 +82,45 @@ def test_a_second_install_leaves_the_link_as_it_stands(site: Path):
     install(site)
 
     assert not (site / "node_modules/node_modules").exists()
+
+
+@mark.usefixtures("bun")
+def test_the_install_restores_a_missing_link_despite_the_marker(site: Path):
+    """
+    Asserts that an install restores the suites' link even while the
+    site's installed packages and their marker remain in place.
+    """
+    install(site)
+    link = site.parent / "tests/node_modules"
+    link.unlink()
+    install(site)
+
+    assert link.samefile(site / "node_modules")
+
+
+@mark.parametrize("folder", [False, True])
+def test_the_install_preserves_a_file_or_folder_in_place_of_the_link(
+    bun    : StandIn,
+    folder : bool,
+    site   : Path
+):
+    """
+    Asserts that an install stops before running Bun if a file or
+    directory would be overwritten or receive a nested link.
+    """
+    path = site.parent / "tests/node_modules"
+    if folder:
+        path.mkdir()
+    else:
+        path.touch()
+
+    assert install(site, check=False).returncode
+    assert not bun.commands
+    assert not path.is_symlink()
+    if folder:
+        assert not list(path.iterdir())
+    else:
+        assert path.is_file()
 
 
 def test_the_install_installs_from_the_lockfile_and_prunes(bun: StandIn, site: Path):

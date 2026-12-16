@@ -6,8 +6,8 @@ import { lone } from '../../common/sheets.ts'
  * The text of every sheet under the theme's styles and the kit's, by its path.
  */
 const SHEETS = {
-  ...import.meta.glob<string>('../../../theme/styles/**/*.css', { eager: true, import: 'default', query: '?raw' }),
-  ...import.meta.glob<string>('../../../../kit/src/styles/*.css', { eager: true, import: 'default', query: '?raw' })
+  ...import.meta.glob<string>('../../../../docs/.vitepress/theme/styles/**/*.css', { eager: true, import: 'default', query: '?raw' }),
+  ...import.meta.glob<string>('../../../../docs/kit/src/styles/*.css', { eager: true, import: 'default', query: '?raw' })
 }
 
 /**

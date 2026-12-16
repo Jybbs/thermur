@@ -14,7 +14,7 @@ vi.mock('vitepress', () => ({ withBase: (to: string) => `/base${to}` }))
  * Each module of the site, by its path under the site's own folder, as text.
  */
 const MODULES = import.meta.glob<string>('./{lib,theme}/**/*.ts', {
-  base   : '../../../',
+  base   : '../../../../docs/.vitepress/',
   eager  : true,
   import : 'default',
   query  : '?raw'
@@ -26,7 +26,7 @@ const SAMPLED = ['./lib/rendered/crop.json']
 /**
  * Each module of the theme as it loads, by the path `MODULES` files it under.
  */
-const WIDGETS = import.meta.glob<{ default: Component }>('./theme/**/*.ts', { base: '../../../' })
+const WIDGETS = import.meta.glob<{ default: Component }>('./theme/**/*.ts', { base: '../../../../docs/.vitepress/' })
 
 /**
  * Lists the module at `file` beside every module it imports or exports from,

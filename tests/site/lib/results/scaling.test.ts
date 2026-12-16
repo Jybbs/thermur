@@ -104,6 +104,6 @@ describe('a figure of a statistic by flock size', () => {
 describe('the figures The Flock in Still Air embeds', () => {
   it.for(Object.keys(scaling.FIGURES))('writes %s by size', async name => {
     await expect(scaling.scaling(scaling.FIGURES[name]!, 'light'))
-      .toMatchFileSnapshot(`../../../../pages/figures/${name}_by_size.svg`)
+      .toMatchFileSnapshot(`../../../../docs/pages/figures/${name}_by_size.svg`)
   })
 })
