@@ -67,7 +67,9 @@ Starlings have fewer near neighbors along the direction of flight than across it
 
 For each seed, *Thermur* takes the largest group at each settled frame one second apart. A drone counts at a rank only if its neighbor lies closer than the nearest face of the group's α-shape. In axes moving with the group, each counted direction contributes the outer product of its unit vector with itself. The factor is the squared projection of the direction of flight onto the eigenvector of the smallest eigenvalue of the pooled matrix. The uniform null draws the same number of points inside the same border and applies the same distance test.
 
-Each reading gives the mean and its standard error, with the number of contributing seeds in parentheses. An unread rank has no contributing seeds. The first crossing interpolates between consecutive ranks where the mean falls to a third, before rounding. A missing crossing can mean that the first rank already lies at or below a third, that a rank is unread, or that the mean stays above a third. A mean above a third alone gives no test of significance against the uniform null.
+Each reading gives the mean and its standard error, with the number of contributing seeds in parentheses. With only one seed the standard error is unavailable. An unread rank has no contributing seeds. The first crossing interpolates between consecutive ranks where the mean falls to a third, before rounding. A missing crossing can mean that the first rank already lies at or below a third, that a rank is unread, or that the mean stays above a third. A mean above a third alone gives no test of significance against the uniform null.
+
+After `thermur fly sweep`, `mise measure <run>` writes the rank readings from that run and `mise render` updates this section.
 
 <!-- anisotropy -->
 

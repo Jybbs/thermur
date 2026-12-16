@@ -48,8 +48,8 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
         mean starts at or under a third, a preceding rank is missing,
         or it never falls to a third. A sweep saved before these readings
         has no entry. Each rank carries its count of contributing seeds,
-        and `above` records whether the first mean exceeds a third before
-        rounding.
+        an error only where at least two seeds contributed, and `above`
+        records whether the first mean exceeds a third before rounding.
     """
     third = 1 / 3
     found = {}
@@ -60,7 +60,9 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
         found[str(size)] = {}
         for kind in ("neighbor", "uniform"):
             values  = table[f"{kind}_anisotropy"]
+            counts  = values.count("seed")
             summary = summarized(values)
+            errors  = summary["error"].where(counts >= 2)
             means   = summary["mean"].values
             under   = flatnonzero(means <= third)
             rank    = None
@@ -71,12 +73,12 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
                     DIGITS
                 )
             found[str(size)][kind] = {
-                "error" : [nullable(float(value)) for value in summary["error"].round(
+                "error" : [nullable(float(value)) for value in errors.round(
                     DIGITS
                 ).values],
                 "mean"  : [nullable(float(value)) for value in means.round(DIGITS)],
                 "rank"  : rank,
-                "seeds" : values.count("seed").values.tolist(),
+                "seeds" : counts.values.tolist(),
                 "above" : bool(means[0] > third) if isfinite(means[0]) else None
             }
 

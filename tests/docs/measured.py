@@ -38,6 +38,25 @@ def test_a_crossing_reads_the_means_before_rounding():
     assert found["uniform"]["rank"] is None
 
 
+def test_a_single_seed_contributes_a_mean_without_a_standard_error():
+    """
+    Asserts that a single seed gives a reading without a spread, two
+    identical seeds give zero error, and no seeds give no reading.
+    """
+    data = Dataset(
+        {
+            name: (("seed", "rank"), array([[0.7, 0.5, nan], [0.7, nan, nan]]))
+            for name in ("neighbor_anisotropy", "uniform_anisotropy")
+        },
+        coords = {"rank": [1, 2, 3]}
+    )
+
+    for sample in anisotropic({10: data})["10"].values():
+        assert sample["seeds"] == [2, 1, 0]
+        assert sample["mean"] == [0.7, 0.5, None]
+        assert sample["error"] == [0.0, None, None]
+
+
 def test_no_rank_is_inferred_across_missing_data():
     """
     Asserts that a gap before the crossing leaves the rank unread and that a
