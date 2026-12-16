@@ -76,6 +76,7 @@ def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):
     settings = small()
 
     computed = Graph(checkout=clone, settings=settings).compute(
+        "air",
         "flight",
         "frames",
         "statistics"
@@ -87,7 +88,33 @@ def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):
         computed["frames"].positions,
         computed["flight"].frames.positions
     )
-    assert computed["statistics"].identical(computed["flight"].statistics)
+    summary = computed["statistics"]
+    assert "hottest_k" in str(summary)
+    assert "closest_m" in str(summary)
+    assert summary.drop_vars(["hottest_k", "closest_m"]).identical(
+        computed["flight"].statistics
+    )
+    assert summary[["hottest_k", "closest_m"]].identical(
+        computed["flight"].exposure(computed["air"])
+    )
+
+
+def test_the_fire_sweep_step_computes_the_matched_conditions(monkeypatch: MonkeyPatch):
+    """
+    Asserts that the fire sweep reads the settings and the same composite
+    as the reference flight, and leaves the still-air pilots out.
+    """
+    settings  = small()
+    composite = Composite.from_settings(settings)
+    table     = Dataset()
+    monkeypatch.setattr(
+        Sweep,
+        "approached",
+        replaced := create_autospec(Sweep.approached, return_value=table)
+    )
+
+    assert steps.fire_sweep(composite, "digest", settings) is table
+    replaced.assert_called_once_with(Sweep(), composite, settings)
 
 
 def test_the_sweep_step_flies_the_settings_composite_and_plan(monkeypatch: MonkeyPatch):

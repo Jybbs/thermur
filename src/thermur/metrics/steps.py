@@ -2,7 +2,7 @@
 Declares the flight's Hamilton steps, meaning the reference flight the
 settings describe, its frames and its statistics as saved tables, one step
 per open slot flying the slot's candidates against that reference, and the
-sweep of flock sizes through still air.
+sweeps of flock sizes through still air and speeds of the fire front.
 """
 
 from hamilton.function_modifiers import parameterize, value
@@ -14,6 +14,13 @@ from thermur.metrics.flight     import Flight
 from thermur.metrics.sweep      import Sweep
 from thermur.metrics.trials     import Trial
 from thermur.pipeline.settings  import Settings
+
+
+def fire_sweep(composite: Composite, metrics_digest: str, settings: Settings) -> Dataset:
+    """
+    Compares the same launches with and without the approaching fire.
+    """
+    return Sweep().approached(composite, settings)
 
 
 def flight(
@@ -35,11 +42,11 @@ def frames(flight: Flight, metrics_digest: str) -> Dataset:
     return flight.dataset
 
 
-def statistics(flight: Flight, metrics_digest: str) -> Dataset:
+def statistics(air: Air, flight: Flight, metrics_digest: str) -> Dataset:
     """
     Lays the flight's statistics out as a table.
     """
-    return flight.statistics
+    return flight.exposure(air).merge(flight.statistics)
 
 
 @parameterize(

@@ -35,6 +35,7 @@ from numpy         import (
     pi,
     sin,
     sort,
+    sqrt,
     stack,
     where,
     zeros
@@ -44,6 +45,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import FixtureRequest, MonkeyPatch, fixture, mark, param
 from scipy.signal  import lfilter
 from scipy.spatial import KDTree
+from xarray        import Dataset
 
 from thermur.controller.components import (
     Centered,
@@ -59,6 +61,7 @@ from thermur.controller.components import (
     White
 )
 from thermur.controller.schemas import Composite, Escape, Flock, Inbox, Radio, Thermal, across
+from thermur.environment.air    import Air
 from thermur.environment.plant  import Plant
 from thermur.environment.wrf    import WrfOutput
 from thermur.metrics            import flight as flights
@@ -71,6 +74,7 @@ from thermur.metrics.flight     import (
     integrated,
     kept,
     opened,
+    propagated,
     ratio_on_border,
     response,
     stepped
@@ -168,6 +172,31 @@ class Drawn(White):
         return array([1.0, 0.0, 0.0]) * draw
 
 
+@fixture
+def front() -> Air:
+    """
+    Holds a front one meter east of the origin. Each point warms by
+    10 K each second and the air a meter east starts a kelvin warmer.
+    """
+    return Air.from_dataset(
+        Dataset(
+            {
+                "front"       : ("west_east", [1.0, 0.0]),
+                "temperature" : (
+                    Air.axes,
+                    [[[[273.0, 274.0]]], [[[293.0, 294.0]]]]
+                )
+            },
+            coords = {
+                "Time"        : [0.0, 2.0],
+                "height"      : [0.0],
+                "south_north" : [0.0],
+                "west_east"   : [0.0, 1.0]
+            }
+        )
+    )
+
+
 def gridded(*axes: object) -> ndarray:
     """
     Lays a point at every combination of the three `axes`' values, one row
@@ -219,6 +248,93 @@ def pushed(flock: Flock) -> Array:
         plan      = Plan(drones=len(flock.positions)),
         t         = array(0.0)
     ).commands
+
+
+def test_a_flight_reads_each_extreme_by_seed_at_the_time_of_each_frame(front: Air):
+    """
+    Asserts that one launch at the origin and one on the front read the
+    hottest air of the last frame and their own distances to the front.
+    """
+    positions = zeros((2, short().frames, 12, 3))
+    positions[1, :, :, 0] = 1.0
+    flight = laid(positions, [10.0, 0.0, 0.0])
+
+    exposure = flight.exposure(front)
+
+    assert_allclose(exposure.hottest_k, [293.0, 294.0])
+    assert_allclose(exposure.closest_m, [1.0, 0.0])
+    missing = replace(front, channels=front.channels.at[0].set(1e30))
+    assert isnan(flight.exposure(missing).closest_m).all()
+
+
+def test_a_front_at_the_opposite_corner_keeps_the_rounded_diagonal(front: Air):
+    """
+    Asserts that the grid diagonal stays a measured distance when it
+    rounds upward in single precision.
+    """
+    values = zeros((2, 1, 1, 2, 6), dtype="float32")
+    values[0, 0, 0, 1, 5] = sqrt(40**2 + 200**2)
+    grid = replace(front, channels=array(values), spacing=(1.0, 1.0, 40.0, 40.0))
+    flight = laid([[200.0, 40.0, 0.0]], [10.0, 0.0, 0.0])
+
+    assert_allclose(flight.exposure(grid).closest_m, sqrt(40**2 + 200**2))
+
+
+def test_a_split_counts_once_and_an_alarm_reads_the_radius_over_its_own_frames(
+    front: Air
+):
+    """
+    Asserts that one drone breaking away adds one split. A firing passing
+    over the flock before that split reads the earlier radius alone, and a
+    seed without a firing records no front speed or alarm radius.
+    """
+    positions = zeros((2, short().frames, 3, 3))
+    positions[..., 0] = [0.0, 3.0, 6.0]
+    positions[:, 12:, 2, 0] = 60.0
+    alarms = zeros(positions.shape)
+    alarms[0, arange(3), arange(3), 0] = 2
+    flight = laid(positions, [10.0, 0.0, 0.0])
+    flight = replace(flight, frames=replace(flight.frames, alarms=alarms))
+
+    table = flight.escape_statistics(front, flight.alarmed)
+
+    assert_array_equal(table.splits, [1, 1])
+    assert_array_equal(table.firing_pulses, [1, 0])
+    assert_allclose(table.alarm_radius_m, [sqrt(6), float("nan")])
+    assert_allclose(table.front_speed_m_s, [30.0, float("nan")])
+    assert_allclose(table.front_r2, [1.0, float("nan")])
+
+
+def test_a_front_reads_the_nearest_initiator_and_needs_three_distinct_times():
+    """
+    Asserts that two simultaneous starts at opposite ends give one outward
+    speed even when drones move after the first firing. Two arrival times
+    alone give no fit.
+    """
+    clouds = zeros((3, 4, 3))
+    clouds[0, :, 0] = [0.0, 1.0, 8.0, 10.0]
+    firing = asarray(
+        [
+            [True, False, False, True],
+            [False, True, False, False],
+            [False, False, True, False]
+        ]
+    )
+
+    assert_allclose(propagated(clouds, firing, 0.1), [10.0, 1.0])
+    assert isnan(propagated(clouds[:2], firing[:2], 0.1)).all()
+
+
+def test_a_firing_after_a_quiet_frame_starts_a_separate_pulse():
+    """
+    Asserts that three separate pulses cannot pass for one steady wave.
+    """
+    clouds = zeros((5, 3, 3))
+    clouds[..., 0] = [0.0, 1.0, 2.0]
+    firing = zeros((5, 3), dtype=bool)
+    firing[::2] = diag([True, True, True])
+
+    assert isnan(propagated(clouds, firing, 1.0)).all()
 
 
 def test_a_cloud_lying_wholly_on_its_border_reads_no_border_density():
