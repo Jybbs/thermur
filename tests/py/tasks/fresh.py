@@ -26,9 +26,8 @@ LINKS = (
     "docs/package.json", "pyproject.toml"
 )
 LINT = (
-    "docs/.vitepress/lib/paths.ts", "tests/site/config.test.ts",
-    "docs/bun.lock", "docs/kit/src/index.ts",
-    "tests/kit/motion/gate.test.ts", "docs/package.json"
+    "docs/.vitepress/lib/paths.ts", "tests/site/config.test.ts", "docs/bun.lock",
+    "docs/kit/src/index.ts", "tests/kit/motion/gate.test.ts", "docs/package.json"
 )
 LOCK = (
     ".mise/config.toml", ".mise/lib/lockfiles.sh", ".mise/mise.lock",
@@ -84,8 +83,8 @@ def scratch(
     Copies `.mise/config.toml` and every task script into `tmp_path`,
     keeping each file's mode, trusts the copy as `trusted` does, and puts
     a stand-in that exits `0` on the path for each program the tasks start,
-    a `bun` that writes `node_modules` where it runs, and one for each tool
-    under `docs/node_modules/.bin`. Creates the `tests` folder where
+    a `bun` that writes `node_modules` where it runs, and one for each
+    tool under `docs/node_modules/.bin`. Creates the `tests` folder where
     `site:install` links the site's packages even for `site:links`.
 
     Returns:

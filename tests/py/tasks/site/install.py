@@ -1,7 +1,7 @@
 """
-Pins that the install runs Bun under the frozen lockfile, prunes, and links
-`tests/node_modules` to the site's packages, skipping all three while
-`docs/package.json` and `docs/bun.lock` are unchanged and
+Pins that the install runs Bun under the frozen lockfile, prunes,
+and links `tests/node_modules` to the site's packages, skipping all
+three while `docs/package.json` and `docs/bun.lock` are unchanged and
 `tests/node_modules/.installed` reaches the site's marker.
 """
 
@@ -87,8 +87,8 @@ def test_a_second_install_leaves_the_link_as_it_stands(site: Path):
 @mark.usefixtures("bun")
 def test_the_install_restores_a_missing_link_despite_the_marker(site: Path):
     """
-    Asserts that an install restores the suites' link even while the
-    site's installed packages and their marker remain in place.
+    Asserts that an install restores the suites' link even while the site's
+    installed packages and their marker remain in place.
     """
     install(site)
     link = site.parent / "tests/node_modules"
@@ -105,8 +105,8 @@ def test_the_install_preserves_a_file_or_folder_in_place_of_the_link(
     site   : Path
 ):
     """
-    Asserts that an install stops before running Bun if a file or
-    directory would be overwritten or receive a nested link.
+    Asserts that an install stops before running Bun if a file or directory
+    would be overwritten or receive a nested link.
     """
     path = site.parent / "tests/node_modules"
     if folder:
