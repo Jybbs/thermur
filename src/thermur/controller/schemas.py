@@ -374,16 +374,20 @@ class Radio(Module):
                 & (senders != rows)
             )
 
-        curve   = zorder(broadcast.positions)
+        curve = zorder(broadcast.positions)
+        # Tied Z-order codes still give every drone one place on the curve.
+        rank = curve.at[curve].set(
+            lax.iota(curve.dtype, drones),
+            unique_indices        = True,
+            wrap_negative_indices = False
+        )
+        places  = rank[:, newaxis] + arange(slots) - slots // 2
         members = arrived(inbox.senders)
         found   = concatenate(
             [
                 where(members[..., newaxis], listed[inbox.senders], rows[..., newaxis])
                 .reshape(drones, -1),
-                curve[(curve.argsort()[:, newaxis] + arange(slots) - slots // 2).clip(
-                    0,
-                    drones - 1
-                )]
+                curve[places.clip(0, drones - 1)]
             ],
             1
         )

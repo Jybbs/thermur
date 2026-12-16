@@ -896,6 +896,42 @@ def test_summing_a_neighbor_on_the_drone_stays_finite():
     assert_allclose(viewed([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]).bearings[0], 0.0)
 
 
+def test_the_curve_gives_each_drone_its_predecessor_even_at_a_tie():
+    """
+    Asserts that with two slots and empty tables each drone hears just
+    its predecessor on the curve, the first hearing none. Each of the two
+    launches ties two drones at one point, in a different order.
+    """
+    radio = Radio(loss=0.0, slots=2)
+    empty = broadcast_to(arange(5)[:, newaxis], (5, 2))
+
+    def first(offsets: Array) -> Array:
+        """
+        Reads the sender the first packet fills, the receiver where empty.
+        """
+        flock = flock_of(stack([offsets, zeros(5), zeros(5)], 1), zeros((5, 3)))
+        inbox = replace(
+            Inbox.from_broadcast(flock, radio, flock),
+            heard   = zeros((5, 2), dtype=bool),
+            senders = empty
+        )
+        return radio.delivered(
+            broadcast = flock,
+            earlier   = flock,
+            flock     = flock,
+            inbox     = inbox,
+            key       = key(0),
+            listed    = empty,
+            step      = array(1),
+            step_s    = 0.1
+        ).senders[:, 0]
+
+    assert_array_equal(
+        jit(vmap(first))(array([[3.0, 0.0, 2.0, 0.0, 1.0], [1.0, 0.0, 0.0, 3.0, 2.0]])),
+        [[2, 1, 4, 1, 3], [2, 1, 1, 4, 0]]
+    )
+
+
 def test_the_curve_order_follows_the_drones_along_a_line():
     """
     Asserts that drones spread along one axis take their order along it on
