@@ -964,6 +964,35 @@ def test_an_excitable_escape_hears_no_firing_from_a_slot_holding_no_sender():
     )
 
 
+def test_an_excitable_escape_can_fire_on_its_own_with_one_resting_neighbor():
+    """
+    Asserts that one quiet neighbor offers no hazard and leaves a rising
+    stimulus free to set the drone off, even where one firing would make
+    copying certain.
+    """
+    stepped = alarmed(
+        alarm   = (1.0, 0.5, 0.0),
+        alarms  = [[0.0] * 3],
+        draws   = (0.0, 0.0),
+        front   = 0.0,
+        offsets = SEVEN[:1]
+    )
+
+    assert stepped[0] == Alarm.FIRING
+
+
+@mark.parametrize("branching", [1.0, 2.0])
+def test_one_firing_neighbor_can_set_off_the_whole_table(branching: float):
+    """
+    Asserts that a firing drone filling the table sets the receiver off
+    even at a branching ratio above the table size.
+    """
+    escape = Excitable(branching=branching)
+    view   = viewed(SEVEN[:1], alarms=array([[2.0, 1.0, 0.3]]))
+
+    assert escape.excited(array([0.99, 0.0]), view, escape.firing_s)[0] == Alarm.FIRING
+
+
 @mark.parametrize(("margin", "copied"), [(-1e-4, True), (1e-4, False)])
 def test_one_zigging_neighbor_sets_a_drone_off_at_the_branching_ratio_over_the_count(
     copied : bool,
@@ -1448,6 +1477,37 @@ def test_an_excitable_escape_turns_no_drone_whose_neighbors_span_no_plane(
     whose offsets lie on one point or one line, adds no turn.
     """
     assert_allclose(alerted(1.0, [0.9, 0.7, 0.5, 0.3], offsets), 0.0, atol=1e-6)
+
+
+def test_an_excitable_escape_keeps_its_heading_on_a_flat_plane():
+    """
+    Asserts that seven equal reports on an asymmetric set of neighbors
+    give no turn, even where their mean rounds away from each reading.
+    """
+    offsets = [
+        [1.0, 2.0, 0.0], [4.0, 3.0, 0.0], [2.0, 7.0, 0.0], [9.0, -3.0, 0.0],
+        [-6.0, 2.0, 0.0], [2.0, 3.0, 0.0], [1.0, 3.0, 0.0]
+    ]
+
+    assert_allclose(alerted(1.0, [0.4] * 7, offsets), 0.0)
+
+
+@mark.parametrize("sign", [-1.0, 1.0])
+def test_an_excitable_escape_keeps_its_heading_on_a_slope_along_it(sign: float):
+    """
+    Asserts that a drone flying along the slope turns neither when the
+    reports rise ahead of it nor when they fall.
+    """
+    view = viewed(
+        PLANE,
+        alarm    = array([1.0, 1.0, 0.0]),
+        alarms   = array(
+            [[0.0, 0.5 - sign * (6 * x + 8 * y) / 32, 0.0] for x, y, _ in PLANE]
+        ),
+        velocity = (6.0, 8.0, 0.0)
+    )
+
+    assert_allclose(filter_jit(EXCITABLE)(view), 0.0)
 
 
 @mark.parametrize(

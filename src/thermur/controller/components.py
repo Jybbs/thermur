@@ -401,16 +401,21 @@ class Excitable(Escape):
         """
         Turns the drone down the alertness its heard neighbors report at the
         rate carrying it through half a turn within `firing_s`, times its
-        own alertness, adding nothing where fewer than three neighbors are
-        heard or their offsets span no plane.
+        own alertness. A slope along the heading has no turn, so discard
+        the projection's rounding error before scaling it to a full turn.
         """
-        velocity = observation.velocity
+        velocity   = observation.velocity
+        slope      = downhill(observation)
+        transverse = across(slope, velocity)
+        resolved   = linalg.norm(transverse) > (
+            finfo(slope.dtype).resolution * linalg.norm(slope)
+        )
         return (
             observation.alarm[1]
             * pi
             * linalg.norm(velocity)
             / self.firing_s
-            * unit(across(downhill(observation), velocity))
+            * where(resolved, unit(transverse), 0.0)
         )
 
     def excited(self, draws: Array, observation: Observation, step_s: float) -> Array:
@@ -435,7 +440,7 @@ class Excitable(Escape):
         firing  = (observation.distances > 0) & (
             observation.alarms[:, 0] == Alarm.FIRING
         )
-        copied = branched(self.branching, observation) * firing.sum()
+        copied = branched(self.branching, firing)
         rising = stimulus > alertness
         own = where((alarmed == Alarm.ALARMED) & rising, alert, 0.0) * self.firing_s / (
             self.firing_s + self.refractory_s
@@ -1409,12 +1414,10 @@ class Zig(White):
         zigging            = (observation.distances > 0) & self.zigging(
             observation.forces[:, 0]
         )
-        hazard  = branched(self.branching, observation) / self.zig_s
+        hazard  = branched(self.branching, zigging) / self.zig_s
         resting = countdown <= 0
         walled  = resting & (linalg.norm(turn[:2]) >= self.accel_m_s2)
-        copied  = resting & ~walled & (
-            draw < -expm1(-hazard * zigging.sum() * step_s)
-        )
+        copied  = resting & ~walled & (draw < -expm1(-hazard * step_s))
         return select(
             [walled, copied],
             [
@@ -1469,13 +1472,16 @@ class Zig(White):
         )
 
 
-def branched(branching: float, observation: Observation) -> Array:
+def branched(branching: float, firing: Array) -> Array:
     """
-    Computes the hazard, integrated over one firing, at which one firing
-    neighbor sets a drone off with the chance `branching` over the size of
-    the drone's table.
+    Sums the hazards of the firing neighbors over one firing. Each has
+    chance `branching` over the table size, capped at certainty. With no
+    firing neighbor the chance is zero even in a table of one, where
+    multiplying an infinite hazard by zero would lose the drone's own cue.
     """
-    return -log1p(-branching / observation.distances.size)
+    count  = firing.sum()
+    chance = where(count > 0, minimum(branching / firing.size, 1.0), 0.0)
+    return -count * log1p(-chance)
 
 
 def downhill(observation: Observation) -> Array:
@@ -1490,9 +1496,11 @@ def downhill(observation: Observation) -> Array:
     offsets   = where(heard, observation.offsets[:, :2], 0.0)
     centered  = where(heard, offsets - offsets.sum(0) / count, 0.0)
     alertness = where(heard[:, 0], observation.alarms[:, 1], 0.0)
-    deltas    = where(heard[:, 0], alertness - alertness.sum() / count, 0.0)
-    spread    = centered.T @ centered
-    planar    = (heard.sum() >= 3) & (
+    # Subtract a reading first so identical reports center to exact zeros.
+    relative = where(heard[:, 0], alertness - alertness.max(), 0.0)
+    deltas   = where(heard[:, 0], relative - relative.sum() / count, 0.0)
+    spread   = centered.T @ centered
+    planar   = (count >= 3) & (
         linalg.det(spread) > 1e-6 * trace(spread) ** 2
     )
     gradient = linalg.solve(where(planar, spread, eye(2)), centered.T @ deltas)
