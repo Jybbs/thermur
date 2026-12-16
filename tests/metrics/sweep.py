@@ -45,14 +45,36 @@ def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
         assert_allclose(node[CONTROL]["group_speed_m_s"], plan.cruise_m_s, rtol=1e-3)
 
 
+def test_a_fire_sweep_checks_the_snapshots_left_after_cropping():
+    """
+    Asserts that keeping only the first half of a thirty-second field leaves
+    a sixteen-second launch one second short of data.
+    """
+    settings = small()
+    grid     = settings.threat.grid.model_copy(update={"snapshots": 3})
+    cropped  = settings.model_copy(
+        update = {
+            "crop"   : settings.crop.model_copy(update={"window_s": (0.0, 15.0)}),
+            "plan"   : short(duration_s=16.0),
+            "threat" : settings.threat.model_copy(update={"grid": grid})
+        }
+    )
+
+    with raises(ValueError, match="outlasts the cropped"):
+        Sweep(approaches_m_s=(1.0,)).approached(
+            Composite.from_settings(cropped),
+            cropped
+        )
+
+
 def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
     monkeypatch: MonkeyPatch
 ):
     """
     Asserts that each speed flies the same plan, removes the fire cues for
-    the quiet flight and just the escape for the thermal control. Each
-    score reads the fire field at its own positions over the same alarm
-    frames, and the differences keep the sign of each seed.
+    the quiet flight and just the escape for the thermal control. Each score
+    reads the fire field at its own positions over the same alarm frames,
+    and the differences keep the sign of each seed.
     """
     settings  = small()
     composite = Composite.from_settings(settings)
@@ -79,12 +101,12 @@ def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
             windows.append(array([len(fields)]))
         calls.append(arm)
 
-        def scored(reference: Air, alarmed: ndarray) -> Dataset:
+        def scored(reference: Air, window: ndarray) -> Dataset:
             """
             Returns two scores differing in opposite directions.
             """
             assert reference is fields[-1]
-            assert alarmed is windows[-1]
+            assert window is windows[-1]
             return Dataset({"hottest_k": ("seed", [10 + arm, 10 - arm])})
 
         return SimpleNamespace(alarmed=windows[-1], escape_statistics=scored)
@@ -104,30 +126,10 @@ def test_a_fire_sweep_refuses_to_hold_the_last_snapshot_past_the_front():
     Asserts that a launch lasting longer than the threat's grid cannot
     report an approach speed over the unobserved part.
     """
-    settings = small()
-    longer   = settings.model_copy(update={"plan": short(duration_s=16.0)})
+    longer = small().model_copy(update={"plan": short(duration_s=16.0)})
 
     with raises(ValueError, match="outlasts"):
         Sweep().approached(Composite.from_settings(longer), longer)
-
-
-def test_a_fire_sweep_checks_the_snapshots_left_after_cropping():
-    """
-    Asserts that keeping only the first half of a thirty-second field
-    leaves a sixteen-second launch one second short of data.
-    """
-    settings = small()
-    grid     = settings.threat.grid.model_copy(update={"snapshots": 3})
-    cropped  = settings.model_copy(
-        update = {
-            "crop"   : settings.crop.model_copy(update={"window_s": (0.0, 15.0)}),
-            "plan"   : short(duration_s=16.0),
-            "threat" : settings.threat.model_copy(update={"grid": grid})
-        }
-    )
-
-    with raises(ValueError, match="outlasts the cropped"):
-        Sweep(approaches_m_s=(1.0,)).approached(Composite.from_settings(cropped), cropped)
 
 
 def test_a_pilot_reading_no_relaxation_still_flies_the_pilot_s_length(

@@ -80,8 +80,8 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         sweep can run independently of the long still-air pilots.
 
         Raises:
-            ValueError: Where the plan outlasts the parametric threat or
-                        the settings name a simulation.
+            ValueError: Where the plan outlasts the parametric threat or the
+                        settings name a simulation.
         """
         plan   = settings.plan
         threat = settings.threat
@@ -112,7 +112,7 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             if previous is None or not array_equal(previous.channels, clear.channels):
                 baseline = Flight.flown(clear, composite, plan)
                 previous = clear
-            quiet = baseline.escape_statistics(air, alarmed)
+            quiet   = baseline.escape_statistics(air, alarmed)
             thermal = Flight.flown(
                 air,
                 replace(composite, escape=Escape()),

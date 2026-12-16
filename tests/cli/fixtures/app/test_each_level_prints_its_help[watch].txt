@@ -61,8 +61,6 @@ Serves the Lookout on flights the graph flies.
 │                               a drone's alertness settles at or above the    │
 │                               alarm, in meters at a drone's own scale, by    │
 │                               default the radio's range. [default: 50.0]     │
-<<<<<<< ours
-=======
 │ --escape.branching FLOAT      The mean number of drones each firing sets off │
 │                               among the neighbors hearing it, by default the │
 │                               critical branching ratio of an excitable       │
@@ -82,7 +80,6 @@ Serves the Lookout on flights the graph flies.
 │                               toward the stimulus, in seconds, by default    │
 │                               the reciprocal of the starling model's decay   │
 │                               rate of 1 per second. [default: 1.0]           │
->>>>>>> theirs
 │ --heading.centering FLOAT     The rate at which a drone's velocity relaxes   │
 │                               toward its neighbors' mean, as a share of the  │
 │                               coupling's mean rate per neighbor, by default  │

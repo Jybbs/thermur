@@ -639,6 +639,37 @@ def test_exciting_the_flock_counts_down_and_starts_a_zig_at_the_rim():
     )
 
 
+def test_exciting_the_flock_sets_off_a_drone_hearing_a_firing_neighbor():
+    """
+    Asserts that a resting drone hearing a firing neighbor over the radio,
+    under a branching that sets it off for certain, fires, while the firing
+    neighbor counts down by the step and the noise slot's state holds.
+    """
+    built = composite(escape=Excitable(branching=1.0, firing_s=0.5, refractory_s=1.0))
+    flock = flock_of(
+        array([[1000.0, 1000.0, 100.0], [1000.0, 1005.0, 100.0]]),
+        array([[10.0, 0.0, 0.0]] * 2),
+        alarms = [[0.0] * 3, [2.0, 1.0, 0.3]]
+    )
+
+    excited = built.excited(
+        flock,
+        key(0),
+        Observation.sensed(
+            still_air(),
+            1,
+            10.0,
+            flock,
+            Inbox.from_broadcast(flock, built.radio, flock),
+            0.0
+        ),
+        0.1
+    )
+
+    assert_allclose(excited.alarms[:, [0, 2]], [[2.0, 0.5], [2.0, 0.2]], rtol=1e-6)
+    assert_allclose(excited.forces, flock.forces, rtol=1e-6)
+
+
 def test_from_settings_reads_each_slot_by_name_scaled_to_the_launch():
     """
     Asserts that each slot of the composite is the settings field naming it,
@@ -664,21 +695,6 @@ def test_nearest_leaves_a_drone_out_of_its_own_row_at_a_shared_position(
     for own, row in enumerate(nearest(3, zeros((4, 3)))):
         with subtests.test(own=own):
             assert sorted(row) == sorted({0, 1, 2, 3} - {own})
-
-
-def test_nearest_orders_neighbors_by_distance_over_a_batch():
-    """
-    Asserts that a batch of flocks keeps its leading axis, with each drone's
-    row running from its nearest neighbor outward.
-    """
-    line = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [7.0, 0.0, 0.0]])
-
-    rows = nearest(2, array([line, line[::-1]]))
-
-    assert rows.shape == (2, 4, 2)
-    assert rows[0, 0].tolist() == [1, 2]
-    assert rows[1, 0].tolist() == [1, 2]
-    assert rows[0, 3].tolist() == [2, 1]
 
 
 @mark.parametrize("rate", [0.0, 1.0, 2.0])
@@ -741,35 +757,19 @@ def test_unit_divides_by_length_and_holds_a_zero_vector(
     assert_allclose(unit(array(vectors)), expected)
 
 
-def test_exciting_the_flock_sets_off_a_drone_hearing_a_firing_neighbor():
+def test_nearest_orders_neighbors_by_distance_over_a_batch():
     """
-    Asserts that a resting drone hearing a firing neighbor over the radio,
-    under a branching that sets it off for certain, fires, while the firing
-    neighbor counts down by the step and the noise slot's state holds.
+    Asserts that a batch of flocks keeps its leading axis, with each drone's
+    row running from its nearest neighbor outward.
     """
-    built = composite(escape=Excitable(branching=1.0, firing_s=0.5, refractory_s=1.0))
-    flock = flock_of(
-        array([[1000.0, 1000.0, 100.0], [1000.0, 1005.0, 100.0]]),
-        array([[10.0, 0.0, 0.0]] * 2),
-        alarms = [[0.0] * 3, [2.0, 1.0, 0.3]]
-    )
+    line = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [7.0, 0.0, 0.0]])
 
-    excited = built.excited(
-        flock,
-        key(0),
-        Observation.sensed(
-            still_air(),
-            1,
-            10.0,
-            flock,
-            Inbox.from_broadcast(flock, built.radio, flock),
-            0.0
-        ),
-        0.1
-    )
+    rows = nearest(2, array([line, line[::-1]]))
 
-    assert_allclose(excited.alarms[:, [0, 2]], [[2.0, 0.5], [2.0, 0.2]], rtol=1e-6)
-    assert_allclose(excited.forces, flock.forces, rtol=1e-6)
+    assert rows.shape == (2, 4, 2)
+    assert rows[0, 0].tolist() == [1, 2]
+    assert rows[1, 0].tolist() == [1, 2]
+    assert rows[0, 3].tolist() == [2, 1]
 
 
 def test_sensing_holds_each_neighbor_s_heard_state_by_rank():

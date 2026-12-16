@@ -401,8 +401,8 @@ class Excitable(Escape):
         """
         Turns the drone down the alertness its heard neighbors report at the
         rate carrying it through half a turn within `firing_s`, times its
-        own alertness. A slope along the heading has no turn, so discard
-        the projection's rounding error before scaling it to a full turn.
+        own alertness. A slope along the heading has no turn, so discard the
+        projection's rounding error before scaling it to a full turn.
         """
         velocity   = observation.velocity
         slope      = downhill(observation)
@@ -1417,9 +1417,8 @@ class Zig(White):
         hazard  = branched(self.branching, zigging) / self.zig_s
         resting = countdown <= 0
         walled  = resting & (linalg.norm(turn[:2]) >= self.accel_m_s2)
-        copied  = resting & ~walled & (draw < -expm1(-hazard * step_s))
         return select(
-            [walled, copied],
+            [walled, resting & ~walled & (draw < -expm1(-hazard * step_s))],
             [
                 asarray(
                     [
@@ -1475,13 +1474,12 @@ class Zig(White):
 def branched(branching: float, firing: Array) -> Array:
     """
     Sums the hazards of the firing neighbors over one firing. Each has
-    chance `branching` over the table size, capped at certainty. With no
-    firing neighbor the chance is zero even in a table of one, where
+    chance `branching` over the table size, capped at certainty. With
+    no firing neighbor the chance is zero even in a table of one, where
     multiplying an infinite hazard by zero would lose the drone's own cue.
     """
-    count  = firing.sum()
-    chance = where(count > 0, minimum(branching / firing.size, 1.0), 0.0)
-    return -count * log1p(-chance)
+    count = firing.sum()
+    return -count * log1p(-where(count > 0, minimum(branching / firing.size, 1.0), 0.0))
 
 
 def downhill(observation: Observation) -> Array:

@@ -9,30 +9,6 @@ from pytest   import mark, param, raises
 from thermur.metrics.norms import Norm, Norms, Spread
 
 
-def test_the_shipped_norms_hold_each_measurement_the_still_air_page_cites():
-    """
-    Asserts that the shipped table declares a norm for each statistic the
-    still-air page sets beside one, each naming the study's DOI.
-    """
-    norms = Norms.shipped()
-
-    assert set(norms.root) == {
-        "agitation_pulses", "agitation_s", "aspect_ratio", "border_density",
-        "middle_aspect_ratio", "polarization", "spacing_m", "speed_by_size",
-        "speed_correlation_ratio", "wave_speed_m_s"
-    }
-    assert norms["polarization"] == Norm(
-        doi    = "10.1073/pnas.1005766107",
-        figure = 0.96,
-        flocks = 24,
-        kind   = Spread.DEVIATION,
-        spread = 0.03,
-        system = "starlings",
-        unit   = ""
-    )
-    assert all(norm.doi.startswith("10.") for norm in norms.root.values())
-
-
 def test_the_agitation_norms_keep_the_standard_errors_of_one_wave():
     """
     Asserts that the two measurements of a wave event under predation keep
@@ -51,6 +27,30 @@ def test_the_agitation_norms_keep_the_standard_errors_of_one_wave():
             system = "starlings",
             unit   = unit
         )
+
+
+def test_the_shipped_norms_hold_each_measurement_the_still_air_page_cites():
+    """
+    Asserts that the shipped table declares a norm for each statistic the
+    still-air page sets beside one, each naming the study's DOI.
+    """
+    norms = Norms.shipped()
+
+    assert set(norms.root) == {
+        "agitation_pulses", "agitation_s", "aspect_ratio", "border_density",
+        "middle_aspect_ratio", "polarization", "spacing_m",
+        "speed_by_size", "speed_correlation_ratio", "wave_speed_m_s"
+    }
+    assert norms["polarization"] == Norm(
+        doi    = "10.1073/pnas.1005766107",
+        figure = 0.96,
+        flocks = 24,
+        kind   = Spread.DEVIATION,
+        spread = 0.03,
+        system = "starlings",
+        unit   = ""
+    )
+    assert all(norm.doi.startswith("10.") for norm in norms.root.values())
 
 
 @mark.parametrize(

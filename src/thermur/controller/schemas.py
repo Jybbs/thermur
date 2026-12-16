@@ -159,24 +159,24 @@ class Flock(Module):
         return unit(self.velocities)
 
     @property
+    def increments(self) -> tuple[ShapeDtypeStruct, ShapeDtypeStruct]:
+        """
+        Lays out the two Brownian increments in seed order, the command
+        first and the force second. A new state such as the alarm must leave
+        those draws unchanged.
+        """
+        return tree.map(
+            lambda leaf: ShapeDtypeStruct(leaf.shape, leaf.dtype),
+            (self.commands, self.forces)
+        )
+
+    @property
     def polarization(self) -> Array:
         """
         Computes the length of the mean heading, from zero for headings that
         cancel to one for a flock flying as one.
         """
         return linalg.norm(self.headings.mean(-2), axis=-1)
-
-    @property
-    def increments(self) -> tuple[ShapeDtypeStruct, ShapeDtypeStruct]:
-        """
-        Lays out the two Brownian increments in seed order, the command
-        first and the force second. A new state such as the alarm must
-        leave those draws unchanged.
-        """
-        return tree.map(
-            lambda leaf: ShapeDtypeStruct(leaf.shape, leaf.dtype),
-            (self.commands, self.forces)
-        )
 
     def cruising(self, speed_m_s: float | Array) -> Self:
         """
@@ -470,9 +470,8 @@ class Radio(Module):
 
         return tree_at(
             lambda table: (
-                table.alarms, table.delayed, table.forces, table.heard,
-                table.positions, table.received, table.senders, table.spins,
-                table.velocities
+                table.alarms, table.delayed, table.forces, table.heard, table.positions,
+                table.received, table.senders, table.spins, table.velocities
             ),
             inbox,
             (
@@ -1134,7 +1133,7 @@ class Composite(Module):
             """
             Scales and splits the command and force increments.
             """
-            motion, noise = increments
+            motion, noise   = increments
             commands, spins = vmap(self.heading.kicked)(
                 command[:, newaxis] * across(motion, observation.velocity),
                 observation

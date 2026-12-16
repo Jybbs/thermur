@@ -16,7 +16,11 @@ from thermur.metrics.trials     import Trial
 from thermur.pipeline.settings  import Settings
 
 
-def fire_sweep(composite: Composite, metrics_digest: str, settings: Settings) -> Dataset:
+def fire_sweep(
+    composite      : Composite,
+    metrics_digest : str,
+    settings       : Settings
+) -> Dataset:
     """
     Compares the same launches with and without the approaching fire.
     """
