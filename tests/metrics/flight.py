@@ -42,7 +42,7 @@ from numpy         import (
 )
 from numpy.random  import default_rng
 from numpy.testing import assert_allclose, assert_array_equal
-from pytest        import FixtureRequest, MonkeyPatch, fixture, mark, param
+from pytest        import CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param
 from scipy.signal  import lfilter
 from scipy.spatial import ConvexHull, KDTree
 
@@ -1263,6 +1263,32 @@ def test_lines_of_three_drones_read_their_first_g_r_peak_over_shell_volume():
     )
 
 
+def test_long_flights_report_each_completed_batch_and_remainder(
+    capsys      : CaptureFixture[str],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that progress follows each complete batch of ranks and the last
+    partial one, leaving the first two frames quiet on their own.
+    """
+    cloud  = gridded(*[[0., 1., 2.]] * 3)
+    flight = laid(cloud, [10.,0.,0.], drones=len(cloud))
+    group  = (cloud, ones(3))
+    monkeypatch.setattr(flights, "RANK_BATCH", 2)
+
+    frames = flight.ranked_frames([group] * 3, (False,), 0)
+    next(frames)
+    next(frames)
+    assert capsys.readouterr().out == ""
+    list(frames)
+    assert capsys.readouterr().out.splitlines() == [
+        "seed 1/2, 2/3 frames ranked", "seed 1/2, 3/3 frames ranked"
+    ]
+
+    list(flight.ranked_frames([group] * 2, (False,), 0))
+    assert capsys.readouterr().out == ""
+
+
 def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
     composite: Composite
 ):
@@ -1294,6 +1320,45 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
     assert_allclose(composite.plant.held(moved.commands), moved.commands)
 
 
+def test_rearrangement_uses_each_seed_s_first_frame_across_batches(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Asserts that a changing pair of flocks gives exactly the time of one
+    query over every seed and frame, with each query limited to two frames
+    from a single seed.
+    """
+    plan      = short()
+    points    = default_rng(1).normal(size=(plan.seeds, plan.frames, plan.drones, 3))
+    flight    = laid(points, [10.0, 0.0, 0.0])
+    settled   = asarray(flight.settled.positions)
+    nearest   = flights.nearest
+    neighbors = nearest(plan.neighbors, settled)
+    floor     = plan.neighbors / (plan.drones - 1)
+    curves    = (
+        neighbors[..., None] == neighbors[:, :1, :, None, :]
+    ).any(-2).mean((-2, -1))
+    expected = [integrated(
+        (curve - floor) / (1 - floor),
+        plan.frame_s
+    ) for curve in curves]
+    calls = []
+
+    def queried(count: int, positions: ndarray) -> ndarray:
+        """
+        Records how many frames each query's trees cover.
+        """
+        calls.append(positions.shape)
+        return nearest(count, positions)
+
+    monkeypatch.setattr(flights, "RANK_BATCH", 2)
+    monkeypatch.setattr(flights, "nearest", queried)
+
+    assert_array_equal(flight.rearrangement_s, expected)
+    assert sum(shape[0] for shape in calls) == plan.seeds * settled.shape[1]
+    assert all(len(shape) == 3 and shape[0] <= 2 for shape in calls)
+
+
 def test_speeds_alternating_along_a_rod_cross_zero_in_the_first_bin():
     """
     Asserts that drones along a rod whose speeds alternate between neighbors
@@ -1308,6 +1373,25 @@ def test_speeds_alternating_along_a_rod_cross_zero_in_the_first_bin():
 
     assert curve[0] < 0
     assert_allclose(zero, extent / 64)
+
+
+@mark.parametrize(
+    ("curve", "expected"),
+    [
+        param([1.0, 0.5, -0.1, 0.3], 2, id="crossing"),
+        param([1.0, 0.0], 1, id="zero"),
+        param([1.0, 0.5], 2, id="none")
+    ]
+)
+def test_the_first_zero_is_the_first_value_at_or_below_zero(
+    curve    : list[float],
+    expected : int
+):
+    """
+    Asserts that `first_zero` finds the first value at or below zero, or the
+    curve's length where none is.
+    """
+    assert first_zero(array(curve)) == expected
 
 
 def test_speeds_rising_along_a_rod_cross_zero_at_its_finite_size_point():
@@ -1347,25 +1431,6 @@ def test_stragglers_past_the_shape_s_reach_leave_the_border_density_alone():
             for cloud in (strays, lattice)
         )
     )
-
-
-@mark.parametrize(
-    ("curve", "expected"),
-    [
-        param([1.0, 0.5, -0.1, 0.3], 2, id="crossing"),
-        param([1.0, 0.0], 1, id="zero"),
-        param([1.0, 0.5], 2, id="none")
-    ]
-)
-def test_the_first_zero_is_the_first_value_at_or_below_zero(
-    curve    : list[float],
-    expected : int
-):
-    """
-    Asserts that `first_zero` finds the first value at or below zero, or the
-    curve's length where none is.
-    """
-    assert first_zero(array(curve)) == expected
 
 
 def test_stragglers_past_the_shape_s_reach_leave_the_crossing_speed_alone():

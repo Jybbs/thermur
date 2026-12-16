@@ -80,6 +80,13 @@ from a single pass only by float rounding.
 """
 
 
+RANK_BATCH = 25
+"""
+The number of frames queried together for neighbor retention and the
+interval in frames between progress reports for long rank measurements.
+"""
+
+
 class Flight(Module):
     """
     The kept frames of one flock per seed, `(n_seeds, n_frames, n_drones,
@@ -387,22 +394,21 @@ class Flight(Module):
         leaves, over the window `integrated`'s estimator takes, the time
         over which the neighbors a drone reads rearrange, in seconds.
         """
-        count  = self.plan.neighbors
-        floor  = count / (self.plan.drones - 1)
-        stayed = asarray(
-            [
-                (
-                    found[..., newaxis] == found[0, :, newaxis, :]
-                ).any(-2).mean((-2, -1))
-                for found in nearest(count, asarray(self.settled.positions))
-            ]
-        )
-        return asarray(
-            [
-                integrated(curve, self.plan.frame_s)
-                for curve in (stayed - floor) / (1 - floor)
-            ]
-        )
+        count = self.plan.neighbors
+        floor = count / (self.plan.drones - 1)
+        times = []
+        for positions in asarray(self.settled.positions):
+            first  = None
+            stayed = []
+            for start in range(0, len(positions), RANK_BATCH):
+                found = nearest(count, positions[start:start + RANK_BATCH])
+                if first is None:
+                    first = found[0, :, newaxis, :].copy()
+                stayed.append((found[..., newaxis] == first).any(-2).mean((-2, -1)))
+            curve = (concatenate(stayed) - floor) / (1 - floor)
+            times.append(integrated(curve, self.plan.frame_s))
+
+        return asarray(times)
 
     @property
     def settled(self) -> Flock:
@@ -667,20 +673,9 @@ class Flight(Module):
         modes = (False, True) if uniform is None else (uniform,)
         reads = []
         for seed, found in enumerate(self.settled_groups()):
-            draws             = default_rng([self.plan.seed, seed])
             projected, cosine = pooled(
-                samples = (
-                    ranked_frame(
-                        cloud   = cloud,
-                        count   = self.plan.neighbors,
-                        draws   = draws,
-                        modes   = modes,
-                        motion  = motion,
-                        reach_m = self.reach_m
-                    )
-                    for cloud, motion in found
-                ),
-                shape = (len(modes), self.plan.neighbors)
+                samples = self.ranked_frames(found, modes, seed),
+                shape   = (len(modes), self.plan.neighbors)
             )
             reads.append(
                 stack([projected, cosine], axis=1).reshape(-1, self.plan.neighbors)
@@ -834,6 +829,33 @@ class Flight(Module):
             },
             coords = {"model": list(drifts)}
         )
+
+    def ranked_frames(
+        self,
+        groups : list[tuple[ndarray, ndarray]],
+        modes  : tuple[bool, ...],
+        seed   : int
+    ) -> Iterator[tuple[ndarray, ndarray, ndarray]]:
+        """
+        Yields the rank readings of each group from one seed, reporting
+        completed frames on long flights after their matrices are pooled.
+        """
+        draws = default_rng([self.plan.seed, seed])
+        total = len(groups)
+        for index, (cloud, motion) in enumerate(groups, start=1):
+            yield ranked_frame(
+                cloud   = cloud,
+                count   = self.plan.neighbors,
+                draws   = draws,
+                modes   = modes,
+                motion  = motion,
+                reach_m = self.reach_m
+            )
+            if total > RANK_BATCH and (index % RANK_BATCH == 0 or index == total):
+                print(
+                    f"seed {seed + 1}/{self.plan.seeds}, {index}/{total} frames ranked",
+                    flush = True
+                )
 
     def settled_groups(self) -> Iterator[list[tuple[ndarray, ndarray]]]:
         """
