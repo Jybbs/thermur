@@ -479,6 +479,7 @@ def test_the_render_writes_each_default_slot_and_the_plan_the_site_flies(
         name: float(value)
         for name, value in asdict(Composite.from_settings(settings).contact).items()
     }
+    assert written["roost"]["height_m"] is None
     assert written["plan"] == settings.plan.model_dump(
         include = set(written["plan"]),
         mode    = "json"

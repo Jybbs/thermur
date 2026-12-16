@@ -243,6 +243,8 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             for slot in fields(Composite)
             if (component := getattr(composite, slot.name))
         }
+        # A drawing chooses its flock size, so its launch sets an unset band height.
+        model["roost"]["height_m"] = settings.roost.height_m
         return {
             self.composite : dumps(
                 model

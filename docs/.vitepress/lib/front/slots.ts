@@ -2,15 +2,18 @@ import source from '../rendered/composite.json' with { type: 'json' }
 
 /**
  * The default slots and the fields of the plan `mise render` writes out of the
- * package's settings, each slot under its kind.
+ * package's settings, each slot under its kind. A null height follows the
+ * launch at the drawing's own flock size.
  */
-export type Model = typeof source
+export type Model = Omit<typeof source, 'roost'> & {
+  roost: Omit<typeof source.roost, 'height_m'> & { height_m: number | null }
+}
 
 /**
  * The roost's disk and height a drawing places, its center east and north and
  * its radius and height in meters.
  */
-export type Place = Pick<Model['roost'], 'height_m' | 'radius_m'> & { center_m: [number, number] }
+export type Place = { center_m: [number, number], height_m: number, radius_m: number }
 
 /**
  * The smallest positive single-precision value, which a length divides by in

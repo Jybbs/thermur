@@ -62,4 +62,4 @@ def sweep(composite: Composite, metrics_digest: str, settings: Settings) -> Data
     """
     Flies the composite through still air at each size of the sweep.
     """
-    return Sweep().flown(composite, settings.plan)
+    return Sweep().flown(composite, settings.plan, height_m=settings.roost.height_m)

@@ -95,14 +95,14 @@ def test_the_sweep_step_flies_the_settings_composite_and_plan(monkeypatch: Monke
     Asserts that the `sweep` step flies the default sweep under the
     composite and the plan the settings hold, returning its tree.
     """
-    settings  = Settings(plan=short())
+    settings  = Settings(plan=short(), roost={"height_m": 175.0})
     composite = Composite.from_settings(settings)
     tree      = DataTree()
     monkeypatch.setattr(
         Sweep,
         "flown",
-        lambda sweep, flown, plan: tree
-        if (sweep, flown, plan) == (Sweep(), composite, settings.plan)
+        lambda sweep, flown, plan, height_m: tree
+        if (sweep, flown, plan, height_m) == (Sweep(), composite, settings.plan, 175.0)
         else None
     )
 

@@ -150,6 +150,18 @@ describe('Composite.hear', () => {
 })
 
 describe('Composite.launch', () => {
+  it.for([[100, 150], [2000, 187.36265], [3000, 214.47670]] as const)(
+    'centers the band on the launch of %i drones at %f m',
+    ([count, height]) => {
+      expect(new Composite(count).roost.height_m).toBeCloseTo(height, 4)
+    }
+  )
+
+  it('keeps a given band height when the launch rises', () => {
+    const copy = new Composite(2000, { ...model, roost: { ...model.roost, height_m: 150 } })
+    expect(copy.roost.height_m).toBe(150)
+  })
+
   it('launches each drone flying and commanding the cruise speed within the scatter of the course', () => {
     const copy = new Composite(200)
     copy.launch(common.gaussian(common.mulberry(3)))
