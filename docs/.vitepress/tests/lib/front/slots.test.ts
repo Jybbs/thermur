@@ -4,11 +4,50 @@ import { home } from '../../../lib/front/slots.ts'
 import model    from '../../../lib/rendered/composite.json' with { type: 'json' }
 
 /**
- * The roost's pull on a level drone at the center of its disk, under a band
- * 4 m deep about 100 m and a stiffness of 0.25 per square second, as the
- * package's test of `Home` sets them.
+ * The roost's turn inside the disk and its pull toward the band, as the
+ * package's `Home` sets them.
  */
 describe('home', () => {
+  it('pulls a drone on a radial diagonal straight inward past the rim', () => {
+    const into = new Float64Array(3)
+    home(
+      0,
+      new Float64Array([6, 6, 0]),
+      into,
+      { center_m: [1000, 1000], height_m: 150, radius_m: 1000 },
+      new Float64Array([1900, 1900, 150]),
+      model.roost
+    )
+    expect(into[0]).toBeCloseTo(-model.roost.bound_m_s2 / Math.SQRT2, 9)
+    expect(into[1]).toBeCloseTo(-model.roost.bound_m_s2 / Math.SQRT2, 9)
+  })
+
+  it('keeps the pull inward when the course is almost radial', () => {
+    const into = new Float64Array(3)
+    home(
+      0,
+      new Float64Array([6.000000000000003, 6, 0]),
+      into,
+      { center_m: [1000, 1000], height_m: 150, radius_m: 1000 },
+      new Float64Array([1900, 1900, 150]),
+      model.roost
+    )
+    expect(into[0]! + into[1]!).toBeLessThan(0)
+  })
+
+  it('turns at the bound when the turning distance exceeds the disk radius', () => {
+    const into = new Float64Array(3)
+    home(
+      0,
+      new Float64Array([60, 0, 0]),
+      into,
+      { center_m: [1000, 1000], height_m: 100, radius_m: 500 },
+      new Float64Array([1000, 1060, 100]),
+      model.roost
+    )
+    expect(into[1]).toBeCloseTo(-model.roost.bound_m_s2, 9)
+  })
+
   it.for([[100, 0], [102, 0], [98, 0], [106, -1], [94, 1]] as const)(
     'pulls a level drone at %d m back to the band by %d m/s²',
     ([height, expected]) => {

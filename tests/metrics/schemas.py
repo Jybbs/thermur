@@ -12,6 +12,7 @@ from numpy.testing import assert_allclose
 from pydantic      import ValidationError
 from pytest        import mark, param, raises
 from scipy.spatial import KDTree
+from types         import MappingProxyType
 
 from thermur.controller.components import Home
 from thermur.metrics.schemas       import Plan
@@ -62,6 +63,8 @@ def test_a_changed_cruise_speed_refills_the_reach():
     assert plan.changed(cruise_m_s=15.0).reach_m == Plan(cruise_m_s=15.0).reach_m
     assert plan.changed(cruise_m_s=15.0, reach_m=200.0).reach_m == 200.0
     assert Plan(reach_m=500.0).changed(cruise_m_s=12.0).reach_m == 500.0
+    assert Plan(reach_m=960.0).changed(cruise_m_s=15.0).reach_m == 960.0
+    assert plan.changed(drones=20).changed(cruise_m_s=15.0).reach_m == 910.0
 
 
 def test_a_changed_plan_is_validated_as_a_new_one_is():
@@ -143,6 +146,20 @@ def test_a_launch_magnifies_the_starling_flock_by_its_nearest_neighbor_distance(
         Plan(spacing_m=30.0, starling_m=0.5).similarity,
         2 * plan.similarity
     )
+
+
+def test_a_launch_reads_the_validated_speed_from_any_mapping():
+    """
+    Asserts that a speed read as text sets the reach, including when the
+    mapping is read-only or sets the reach to `None`.
+    """
+    assert Plan.model_validate({"cruise_m_s": "12.0"}).reach_m == 942.4
+    assert Plan.model_validate(MappingProxyType({"cruise_m_s": 15})).reach_m == 910.0
+    assert Plan(cruise_m_s=15.0, reach_m=None).reach_m == 910.0
+    with raises(ValidationError):
+        Plan.model_validate({"cruise_m_s": "unknown"})
+    with raises(ValidationError):
+        Plan(cruise_m_s=50.0)
 
 
 def test_a_launch_scatters_each_heading_about_the_course_by_scatter_deg():

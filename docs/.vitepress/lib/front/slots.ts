@@ -94,7 +94,7 @@ export function home(
   const squared = gx * gx + gy * gy
   const pace    = Math.sqrt(squared)
   const outside = ox * ox + oy * oy - radius_m ** 2
-  const turning = radius_m - 2 * squared / roost.bound_m_s2
+  const turning = Math.max(radius_m - 2 * squared / roost.bound_m_s2, 0)
   const inner   = ox * ox + oy * oy - turning ** 2
   const reach   = (Math.sqrt(Math.max(along * along - squared * inner, 0)) - along)
                 / Math.max(squared, TINY)
@@ -103,8 +103,10 @@ export function home(
   const hx      = gx / ground, hy = gy / ground
   const share   = ox * hx + oy * hy
   const sx      = ox - share * hx, sy = oy - share * hy
-  const radial  = sx * sx + sy * sy > 0
-  const px      = radial ? sx : ox, py = radial ? sy : oy
+  const left    = ox * gy, right = oy * gx
+  const radial  = Math.abs(left - right) <= Number.EPSILON * (Math.abs(left) + Math.abs(right))
+  const project = !radial && sx * ox + sy * oy > 0
+  const px      = project ? sx : ox, py = project ? sy : oy
   const lateral = -Math.min(rate, roost.bound_m_s2) / Math.max(Math.hypot(px, py), TINY)
   into[at]      = lateral * px
   into[at + 1]  = lateral * py

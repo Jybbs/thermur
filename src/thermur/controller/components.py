@@ -494,7 +494,9 @@ class Home(Component):
         Pulls the drone along the vertical by `vertical`, and turns it
         away from the rim it would reach on its ground velocity's course
         by `turn` times its ground speed over the time to reach it, at most
-        `bound_m_s2`, and by `bound_m_s2` outside the disk.
+        `bound_m_s2`, and by `bound_m_s2` outside the disk. Where the two
+        products of the determinant agree within rounding, the course is
+        radial and the pull points straight toward the center.
         """
         ground  = (observation.velocity + observation.wind)[:2]
         outward = observation.position[:2] - asarray(self.center_m)
@@ -506,8 +508,11 @@ class Home(Component):
             inf
         )
         across  = outward - outward @ heading * heading
+        left    = outward[0] * ground[1]
+        right   = outward[1] * ground[0]
+        radial  = abs(left - right) <= finfo(ground).eps * (abs(left) + abs(right))
         lateral = -minimum(rate, self.bound_m_s2) * unit(
-            where(across @ across > 0, across, outward)
+            where(radial | (across @ outward <= 0), outward, across)
         )
         return concat([lateral, asarray([self.vertical(observation)])])
 

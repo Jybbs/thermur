@@ -3,7 +3,8 @@ Holds `Plan`, the flock's size, its launch, and the length, the step, and
 the seeds of one flight, which the settings nest as `plan`.
 """
 
-from jax        import Array
+from collections.abc import Mapping
+from jax             import Array
 from jax.numpy  import (
     array, cbrt, cos, deg2rad, finfo, linalg, maximum, minimum, pi, sin, stack,
     where, zeros_like
@@ -87,7 +88,10 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     The number of topological neighbors each drone senses.
     """
 
-    reach_m: Positive | None = None
+    reach_m: Positive | None = Field(
+        default_factory  = lambda data: Home().turning_m(data["cruise_m_s"]),
+        validate_default = True
+    )
     """
     The horizontal distance from `center_m` the launch draw is clipped to,
     in meters, by default the settings' roost disk's radius less twice the
@@ -294,15 +298,14 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         sets a cruise speed and no `reach_m`, and keeping a `reach_m` it
         was given.
         """
-        kept   = self.model_dump()
-        filled = self.reached({"cruise_m_s": kept["cruise_m_s"]})["reach_m"]
-        if (
-            "cruise_m_s"            in changes
-            and "reach_m"       not in changes
-            and kept["reach_m"]     == filled
-        ):
-            kept.pop("reach_m")
-        return self.model_validate(kept | changes)
+        kept = self.model_dump(exclude_unset=True) | changes
+        if "reach_m" in kept or "cruise_m_s" in changes:
+            return self.model_validate(kept)
+
+        # Keep the reach the settings filled for this speed under a custom disk.
+        plan = self.model_validate(kept | {"reach_m": self.reach_m})
+        plan.model_fields_set.remove("reach_m")
+        return plan
 
     def framed(self, seconds: float) -> int:
         """
@@ -369,14 +372,14 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     @classmethod
     def reached(cls, data: object) -> object:
         """
-        Fills a `reach_m` the plan leaves unset from its cruise speed
-        and the default roost disk, which `Settings` refills from its own
-        `roost`.
+        Treats a `reach_m` of `None` as an omitted reach, so the field's
+        default reads the validated cruise speed.
         """
-        if not isinstance(data, dict) or data.get("reach_m") is not None:
-            return data
-        cruise = data.get("cruise_m_s", cls.model_fields["cruise_m_s"].default)
-        return data | {"reach_m": Home().turning_m(cruise)}
+        if isinstance(data, Mapping) and "reach_m" in data and data["reach_m"] is None:
+            kept = dict(data)
+            kept.pop("reach_m")
+            return kept
+        return data
 
     @model_validator(mode="after")
     def spanned(self) -> Self:
