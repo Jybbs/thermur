@@ -58,7 +58,7 @@ from numpy           import (
     where as np_where,
     zeros
 )
-from numpy.random           import Generator, default_rng
+from numpy.random           import Generator, SeedSequence, default_rng
 from scipy.ndimage          import uniform_filter1d
 from scipy.signal           import find_peaks, peak_widths
 from scipy.sparse.csgraph   import connected_components
@@ -80,10 +80,18 @@ from a single pass only by float rounding.
 """
 
 
+FACE_PAIRS = 65_536
+"""
+The most point and triangle pairs per candidate batch after the first
+distance estimate, or one point against every triangle where the surface
+itself exceeds this budget.
+"""
+
+
 RANK_BATCH = 25
 """
 The number of frames queried together for neighbor retention and the
-interval in frames between progress reports for long rank measurements.
+interval in frames between reports on long rank and speed measurements.
 """
 
 
@@ -484,20 +492,28 @@ class Flight(Module):
             curve stays positive throughout.
         """
         picked = self.plan.shape_frames
-        read   = asarray(
-            [
-                [
-                    correlated(cloud, self.shares, linalg.norm(flying, axis=-1))
-                    for cloud, flying in zip(clouds, moving, strict=True)
-                ]
-                for clouds, moving in zip(
-                    asarray(self.frames.positions)[:, picked],
-                    asarray(self.frames.velocities)[:, picked],
-                    strict = True
+        shares = self.shares
+        rows   = []
+        for seed, (clouds, speeds) in enumerate(
+            zip(
+                asarray(self.frames.positions),
+                asarray(self.frames.velocities),
+                strict = True
+            )
+        ):
+            readings = []
+            for index, frame in enumerate(picked, start=1):
+                readings.append(
+                    correlated(
+                        cloud  = clouds[frame],
+                        shares = shares,
+                        speeds = linalg.norm(speeds[frame], axis=-1)
+                    )
                 )
-            ],
-            dtype = object
-        )
+                self.progress(index, seed, "correlated", len(picked))
+            rows.append(readings)
+
+        read    = asarray(rows, dtype=object)
         extents = read[..., 1].astype(float)
         return Dataset(
             {
@@ -511,7 +527,7 @@ class Flight(Module):
                     read[..., 2].astype(float) / extents
                 )
             },
-            coords = {"share": (self.shares[1:] + self.shares[:-1]) / 2}
+            coords = {"share": (shares[1:] + shares[:-1]) / 2}
         ).mean("frame")
 
     @property
@@ -830,6 +846,22 @@ class Flight(Module):
             coords = {"model": list(drifts)}
         )
 
+    def progress(
+        self,
+        index : int,
+        seed  : int,
+        step  : str,
+        total : int
+    ):
+        """
+        Reports completed batches and any remainder in a long measurement.
+        """
+        if total > RANK_BATCH and (index % RANK_BATCH == 0 or index == total):
+            print(
+                f"seed {seed + 1}/{self.plan.seeds}, {index}/{total} frames {step}",
+                flush = True
+            )
+
     def ranked_frames(
         self,
         groups : list[tuple[ndarray, ndarray]],
@@ -840,7 +872,11 @@ class Flight(Module):
         Yields the rank readings of each group from one seed, reporting
         completed frames on long flights after their matrices are pooled.
         """
-        draws = default_rng([self.plan.seed, seed])
+        # Keep negative seeds in a separate spawn key from unsigned entropy words.
+        start = self.plan.seed
+        draws = default_rng(
+            [start, seed] if start >= 0 else SeedSequence(-start, spawn_key=(1, seed))
+        )
         total = len(groups)
         for index, (cloud, motion) in enumerate(groups, start=1):
             yield ranked_frame(
@@ -851,11 +887,7 @@ class Flight(Module):
                 motion  = motion,
                 reach_m = self.reach_m
             )
-            if total > RANK_BATCH and (index % RANK_BATCH == 0 or index == total):
-                print(
-                    f"seed {seed + 1}/{self.plan.seeds}, {index}/{total} frames ranked",
-                    flush = True
-                )
+            self.progress(index, seed, "ranked", total)
 
     def settled_groups(self) -> Iterator[list[tuple[ndarray, ndarray]]]:
         """
@@ -1106,7 +1138,11 @@ def directions(cloud: ndarray, count: int) -> tuple[ndarray, ndarray]:
     vectors toward them and their distances in meters.
     """
     points  = asarray(cloud, dtype=float)
-    offsets = points[nearest(count, points)] - points[:, newaxis]
+    offsets = take_along_axis(
+        points[..., newaxis, :],
+        nearest(count, points)[..., newaxis],
+        axis = -3
+    ) - points[..., newaxis, :]
     lengths = linalg.norm(offsets, axis=-1)
     return offsets / maximum(lengths[..., newaxis], finfo(float).tiny), lengths
 
@@ -1262,21 +1298,35 @@ def nearer(distances: ndarray, points: ndarray, surface: ndarray) -> ndarray:
     can come within the farthest neighbor only if its center is within that
     distance plus the triangle's radius. Check those faces alone.
     """
-    centers    = surface.mean(1)
-    radii      = linalg.norm(surface - centers[:, newaxis], axis=-1).max(1)
-    candidates = KDTree(centers).query_ball_point(
-        points,
-        distances[:, -1] + radii.max()
-    )
-    rows     = repeat(arange(len(points)), [len(found) for found in candidates])
-    boundary = full(len(points), inf)
-    if rows.size:
+    centers      = surface.mean(1)
+    radii        = linalg.norm(surface - centers[:, newaxis], axis=-1).max(1)
+    tree         = KDTree(centers)
+    closest_face = tree.query(points)[1]
+    boundary     = clearance(points, surface[closest_face])
+    active       = flatnonzero(distances[:, 0] < boundary)
+    upper        = minimum(boundary, distances[:, -1])
+    batch        = max(1, FACE_PAIRS // len(surface))
+    for start in range(0, len(active), batch):
+        group      = active[start:start + batch]
+        candidates = tree.query_ball_point(
+            points[group],
+            upper[group] + radii.max(),
+            return_sorted = False
+        )
+        rows = repeat(group, [len(found) for found in candidates])
+        if not rows.size:
+            continue
+
         faces = concatenate(candidates).astype(int)
-        close = linalg.norm(points[rows] - centers[faces], axis=-1) <= (
-            distances[rows, -1] + radii[faces]
+        close = (faces != closest_face[rows]) & (
+            linalg.norm(
+                points[rows] - centers[faces],
+                axis = -1
+            ) <= upper[rows] + radii[faces]
         )
         rows = rows[close]
-        minimum.at(boundary, rows, clearance(points[rows], surface[faces[close]]))
+        if rows.size:
+            minimum.at(boundary, rows, clearance(points[rows], surface[faces[close]]))
 
     return distances < boundary[:, newaxis]
 
@@ -1342,33 +1392,38 @@ def ranked_frame(
     every kept tetrahedron and those on the border contribute no ranks.
     """
     cells, faces, volumes = alpha_simplices(cloud, reach_m)
-    surface               = asarray(cloud, dtype=float)[faces]
-    frames, masks         = [], []
-    for uniform in modes:
-        if uniform:
-            points = uniform_in_shape(
+    shape                 = (len(modes), len(cloud), count)
+    mask = zeros(shape, bool)
+    if not volumes.sum():
+        return zeros((*shape, 3)), mask, motion
+
+    samples = stack(
+        [
+            uniform_in_shape(
                 cells   = cells,
                 cloud   = cloud,
                 draws   = draws,
                 volumes = volumes
-            )
-            inside = ones(len(cloud), bool)
-        else:
-            points = cloud
-            inside = isin(arange(len(cloud)), cells) & ~isin(arange(len(cloud)), faces)
+            ) if uniform else cloud
+            for uniform in modes
+        ]
+    )
+    frames, distances = directions(samples, count)
+    inside            = ones(shape[:-1], bool)
+    if False in modes:
+        inside[modes.index(False)] = isin(arange(len(cloud)), cells) & ~isin(
+            arange(len(cloud)),
+            faces
+        )
 
-        vectors, distances = directions(points, count)
-        mask               = zeros(distances.shape, bool)
-        if inside.any() and volumes.sum() > 0:
-            mask[inside] = nearer(
-                points    = asarray(points[inside], dtype=float),
-                distances = distances[inside],
-                surface   = surface
-            )
-        frames.append(vectors)
-        masks.append(mask)
+    if inside.any():
+        mask[inside] = nearer(
+            distances = distances[inside],
+            points    = asarray(samples[inside], dtype=float),
+            surface   = asarray(cloud, dtype=float)[faces]
+        )
 
-    return stack(frames), stack(masks), motion
+    return frames, mask, motion
 
 
 def ratio_on_border(cloud: ndarray, reach_m: float, spacings: ndarray) -> float:

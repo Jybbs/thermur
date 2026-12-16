@@ -74,6 +74,7 @@ from thermur.metrics.flight     import (
     first_zero,
     integrated,
     kept,
+    nearer,
     opened,
     pooled,
     ranked_frame,
@@ -222,6 +223,33 @@ def pushed(flock: Flock) -> Array:
         plan      = Plan(drones=len(flock.positions)),
         t         = array(0.0)
     ).commands
+
+
+def test_a_batched_border_search_agrees_with_every_triangle(monkeypatch: MonkeyPatch):
+    """
+    Asserts that limiting a batch to three points preserves the exact mask
+    from every face, even when a long face reaches much farther from its
+    center than the others.
+    """
+    draws       = default_rng(101)
+    surface     = draws.normal(size=(19, 3, 3))
+    surface[0] *= 20
+    points      = draws.normal(size=(35, 3))
+    distances   = sort(draws.uniform(0, 2, size=(len(points), 7)), axis=-1)
+    expected    = stack(
+        [
+            clearance(
+                points,
+                broadcast_to(face, (len(points), 3, 3))
+            ) for face in surface
+        ]
+    ).min(0)
+    monkeypatch.setattr(flights, "FACE_PAIRS", 3 * len(surface))
+
+    assert_array_equal(
+        nearer(distances, points, surface),
+        distances < expected[:, None]
+    )
 
 
 def test_a_closest_point_can_lie_on_a_face_an_edge_or_a_corner():
@@ -690,6 +718,49 @@ def test_a_long_box_reads_its_border_denser_by_the_cube_of_the_spacings():
     )
 
 
+def test_a_long_speed_measurement_reports_completed_frames_by_seed(
+    capsys      : CaptureFixture[str],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that each frame's completion is reported only after its
+    correlation is read, and that the reporting interval leaves every value
+    and the quiet output of a short run alone.
+    """
+    plan   = short(shape_every_s=0.1)
+    shape  = (plan.seeds, plan.frames, plan.drones, 3)
+    draws  = default_rng(0)
+    flight = laid(draws.normal(size=shape), draws.normal(size=shape), shape_every_s=0.1)
+    total  = len(plan.shape_frames)
+    assert 2 < total <= flights.RANK_BATCH
+    baseline = flight.speed_correlation
+    assert baseline.sizes["seed"] == plan.seeds
+    assert capsys.readouterr().out == ""
+    completed = []
+    read      = flights.correlated
+
+    def watched(
+        cloud  : ndarray,
+        shares : ndarray,
+        speeds : ndarray
+    ) -> tuple[ndarray, float, float]:
+        """
+        Checks the number of progress lines visible at each new frame.
+        """
+        assert len(capsys.readouterr().out.splitlines()) == int(bool(completed))
+        result = read(cloud, shares, speeds)
+        completed.append(result)
+        return result
+
+    monkeypatch.setattr(flights, "RANK_BATCH", 1)
+    monkeypatch.setattr(flights, "correlated", watched)
+    assert flight.speed_correlation.identical(baseline)
+    assert len(completed) == plan.seeds * total
+    assert capsys.readouterr().out.strip() == (
+        f"seed 2/2, {total}/{total} frames correlated"
+    )
+
+
 def test_a_neighbor_beyond_the_face_is_excluded_even_near_its_center():
     """
     Asserts that two neighbors 40 cm apart and 10 cm from the top face of a
@@ -1094,6 +1165,47 @@ def test_an_alpha_shape_leaves_out_the_gap_a_convex_hull_spans():
     assert_allclose(volume, 128.0, rtol=0.01)
     assert_array_equal(border, concat([faced, faced]))
     assert_array_equal(inside, ~border)
+
+
+def test_both_groups_share_one_border_search(monkeypatch: MonkeyPatch):
+    """
+    Asserts that reading both the flock and the uniform null builds one
+    border index and gives exactly the readings each mode sees alone.
+    """
+    cloud          = gridded(*[linspace(0.0, 4.0, 5)] * 3)
+    nearest_border = flights.nearer
+    calls          = []
+
+    def recorded(distances: ndarray, points: ndarray, surface: ndarray) -> ndarray:
+        """
+        Records how many points each query checks.
+        """
+        calls.append(len(points))
+        return nearest_border(distances, points, surface)
+
+    monkeypatch.setattr(flights, "nearer", recorded)
+    vectors, masks, _ = ranked_frame(
+        cloud,
+        7,
+        default_rng(20),
+        (False, True),
+        ones(3),
+        1.5
+    )
+    assert len(calls) == 1
+    for index, uniform in enumerate((False, True)):
+        frame, mask, _ = ranked_frame(
+            cloud,
+            7,
+            default_rng(20),
+            (uniform,),
+            ones(3),
+            1.5
+        )
+        assert_array_equal(vectors[index], frame[0])
+        assert_array_equal(masks[index], mask[0])
+
+    assert calls[0] == sum(calls[1:])
 
 
 def test_drones_holding_their_places_keep_every_neighbor_through_the_flight():
@@ -1670,6 +1782,51 @@ def test_two_clusters_past_the_radio_s_range_read_half_the_flock_connected():
         laid(concat([string, string + [0.0, 200.0, 0.0]]), [10.0, 0.0, 0.0]).connected,
         0.5
     )
+
+
+def test_uniform_draws_repeat_with_a_negative_seed():
+    """
+    Asserts that a negative seed repeats its own null, distinct from the
+    same positive seed, whose draw keeps the original sequence, and from a
+    two-word positive seed that would absorb a trailing sign.
+    """
+    cloud  = gridded(*[[0.0, 1.0, 2.0]] * 3)
+    flight = laid(
+        positions  = cloud,
+        seed       = -1,
+        drones     = len(cloud),
+        velocities = [10.0, 0.0, 0.0]
+    )
+    positive = laid(
+        positions  = cloud,
+        seed       = 1,
+        drones     = len(cloud),
+        velocities = [10.0, 0.0, 0.0]
+    )
+    groups   = [(cloud, ones(3))]
+    negative = next(flight.ranked_frames(groups, (True,), 0))[0]
+    original = ranked_frame(
+        cloud,
+        flight.plan.neighbors,
+        default_rng([1, 0]),
+        (True,),
+        ones(3),
+        flight.reach_m
+    )[0]
+
+    assert_array_equal(next(flight.ranked_frames(groups, (True,), 0))[0], negative)
+    assert_array_equal(next(positive.ranked_frames(groups, (True,), 0))[0], original)
+    assert (negative != original).any()
+
+    wide = laid(
+        positions  = cloud,
+        seed       = 2**32 + 1,
+        drones     = len(cloud),
+        velocities = [10.0, 0.0, 0.0]
+    )
+    second = next(flight.ranked_frames(groups, (True,), 1))[0]
+    assert (second != next(wide.ranked_frames(groups, (True,), 1))[0]).any()
+    assert (second != negative).any()
 
 
 def threatened(composite: Composite, drones: int, duration_s: float) -> Flight:
