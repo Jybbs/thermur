@@ -5,6 +5,13 @@ import { Flying }                 from '../../../lib/lookout/flying.ts'
 import { Replayed }               from '../../../lib/lookout/replayed.ts'
 import model                      from '../../../lib/rendered/composite.json' with { type: 'json' }
 
+/**
+ * Stands in for `fetch` with a one-drone flight answering each address.
+ */
+const serving = () => vi.fn<(address: string) => Promise<Response>>(() =>
+  Promise.resolve(Response.json({ drones: 1, frame_s: 0.5, positions: [1, 2, 3], velocities: [0, 0, 0] }))
+)
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -35,9 +42,7 @@ describe('played', () => {
   })
 
   it('asks the served address for the flight of the size given and replays it', async () => {
-    const fetched = vi.fn<(address: string) => Promise<Response>>(() =>
-      Promise.resolve(Response.json({ drones: 1, frame_s: 0.5, positions: [1, 2, 3], velocities: [0, 0, 0] }))
-    )
+    const fetched = serving()
     vi.stubGlobal('fetch', fetched)
     const flight = await played(1, '/flight')
     expect(fetched).toHaveBeenCalledWith('/flight?drones=1')
@@ -46,9 +51,7 @@ describe('played', () => {
   })
 
   it('asks the served address for the flock flown through the fire only where the fire is set', async () => {
-    const fetched = vi.fn<(address: string) => Promise<Response>>(() =>
-      Promise.resolve(Response.json({ drones: 1, frame_s: 0.5, positions: [1, 2, 3], velocities: [0, 0, 0] }))
-    )
+    const fetched = serving()
     vi.stubGlobal('fetch', fetched)
     await played(1, '/flight', true)
     await played(1, '/flight', false)

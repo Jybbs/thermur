@@ -127,7 +127,9 @@ describe('the Lookout’s fire', () => {
     expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('true')
     expect(chips(widget).slice(0, 2)).toEqual(['Drones40', 'Time0.0 s'])
   })
+})
 
+describe('the Lookout’s fire under `thermur watch`', () => {
   it('asks `thermur watch` for the flight through the fire and back through clear air, from one size', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const asked = vi.fn<(address: string) => Promise<Response>>(() => Promise.resolve(served(DRONES.value)))
@@ -143,6 +145,17 @@ describe('the Lookout’s fire', () => {
       `/flight?drones=${DRONES.value}&fire=1`,
       `/flight?drones=${DRONES.value}`
     ])
+  })
+
+  it('keeps the fire lit through a size let go, asking `thermur watch` for the new size through the fire', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const asked = vi.fn<(address: string) => Promise<Response>>(() => Promise.resolve(served(40)))
+    vi.stubGlobal('fetch', asked)
+    const { widget } = charted(LookoutFlight, 672)
+    await flushPromises()
+    await widget.get('.lookout-fire').trigger('click')
+    await commit(widget, 40)
+    expect(asked).toHaveBeenLastCalledWith('/flight?drones=40&fire=1')
   })
 
   it('leaves the fire as it was where `thermur watch` refuses the flight through it', async () => {
