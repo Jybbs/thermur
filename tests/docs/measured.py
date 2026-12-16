@@ -56,6 +56,7 @@ def test_no_rank_is_inferred_across_missing_data():
     assert set(found) == {"100"}
     assert found["100"]["neighbor"]["rank"] is None
     assert found["100"]["uniform"]["mean"] == [0.6, None, 0.2]
+    assert found["100"]["uniform"]["seeds"] == [2, 0, 2]
 
 
 def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
@@ -108,8 +109,20 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
     }
     assert summary["statistics"]["wave_speed_m_s"][CONTROL][0]["mean"] is None
     assert summary["anisotropy"]["flocking"]["100"] == {
-        "neighbor" : {"error": [0.0] * 3, "rank": 2.3333, "mean": [0.5, 0.4, 0.2]},
-        "uniform"  : {"error": [0.0] * 3, "mean": [0.3] * 3, "rank": None}
+        "neighbor" : {
+            "above" : True,
+            "error" : [0.0] * 3,
+            "rank"  : 2.3333,
+            "seeds" : [2] * 3,
+            "mean"  : [0.5, 0.4, 0.2]
+        },
+        "uniform"  : {
+            "above" : False,
+            "error" : [0.0] * 3,
+            "mean"  : [0.3] * 3,
+            "rank"  : None,
+            "seeds" : [2] * 3
+        }
     }
     assert set(summary["slopes"]) == {"group_speed_m_s"}
     assert summary["speed_by_size"]["rho"] == 0.8944

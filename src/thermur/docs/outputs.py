@@ -14,7 +14,7 @@ from equinox         import tree_at
 from functools       import cached_property, partial
 from jax             import Array, enable_x64, numpy as jnp, tree, vmap
 from jax.random      import key as seeded, normal, split, uniform
-from json            import dumps
+from json            import dumps, loads
 from math            import sqrt
 from numpy           import (
     arange, around, asarray, cross, geomspace, linalg, ndarray, zeros
@@ -27,6 +27,7 @@ from thermur.controller.schemas import (
     Composite, Flock, Inbox, Observation, Radio, unit, zorder
 )
 from thermur.docs.kit        import Piece
+from thermur.docs.measured   import STILL_AIR
 from thermur.docs.pages      import Page
 from thermur.environment.air import Air
 from thermur.environment.schemas import (
@@ -152,7 +153,8 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         one named for its component, on The Visual Identity the identity as
         `specimens` lays it out, on The Kit the pieces each declaration in
         the clone records, and on The Flock in Still Air each norm `Norms`
-        declares beside the fields `Sweep` declares.
+        declares beside the fields `Sweep` declares and the anisotropy
+        measured on the sweep.
         """
         defaults = Settings()
         return {
@@ -168,8 +170,9 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "threat"  : tabled(ParametricThreat)
             },
             Path("docs/pages/results/still-air.md")  : {
-                "norms" : normed(Norms.shipped()),
-                "sweep" : tabled(Sweep)
+                "anisotropy" : anisotropy_table(self.checkout.root / STILL_AIR),
+                "norms"      : normed(Norms.shipped()),
+                "sweep"      : tabled(Sweep)
             },
             Path("docs/pages/methods/rules.md")      : {
                 slot.name: tabled(type(getattr(defaults, slot.name)))
@@ -299,6 +302,64 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             file.write_text(self.written[path], encoding="utf-8")
 
         return drifted
+
+
+def anisotropy_table(path: Path) -> str:
+    """
+    Lays out the flock and the uniform null at each size and neighbor rank
+    in the still-air sweep at `path`. Distinguishes an unreadable rank from
+    a nearest-rank mean at or below a third.
+    """
+    measured = (
+        loads(path.read_text(encoding="utf-8"))
+        .get("anisotropy", {})
+        .get("flocking", {})
+    )
+    if not measured:
+        return (
+            "This sweep did not record neighbor directions by rank. "
+            "It cannot show whether the flock has the anisotropy measured in starlings."
+        )
+
+    columns  = [f"{int(size):,}" for size in measured]
+    sections = []
+    for kind, title in (("neighbor", "Flock"), ("uniform", "Uniform null")):
+        readings, crossings = [], []
+        for table in measured.values():
+            sample = table[kind]
+            readings.append(
+                [
+                    rank_reading(count, error, mean)
+                    for mean, error, count in zip(
+                        sample["mean"],
+                        sample["error"],
+                        sample["seeds"],
+                        strict = True
+                    )
+                ]
+            )
+            rank = sample["rank"]
+            crossings.append("none" if rank is None else f"{rank:.2f}")
+
+        rows = [
+            [str(index), *row]
+            for index, row in enumerate(zip(*readings, strict=True), start=1)
+        ]
+        rows.append(["First crossing", *crossings])
+        sections.append(markdown_table([title + " rank", *columns], rows))
+
+    sizes = [
+        column
+        for column, table in zip(columns, measured.values(), strict=True)
+        if table["neighbor"]["above"] is False
+    ]
+    if sizes:
+        sections.append(
+            f"At {', '.join(sizes)} drones, the flock shows no excess above one third "
+            "at the nearest rank."
+        )
+
+    return "\n\n".join(sections)
 
 
 def bounded(field: Mapping[str, object]) -> str:
@@ -729,6 +790,19 @@ def posed(
             velocities = launch.velocities
         )
     )
+
+
+def rank_reading(count: int, error: float | None, mean: float | None) -> str:
+    """
+    Pairs a rank's mean with its standard error and seed count, retaining
+    the mean when the sweep supplies no error.
+    """
+    if mean is None:
+        return "unread"
+    if error is None:
+        return f"{mean:.4f} (SE unavailable, {count})"
+
+    return f"{mean:.4f} ± {error:.4f} ({count})"
 
 
 def relayed(flock: Flock, plan: Plan, radio: Radio) -> dict[str, object]:

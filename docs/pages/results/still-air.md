@@ -61,6 +61,20 @@ Each statistic over its norm, by flock size, sets the flock beside the starlings
 | `spacing_m` | 4.72 | 2.22 | 1.05 | 0.68 | 0.54 | 0.42 |
 | `border_density` | 1.06 | 1.81 | 0.59 | 0.51 | 0.45 | 0.26 |
 
+## Where the Neighbors Fly
+
+Starlings have fewer near neighbors along the direction of flight than across it[^ballerini2008a]. At each neighbor rank, $`\gamma(n)`$ measures how closely the direction with the fewest neighbors follows the motion of the flock. A value of $`1/3`$ is the average for directions with no preferred axis. In ten starling flocks the factor starts above that level. A line fitted to its decline crosses one third at rank $`6.5 \pm 0.9`$, where 0.9 is the standard error[^ballerini2008a].
+
+For each seed, *Thermur* takes the largest group at each settled frame one second apart. A drone counts at a rank only if its neighbor lies closer than the nearest face of the group's α-shape. In axes moving with the group, each counted direction contributes the outer product of its unit vector with itself. The factor is the squared projection of the direction of flight onto the eigenvector of the smallest eigenvalue of the pooled matrix. The uniform null draws the same number of points inside the same border and applies the same distance test.
+
+Each reading gives the mean and its standard error, with the number of contributing seeds in parentheses. An unread rank has no contributing seeds. The first crossing interpolates between consecutive ranks where the mean falls to a third, before rounding. A missing crossing can mean that the first rank already lies at or below a third, that a rank is unread, or that the mean stays above a third. A mean above a third alone gives no test of significance against the uniform null.
+
+<!-- anisotropy -->
+
+This sweep did not record neighbor directions by rank. It cannot show whether the flock has the anisotropy measured in starlings.
+
+<!-- /anisotropy -->
+
 ## What the Flock Does
 
 `mise measure` and the site suite's snapshot cases redraw each figure below from the run, the flock in a solid line, its fixed-speed control dashed, each bar a standard error across seeds, and the norm a gray band across its spread or a dotted line where it states none, the vertical axis logarithmic wherever the bars and the norm together span more than a decade.
@@ -132,5 +146,7 @@ The starling studies read a correlation length growing with the flock and a spee
 [^vasarhelyi2018]: Vásárhelyi et al. 2018. "Optimized flocking of autonomous drones in confined environments." *Science Robotics* 3(20): eaat3536. <https://doi.org/10.1126/scirobotics.aat3536>
 
 [^mora2016]: Mora et al. 2016. "Local equilibrium in bird flocks." *Nature Physics* 12(12): 1153–1157. <https://doi.org/10.1038/nphys3846>
+
+[^ballerini2008a]: Ballerini et al. 2008. "Interaction ruling animal collective behavior depends on topological rather than metric distance: Evidence from a field study." *Proceedings of the National Academy of Sciences* 105(4): 1232–1237. <https://doi.org/10.1073/pnas.0711437105>
 
 [^bialek2014]: Bialek et al. 2014. "Social interactions dominate speed control in poising natural flocks near criticality." *Proceedings of the National Academy of Sciences* 111(20): 7212–7217. <https://doi.org/10.1073/pnas.1324045111>
