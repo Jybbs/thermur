@@ -155,7 +155,7 @@ describe('the Lookout’s fire under `thermur watch`', () => {
     await flushPromises()
     await widget.get('.lookout-fire').trigger('click')
     await commit(widget, 40)
-    expect(asked).toHaveBeenLastCalledWith('/flight?drones=40&fire=1')
+    expect(asked.mock.calls.at(-1)?.[0]).toBe('/flight?drones=40&fire=1')
   })
 
   it('leaves the fire as it was where `thermur watch` refuses the flight through it', async () => {
@@ -193,6 +193,31 @@ describe('the Lookout where `thermur watch` refuses a size', () => {
 })
 
 describe('the Lookout before its first flight arrives', () => {
+  it.for([
+    { retry: served(DRONES.value), reading: `Drones${DRONES.value.toLocaleString('en-US')}` },
+    { retry: new Response(null, { status: 400 }), reading: 'Drones' }
+  ])('retries the default once after a refused fire, reading “$reading”', async ({ reading, retry }) => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const first = Promise.withResolvers<Response>()
+    const fire  = Promise.withResolvers<Response>()
+    const asked = vi.fn<(address: string) => Promise<Response>>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(fire.promise)
+      .mockResolvedValueOnce(retry)
+      .mockReturnValue(Promise.withResolvers<Response>().promise)
+    vi.stubGlobal('fetch', asked)
+    const { widget } = charted(LookoutFlight, 672)
+    await widget.get('.lookout-fire').trigger('click')
+    first.resolve(served(DRONES.value))
+    await flushPromises()
+    fire.resolve(new Response(null, { status: 400 }))
+    await flushPromises()
+    const address = `/flight?drones=${DRONES.value}`
+    expect(asked.mock.calls.map(([path]) => path)).toEqual([address, `${address}&fire=1`, address])
+    expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('false')
+    expect(chips(widget)[0]).toBe(reading)
+  })
+
   it('plays the size let go in its place, however late the first flight comes', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const answers = new Map<string, (answer: Response) => void>()
@@ -211,6 +236,30 @@ describe('the Lookout before its first flight arrives', () => {
 })
 
 describe('the Lookout’s teardown', () => {
+  it('cancels a replaced flight and the last one on leaving, reading neither late answer', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const first = Promise.withResolvers<Response>()
+    const next  = Promise.withResolvers<Response>()
+    const asked = vi.fn<(address: string, options: RequestInit) => Promise<Response>>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(next.promise)
+    vi.stubGlobal('fetch', asked)
+    const { stand, widget } = charted(LookoutFlight, 672)
+    await widget.get('.lookout-fire').trigger('click')
+    const signals = asked.mock.calls.map(([, options]) => options.signal!)
+    expect(signals.map(signal => signal.aborted)).toEqual([true, false])
+    widget.unmount()
+    expect(signals[1]!.aborted).toBe(true)
+    const clear = served(DRONES.value)
+    const fire  = served(DRONES.value)
+    first.resolve(clear)
+    next.resolve(fire)
+    await flushPromises()
+    expect(clear.bodyUsed).toBe(false)
+    expect(fire.bodyUsed).toBe(false)
+    expect(stand.held()).toEqual(RELEASED)
+  })
+
   it('leaves no listener, observer, animation frame, or canvas behind once it unmounts', async () => {
     const { stand, widget } = await mounted()
     stand.frames.run(3)

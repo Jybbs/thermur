@@ -23,14 +23,23 @@ export const DRONES = {
  * watch` flies through the package's graph at the address `served`, rejecting
  * where that address answers with an error. A flight set `fire` asks the
  * address for the flock flown through the fire, which the page flies only once
- * the composite reads heat from the air.
+ * the composite reads heat from the air. A cancelled `signal` stops the
+ * transfer and discards a late answer before decoding or replaying it.
  */
-export async function played(count: number, served: string | null, fire = false): Promise<Playing> {
+export async function played(
+  count   : number,
+  served  : string | null,
+  fire    = false,
+  signal? : AbortSignal
+): Promise<Playing> {
   if (served === null) return new Flying(count, source.plan.seed)
   const asked  = new URLSearchParams({ drones: String(count), ...fire && { fire: '1' } })
-  const answer = await fetch(`${served}?${asked}`)
+  const answer = await fetch(`${served}?${asked}`, { signal })
+  signal?.throwIfAborted()
   if (!answer.ok) throw new Error(`${served} answered ${answer.status} for ${count} drones`)
-  return new Replayed(await answer.json() as Watched)
+  const frames = await answer.json() as Watched
+  signal?.throwIfAborted()
+  return new Replayed(frames)
 }
 
 /**
