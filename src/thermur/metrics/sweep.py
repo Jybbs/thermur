@@ -65,17 +65,19 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
 
     def flown(
         self,
-        composite : Composite,
-        plan      : Plan,
+        composite     : Composite,
+        plan          : Plan,
         *,
-        height_m  : float | None = None
+        follow_launch : bool = False
     ) -> DataTree:
         """
         Flies each size through still air, first over a pilot flight whose
         heading autocorrelation and neighbor rearrangement times set the
         run's length, then over every seed with `composite`, and then with
-        its speed slot holding each drone at the cruise speed. The band
-        follows each size's launch unless the settings give `height_m`.
+        its speed slot holding each drone at the cruise speed. A caller
+        supplying a composite keeps its band height. The sweep step sets
+        `follow_launch` where the settings leave that height unset, so each
+        size's band follows its own launch.
 
         Returns:
             The still-air statistics of each size's flight under the size,
@@ -86,13 +88,12 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         nodes = {}
         for size in self.sizes:
             sized = plan.changed(drones=size, seeds=self.seeds)
-            held  = replace(
-                composite,
-                roost = replace(
-                    composite.roost,
-                    height_m = sized.height_m if height_m is None else height_m
+            held  = composite
+            if follow_launch:
+                held = replace(
+                    composite,
+                    roost = replace(composite.roost, height_m=sized.height_m)
                 )
-            )
             fixed = replace(held, speed=replace(held.speed, fixed=True))
             pilot = Flight.flown(
                 air,

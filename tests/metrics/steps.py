@@ -90,20 +90,28 @@ def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):
     assert computed["statistics"].identical(computed["flight"].statistics)
 
 
-def test_the_sweep_step_flies_the_settings_composite_and_plan(monkeypatch: MonkeyPatch):
+@mark.parametrize("height_m", [None, 150.0, 175.0])
+def test_the_sweep_step_flies_the_settings_composite_and_plan(
+    height_m    : float | None,
+    monkeypatch : MonkeyPatch
+):
     """
     Asserts that the `sweep` step flies the default sweep under the
     composite and the plan the settings hold, returning its tree.
     """
-    settings  = Settings(plan=short(), roost={"height_m": 175.0})
+    settings  = Settings(plan=short(), roost={"height_m": height_m})
     composite = Composite.from_settings(settings)
     tree      = DataTree()
     monkeypatch.setattr(
         Sweep,
         "flown",
-        lambda sweep, flown, plan, height_m: tree
-        if (sweep, flown, plan, height_m) == (Sweep(), composite, settings.plan, 175.0)
-        else None
+        replaced := create_autospec(Sweep.flown, return_value=tree)
     )
 
     assert steps.sweep(composite, "digest", settings) is tree
+    replaced.assert_called_once_with(
+        Sweep(),
+        composite,
+        settings.plan,
+        follow_launch = height_m is None
+    )

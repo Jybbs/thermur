@@ -44,7 +44,7 @@ def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
         assert_allclose(node[CONTROL]["group_speed_m_s"], plan.cruise_m_s, rtol=1e-3)
 
 
-@mark.parametrize("height_m", [None, 150.0])
+@mark.parametrize("height_m", [None, 150.0, 175.0])
 def test_each_size_centers_the_band_for_its_pilot_flight_and_control(
     height_m    : float | None,
     monkeypatch : MonkeyPatch
@@ -67,13 +67,13 @@ def test_each_size_centers_the_band_for_its_pilot_flight_and_control(
         )
 
     monkeypatch.setattr(Flight, "flown", flown)
-    settings = Settings(roost={"height_m": height_m})
-    sweep    = Sweep(sizes=(100, 2000, 3000))
-    sweep.flown(
-        Composite.from_settings(settings),
-        settings.plan,
-        height_m = settings.roost.height_m
-    )
+    settings  = Settings(roost={"height_m": height_m})
+    sweep     = Sweep(sizes=(100, 2000, 3000))
+    composite = Composite.from_settings(settings)
+    if height_m is None:
+        sweep.flown(composite, settings.plan, follow_launch=True)
+    else:
+        sweep.flown(composite, settings.plan)
 
     assert heights == [
         (size, Plan(drones=size).height_m if height_m is None else height_m)
