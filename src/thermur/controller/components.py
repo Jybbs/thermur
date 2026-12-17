@@ -564,7 +564,9 @@ class Home(Component):
         height outside it and against its climb over the ground by twice the
         stiffness's square root.
         """
-        away = observation.position[2] - self.height_m
+        away = observation.position[2] - (
+            150.0 if self.height_m is None else self.height_m
+        )
         return (
             -self.stiffness_per_s2 * (
                 away - clip(away, -self.band_m / 2, self.band_m / 2)

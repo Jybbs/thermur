@@ -7,7 +7,7 @@ sweep through still air.
 from common.declarations import PACKAGED
 from common.drones       import short, small, still_air
 from numpy.testing       import assert_array_equal
-from pytest              import MonkeyPatch, mark
+from pytest              import MonkeyPatch, mark, raises
 from unittest.mock       import create_autospec
 from xarray              import DataTree, Dataset
 
@@ -56,7 +56,56 @@ def test_a_trial_step_flies_its_trial_against_the_settings_composite(
     )
 
     assert flown is table
-    replaced.assert_called_once_with(trial, air, composite, settings.plan)
+    replaced.assert_called_once_with(
+        trial,
+        air,
+        composite,
+        settings.plan,
+        follow_launch = True
+    )
+
+
+@mark.parametrize("height_m", [None, 150.0, 175.0])
+def test_a_trial_step_holds_each_launch_height_unless_the_band_is_set(
+    height_m    : float | None,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that each condition and the replay use their own launch heights
+    unless the settings fix the band for every flight.
+    """
+    settings = Settings(plan=short(drones=2000), roost={"height_m": height_m})
+    trial    = Trial(
+        candidates = {},
+        conditions = {"low": {"drones": 30}, "raised": {"drones": 3000}},
+        measures   = (),
+        slot       = "cohesion"
+    )
+    flown = create_autospec(Flight.flown)
+    flown.return_value.statistics              = Dataset()
+    flown.return_value.likelihoods.side_effect = LookupError
+    monkeypatch.setattr(Flight, "flown", flown)
+
+    with raises(LookupError):
+        steps.flown_trial(
+            still_air(),
+            Composite.from_settings(settings),
+            "digest",
+            settings,
+            trial
+        )
+
+    assert [
+        (run.drones, item.roost.height_m)
+        for _, item, run in (call.args for call in flown.call_args_list)
+    ] == [
+        (size, short(drones=size).height_m if height_m is None else height_m)
+        for size in (30, 3000, trial.drones)
+    ]
+    models = flown.return_value.likelihoods.call_args.args[1]
+    assert models["reference"].roost.height_m == (
+        short(drones=trial.drones).height_m if height_m is None else height_m
+    )
 
 
 def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):
