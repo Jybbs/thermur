@@ -8,12 +8,22 @@
 #MISE   "bun.lock",
 #MISE   "kit/**",
 #MISE   "package.json",
+#MISE   "../tests/kit/**",
+#MISE   "../tests/site/**",
 #MISE   "!**/node_modules/**",
 #MISE   "!.vitepress/cache/**",
 #MISE   "!.vitepress/dist/**"
 #MISE ]
 
-components=$(find .vitepress kit -name '*.vue' -not -path '*/node_modules/*')
+components=$(
+  find \
+    .vitepress \
+    kit \
+    ../tests/kit \
+    ../tests/site \
+    -name '*.vue' \
+    -not -path '*/node_modules/*'
+)
 [[ -z "$components" ]] || {
   echo "tsc reads no single-file component, so each is a .ts module returning h(): $components" >&2
   exit 1
