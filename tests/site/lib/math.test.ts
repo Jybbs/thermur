@@ -1,5 +1,5 @@
 import { createMarkdownRenderer, disposeMdItInstance } from 'vitepress'
-import { afterAll, describe, expect, it }              from 'vitest'
+import { afterAll, beforeAll, describe, expect, it }   from 'vitest'
 
 import { mathRules } from '../../../docs/.vitepress/lib/math.ts'
 
@@ -9,6 +9,10 @@ import { mathRules } from '../../../docs/.vitepress/lib/math.ts'
  */
 const rendered = async (markdown: string): Promise<string> =>
   (await createMarkdownRenderer(process.cwd(), { config: mathRules })).renderAsync(markdown)
+
+beforeAll(() => {
+  disposeMdItInstance()
+})
 
 afterAll(() => {
   disposeMdItInstance()

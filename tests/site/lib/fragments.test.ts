@@ -1,4 +1,5 @@
-import { expect } from 'vitest'
+import { createMarkdownRenderer, disposeMdItInstance } from 'vitepress'
+import { expect }                                    from 'vitest'
 
 import { githubSlug, strayFragments } from '../../../docs/.vitepress/lib/fragments.ts'
 import { test }                        from '../common/repository.ts'
@@ -102,4 +103,17 @@ test('a fragment GitHub writes for no heading is named beside its line', async (
     '.github/CONTRIBUTING.md:9: `#gone` names no heading GitHub writes in `.github/CONTRIBUTING.md`',
     '.github/CONTRIBUTING.md:11: `README.md#` names no heading GitHub writes in `.github/README.md`'
   ])
+})
+
+test('reads past an earlier renderer and leaves none behind for a later build', async ({ repository }) => {
+  repository.write('.github/README.md', '## Tagged {#tagged}\n\n[a](#tagged)\n')
+  await createMarkdownRenderer(process.cwd())
+  try {
+    expect(await strayFragments(['.github/README.md'], repository.metaUrl))
+      .toEqual(['.github/README.md:3: `#tagged` names no heading GitHub writes in `.github/README.md`'])
+    const html = await (await createMarkdownRenderer(process.cwd())).renderAsync('## Tagged {#tagged}\n')
+    expect(html).toContain('id="tagged"')
+  } finally {
+    disposeMdItInstance()
+  }
 })

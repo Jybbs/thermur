@@ -1,12 +1,10 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi }     from 'vitest'
+import { flushPromises, mount }                from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { SOURCES, lineOf, pieceOf }         from '../../../../docs/.vitepress/lib/kit/pieces.ts'
-import { PieceCard }                        from '../../../../docs/.vitepress/theme/kit/card.ts'
-import { browser }                          from '../../common/browser.ts'
-
-enableAutoUnmount(afterEach)
+import { SOURCES, lineOf, pieceOf } from '../../../../docs/.vitepress/lib/kit/pieces.ts'
+import { PieceCard }                from '../../../../docs/.vitepress/theme/kit/card.ts'
+import { browser }                  from '../../common/browser.ts'
 
 afterEach(() => {
   document.documentElement.style.removeProperty('--th-settle')

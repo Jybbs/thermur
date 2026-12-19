@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount }                   from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Tones }      from '../../../../docs/.vitepress/lib/canvas/tones.ts'
@@ -7,7 +6,6 @@ import { ALONG }      from '../../../../docs/.vitepress/lib/rules/falcon.ts'
 import RulesNeighbors from '../../../../docs/.vitepress/theme/rules/neighbors.ts'
 import { charted }    from '../../common/rules.ts'
 
-enableAutoUnmount(afterEach)
 afterEach(() => {
   document.documentElement.classList.remove('dark')
   vi.restoreAllMocks()

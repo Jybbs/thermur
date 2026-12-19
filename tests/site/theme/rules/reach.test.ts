@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { idle }                                from '@thermur/kit'
-import { enableAutoUnmount }                   from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h }                  from 'vue'
 
@@ -115,8 +114,6 @@ const centerOf = ({ host }: Charted): number =>
 const xsOf = ({ host }: Charted): number[] =>
   [...[...host.querySelectorAll('path')].map(path => path.getAttribute('d') ?? '').join(' ').matchAll(/(-?[\d.]+),-?[\d.]+/gu)]
     .map(([, x]) => Number(x))
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   document.documentElement.style.removeProperty('--th-settle')

@@ -1,17 +1,30 @@
 // @vitest-environment happy-dom
-import { mount }                    from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
-import { h }                        from 'vue'
-import { renderToString }           from 'vue/server-renderer'
+import { mount }                              from '@vue/test-utils'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import { h }                                  from 'vue'
+import { renderToString }                     from 'vue/server-renderer'
 
 import { WORDS }             from '../../../../docs/.vitepress/lib/not-found/words.ts'
-import NotFoundPage          from '../../../../docs/.vitepress/theme/not-found/page.ts'
 import { RELEASED, browser } from '../../common/browser.ts'
 
-vi.mock('vitepress', () => ({ withBase: (path: string) => `/flock${path}` }))
-vi.mock('../../../../docs/.vitepress/lib/sections.ts', async original => {
+vi.resetModules()
+vi.doMock('vitepress', () => ({ withBase: (path: string) => `/flock${path}` }))
+vi.doMock('../../../../docs/.vitepress/lib/sections.ts', async () => {
   const { REGISTRY } = await import('../../common/sections.ts')
-  return { ...await original<typeof import('../../../../docs/.vitepress/lib/sections.ts')>(), SECTIONS: REGISTRY }
+  return {
+    ...await vi.importActual<typeof import('../../../../docs/.vitepress/lib/sections.ts')>(
+      '../../../../docs/.vitepress/lib/sections.ts'
+    ),
+    SECTIONS: REGISTRY
+  }
+})
+
+const { default: NotFoundPage } = await import('../../../../docs/.vitepress/theme/not-found/page.ts')
+
+afterAll(() => {
+  vi.doUnmock('vitepress')
+  vi.doUnmock('../../../../docs/.vitepress/lib/sections.ts')
+  vi.resetModules()
 })
 
 /**

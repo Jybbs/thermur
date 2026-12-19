@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { wcagContrast }         from 'culori'
-import { describe, expect, it } from 'vitest'
+import { wcagContrast }                    from 'culori'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { Tones }                      from '../../../../docs/.vitepress/lib/canvas/tones.ts'
 import { shadeOf }                    from '../../../../docs/.vitepress/lib/identity.ts'
@@ -10,6 +10,12 @@ import { Playback }                   from '../../../../docs/.vitepress/lib/thre
 import { type Readout, spoken }       from '../../../../docs/.vitepress/lib/threat/readings.ts'
 import { visible }                    from '../../../../docs/.vitepress/lib/threat/shades.ts'
 import { type Browser, box, browser } from '../../common/browser.ts'
+
+const stages: ReturnType<typeof drawThreat>[] = []
+
+afterEach(() => {
+  for (const stage of stages.splice(0)) stage.destroy()
+})
 
 /**
  * A drawing of the front over the stand-in browser, beside its clock, the
@@ -38,7 +44,7 @@ function drawn(reduced = false, seen = true): Drawn {
     rail  : document.createElement('div'),
     time  : document.createElement('span')
   }
-  drawThreat(front, host, playback, readout)
+  stages.push(drawThreat(front, host, playback, readout))
   stand.see(seen)
   return { playback, readout, stand }
 }
