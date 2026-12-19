@@ -1,3 +1,19 @@
+[agitation_pulses]
+doi    = "10.1007/s00265-018-2609-0"
+figure = 2.88
+kind   = "standard error"
+spread = 0.19
+system = "starlings"
+unit   = "pulses"
+
+[agitation_s]
+doi    = "10.1007/s00265-018-2609-0"
+figure = 3.5
+kind   = "standard error"
+spread = 0.23
+system = "starlings"
+unit   = "s"
+
 [aspect_ratio]
 doi    = "10.1016/j.anbehav.2008.02.004"
 figure = 5.6

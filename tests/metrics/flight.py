@@ -35,6 +35,7 @@ from numpy         import (
     pi,
     sin,
     sort,
+    sqrt,
     stack,
     where,
     zeros
@@ -44,6 +45,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import FixtureRequest, MonkeyPatch, fixture, mark, param
 from scipy.signal  import lfilter
 from scipy.spatial import KDTree
+from xarray        import Dataset
 
 from thermur.controller.components import (
     Centered,
@@ -58,7 +60,8 @@ from thermur.controller.components import (
     Persistent,
     White
 )
-from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
+from thermur.controller.schemas import Composite, Escape, Flock, Inbox, Radio, Thermal, across
+from thermur.environment.air    import Air
 from thermur.environment.plant  import Plant
 from thermur.environment.wrf    import WrfOutput
 from thermur.metrics            import flight as flights
@@ -71,6 +74,7 @@ from thermur.metrics.flight     import (
     integrated,
     kept,
     opened,
+    propagated,
     ratio_on_border,
     response,
     stepped
@@ -83,12 +87,14 @@ STILL = Composite(
     cohesion = Centroid(stiffness_per_s2=0.0),
     contact  = HardSphere(weight_m_s2=0.0),
     coupling = Constant(coupling_per_s=0.0),
+    escape   = Escape(),
     heading  = Overdamped(),
     noise    = White(),
     plant    = Plant(),
     radio    = Radio(delay_s=0.0, loss=0.0),
     roost    = Centroid(stiffness_per_s2=0.0),
-    speed    = Marginal(fixed=True)
+    speed    = Marginal(fixed=True),
+    thermal  = Thermal()
 )
 """
 The composite whose command rate is zero on every flock, every drone hearing
@@ -99,12 +105,14 @@ PUSHED = Composite(
     cohesion = Centroid(stiffness_per_s2=0.0),
     contact  = HardSphere(sphere_m=5.0, weight_m_s2=250.0),
     coupling = Constant(coupling_per_s=0.0),
+    escape   = Escape(),
     heading  = InertialSpin(friction=1.0, inertia_s=0.02),
     noise    = White(amplitude=0.0),
     plant    = Plant(),
     radio    = Radio(delay_s=0.0, loss=0.0),
     roost    = Centroid(stiffness_per_s2=0.0),
-    speed    = Marginal(amplitude=0.0)
+    speed    = Marginal(amplitude=0.0),
+    thermal  = Thermal()
 )
 """
 The composite under which two drones 3 m apart, inside each other's hard
@@ -164,6 +172,31 @@ class Drawn(White):
         return array([1.0, 0.0, 0.0]) * draw
 
 
+@fixture
+def front() -> Air:
+    """
+    Holds a front one meter east of the origin. Each point warms by 10 K
+    each second and the air a meter east starts a kelvin warmer.
+    """
+    return Air.from_dataset(
+        Dataset(
+            {
+                "front"       : ("west_east", [1.0, 0.0]),
+                "temperature" : (
+                    Air.axes,
+                    [[[[273.0, 274.0]]], [[[293.0, 294.0]]]]
+                )
+            },
+            coords = {
+                "Time"        : [0.0, 2.0],
+                "height"      : [0.0],
+                "south_north" : [0.0],
+                "west_east"   : [0.0, 1.0]
+            }
+        )
+    )
+
+
 def gridded(*axes: object) -> ndarray:
     """
     Lays a point at every combination of the three `axes`' values, one row
@@ -211,7 +244,7 @@ def pushed(flock: Flock) -> Array:
         flock     = flock,
         inbox     = Inbox.from_broadcast(flock, PUSHED.radio, flock),
         key       = key(0),
-        path      = lambda *_: flock_of(still, still),
+        path      = lambda *_: (still, still),
         plan      = Plan(drones=len(flock.positions)),
         t         = array(0.0)
     ).commands
@@ -248,6 +281,87 @@ def test_a_cloud_on_its_axes_reads_its_longest_axis_over_its_thinnest():
     assert_allclose(flight.aspect_ratio, 3.0, rtol=1e-5)
     assert_allclose(flight.middle_aspect_ratio, 2.0, rtol=1e-5)
     assert_allclose(flight.group_speed_m_s, 10.0)
+
+
+def test_a_curve_integrates_over_the_window_emcee_takes():
+    """
+    Asserts that a curve falling from one to a half and then to zero reads
+    one plus twice the half, two steps, a curve holding at one, whose window
+    never closes, reads its last lag, and a series of 4,096 values each half
+    the last plus noise reads from its own autocorrelation the time emcee's
+    `integrated_time` reads from the series.
+    """
+    series = lfilter([1.0], [1.0, -0.5], default_rng(0).normal(size=4096))
+
+    assert_allclose(integrated(asarray([1.0, 0.5, *zeros(20)]), 0.1), 0.2)
+    assert_allclose(integrated(ones(4), 0.1), 0.7)
+    assert_allclose(integrated(function_1d(series), 1.0), integrated_time(series)[0])
+
+
+def test_a_firing_after_a_quiet_frame_starts_a_separate_pulse():
+    """
+    Asserts that three separate pulses cannot pass for one steady wave.
+    """
+    clouds         = zeros((5, 3, 3))
+    clouds[..., 0] = [0.0, 1.0, 2.0]
+    firing         = zeros((5, 3), dtype=bool)
+    firing[::2]    = diag([True, True, True])
+
+    assert isnan(propagated(clouds, firing, 1.0)).all()
+
+
+def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
+    """
+    Asserts that noise strong enough to carry a command past the plant's
+    speed bounds within a step leaves every command at every kept frame
+    within them, some at a bound, so the command stops at the speed the
+    plant can fly rather than integrating past it.
+    """
+    plant    = Plant()
+    commands = Flight.flown(
+        AIR,
+        replace(STILL, heading=Consensus(), noise=White(amplitude=30.0)),
+        short(turn_deg=0.0)
+    ).frames.commands
+    assert (linalg.norm(commands[..., :2], axis=-1) <= plant.level_m_s + 1e-4).all()
+    assert (commands[..., 2] <= plant.climb_m_s + 1e-4).all()
+    assert (commands[..., 2] >= -plant.descent_m_s - 1e-4).all()
+    assert allclose(abs(commands[..., 2]).max(), plant.climb_m_s)
+
+
+def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
+    composite   : Composite,
+    flight      : Flight,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a flight resumed across chunks of six frames, the last
+    shorter, holds the frames a flight in one chunk holds.
+    """
+    plan = short()
+    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
+
+    chunked = Flight.flown(AIR, composite, plan)
+
+    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
+    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
+
+
+def test_a_flight_reads_each_extreme_by_seed_at_the_time_of_each_frame(front: Air):
+    """
+    Asserts that one launch at the origin and one on the front read the
+    hottest air of the last frame and their own distances to the front.
+    """
+    positions             = zeros((2, short().frames, 12, 3))
+    positions[1, :, :, 0] = 1.0
+    flight                = laid(positions, [10.0, 0.0, 0.0])
+
+    exposure = flight.exposure(front)
+
+    assert_allclose(exposure.hottest_k, [293.0, 294.0])
+    assert_allclose(exposure.closest_m, [1.0, 0.0])
+    missing = replace(front, channels=front.channels.at[0].set(1e30))
+    assert isnan(flight.exposure(missing).closest_m).all()
 
 
 @mark.parametrize(
@@ -399,86 +513,6 @@ def test_a_flight_of_100_drones_keeps_every_drone_over_the_roost(hundred: Flight
     assert (spots[..., 2] >= 0).all()
 
 
-def test_a_curve_integrates_over_the_window_emcee_takes():
-    """
-    Asserts that a curve falling from one to a half and then to zero reads
-    one plus twice the half, two steps, a curve holding at one, whose window
-    never closes, reads its last lag, and a series of 4,096 values each half
-    the last plus noise reads from its own autocorrelation the time emcee's
-    `integrated_time` reads from the series.
-    """
-    series = lfilter([1.0], [1.0, -0.5], default_rng(0).normal(size=4096))
-
-    assert_allclose(integrated(asarray([1.0, 0.5, *zeros(20)]), 0.1), 0.2)
-    assert_allclose(integrated(ones(4), 0.1), 0.7)
-    assert_allclose(integrated(function_1d(series), 1.0), integrated_time(series)[0])
-
-
-def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
-    """
-    Asserts that noise strong enough to carry a command past the plant's
-    speed bounds within a step leaves every command at every kept frame
-    within them, some at a bound, so the command stops at the speed the
-    plant can fly rather than integrating past it.
-    """
-    plant    = Plant()
-    commands = Flight.flown(
-        AIR,
-        replace(STILL, heading=Consensus(), noise=White(amplitude=30.0)),
-        short(turn_deg=0.0)
-    ).frames.commands
-    assert (linalg.norm(commands[..., :2], axis=-1) <= plant.level_m_s + 1e-4).all()
-    assert (commands[..., 2] <= plant.climb_m_s + 1e-4).all()
-    assert (commands[..., 2] >= -plant.descent_m_s - 1e-4).all()
-    assert allclose(abs(commands[..., 2]).max(), plant.climb_m_s)
-
-
-def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
-    composite   : Composite,
-    flight      : Flight,
-    monkeypatch : MonkeyPatch
-):
-    """
-    Asserts that a flight resumed across chunks of six frames, the last
-    shorter, holds the frames a flight in one chunk holds.
-    """
-    plan = short()
-    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
-
-    chunked = Flight.flown(AIR, composite, plan)
-
-    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
-    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
-
-
-@mark.parametrize("speed_m_s", [10.0, 20.0, 40.0])
-def test_a_turn_spreading_from_the_center_reads_a_speed_in_proportion(speed_m_s: float):
-    """
-    Asserts that a lattice of 729 drones 10 m apart, each turning a quarter
-    circle once a turn spreading at `speed_m_s` from its center reaches
-    it, reads a crossing speed in a fixed proportion to `speed_m_s`, the
-    cube root of 4π/3 the sphere's volume adds, times the cube root of the
-    lattice's density over the α-shape's, which counts the drones on its
-    faces inside its volume.
-    """
-    steps  = 10.0 * arange(-4, 5)
-    cloud  = gridded(steps, steps, steps)
-    starts = 5.0 + linalg.norm(cloud, axis=1) / speed_m_s
-    angle  = pi / 2 / (1 + exp(-(0.1 * arange(200)[:, None] - starts) / 0.2))
-
-    assert_allclose(
-        crossed(
-            clouds     = broadcast_to(cloud, (200, *cloud.shape)),
-            frame_s    = 0.1,
-            reach_m    = 15.0,
-            velocities = 10.0 * stack([cos(angle), sin(angle), zeros(angle.shape)], -1),
-            window     = 20
-        ),
-        speed_m_s * (4 * pi / 3 * 512 / 729) ** (1 / 3),
-        rtol = 0.05
-    )
-
-
 def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
     composite : Composite,
     flight    : Flight
@@ -515,6 +549,67 @@ def test_a_flock_turning_at_once_reads_no_crossing_speed():
             window     = 20
         )
     )
+
+
+def test_a_front_at_the_opposite_corner_keeps_the_rounded_diagonal(front: Air):
+    """
+    Asserts that the grid diagonal stays a measured distance when it rounds
+    upward in single precision.
+    """
+    values                = zeros((2, 1, 1, 2, 6), dtype="float32")
+    values[0, 0, 0, 1, 5] = sqrt(40**2 + 200**2)
+    grid   = replace(front, channels=array(values), spacing=(1.0, 1.0, 40.0, 40.0))
+    flight = laid([[200.0, 40.0, 0.0]], [10.0, 0.0, 0.0])
+
+    assert_allclose(flight.exposure(grid).closest_m, sqrt(40**2 + 200**2))
+
+
+@mark.parametrize("speed_m_s", [10.0, 20.0, 40.0])
+def test_a_turn_spreading_from_the_center_reads_a_speed_in_proportion(speed_m_s: float):
+    """
+    Asserts that a lattice of 729 drones 10 m apart, each turning a quarter
+    circle once a turn spreading at `speed_m_s` from its center reaches
+    it, reads a crossing speed in a fixed proportion to `speed_m_s`, the
+    cube root of 4π/3 the sphere's volume adds, times the cube root of the
+    lattice's density over the α-shape's, which counts the drones on its
+    faces inside its volume.
+    """
+    steps  = 10.0 * arange(-4, 5)
+    cloud  = gridded(steps, steps, steps)
+    starts = 5.0 + linalg.norm(cloud, axis=1) / speed_m_s
+    angle  = pi / 2 / (1 + exp(-(0.1 * arange(200)[:, None] - starts) / 0.2))
+
+    assert_allclose(
+        crossed(
+            clouds     = broadcast_to(cloud, (200, *cloud.shape)),
+            frame_s    = 0.1,
+            reach_m    = 15.0,
+            velocities = 10.0 * stack([cos(angle), sin(angle), zeros(angle.shape)], -1),
+            window     = 20
+        ),
+        speed_m_s * (4 * pi / 3 * 512 / 729) ** (1 / 3),
+        rtol = 0.05
+    )
+
+
+def test_a_front_reads_the_nearest_initiator_and_needs_three_distinct_times():
+    """
+    Asserts that two simultaneous starts at opposite ends give one outward
+    speed even when drones move after the first firing. Two arrival times
+    alone give no fit.
+    """
+    clouds          = zeros((3, 4, 3))
+    clouds[0, :, 0] = [0.0, 1.0, 8.0, 10.0]
+    firing          = asarray(
+        [
+            [True, False, False, True],
+            [False, True, False, False],
+            [False, False, True, False]
+        ]
+    )
+
+    assert_allclose(propagated(clouds, firing, 0.1), [10.0, 1.0])
+    assert isnan(propagated(clouds[:2], firing[:2], 0.1)).all()
 
 
 def test_a_lattice_s_border_is_as_dense_as_its_inside():
@@ -685,6 +780,20 @@ def test_a_rod_s_speed_correlation_length_reads_its_share_of_the_extent():
     )
 
 
+def test_a_spin_the_friction_stops_within_the_step_leaves_the_heading():
+    """
+    Asserts that each command turns at the spin the step reaches, so a
+    spin of 1 rad/s the friction stops within one step leaves every drone
+    commanding east, where turning at the spin the step starts from would
+    swing it 0.2 m/s north.
+    """
+    commands = pushed(
+        flock = replace(flock_of(SPOTS, EAST), spins=array([[0.0, 0.0, 1.0]] * 9))
+    )
+
+    assert_allclose(commands, EAST, atol=1e-4)
+
+
 @mark.parametrize(
     ("delay_s", "lag_s"),
     [
@@ -756,18 +865,29 @@ def test_two_strings_of_drones_read_their_spacing_and_their_groups(
     assert_allclose(flight.fragments, groups)
 
 
-def test_a_spin_the_friction_stops_within_the_step_leaves_the_heading():
+def test_a_split_counts_once_and_an_alarm_reads_the_radius_over_its_own_frames(
+    front: Air
+):
     """
-    Asserts that each command turns at the spin the step reaches, so a
-    spin of 1 rad/s the friction stops within one step leaves every drone
-    commanding east, where turning at the spin the step starts from would
-    swing it 0.2 m/s north.
+    Asserts that one drone breaking away adds one split. A firing passing
+    over the flock before that split reads the earlier radius alone, and a
+    seed without a firing records no front speed or alarm radius.
     """
-    commands = pushed(
-        flock = replace(flock_of(SPOTS, EAST), spins=array([[0.0, 0.0, 1.0]] * 9))
-    )
+    positions               = zeros((2, short().frames, 3, 3))
+    positions[..., 0]       = [0.0, 3.0, 6.0]
+    positions[:, 12:, 2, 0] = 60.0
+    alarms = zeros(positions.shape)
+    alarms[0, arange(3), arange(3), 0] = 2
+    flight = laid(positions, [10.0, 0.0, 0.0])
+    flight = replace(flight, frames=replace(flight.frames, alarms=alarms))
 
-    assert_allclose(commands, EAST, atol=1e-4)
+    table = flight.escape_statistics(front, flight.alarmed)
+
+    assert_array_equal(table.splits, [1, 1])
+    assert_array_equal(table.firing_pulses, [1, 0])
+    assert_allclose(table.alarm_radius_m, [sqrt(6), float("nan")])
+    assert_allclose(table.front_speed_m_s, [30.0, float("nan")])
+    assert_allclose(table.front_r2, [1.0, float("nan")])
 
 
 def test_a_traveling_wave_reads_its_frequency_at_the_spectral_peak():
@@ -998,7 +1118,7 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
         flock     = launch,
         inbox     = Inbox.from_broadcast(launch, composite.radio, launch),
         key       = key(plan.seed),
-        path      = lambda *_: flock_of(still, still),
+        path      = lambda *_: (still, still),
         plan      = plan,
         t         = array(0.0)
     )

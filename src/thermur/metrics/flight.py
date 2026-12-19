@@ -64,9 +64,11 @@ from scipy.stats            import linregress
 from typing                 import Self
 from xarray                 import Dataset
 
-from thermur.controller.schemas import Composite, Flock, Inbox, Observation, across, nearest, unit
-from thermur.environment.air    import Air
-from thermur.metrics.schemas    import Plan
+from thermur.controller.schemas import (
+    Alarm, Composite, Flock, Inbox, Observation, across, nearest, unit
+)
+from thermur.environment.air import Air
+from thermur.metrics.schemas import Plan
 
 CHUNK_S = 10.0
 """
@@ -107,6 +109,14 @@ class Flight(Module):
     and radio draws with the first drone left unturned, or `None` under a
     plan setting no turn.
     """
+
+    @property
+    def alarmed(self) -> ndarray:
+        """
+        Marks the frames where any drone is alarmed or firing, by seed.
+        """
+        state = asarray(self.frames.alarms)[..., 0]
+        return ((state == Alarm.ALARMED) | (state == Alarm.FIRING)).any(-1)
 
     @property
     def alignment_by_distance(self) -> ndarray:
@@ -669,6 +679,73 @@ class Flight(Module):
             times
         )
 
+    def escape_statistics(self, air: Air, alarmed: ndarray) -> Dataset:
+        """
+        Scores each path against the same front and alarm window. A pulse
+        starts when any drone fires after a quiet frame. A split adds a
+        connected group since the previous frame. The radius of gyration
+        reads compaction over the alarmed frames of the fire flight, with no
+        value where the flock never alarms.
+        """
+        positions = asarray(self.frames.positions)
+        firing    = asarray(self.frames.alarms)[..., 0] == Alarm.FIRING
+        pulses    = diff(firing.any(-1).astype(int), axis=1, prepend=0) > 0
+        groups    = asarray(
+            [
+                [grouped(cloud, self.reach_m).max() + 1 for cloud in seed]
+                for seed in positions
+            ]
+        )
+        offsets = positions - positions.mean(2, keepdims=True)
+        count   = alarmed.sum(-1)
+        fronts  = asarray(
+            [
+                propagated(clouds, active, self.plan.frame_s)
+                for clouds, active in zip(positions, firing, strict=True)
+            ]
+        )
+        return self.exposure(air).assign(
+            alarm_radius_m = (
+                "seed",
+                divide(
+                    (sqrt((offsets**2).sum(-1).mean(-1)) * alarmed).sum(-1),
+                    count,
+                    out   = full(count.shape, nan),
+                    where = count > 0
+                )
+            ),
+            firing_pulses   = ("seed", pulses.sum(-1)),
+            front_r2        = ("seed", fronts[:, 1]),
+            front_speed_m_s = ("seed", fronts[:, 0]),
+            splits          = ("seed", diff(groups, axis=1).clip(0).sum(-1))
+        )
+
+    def exposure(self, air: Air) -> Dataset:
+        """
+        Reads the hottest air and the closest approach to burning ground by
+        seed over the kept frames. Sample each path in the same `air` when
+        comparing flights, including a path flown without fire cues.
+
+        Before any cell burns, the front channel holds a clipped infinity. A
+        distance beyond the grid diagonal cannot reach a burning cell on the
+        grid, so it gives no approach.
+        """
+        hottest, closest = map(
+            asarray,
+            extremes(air, self.frames.positions, self.plan.times)
+        )
+        span = linalg.norm(
+            (asarray(air.channels.shape[-2:]) - 1) * asarray(air.spacing[-2:])
+        )
+        # Allow for rounding the diagonal and interpolating in single precision.
+        limit = span * (1 + finfo(air.channels.dtype).resolution)
+        return Dataset(
+            {
+                "hottest_k" : ("seed", hottest),
+                "closest_m" : ("seed", where(closest <= limit, closest, nan))
+            }
+        )
+
     @classmethod
     def flown(cls, air: Air, composite: Composite, plan: Plan) -> Self:
         """
@@ -965,6 +1042,23 @@ def first_zero(curve: ndarray) -> int:
     return crossed[0] if crossed.size else curve.size
 
 
+@jit
+def extremes(air: Air, positions: Array, times: Array) -> tuple[Array, Array]:
+    """
+    Reduces the readings of each frame before visiting the next so only two
+    values per frame and seed survive the interpolation.
+    """
+    def sampled(frame: tuple[Array, Array]) -> tuple[Array, Array]:
+        """
+        Reads the extremes of one frame at its own time.
+        """
+        read = vmap(air.sampled, in_axes=(0, None))(*frame)
+        return read["temperature"].max(-1), read["front"].min(-1)
+
+    hottest, closest = lax.map(sampled, (positions.swapaxes(0, 1), times))
+    return hottest.max(0), closest.min(0)
+
+
 def grouped(cloud: ndarray, hop_m: float) -> ndarray:
     """
     Labels the group each drone of `cloud` flies in, two drones sharing a
@@ -1027,7 +1121,7 @@ def kept(
         0.0,
         plan.duration_s + plan.step_s,
         key   = path_key,
-        shape = state[0].shapes,
+        shape = state[0].increments,
         tol   = plan.resolution_s
     )
     radio = composite.radio
@@ -1102,6 +1196,33 @@ def opened(composite: Composite, key: Array, plan: Plan) -> tuple[Flock, Inbox, 
     )
 
 
+def propagated(
+    clouds  : ndarray,
+    firing  : ndarray,
+    frame_s : float
+) -> tuple[float, float]:
+    """
+    Fits the speed and squared correlation of first firing distance with
+    time, measuring each drone at the first firing frame from its nearest
+    initiator. Stop at the end of the first pulse. With fewer than three
+    distinct arrival times the fit cannot distinguish a steady front from
+    two points, so both values are missing.
+    """
+    edges = flatnonzero(diff(firing.any(-1).astype(int), append=0, prepend=0))
+    if not len(edges):
+        return nan, nan
+
+    pulse   = firing[edges[0]:edges[1]]
+    reached = pulse.any(0)
+    first   = pulse[:, reached].argmax(0)
+    if len(unique(first)) < 3:
+        return nan, nan
+
+    start = clouds[edges[0], reached]
+    fit   = linregress(first * frame_s, KDTree(start[first == 0]).query(start)[0])
+    return float(fit.slope), float(fit.rvalue**2)
+
+
 def ratio_on_border(cloud: ndarray, reach_m: float, spacings: ndarray) -> float:
     """
     Divides the mean density of the drones on the border of the α-shape of
@@ -1167,7 +1288,7 @@ def stepped(
     flock     : Flock,
     inbox     : Inbox,
     key       : Array,
-    path      : AbstractPath | Callable[[Array, Array], Flock],
+    path      : AbstractPath | Callable[[Array, Array], tuple[Array, Array]],
     plan      : Plan,
     t         : Array
 ) -> Flock:

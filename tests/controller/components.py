@@ -7,8 +7,10 @@ the second drone's action as it stands.
 from common.drones import flock_of, still_air, viewed
 from equinox       import filter_jit, tree_at
 from jax           import Array, lax, tree, vmap
-from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, linalg, linspace, newaxis, sqrt, zeros
+from jax.numpy     import argsort, array, concatenate, exp, expm1, flatnonzero, linalg, linspace, newaxis, pi, sqrt
+from jax.numpy     import zeros
 from jax.random    import key, normal, split
+from math          import inf
 from numpy.testing import assert_allclose
 from pytest        import mark, param
 
@@ -22,11 +24,13 @@ from thermur.controller.components import (
     Cruise,
     Delayed,
     Elastic,
+    Excitable,
     Fitted,
     HardSphere,
     Home,
     InertialSpin,
     Intrinsic,
+    Kinetic,
     Marginal,
     Metric,
     Nonmutual,
@@ -40,8 +44,10 @@ from thermur.controller.components import (
     Zig
 )
 from thermur.controller.schemas import (
+    Alarm,
     Component,
     Composite,
+    Escape,
     Inbox,
     Noise,
     Observation,
@@ -63,12 +69,9 @@ COMPOSITES = {
         Plan().similarity
     ).items()
 }
-
-AIR = still_air()
-
+AIR       = still_air()
 NEIGHBORS = Plan().neighbors
-
-DRONES = 2 * NEIGHBORS + 2
+DRONES    = 2 * NEIGHBORS + 2
 
 
 @filter_jit
@@ -449,6 +452,52 @@ def test_each_noise_scales_its_increments_by_its_source_s_form(
     assert_allclose(noise.amplitudes(observation), expected, rtol=1e-6)
 
 
+def alarmed(
+    alarm   : tuple[float, float, float],
+    alarms  : list[list[float]] | None = None,
+    draws   : tuple[float, float]      = (1.0, 1.0),
+    front   : float = inf,
+    offsets : list[list[float]] | None = None,
+    step_s  : float = 0.1
+) -> Array:
+    """
+    Steps the escape state of a drone holding `alarm` among the neighbors
+    at `offsets`, or `SEVEN`, each neighbor holding a row of `alarms` or
+    resting, `front` meters from the burning front.
+    """
+    return EXCITABLE.excited(
+        array(draws),
+        viewed(
+            offsets or SEVEN,
+            air = {"excess": array(0.0), "front": array(front)}
+            | dict.fromkeys("uvw", array(0.0)),
+            alarm  = array(alarm),
+            alarms = array(alarms or [[0.0] * 3] * 7)
+        ),
+        step_s
+    )
+
+
+def alerted(alertness: float, heard: list[float], offsets: list[list[float]]) -> Array:
+    """
+    Calls the escape on a drone flying east at 10 m/s holding `alertness`,
+    in every state, among neighbors at `offsets` reporting the alertness
+    in `heard`.
+    """
+    states = [
+        EXCITABLE(
+            viewed(
+                offsets,
+                alarm  = array((state, alertness, 0.1)),
+                alarms = array([[0.0, level, 0.0] for level in heard])
+            )
+        )
+        for state in (0.0, 1.0, 2.0, 3.0)
+    ]
+    assert_allclose(states, [states[0]] * 4)
+    return states[0]
+
+
 def test_a_conserved_spin_relaxes_toward_the_mean_of_its_neighbors_spins():
     """
     Asserts that a drone spinning at 0.4 beside neighbors spinning at 0.2
@@ -494,6 +543,23 @@ def test_a_copied_zig_starts_at_once_where_the_radio_s_delay_outlasts_the_cue():
         ),
         (5.0, -1.0, 0.0),
         atol = 1e-6
+    )
+
+
+def test_a_drone_hearing_a_firing_neighbor_fires_whether_or_not_the_stimulus_rises():
+    """
+    Asserts that an alarmed drone at the front whose alertness has settled
+    at the stimulus still fires on a firing neighbor, since the rise gates
+    only the drone's own firing.
+    """
+    assert_allclose(
+        alarmed(
+            alarm  = (1.0, 1.0, 0.0),
+            alarms = [[2.0, 1.0, 0.3]] + [[0.0] * 3] * 6,
+            draws  = (0.0, 1.0),
+            front  = 0.0
+        )[0],
+        2.0
     )
 
 
@@ -562,6 +628,24 @@ def test_a_marginal_speed_steps_stably_across_the_starling_airspeeds():
     ).max() <= 2
 
 
+@mark.parametrize(
+    "alarm",
+    [param((2.0, 0.0, 0.5), id="firing"), param((3.0, 0.0, 0.5), id="refractory")]
+)
+def test_an_excitable_escape_copies_no_neighbor_while_firing_or_refractory(
+    alarm: tuple[float, float, float]
+):
+    """
+    Asserts that a firing or refractory drone counts down rather than
+    copying seven firing neighbors under a draw that would set it off.
+    """
+    assert_allclose(
+        alarmed(alarm=alarm, alarms=[[2.0, 1.0, 0.3]] * 7, draws=(0.0, 0.0)),
+        (alarm[0], 0.0, 0.4),
+        atol = 1e-6
+    )
+
+
 def test_a_persistent_force_enters_the_acceleration_and_decays():
     """
     Asserts that the persistent noise adds the force a drone holds to its
@@ -575,6 +659,60 @@ def test_a_persistent_force_enters_the_acceleration_and_decays():
     assert_allclose(Persistent(persistence_s=2.0).relaxation(view), -force / 2.0)
     assert_allclose(White()(view), 0.0)
     assert_allclose(White().relaxation(view), 0.0)
+
+
+RISEN = float(1 - 0.5 * exp(-0.05))
+"""
+The alertness of a drone at the front that held 0.5 a step of 0.1 s before,
+under `EXCITABLE`'s relaxation of 2 s.
+"""
+
+
+@mark.parametrize(("margin", "fired"), [(-1e-4, True), (1e-4, False)])
+def test_an_alarmed_drone_fires_on_its_own_at_its_alertness_over_its_cycle(
+    fired  : bool,
+    margin : float
+):
+    """
+    Asserts that a drone alarmed at the front with a rising stimulus,
+    hearing no firing neighbor, fires on its own within a step of
+    `step_s` with the chance `1 - exp(-alertness * step_s / (firing_s +
+    refractory_s))`.
+    """
+    assert_allclose(
+        alarmed(
+            alarm  = (1.0, 0.5, 0.0),
+            draws  = (float(-expm1(-RISEN * 0.1 / 1.5)) + margin, 1.0),
+            front  = 0.0,
+            step_s = 0.1
+        ),
+        (2.0, RISEN, EXCITABLE.firing_s)
+        if fired else (1.0, RISEN, 0.0),
+        atol = 1e-6
+    )
+
+
+@mark.parametrize(
+    ("alertness", "fired"),
+    [
+        param(0.5, True, id="rising"),
+        param(1.0, False, id="steady"),
+        param(1.5, False, id="falling")
+    ]
+)
+def test_an_alarmed_drone_fires_on_its_own_only_while_the_stimulus_rises(
+    alertness : float,
+    fired     : bool
+):
+    """
+    Asserts that an alarmed drone at the front, hearing no firing neighbor
+    and drawing the lowest chance, fires on its own where its alertness
+    stands below the stimulus and stays alarmed where the alertness meets or
+    exceeds it.
+    """
+    stepped = alarmed((1.0, alertness, 0.0), draws=(0.0, 1.0), front=0.0)
+
+    assert stepped[0] == (2.0 if fired else 1.0)
 
 
 def test_a_salient_coupling_reads_each_neighbor_where_it_stood_a_window_earlier():
@@ -613,6 +751,25 @@ def test_a_salient_coupling_shares_the_constant_coupling_s_sum_by_salience():
     assert_allclose(rates[0], 0.79803, rtol=1e-4)
 
 
+def test_a_thermal_only_control_flock_never_fires_beside_the_one_with_the_escape():
+    """
+    Asserts that the escape slot removed leaves the alarm state of a drone
+    at the front, beside a firing neighbor and with the lowest draws, as it
+    stands where the escape slot fills fires it.
+    """
+    view = viewed(
+        SEVEN,
+        air = {"excess": array(0.0), "front": array(0.0)}
+        | dict.fromkeys("uvw", array(0.0)),
+        alarm  = array((1.0, 0.5, 0.0)),
+        alarms = array([[2.0, 1.0, 0.3]] + [[0.0] * 3] * 6)
+    )
+    draws = array([0.0, 0.0])
+
+    assert_allclose(Escape().excited(draws, view, 0.1), view.alarm)
+    assert EXCITABLE.excited(draws, view, 0.1)[0] == Alarm.FIRING
+
+
 def test_a_zig_s_chance_of_spreading_grows_with_each_zigging_neighbor():
     """
     Asserts that a resting drone hearing two of its seven neighbors zig
@@ -636,51 +793,28 @@ def test_a_zig_s_chance_of_spreading_grows_with_each_zigging_neighbor():
     )
 
 
-def test_an_inertial_spin_carries_its_spin_along_the_turn_a_force_makes():
+@mark.parametrize(
+    ("alertness", "front", "expected"),
+    [
+        param(0.0, 0.0, 1 - exp(-0.25), id="rising-at-the-front"),
+        param(0.8, inf, 0.8 * exp(-0.25), id="falling-with-no-front")
+    ]
+)
+def test_an_excitable_escape_relaxes_the_alertness_toward_the_stimulus(
+    alertness : float,
+    expected  : float,
+    front     : float
+):
     """
-    Asserts that a force across the velocity turns the spin a drone holds at
-    the rate `turning x spin`, `turning` being the force's torque `v x force
-    / |v|^2`, beside the friction's relaxation.
+    Asserts that the alertness closes `1 - exp(-step_s / relaxation_s)`
+    of its gap to the stimulus within one step, rising near the front and
+    falling to nothing where the air holds no front.
     """
-    turned, spun = InertialSpin(friction=0.5, inertia_s=2.0).steered(
-        array([0.0, 0.0, 1.0]),
-        viewed([[10.0, 0.0, 0.0]], spin=array([0.0, 0.0, 0.2]))
+    assert_allclose(
+        alarmed((1.0, alertness, 0.0), front=front, step_s=0.5)[1],
+        expected,
+        rtol = 1e-6
     )
-
-    assert_allclose(turned, [0.0, 2.0, 1.0], atol=1e-6)
-    assert_allclose(spun, [-0.02, 0.0, -0.05], atol=1e-6)
-
-
-def test_an_inertial_spin_holds_at_the_spin_its_pull_sets():
-    """
-    Asserts that a drone spinning at the torque of its pull, `v x pull /
-    |v|^2`, keeps that spin at a friction of one and turns its velocity as
-    the overdamped heading does.
-    """
-    neighbors = array([[10.0, 3.0, 1.0]])
-    pull      = Overdamped()(viewed([[10.0, 0.0, 0.0]], neighbors=neighbors))
-    view      = viewed(
-        [[10.0, 0.0, 0.0]],
-        neighbors = neighbors,
-        spin      = array([0.0, -pull[2], pull[1]]) / 10.0
-    )
-
-    turned, spun = InertialSpin(friction=1.0, inertia_s=4.0).steered(zeros(3), view)
-
-    assert_allclose(spun, 0.0, atol=1e-6)
-    assert_allclose(turned, across(pull, view.velocity), atol=1e-6)
-
-
-def test_an_inertial_spin_relaxes_its_spin_at_the_friction_over_the_inertia():
-    """
-    Asserts that a spin with no pull and no force decays at `friction /
-    inertia_s` and turns the velocity at that spin.
-    """
-    view         = viewed([[10.0, 0.0, 0.0]], spin=array([0.0, 0.0, 0.2]))
-    turned, spun = InertialSpin(friction=0.5, inertia_s=2.0).steered(zeros(3), view)
-
-    assert_allclose(spun, [0.0, 0.0, -0.05], atol=1e-6)
-    assert_allclose(turned, [0.0, 2.0, 0.0], atol=1e-6)
 
 
 ZIG = Zig(
@@ -813,16 +947,50 @@ def test_a_zig_starts_at_the_rim_or_from_a_zigging_neighbor(
     )
 
 
-def test_an_inertial_spin_turns_the_velocity_by_the_other_slots_directly():
+def test_an_excitable_escape_can_fire_on_its_own_with_one_resting_neighbor():
     """
-    Asserts that the other slots' force turns a drone holding no spin and no
-    pull by the part of the force across its velocity, and drives no spin.
+    Asserts that one quiet neighbor offers no hazard and leaves a rising
+    stimulus free to set the drone off, even where one firing would make
+    copying certain.
     """
-    force        = array([2.0, 0.5, -0.2])
-    turned, spun = InertialSpin().steered(force, viewed([[10.0, 0.0, 0.0]]))
+    stepped = alarmed(
+        alarm   = (1.0, 0.5, 0.0),
+        alarms  = [[0.0] * 3],
+        draws   = (0.0, 0.0),
+        front   = 0.0,
+        offsets = SEVEN[:1]
+    )
 
-    assert_allclose(turned, [0.0, 0.5, -0.2], atol=1e-6)
-    assert_allclose(spun, 0.0, atol=1e-6)
+    assert stepped[0] == Alarm.FIRING
+
+
+def test_an_excitable_escape_hears_no_firing_from_a_slot_holding_no_sender():
+    """
+    Asserts that a resting drone copies nothing from a table slot at no
+    distance, the slot holding no sender, whatever state it reads.
+    """
+    assert_allclose(
+        alarmed(
+            alarm   = (0.0, 0.0, 0.0),
+            alarms  = [[2.0, 1.0, 0.3]] + [[0.0] * 3] * 6,
+            draws   = (0.0, 0.0),
+            offsets = [[0.0, 0.0, 0.0]] + SEVEN[1:]
+        ),
+        (0.0, 0.0, 0.0),
+        atol = 1e-6
+    )
+
+
+@mark.parametrize("branching", [1.0, 2.0])
+def test_one_firing_neighbor_can_set_off_the_whole_table(branching: float):
+    """
+    Asserts that a firing drone filling the table sets the receiver off even
+    at a branching ratio above the table size.
+    """
+    escape = Excitable(branching=branching)
+    view   = viewed(SEVEN[:1], alarms=array([[2.0, 1.0, 0.3]]))
+
+    assert escape.excited(array([0.99, 0.0]), view, escape.firing_s)[0] == Alarm.FIRING
 
 
 @mark.parametrize(("margin", "copied"), [(-1e-4, True), (1e-4, False)])
@@ -950,14 +1118,22 @@ def test_the_time_to_reach_the_rim_follows_the_course_to_the_circle(
     assert_allclose(Home().rim_s(array(ground), array(outward)), expected, rtol=1e-6)
 
 
-def test_home_defaults_to_the_launch_s_center():
+def test_an_excitable_escape_keeps_its_heading_on_a_flat_plane():
     """
-    Asserts that the roost's disk and band sit by default on the launch's
-    center, east, north, and above the ground.
+    Asserts that seven equal reports on an asymmetric set of neighbors give
+    no turn, even where their mean rounds away from each reading.
     """
-    home = Home()
+    offsets = [
+        [1.0, 2.0, 0.0],
+        [4.0, 3.0, 0.0],
+        [2.0, 7.0, 0.0],
+        [9.0, -3.0, 0.0],
+        [-6.0, 2.0, 0.0],
+        [2.0, 3.0, 0.0],
+        [1.0, 3.0, 0.0]
+    ]
 
-    assert (*home.center_m, home.height_m) == Plan().center_m
+    assert_allclose(alerted(1.0, [0.4] * 7, offsets), 0.0)
 
 
 @mark.parametrize(
@@ -998,6 +1174,21 @@ def test_home_pulls_a_drone_back_to_its_band_and_damps_its_climb(
     )
 
 
+def test_an_inertial_spin_carries_its_spin_along_the_turn_a_force_makes():
+    """
+    Asserts that a force across the velocity turns the spin a drone holds at
+    the rate `turning x spin`, `turning` being the force's torque `v x force
+    / |v|^2`, beside the friction's relaxation.
+    """
+    turned, spun = InertialSpin(friction=0.5, inertia_s=2.0).steered(
+        array([0.0, 0.0, 1.0]),
+        viewed([[10.0, 0.0, 0.0]], spin=array([0.0, 0.0, 0.2]))
+    )
+
+    assert_allclose(turned, [0.0, 2.0, 1.0], atol=1e-6)
+    assert_allclose(spun, [-0.02, 0.0, -0.05], atol=1e-6)
+
+
 @mark.parametrize(
     ("height", "expected"),
     [param(100.0, 0.0, id="at-the-height"), param(104.0, -1.0, id="above")]
@@ -1026,44 +1217,24 @@ def test_home_without_a_band_pulls_by_the_full_height_away(
     )
 
 
-def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
+def test_an_inertial_spin_holds_at_the_spin_its_pull_sets():
     """
-    Asserts that a drone the roost alone moves, lifted 30 m above the top
-    of the roost's band at the drone scale, settles back to within a meter
-    of it in ten minutes without ever falling below it, the pull setting the
-    rate of the command and the velocity following the command through the
-    plant's lag, as a flight steps them.
+    Asserts that a drone spinning at the torque of its pull, `v x pull /
+    |v|^2`, keeps that spin at a friction of one and turns its velocity as
+    the overdamped heading does.
     """
-    plant = Plant()
-    roost = Settings().roost.scaled(Plan().similarity)
-    top   = roost.height_m + roost.band_m / 2
-    alone = viewed([[1.0, 0.0, 0.0]])
-
-    def step(state: Array, *_: None) -> tuple[Array, Array]:
-        """
-        Advances the height, the commanded climb, and the climb by a tenth
-        of a second under the roost's vertical pull.
-        """
-        height, command, climb = state
-        pull = roost.vertical(
-            tree_at(
-                lambda seen: (seen.position, seen.velocity),
-                alone,
-                (array([1000.0, 1000.0, height]), array([10.0, 0.0, climb]))
-            )
-        )
-        rate = plant.tracked(array([10.0, 0.0, command]), array([10.0, 0.0, climb]))
-        return (
-            array([height + climb * 0.1, command + pull * 0.1, climb + rate[2] * 0.1]),
-            height
-        )
-
-    _, heights = lax.scan(
-        step, array([top + 30.0, 0.0, 0.0]), length=6000
+    neighbors = array([[10.0, 3.0, 1.0]])
+    pull      = Overdamped()(viewed([[10.0, 0.0, 0.0]], neighbors=neighbors))
+    view      = viewed(
+        [[10.0, 0.0, 0.0]],
+        neighbors = neighbors,
+        spin      = array([0.0, -pull[2], pull[1]]) / 10.0
     )
 
-    assert heights.min() >= top - 1e-3
-    assert_allclose(heights[-1], top, atol=1.0)
+    turned, spun = InertialSpin(friction=1.0, inertia_s=4.0).steered(zeros(3), view)
+
+    assert_allclose(spun, 0.0, atol=1e-6)
+    assert_allclose(turned, across(pull, view.velocity), atol=1e-6)
 
 
 @mark.parametrize(
@@ -1130,7 +1301,27 @@ def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
         ),
         param(Marginal(), Marginal(), id="marginal"),
         param(Overdamped(), Overdamped(), id="overdamped"),
-        param(Centroid(), Centroid(), id="centroid")
+        param(Centroid(), Centroid(), id="centroid"),
+        param(
+            Excitable(
+                alarm_m      = 50.0,
+                firing_s     = 0.5,
+                refractory_s = 1.0,
+                relaxation_s = 1.0
+            ),
+            Excitable(
+                alarm_m      = 50.0,
+                firing_s     = 2.0,
+                refractory_s = 4.0,
+                relaxation_s = 1.0
+            ),
+            id = "excitable"
+        ),
+        param(
+            Kinetic(aligning_per_k=0.05, speeding_m_s2_k=0.2),
+            Kinetic(aligning_per_k=0.05, speeding_m_s2_k=0.05),
+            id = "kinetic"
+        )
     ]
 )
 def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
@@ -1144,3 +1335,338 @@ def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
     slot holding a drone flock's own values.
     """
     assert_allclose(tree.leaves(component.scaled(4.0)), tree.leaves(expected))
+
+
+EXCITABLE = Excitable(
+    alarm_m      = 25.0,
+    branching    = 1.0,
+    firing_s     = 0.5,
+    refractory_s = 1.0,
+    relaxation_s = 2.0
+)
+SEVEN = [[10.0, float(rank), 0.0] for rank in range(7)]
+"""
+Seven neighbors 10 m east of the drone, a meter apart.
+"""
+
+
+PLANE = [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0]]
+"""
+Four neighbors a meter from the drone to each side, spanning a plane.
+"""
+
+
+def test_an_inertial_spin_relaxes_its_spin_at_the_friction_over_the_inertia():
+    """
+    Asserts that a spin with no pull and no force decays at `friction /
+    inertia_s` and turns the velocity at that spin.
+    """
+    view         = viewed([[10.0, 0.0, 0.0]], spin=array([0.0, 0.0, 0.2]))
+    turned, spun = InertialSpin(friction=0.5, inertia_s=2.0).steered(zeros(3), view)
+
+    assert_allclose(spun, [0.0, 0.0, -0.05], atol=1e-6)
+    assert_allclose(turned, [0.0, 2.0, 0.0], atol=1e-6)
+
+
+def test_an_inertial_spin_turns_the_velocity_by_the_other_slots_directly():
+    """
+    Asserts that the other slots' force turns a drone holding no spin and no
+    pull by the part of the force across its velocity, and drives no spin.
+    """
+    force        = array([2.0, 0.5, -0.2])
+    turned, spun = InertialSpin().steered(force, viewed([[10.0, 0.0, 0.0]]))
+
+    assert_allclose(turned, [0.0, 0.5, -0.2], atol=1e-6)
+    assert_allclose(spun, 0.0, atol=1e-6)
+
+
+@mark.parametrize(
+    ("alertness", "expected"),
+    [
+        param(1.0, pi * 10.0 / 0.5, id="at-the-front"),
+        param(0.5, pi * 10.0 / 0.5 / 2, id="half-alert"),
+        param(0.0, 0.0, id="far-from-the-front")
+    ]
+)
+def test_an_excitable_escape_turns_down_its_neighbors_alertness_in_every_state(
+    alertness : float,
+    expected  : float
+):
+    """
+    Asserts that a drone flying east at 10 m/s, whose neighbors report
+    alertness falling toward the north, turns left at the acceleration
+    carrying it through half a turn within `firing_s` times its own
+    alertness, whatever its state, and not at all at zero alertness.
+    """
+    assert_allclose(
+        alerted(alertness, [0.5 - 0.1 * offset[1] for offset in PLANE], PLANE),
+        (0.0, expected, 0.0),
+        atol = 1e-4
+    )
+
+
+@mark.parametrize(
+    ("heard", "offsets"),
+    [
+        param(
+            [0.5 - 0.1 * (x + y) for x, y, _ in PLANE],
+            PLANE,
+            id = "falling-toward-the-northeast"
+        ),
+        param(
+            [0.36, 0.36, 0.32, 0.32],
+            [[0.0, 12.0, 0.0], [2.0, 12.0, 0.0], [0.0, 14.0, 0.0], [2.0, 14.0, 0.0]],
+            id = "every-neighbor-to-the-north"
+        )
+    ]
+)
+def test_an_excitable_escape_turns_down_the_fitted_plane_at_its_full_rate(
+    heard   : list[float],
+    offsets : list[list[float]]
+):
+    """
+    Asserts that a fully alert drone flying east turns left at the full
+    rate, half a turn within `firing_s`, where its neighbors' alertness
+    falls toward the northeast, and where every neighbor it hears lies to
+    its north and reports alertness falling northward, a case in which a
+    plane fitted with no intercept turns it right.
+    """
+    assert_allclose(
+        alerted(1.0, heard, offsets),
+        (0.0, pi * 10.0 / 0.5, 0.0),
+        atol = 1e-4
+    )
+
+
+@mark.parametrize(
+    "offsets",
+    [
+        param(PLANE[:2] + [[0.0, 0.0, 0.0]] * 2, id="two-heard"),
+        param([[1.0, 0.0, 0.0]] * 4, id="one-offset"),
+        param(
+            [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0], [4.0, 0.0, 0.0]],
+            id = "collinear"
+        )
+    ]
+)
+def test_an_excitable_escape_turns_no_drone_whose_neighbors_span_no_plane(
+    offsets: list[list[float]]
+):
+    """
+    Asserts that a drone hearing fewer than three neighbors, or neighbors
+    whose offsets lie on one point or one line, adds no turn.
+    """
+    assert_allclose(alerted(1.0, [0.9, 0.7, 0.5, 0.3], offsets), 0.0, atol=1e-6)
+
+
+def test_home_defaults_to_the_launch_s_center():
+    """
+    Asserts that the roost's disk and band sit by default on the launch's
+    center, east, north, and above the ground.
+    """
+    home = Home()
+
+    assert (*home.center_m, home.height_m) == Plan().center_m
+
+
+@mark.parametrize("sign", [-1.0, 1.0])
+def test_an_excitable_escape_keeps_its_heading_on_a_slope_along_it(sign: float):
+    """
+    Asserts that a drone flying along the slope turns neither when the
+    reports rise ahead of it nor when they fall.
+    """
+    view = viewed(
+        PLANE,
+        alarm  = array([1.0, 1.0, 0.0]),
+        alarms = array(
+            [[0.0, 0.5 - sign * (6 * x + 8 * y) / 32, 0.0] for x, y, _ in PLANE]
+        ),
+        velocity = (6.0, 8.0, 0.0)
+    )
+
+    assert_allclose(filter_jit(EXCITABLE)(view), 0.0)
+
+
+@mark.parametrize(
+    ("front", "state"),
+    [param(25.0 * 0.999, 1.0, id="inside"), param(25.0 * 1.001, 0.0, id="outside")]
+)
+def test_an_excitable_escape_alarms_a_settled_drone_within_its_alarm_distance(
+    front : float,
+    state : float
+):
+    """
+    Asserts that a drone whose alertness has settled at the stimulus is
+    alarmed just inside `alarm_m` of the front and rests just outside it.
+    """
+    stimulus = float(exp(-sqrt(front / 25.0)))
+    stepped  = alarmed((0.0, stimulus, 0.0), front=front)
+
+    assert_allclose(stepped[:2], (state, stimulus), rtol=1e-5)
+
+
+def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
+    """
+    Asserts that a drone the roost alone moves, lifted 30 m above the top
+    of the roost's band at the drone scale, settles back to within a meter
+    of it in ten minutes without ever falling below it, the pull setting the
+    rate of the command and the velocity following the command through the
+    plant's lag, as a flight steps them.
+    """
+    plant = Plant()
+    roost = Settings().roost.scaled(Plan().similarity)
+    top   = roost.height_m + roost.band_m / 2
+    alone = viewed([[1.0, 0.0, 0.0]])
+
+    def step(state: Array, *_: None) -> tuple[Array, Array]:
+        """
+        Advances the height, the commanded climb, and the climb by a tenth
+        of a second under the roost's vertical pull.
+        """
+        height, command, climb = state
+        pull = roost.vertical(
+            tree_at(
+                lambda seen: (seen.position, seen.velocity),
+                alone,
+                (array([1000.0, 1000.0, height]), array([10.0, 0.0, climb]))
+            )
+        )
+        rate = plant.tracked(array([10.0, 0.0, command]), array([10.0, 0.0, climb]))
+        return (
+            array([height + climb * 0.1, command + pull * 0.1, climb + rate[2] * 0.1]),
+            height
+        )
+
+    _, heights = lax.scan(
+        step, array([top + 30.0, 0.0, 0.0]), length=6000
+    )
+
+    assert heights.min() >= top - 1e-3
+    assert_allclose(heights[-1], top, atol=1.0)
+
+
+@mark.parametrize(("margin", "fired"), [(-1e-4, True), (1e-4, False)])
+def test_one_firing_neighbor_sets_a_drone_off_at_the_branching_ratio_over_the_count(
+    fired  : bool,
+    margin : float
+):
+    """
+    Asserts that one firing neighbor among seven sets a resting drone off
+    within one whole firing with the chance `branching` over seven.
+    """
+    stepped = alarmed(
+        alarm  = (0.0, 0.0, 0.0),
+        alarms = [[2.0, 1.0, 0.3]] + [[0.0] * 3] * 6,
+        draws  = (1.0 / 7 + margin, 0.0),
+        step_s = EXCITABLE.firing_s
+    )
+
+    assert_allclose(
+        stepped,
+        (2.0, 0.0, EXCITABLE.firing_s) if fired else (0.0, 0.0, 0.0),
+        atol = 1e-6
+    )
+
+
+@mark.parametrize(("margin", "fired"), [(-1e-4, True), (1e-4, False)])
+def test_two_firing_neighbors_set_a_drone_off_as_two_chances_of_one(
+    fired  : bool,
+    margin : float
+):
+    """
+    Asserts that two firing neighbors among seven set a resting drone off
+    within one whole firing with the chance one minus the square of the
+    chance that one leaves it resting.
+    """
+    stepped = alarmed(
+        alarm  = (0.0, 0.0, 0.0),
+        alarms = [[2.0, 1.0, 0.3]] * 2 + [[0.0] * 3] * 5,
+        draws  = (1 - (6 / 7) ** 2 + margin, 0.0),
+        step_s = EXCITABLE.firing_s
+    )
+
+    assert_allclose(
+        stepped,
+        (2.0, 0.0, EXCITABLE.firing_s) if fired else (0.0, 0.0, 0.0),
+        atol = 1e-6
+    )
+
+
+@mark.parametrize(
+    ("alarm", "front", "expected"),
+    [
+        param((2.0, 1.0, 0.05), 0.0, (3.0, 1.0, 1.0), id="firing-ends"),
+        param((2.0, 1.0, 0.3), 0.0, (2.0, 1.0, 0.2), id="firing-counts"),
+        param(
+            (3.0, 1.0, 0.05),
+            0.0,
+            (1.0, 1.0, 0.0),
+            id = "refractory-alarmed"
+        ),
+        param((3.0, 0.0, 0.05), inf, (0.0, 0.0, 0.0), id="refractory-rests")
+    ]
+)
+def test_an_excitable_escape_fires_then_rests_then_returns_to_its_alarm(
+    alarm    : tuple[float, float, float],
+    expected : tuple[float, float, float],
+    front    : float
+):
+    """
+    Asserts that a firing drone moves on to `refractory_s` as its firing
+    ends, and a refractory drone returns to the alarm its alertness sets as
+    its refractory time ends, each counting down by the step before.
+    """
+    assert_allclose(alarmed(alarm, draws=(1.0, 1.0), front=front), expected, atol=1e-6)
+
+
+@mark.parametrize(
+    ("excess", "speeding", "aligning"),
+    [
+        param(8.0, (2.0, 0.0, 0.0), 1.4, id="hot"),
+        param(-3.0, (0.0, 0.0, 0.0), 1.0, id="cool"),
+        param(0.0, (0.0, 0.0, 0.0), 1.0, id="ambient")
+    ]
+)
+def test_a_kinetic_thermal_response_speeds_and_aligns_by_the_excess(
+    aligning : float,
+    excess   : float,
+    speeding : tuple[float, float, float]
+):
+    """
+    Asserts that a drone flying east speeds up along its command and aligns
+    faster with every neighbor in proportion to the excess, reading air
+    cooler than the ambient profile as no excess.
+    """
+    thermal = Kinetic(aligning_per_k=0.05, speeding_m_s2_k=0.25)
+    view    = viewed([[10.0, 0.0, 0.0]] * 3, excess=excess)
+
+    assert_allclose(
+        (thermal(view), thermal.aligning(view)),
+        (speeding, [aligning] * 3),
+        rtol = 1e-6
+    )
+
+
+@mark.parametrize(
+    "factor",
+    [param(1.0, id="starling"), param(Plan().similarity, id="drone")]
+)
+def test_the_default_thermal_push_holds_a_drone_at_the_level_bound_at_20_k(
+    factor: float
+):
+    """
+    Asserts that the default push at the parametric threat's anomaly of 20
+    K balances the cruise's pull on a drone at the plant's level bound, at a
+    starling's scale and at the default launch's.
+    """
+    view = viewed(
+        [[10.0, 0.0, 0.0]],
+        excess   = 20.0,
+        velocity = (Plant().level_m_s, 0.0, 0.0)
+    )
+
+    assert_allclose(
+        Cruise().scaled(factor)(view) + Kinetic().scaled(factor)(view),
+        zeros(3),
+        atol = 1e-6
+    )
