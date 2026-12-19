@@ -1,0 +1,384 @@
+"""
+Pins `Calibration`, meaning the bounds it reads from each fitted field's
+declaration, the gradient-free vectorized `differential_evolution` search
+it runs with a seeded RNG, the held-out acceptance test on the speed
+correlation slope and border density, its `fitted` and `flown` methods, and
+its reduced budget.
+"""
+
+from collections.abc import Callable
+from common.drones   import short
+from math            import inf, isfinite, isnan
+from numpy           import array, asarray, full, nan, ndarray
+from numpy.random    import Generator, default_rng
+from numpy.testing   import assert_allclose
+from pathlib         import Path
+from pydantic        import ValidationError
+from pytest          import MonkeyPatch, mark, param, raises
+from scipy.optimize  import OptimizeResult
+from types           import SimpleNamespace
+from xarray          import Dataset, open_datatree
+
+from thermur.metrics             import calibration as module
+from thermur.metrics.calibration import Calibration
+from thermur.metrics.flight      import Flight
+from thermur.pipeline.settings   import Settings
+
+
+def test_calibration_applied_replaces_fitted_fields_and_validates():
+    """
+    Asserts that `applied` accepts either a sequence or a mapping, builds
+    validated settings carrying the new values while leaving other fields
+    unchanged, and rejects wrong lengths or values outside a bound.
+    """
+    settings = Settings()
+    cal      = Calibration()
+    values   = (15.0, 1.5, 1.2, 2.5)
+
+    from_seq = cal.applied(settings, values)
+
+    assert from_seq == cal.applied(settings, dict(zip(cal.fields, values, strict=True)))
+    assert from_seq.cohesion.weight_m_s2 == 15.0
+    assert from_seq.coupling.coupling_per_s == 1.5
+    assert from_seq.noise.amplitude == 1.2
+    assert from_seq.speed.relaxation_s == 2.5
+    assert from_seq.cohesion.sphere_m == settings.cohesion.sphere_m
+
+    with raises(ValueError, match="Expected 4 fitted values"):
+        cal.applied(settings, (1.0, 2.0))
+    with raises(ValidationError):
+        cal.applied(settings, (15.0, 1.5, 1.2, 0.0))
+    with raises(ValidationError):
+        cal.applied(settings, (15.0, 99.0, 1.2, 2.5))
+
+
+def test_calibration_flown_writes_netcdf_and_read_restores_settings(
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path
+):
+    """
+    Asserts that `flown` records fitted values, bounds, targets, held-out
+    statistics by size, and the verdict in a `DataTree` that round-trips
+    through NetCDF4, and that `Calibration.read` applies those fitted values
+    back to `settings`.
+    """
+    settings = Settings(plan=short())
+    cal      = Calibration(
+        drones         = 30,
+        duration_s     = 2.0,
+        generations    = 2,
+        held_out_seeds = 2,
+        held_out_sizes = (30, 100),
+        population     = 2,
+        seeds          = 2
+    )
+    fitted_x = array([18.0, 2.5, 1.1, 1.8])
+    monkeypatch.setattr(
+        Calibration,
+        "searched",
+        lambda self, s: OptimizeResult(
+            fun        = 0.05,
+            nfev       = 3,
+            nit        = 2,
+            population = full((8, 4), 1.0),
+            success    = True,
+            x          = fitted_x
+        )
+    )
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        lambda air, composite, run: SimpleNamespace(
+            still_statistics = Dataset(
+                {
+                    "border_density"          : ("seed", array([1.2, 1.4])),
+                    "extent_m"                : (
+                        "seed",
+                        array([run.drones * 5.0, run.drones * 5.2])
+                    ),
+                    "polarization"            : ("seed", array([0.95, 0.97])),
+                    "spacing_m"               : ("seed", array([20.0, 22.0])),
+                    "speed_correlation_ratio" : ("seed", array([0.36, 0.36]))
+                }
+            )
+        )
+    )
+
+    path = tmp_path / "calibration.nc"
+    cal.flown(settings).to_netcdf(path, auto_complex=True, engine="netcdf4")
+    reloaded = open_datatree(path, auto_complex=True, engine="netcdf4")
+
+    assert reloaded.attrs["accepted"] == 1
+    assert reloaded.attrs["batches"] == 3
+    assert reloaded.attrs["evaluations"] == 24
+    assert set(reloaded["held_out"].children) == {"100", "30"}
+    assert_allclose(reloaded["fitted"].values, fitted_x)
+    assert_allclose(reloaded["target_mean"].values, [0.96, 21.0])
+    assert Calibration.read(settings, reloaded) == cal.applied(settings, fitted_x)
+
+
+@mark.parametrize(
+    ("changes", "match"),
+    [
+        param({"fields": ()}, "at least one fitted field", id="empty-fields"),
+        param({"fields": ("coupling",)}, "<slot>.<field>", id="malformed-field"),
+        param({"targets": ()}, "at least one target", id="empty-targets"),
+        param(
+            {"targets": ("border_density",)},
+            "Unsupported calibration target",
+            id = "unsupported-target"
+        ),
+        param({"held_out": ()}, "at least one held-out", id="empty-held-out"),
+        param(
+            {"held_out": ("unknown_metric",)},
+            "Unknown held-out",
+            id = "unknown-held-out"
+        ),
+        param({"drones": 7, "neighbors": 7}, "leaves too few drones", id="small-fit"),
+        param(
+            {"neighbors": 7, "held_out_sizes": (7, 20)},
+            "Held-out flock size",
+            id = "small-held-out"
+        ),
+        param(
+            {"held_out_sizes": (30, 30)},
+            "at least two distinct",
+            id = "one-held-out-size"
+        )
+    ]
+)
+def test_calibration_validates_its_declarations(
+    changes : dict[str, object],
+    match   : str
+):
+    """
+    Asserts that `Calibration` rejects empty or malformed fields,
+    unsupported targets, unknown held-out statistics, flock sizes not
+    exceeding `neighbors`, and fewer than two held-out sizes.
+    """
+    with raises(ValidationError, match=match):
+        Calibration(**changes)
+
+
+def test_calibration_passes_gradient_free_vectorized_options_and_seeded_rng(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Asserts that `searched` calls SciPy's `differential_evolution` with
+    `polish=False`, `vectorized=True`, `updating="deferred"`, bounds
+    read from each fitted field, and a NumPy `Generator` seeded from
+    `settings.plan.seed`, and that the vectorized objective scores an
+    invalid candidate as `inf` while evaluating valid candidates in one
+    batch.
+    """
+    settings = Settings(plan=short().changed(drones=12, seed=7, seeds=1))
+    cal      = Calibration(
+        drones         = 10,
+        duration_s     = 1.5,
+        generations    = 2,
+        held_out_seeds = 1,
+        held_out_sizes = (10, 12),
+        population     = 2,
+        seeds          = 1
+    )
+    recorded: dict[str, object] = {}
+
+    def fake_de(
+        func     : Callable[[ndarray], ndarray],
+        **kwargs : object
+    ) -> OptimizeResult:
+        recorded["kwargs"] = kwargs
+        trial              = array(
+            [
+                [12.5, 10.0],
+                [0.904, 1.5],
+                [2.455, 1.0],
+                [0.0, 1.0]
+            ]
+        )
+        recorded["scores"] = func(trial)
+        return OptimizeResult(
+            fun        = float(recorded["scores"][1]),
+            nfev       = 1,
+            nit        = 1,
+            population = trial.T,
+            success    = True,
+            x          = trial[:, 1]
+        )
+
+    monkeypatch.setattr(module, "differential_evolution", fake_de)
+
+    fitted = cal.fitted(settings)
+
+    kwargs = recorded["kwargs"]
+    assert kwargs["bounds"] == cal.bounds(settings)
+    assert kwargs["maxiter"] == 2
+    assert kwargs["polish"] is False
+    assert kwargs["popsize"] == 2
+    assert kwargs["tol"] == cal.tolerance
+    assert kwargs["updating"] == "deferred"
+    assert kwargs["vectorized"] is True
+    assert isinstance(kwargs["rng"], Generator)
+    assert kwargs["rng"].bit_generator.state == default_rng(7).bit_generator.state
+    scores = recorded["scores"]
+    assert scores[0] == inf
+    assert isfinite(scores[1])
+    assert fitted.coupling.coupling_per_s == 1.5
+    assert fitted.noise.amplitude == 1.0
+
+
+@mark.parametrize(
+    ("slope_true", "borders", "expected_corr", "expected_border", "expected_accepted"),
+    [
+        param(0.36, {100: [1.2, 1.4], 30: [1.3, 1.5]}, True, True, True, id="accepted"),
+        param(
+            0.15,
+            {100: [1.2, 1.4], 30: [1.3, 1.5]},
+            False,
+            True,
+            False,
+            id = "low-slope"
+        ),
+        param(
+            0.36,
+            {100: [0.6, 0.7], 30: [1.3, 1.5]},
+            True,
+            False,
+            False,
+            id = "dense-core"
+        ),
+        param(
+            0.12,
+            {100: [0.4, 0.5], 30: [0.5, 0.6]},
+            False,
+            False,
+            False,
+            id = "both-fail"
+        )
+    ]
+)
+def test_verdict_accepts_only_when_both_held_out_norms_hold(
+    borders           : dict[int, list[float]],
+    expected_accepted : bool,
+    expected_border   : bool,
+    expected_corr     : bool,
+    slope_true        : float
+):
+    """
+    Asserts that `verdict` accepts the fit only where the `linregress`
+    confidence interval on the speed correlation's zero against extent holds
+    0.36 and `border_density` exceeds 1 at every held-out flock size.
+    """
+    extents = {100: [500.0, 520.0], 30: [200.0, 210.0]}
+    held    = {
+        size: Dataset(
+            {
+                "border_density"          : ("seed", asarray(borders[size])),
+                "extent_m"                : ("seed", asarray(extents[size])),
+                "speed_correlation_ratio" : ("seed", full(2, slope_true))
+            }
+        )
+        for size in (30, 100)
+    }
+
+    checked = Calibration.verdict(held)
+
+    assert checked["correlation_holds"] is expected_corr
+    assert checked["border_density_holds"] is expected_border
+    assert checked["accepted"] is expected_accepted
+    assert_allclose(checked["slope"], slope_true, atol=1e-6)
+
+
+def test_calibration_reads_bounds_from_each_fitted_field():
+    """
+    Asserts that `bounds` reads each fitted field's declared lower and upper
+    bounds from its component on `settings`, and refuses an unknown slot, an
+    unknown field, or a field declaring no upper bound.
+    """
+    settings = Settings()
+
+    assert Calibration().bounds(settings) == [
+        (0.0, 50.0),
+        (0.0, 10.0),
+        (0.0, 10.0),
+        (0.0, 10.0)
+    ]
+
+    with raises(ValueError, match="no slot"):
+        Calibration(fields=("missing.weight",)).bounds(settings)
+    with raises(ValueError, match="no field"):
+        Calibration(fields=("coupling.missing",)).bounds(settings)
+    with raises(ValueError, match="lower and an upper bound"):
+        Calibration(fields=("contact.weight_m_s2",)).bounds(settings)
+
+
+def test_reduced_calibration_holds_seven_neighbors_on_a_smaller_budget():
+    """
+    Asserts that `Calibration.reduced()` keeps seven topological neighbors,
+    the same fitted fields and targets, and a smaller search and held-out
+    budget than the full `Calibration()`.
+    """
+    full_cal    = Calibration()
+    reduced_cal = Calibration.reduced()
+
+    assert reduced_cal.neighbors == 7
+    assert reduced_cal.fields == full_cal.fields
+    assert reduced_cal.targets == full_cal.targets
+    assert reduced_cal.held_out == full_cal.held_out
+    assert reduced_cal.drones < full_cal.drones
+    assert reduced_cal.generations < full_cal.generations
+    assert reduced_cal.seeds < full_cal.seeds
+
+
+def test_verdict_rejects_when_fewer_than_three_finite_points_exist():
+    """
+    Asserts that `verdict` returns `nan` for the slope and rejects when too
+    few finite speed correlation readings exist for a regression.
+    """
+    held = {
+        30  : Dataset(
+            {
+                "border_density"          : ("seed", array([1.5, nan])),
+                "extent_m"                : ("seed", array([200.0, nan])),
+                "speed_correlation_ratio" : ("seed", array([0.36, nan]))
+            }
+        ),
+        100 : Dataset(
+            {
+                "border_density"          : ("seed", array([1.4, nan])),
+                "extent_m"                : ("seed", array([500.0, nan])),
+                "speed_correlation_ratio" : ("seed", array([0.36, nan]))
+            }
+        )
+    }
+
+    checked = Calibration.verdict(held)
+
+    assert checked["accepted"] is False
+    assert checked["correlation_holds"] is False
+    assert isnan(checked["slope"])
+
+
+@mark.slow
+def test_a_tiny_calibration_runs_end_to_end_under_vmap():
+    """
+    Asserts that a tiny calibration runs `differential_evolution` with one
+    `vmap` per generation and evaluates held-out sizes end to end without
+    mocks.
+    """
+    cal = Calibration(
+        drones         = 10,
+        duration_s     = 2.0,
+        fields         = ("coupling.coupling_per_s", "noise.amplitude"),
+        generations    = 1,
+        held_out_seeds = 1,
+        held_out_sizes = (10, 12),
+        population     = 2,
+        seeds          = 1
+    )
+
+    tree = cal.flown(Settings(plan=short().changed(drones=10, seeds=1)))
+
+    assert set(tree["held_out"].children) == {"10", "12"}
+    assert len(tree["fitted"].values) == 2
+    assert isfinite(tree.attrs["objective"])

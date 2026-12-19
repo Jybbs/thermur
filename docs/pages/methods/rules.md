@@ -115,7 +115,7 @@ The default speed rule is the starling model's speed control[^hildenbrandt2010],
 |---|---|---|---|
 | `cruise.fixed` | `False` |  | Whether a flight holds each drone at the cruise speed, leaving no speed to fluctuate |
 | `cruise.cruise_m_s` | `10.0` | above 0 | The speed the drone relaxes toward, in meters per second, by default the model's cruise speed of 10 meters per second, which the plan launches the flock at |
-| `cruise.relaxation_s` | `1.0` | above 0 | The time over which the drone's speed relaxes toward `cruise_m_s`, in seconds, at a starling's scale, by default the model's speed control of 1 second |
+| `cruise.relaxation_s` | `1.0` | above 0 and at most 10.0 | The time over which the drone's speed relaxes toward `cruise_m_s`, in seconds, at a starling's scale, by default the model's speed control of 1 second |
 | `marginal.fixed` | `False` |  | Whether a flight holds each drone at the cruise speed, leaving no speed to fluctuate |
 | `marginal.amplitude` | `1.0` | at least 0 | The amplitude of the random increments of the speed, in meters per second per root second, at a drone flock's scale |
 | `marginal.confinement_per_s` | `0.2` | above 0 | The strength of the potential, in reciprocal seconds, at a drone flock's scale |
@@ -179,7 +179,7 @@ The default coupling holds one constant rate $`J`$ over every one of a drone's s
 
 | **Field** | **Default** | **Bound** | **Holds** |
 |---|---|---|---|
-| `constant.coupling_per_s` | `0.904` | at least 0 | The rate at which a drone aligns with each neighbor, in reciprocal seconds, at a starling's scale, by default the relaxation rate inferred from the dynamics of starling flocks spread over 7 neighbors, `1 / (7 * 0.158)`, where 0.158 seconds is the geometric mean of the flocks' relaxation times |
+| `constant.coupling_per_s` | `0.904` | at least 0 and at most 10.0 | The rate at which a drone aligns with each neighbor, in reciprocal seconds, at a starling's scale, by default the relaxation rate inferred from the dynamics of starling flocks spread over 7 neighbors, `1 / (7 * 0.158)`, where 0.158 seconds is the geometric mean of the flocks' relaxation times |
 | `anisotropic.across` | `1.0` | at least 0 | The added share of `coupling_per_s` for a neighbor directly abeam |
 | `anisotropic.coupling_per_s` | `0.3` | at least 0 | The rate at which a drone aligns with a neighbor directly ahead, in reciprocal seconds |
 | `metric.coupling_per_s` | `0.6` | at least 0 | The rate at which a drone aligns with each neighbor it weights, in reciprocal seconds |
@@ -209,7 +209,7 @@ Beside that noise the default holds the zig of a starling model's waves of agita
 
 | **Field** | **Default** | **Bound** | **Holds** |
 |---|---|---|---|
-| `zig.amplitude` | `2.455` | at least 0 | The amplitude, in meters per second per root second, at a starling's scale, by default `10 * sqrt(2 * T)` at 10 meters per second, the temperature `T` of 0.0301 being the relaxation rate `1 / 0.158` over the product of 12.13 and 17.31, the medians of the interaction range and of the coupling over the temperature inferred from starling flocks |
+| `zig.amplitude` | `2.455` | at least 0 and at most 10.0 | The amplitude, in meters per second per root second, at a starling's scale, by default `10 * sqrt(2 * T)` at 10 meters per second, the temperature `T` of 0.0301 being the relaxation rate `1 / 0.158` over the product of 12.13 and 17.31, the medians of the interaction range and of the coupling over the temperature inferred from starling flocks |
 | `zig.accel_m_s2` | `12.5` | at least 0 | The push across the heading, in meters per second squared, at a starling's scale, by default the model's zig force of 1 newton over its bird's mass of 80 grams |
 | `zig.back_s` | `0.3` | above 0 | The time the drone pushes back toward its first heading, in seconds, at a starling's scale |
 | `zig.branching` | `1.0` | at least 0 | The mean number of drones each zig sets off among the neighbors hearing it, by default the critical branching ratio of an excitable network |
@@ -236,7 +236,7 @@ The default cohesion is the starling model's[^hildenbrandt2010], a pull along th
 |---|---|---|---|
 | `centered.blind_deg` | `90.0` | at least 0 and below 360 | The angle behind the drone within which a neighbor is left out, in degrees, by default the model's 45 degrees to either side |
 | `centered.sphere_m` | `0.2` | above 0 | The radius of the hard sphere within which a neighbor pulls nothing, in meters, at a starling's scale, by default half a starling's wingspan |
-| `centered.weight_m_s2` | `12.5` | at least 0 | The pull of a drone at a centrality of one, in meters per second squared, at a starling's scale, by default the model's cohesion weight of 1 newton over its bird's mass of 80 grams |
+| `centered.weight_m_s2` | `12.5` | at least 0 and at most 50.0 | The pull of a drone at a centrality of one, in meters per second squared, at a starling's scale, by default the model's cohesion weight of 1 newton over its bird's mass of 80 grams |
 | `centroid.stiffness_per_s2` | `0.1` | at least 0 | The acceleration per meter of offset from the centroid, in reciprocal square seconds |
 | `elastic.rest_m` | `18.0` | above 0 | The spring's rest length, in meters |
 | `elastic.stiffness_per_s2` | `0.024` | at least 0 | The acceleration per meter of stretch, in reciprocal square seconds |
