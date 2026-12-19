@@ -57,7 +57,7 @@
       1000.0,
       1000.0
     ],
-    "height_m": 150.0,
+    "height_m": null,
     "radius_m": 1000.0,
     "stiffness_per_s2": 0.0021123725555282054,
     "turn": 0.94
@@ -84,6 +84,7 @@
     "cruise_m_s": 10.0,
     "drones": 1000,
     "neighbors": 7,
+    "reach_m": 960.0,
     "scatter_deg": 10.0,
     "seed": 0,
     "spacing_m": 15.0,

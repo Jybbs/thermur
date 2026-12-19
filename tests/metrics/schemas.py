@@ -5,15 +5,17 @@ counts it derives from its length and its step, and the launch it draws.
 
 from common.drones import short
 from jax           import vmap
-from jax.numpy     import arccos, array, cos, deg2rad, sin, sqrt
+from jax.numpy     import arccos, array, asarray, cos, deg2rad, linalg, sin, sqrt
 from jax.random    import key, split
 from numpy         import arange
 from numpy.testing import assert_allclose
 from pydantic      import ValidationError
 from pytest        import mark, param, raises
 from scipy.spatial import KDTree
+from types         import MappingProxyType
 
-from thermur.metrics.schemas import Plan
+from thermur.controller.components import Home
+from thermur.metrics.schemas       import Plan
 
 
 @mark.parametrize(
@@ -48,6 +50,21 @@ def test_a_plan_whose_statistics_read_past_its_flight_is_refused(
     """
     with raises(ValidationError, match=match):
         short(**changes)
+
+
+def test_a_changed_cruise_speed_refills_the_reach():
+    """
+    Asserts that `changed` refills the `reach_m` a plan filled from its
+    cruise speed where it is given a new cruise speed, and keeps a `reach_m`
+    it is given.
+    """
+    plan = short()
+
+    assert plan.changed(cruise_m_s=15.0).reach_m == Plan(cruise_m_s=15.0).reach_m
+    assert plan.changed(cruise_m_s=15.0, reach_m=200.0).reach_m == 200.0
+    assert Plan(reach_m=500.0).changed(cruise_m_s=12.0).reach_m == 500.0
+    assert Plan(reach_m=960.0).changed(cruise_m_s=15.0).reach_m == 960.0
+    assert plan.changed(drones=20).changed(cruise_m_s=15.0).reach_m == 910.0
 
 
 def test_a_changed_plan_is_validated_as_a_new_one_is():
@@ -131,6 +148,20 @@ def test_a_launch_magnifies_the_starling_flock_by_its_nearest_neighbor_distance(
     )
 
 
+def test_a_launch_reads_the_validated_speed_from_any_mapping():
+    """
+    Asserts that a speed read as text sets the reach, including when the
+    mapping is read-only or sets the reach to `None`.
+    """
+    assert Plan.model_validate({"cruise_m_s": "12.0"}).reach_m == 942.4
+    assert Plan.model_validate(MappingProxyType({"cruise_m_s": 15})).reach_m == 910.0
+    assert Plan(cruise_m_s=15.0, reach_m=None).reach_m == 910.0
+    with raises(ValidationError):
+        Plan.model_validate({"cruise_m_s": "unknown"})
+    with raises(ValidationError):
+        Plan(cruise_m_s=50.0)
+
+
 def test_a_launch_scatters_each_heading_about_the_course_by_scatter_deg():
     """
     Asserts that a launch at a `scatter_deg` of 10 tilts each heading off
@@ -144,6 +175,22 @@ def test_a_launch_scatters_each_heading_about_the_course_by_scatter_deg():
         deg2rad(10.0) * sqrt(2.0),
         rtol = 0.1
     )
+
+
+def test_a_launch_stays_within_reach_m_of_its_center():
+    """
+    Asserts that a flock of 2,000 with a `reach_m` of 200 launches no drone
+    farther than that from the center horizontally, and some on the circle,
+    the draw's tail clipped to it.
+    """
+    plan    = Plan(drones=2000, reach_m=200.0)
+    offsets = plan.launched(key(plan.seed)).positions[:, :2] - asarray(
+        plan.center_m[:2]
+    )
+    reached = linalg.norm(offsets, axis=-1)
+
+    assert reached.max() <= plan.reach_m * (1 + 1e-6)
+    assert (reached > plan.reach_m * (1 - 1e-6)).any()
 
 
 def test_a_plan_counts_its_steps_and_frames_from_its_length():
@@ -161,6 +208,20 @@ def test_a_plan_counts_its_steps_and_frames_from_its_length():
     assert_allclose(plan.times[[0, -1]], (0.1, 2.0))
     assert short(turning_window_s=0.04).window == 1
     assert_allclose((plan.turn_rad, plan.turning_rad_s), (1.5707963, 3.1415927))
+
+
+def test_a_plan_reaches_the_roost_radius_less_its_turning_distance():
+    """
+    Asserts that a plan leaving `reach_m` unset reaches the roost's radius
+    less twice the cruise speed squared over its bound, from the cruise
+    speed it is given.
+    """
+    disk = Home()
+
+    assert Plan().reach_m == disk.radius_m - 2 * Plan().cruise_m_s**2 / disk.bound_m_s2
+    assert Plan(cruise_m_s=15.0).reach_m == (
+        disk.radius_m - 2 * 15.0**2 / disk.bound_m_s2
+    )
 
 
 def test_a_plan_s_launch_ellipsoid_holds_its_spacing_cubed_per_drone():

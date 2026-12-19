@@ -136,6 +136,12 @@ Serves the Lookout on flights the graph flies.
 │                               [default: 25]                                  │
 │ --plan.neighbors INT          The number of topological neighbors each drone │
 │                               senses. [default: 7]                           │
+│ --plan.reach-m FLOAT          The horizontal distance from center_m the      │
+│                               launch draw is clipped to, in meters, by       │
+│                               default the settings' roost disk's radius less │
+│                               twice the cruise speed squared over the disk's │
+│                               bound, the distance a drone takes to turn,     │
+│                               which keeps the plant's lag inside the disk.   │
 │ --plan.resolution-s FLOAT     The time resolution of the Brownian path, in   │
 │                               seconds, which a flight at a smaller step_s    │
 │                               replays unchanged. [default: 0.005]            │
@@ -241,8 +247,10 @@ Serves the Lookout on flights the graph flies.
 │                               1000.0)]                                       │
 │ --roost.height-m FLOAT        The height of the band's middle, in meters     │
 │                               above the ground, by default that of the       │
-│                               launch's center, which a flock of more than    │
-│                               1,026 drones launches above. [default: 150.0]  │
+│                               launch's center, which Composite.from_settings │
+│                               reads from the plan and raises with the launch │
+│                               for a flock of more than 1,026 drones, a value │
+│                               set here holding as it is.                     │
 │ --roost.radius-m FLOAT        The disk's radius, in meters. [default:        │
 │                               1000.0]                                        │
 │ --roost.stiffness-per-s2      The acceleration toward the band per meter     │

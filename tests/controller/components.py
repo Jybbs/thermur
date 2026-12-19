@@ -898,7 +898,7 @@ def test_a_zig_copies_no_neighbor_short_of_its_push(
         param(
             (1000.0, 1500.0, 150.0),
             (10.0, 0.0, 0.0),
-            (0.0, -0.94 * 10.0**2 / 750_000**0.5, 0.0),
+            (0.0, -0.94 * 10.0**2 / 671_600**0.5, 0.0),
             id = "inside"
         ),
         param(
@@ -906,6 +906,24 @@ def test_a_zig_copies_no_neighbor_short_of_its_push(
             (0.0, 10.0, 0.0),
             (-5.0, 0.0, 0.0),
             id = "outside"
+        ),
+        param(
+            (2500.0, 1000.0, 150.0),
+            (10.0, 10.0, 0.0),
+            (-5.0 / 2**0.5, 5.0 / 2**0.5, 0.0),
+            id = "outside-slanted"
+        ),
+        param(
+            (2500.0, 1000.0, 150.0),
+            (10.0, 0.0, 0.0),
+            (-5.0, 0.0, 0.0),
+            id = "outside-radial"
+        ),
+        param(
+            (1900.0, 1900.0, 150.0),
+            (6.0, 6.0, 0.0),
+            (-5.0 / 2**0.5, -5.0 / 2**0.5, 0.0),
+            id = "outside-radial-diagonal"
         ),
         param((1000.0, 1999.9, 150.0), (10.0, 0.0, 0.0), (0.0, -5.0, 0.0), id="bounded")
     ]
@@ -931,10 +949,11 @@ def test_home_turns_a_drone_from_the_rim_by_its_time_to_reach_it(
 @mark.parametrize(
     ("outward", "ground", "expected"),
     [
-        param((0.0, 0.0), (10.0, 0.0), 100.0, id="center"),
-        param((500.0, 0.0), (10.0, 0.0), 50.0, id="ahead"),
-        param((500.0, 0.0), (-10.0, 0.0), 150.0, id="behind"),
-        param((0.0, 0.0), (0.0, 0.0), 0.0, id="still")
+        param((0.0, 0.0), (10.0, 0.0), 96.0, id="center"),
+        param((500.0, 0.0), (10.0, 0.0), 46.0, id="ahead"),
+        param((500.0, 0.0), (-10.0, 0.0), 146.0, id="behind"),
+        param((0.0, 0.0), (0.0, 0.0), 0.0, id="still"),
+        param((0.0, 0.0), (60.0, 0.0), 0.0, id="past-the-turning-reach")
     ]
 )
 def test_the_time_to_reach_the_rim_follows_the_course_to_the_circle(
@@ -944,20 +963,22 @@ def test_the_time_to_reach_the_rim_follows_the_course_to_the_circle(
 ):
     """
     Asserts that the time to reach the rim is the distance along the ground
-    course to the circle over the ground speed, and zero for a drone holding
-    still.
+    course to the circle, which sits the turning distance inside `radius_m`,
+    over the ground speed, and zero for a drone holding still.
     """
     assert_allclose(Home().rim_s(array(ground), array(outward)), expected, rtol=1e-6)
 
 
 def test_home_defaults_to_the_launch_s_center():
     """
-    Asserts that the roost's disk and band sit by default on the launch's
-    center, east, north, and above the ground.
+    Asserts that the roost's disk sits by default on the launch's center,
+    east and north, and its band at no height of its own, which the launch's
+    height fills.
     """
     home = Home()
 
-    assert (*home.center_m, home.height_m) == Plan().center_m
+    assert home.center_m == Plan().center_m[:2]
+    assert home.height_m is None
 
 
 @mark.parametrize(
@@ -1035,7 +1056,7 @@ def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
     plant's lag, as a flight steps them.
     """
     plant = Plant()
-    roost = Settings().roost.scaled(Plan().similarity)
+    roost = Composite.from_settings(Settings()).roost
     top   = roost.height_m + roost.band_m / 2
     alone = viewed([[1.0, 0.0, 0.0]])
 

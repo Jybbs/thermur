@@ -67,6 +67,24 @@ def test_the_sources_set_a_field_in_order_and_a_bare_variable_sets_nothing(
     assert Tuned(**passed).radius_m == radius_m
 
 
+def test_a_changed_plan_keeps_the_configured_disk_and_refills_at_a_new_speed(
+    installed: Checkout
+):
+    """
+    Asserts that a resized launch keeps its reach over a smaller disk and
+    that changing the cruise speed lets the settings refill that reach.
+    """
+    roost  = {"radius_m": 500.0}
+    sized  = Tuned(roost=roost).plan.changed(drones=2000)
+    faster = Tuned(
+        plan  = sized.changed(cruise_m_s=15.0),
+        roost = roost,
+        speed = {"cruise_m_s": 15.0}
+    )
+    assert sized.reach_m == 460.0
+    assert faster.plan.reach_m == 410.0
+
+
 def test_a_component_outside_its_bound_fails(installed: Checkout):
     """
     Asserts that a component's parameter beyond the bound its field declares
@@ -77,21 +95,6 @@ def test_a_component_outside_its_bound_fails(installed: Checkout):
 
     assert [detail["loc"] for detail in error.value.errors()] == [
         ("coupling", "coupling_per_s")
-    ]
-
-
-def test_a_key_no_field_declares_fails(installed: Checkout):
-    """
-    Asserts that a `[tool.thermur]` key no field declares fails validation
-    at that key, so a misspelled setting stops the run.
-    """
-    edit(installed, "pyproject.toml", new="radius = 3.0\nradius_m", old="radius_m")
-
-    with raises(ValidationError) as error:
-        Tuned()
-
-    assert [(detail["loc"], detail["type"]) for detail in error.value.errors()] == [
-        (("radius",), "extra_forbidden")
     ]
 
 
@@ -114,6 +117,21 @@ def test_a_radio_table_holding_the_plan_s_neighbors_holds(
     assert Tuned(plan=plan, radio={"slots": slots}).radio.slots == slots
 
 
+def test_a_key_no_field_declares_fails(installed: Checkout):
+    """
+    Asserts that a `[tool.thermur]` key no field declares fails validation
+    at that key, so a misspelled setting stops the run.
+    """
+    edit(installed, "pyproject.toml", new="radius = 3.0\nradius_m", old="radius_m")
+
+    with raises(ValidationError) as error:
+        Tuned()
+
+    assert [(detail["loc"], detail["type"]) for detail in error.value.errors()] == [
+        (("radius",), "extra_forbidden")
+    ]
+
+
 def test_a_radio_table_smaller_than_the_plan_s_neighbors_fails(installed: Checkout):
     """
     Asserts that a radio whose table holds fewer senders than a drone has
@@ -123,14 +141,43 @@ def test_a_radio_table_smaller_than_the_plan_s_neighbors_fails(installed: Checko
         Tuned(radio={"slots": 6})
 
 
-def test_a_speed_slot_cruising_at_the_plan_s_speed_holds(installed: Checkout):
+@mark.parametrize(
+    ("settings", "reach_m"),
+    [
+        param({}, 960.0, id="default"),
+        param({"roost": {"radius_m": 500.0}}, 460.0, id="smaller-disk"),
+        param(
+            {
+                "plan"  : {"cruise_m_s": 15.0},
+                "roost" : {"radius_m": 500.0},
+                "speed" : {"cruise_m_s": 15.0}
+            },
+            500.0 - 2 * 15.0**2 / 5.0,
+            id = "cruise-and-disk"
+        ),
+        param(
+            {"plan": {"reach_m": 300.0}, "roost": {"radius_m": 500.0}},
+            300.0,
+            id = "given"
+        ),
+        param(
+            {"plan": {"reach_m": 960.0}, "roost": {"radius_m": 1500.0}},
+            960.0,
+            id = "given-at-the-default"
+        )
+    ]
+)
+def test_the_plan_reaches_the_roost_s_disk_less_its_turning_distance(
+    installed : Checkout,
+    reach_m   : float,
+    settings  : dict[str, object]
+):
     """
-    Asserts that a speed slot and a plan set to one cruise speed together
-    pass validation.
+    Asserts that a plan leaving `reach_m` unset reaches the settings' roost
+    disk's radius less the turning distance, 960 m at the defaults, and that
+    a `reach_m` the plan is given holds.
     """
-    tuned = Tuned(plan={"cruise_m_s": 12.0}, speed={"cruise_m_s": 12.0})
-
-    assert tuned.speed.cruise_m_s == tuned.plan.cruise_m_s == 12.0
+    assert Tuned(**settings).plan.reach_m == reach_m
 
 
 @mark.parametrize(
@@ -149,6 +196,16 @@ def test_a_speed_slot_inside_the_step_s_bound_or_a_fixed_speed_holds(
     speed fixed, which leaves the stiffness unread, passes validation.
     """
     assert Tuned(speed=speed).speed.relaxation_s == speed["relaxation_s"]
+
+
+def test_a_speed_slot_cruising_at_the_plan_s_speed_holds(installed: Checkout):
+    """
+    Asserts that a speed slot and a plan set to one cruise speed together
+    pass validation.
+    """
+    tuned = Tuned(plan={"cruise_m_s": 12.0}, speed={"cruise_m_s": 12.0})
+
+    assert tuned.speed.cruise_m_s == tuned.plan.cruise_m_s == 12.0
 
 
 def test_a_speed_slot_cruising_off_the_plan_s_speed_fails(installed: Checkout):

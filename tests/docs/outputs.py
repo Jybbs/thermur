@@ -479,6 +479,7 @@ def test_the_render_writes_each_default_slot_and_the_plan_the_site_flies(
         name: float(value)
         for name, value in asdict(Composite.from_settings(settings).contact).items()
     }
+    assert written["roost"]["height_m"] is None
     assert written["plan"] == settings.plan.model_dump(
         include = set(written["plan"]),
         mode    = "json"
@@ -653,10 +654,10 @@ def test_the_rules_page_tables_each_slot_s_default_beside_its_candidates(
     rows    = regions["cohesion"].splitlines()[2:]
 
     assert regions["contact"] == tabled(HardSphere)
-    assert regions["plan"] == tabled(Plan)
+    assert regions["plan"] == tabled(Plan, Plan().model_dump())
     assert regions["plant"] == tabled(Plant)
     assert regions["radio"] == tabled(Radio)
-    assert regions["roost"] == tabled(Home)
+    assert regions["roost"] == tabled(Home, {"height_m": Plan().height_m})
     assert set(regions) == {
         "contact",
         "plan",
