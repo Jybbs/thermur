@@ -3,16 +3,21 @@ Holds `Plan`, the flock's size, its launch, and the length, the step, and
 the seeds of one flight, which the settings nest as `plan`.
 """
 
-from jax        import Array
-from jax.numpy  import array, cbrt, cos, deg2rad, pi, sin, stack, where, zeros_like
+from collections.abc import Mapping
+from jax             import Array
+from jax.numpy  import (
+    array, cbrt, cos, deg2rad, finfo, linalg, maximum, minimum, pi, sin, stack,
+    where, zeros_like
+)
 from jax.random import normal, split
 from math       import gamma, prod, radians
 from numpy      import arange, ndarray
 from pydantic   import BaseModel, Field, model_validator
 from typing     import Annotated, Self
 
-from thermur.controller.schemas  import Flock, unit
-from thermur.environment.schemas import Count, NonNegative, Positive
+from thermur.controller.components import Home
+from thermur.controller.schemas    import Flock, unit
+from thermur.environment.schemas   import Count, NonNegative, Positive
 
 
 class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -81,6 +86,17 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     neighbors: Count = 7
     """
     The number of topological neighbors each drone senses.
+    """
+
+    reach_m: Positive | None = Field(
+        default_factory  = lambda data: Home().turning_m(data["cruise_m_s"]),
+        validate_default = True
+    )
+    """
+    The horizontal distance from `center_m` the launch draw is clipped to,
+    in meters, by default the settings' roost disk's radius less twice the
+    cruise speed squared over the disk's bound, the distance a drone takes
+    to turn, which keeps the plant's lag inside the disk.
     """
 
     resolution_s: Positive = 0.005
@@ -277,9 +293,19 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     def changed(self, **changes: object) -> Self:
         """
         Builds the plan carrying `changes`, validated as a plan built from
-        scratch is, where `model_copy` validates nothing.
+        scratch is, where `model_copy` validates nothing, refilling the
+        `reach_m` the plan filled from its cruise speed where `changes`
+        sets a cruise speed and no `reach_m`, and keeping a `reach_m` it
+        was given.
         """
-        return self.model_validate(self.model_dump() | changes)
+        kept = self.model_dump(exclude_unset=True) | changes
+        if "reach_m" in kept or "cruise_m_s" in changes:
+            return self.model_validate(kept)
+
+        # Keep the reach the settings filled for this speed under a custom disk.
+        plan = self.model_validate(kept | {"reach_m": self.reach_m})
+        plan.model_fields_set.remove("reach_m")
+        return plan
 
     def framed(self, seconds: float) -> int:
         """
@@ -291,10 +317,11 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         """
         Draws a flock in the thin horizontal cloud `axes` shapes, as
         Gaussian offsets whose ellipsoid at one standard deviation holds
-        `spacing_m` cubed for each drone, centered at `height_m` and any
-        drone the draw sets under the ground set on it, flying the course
-        within `scatter_deg` and climbing where it was drawn under the
-        ground, each commanding the velocity it launches at.
+        `spacing_m` cubed for each drone, clipped to `reach_m` horizontally
+        about the center, centered at `height_m` and any drone the draw sets
+        under the ground set on it, flying the course within `scatter_deg`
+        and climbing where it was drawn under the ground, each commanding
+        the velocity it launches at.
         """
         where_key, heading_key = split(key)
         lengths                = array(self.axes) / cbrt(array(self.axes).prod())
@@ -304,7 +331,11 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         basis  = stack(
             [course, horizontal(self.course_deg + 90), array([0.0, 0.0, 1.0])]
         )
-        offsets    = normal(where_key, shape) * lengths * scale @ basis
+        offsets = normal(where_key, shape) * lengths * scale @ basis
+        reach   = linalg.norm(offsets[:, :2], axis=1, keepdims=True)
+        offsets = offsets.at[:, :2].multiply(
+            minimum(1.0, self.reach_m / maximum(reach, finfo(reach.dtype).tiny))
+        )
         scatter    = normal(heading_key, shape) * deg2rad(array(self.scatter_deg))
         velocities = self.cruise_m_s * unit(course + scatter)
         positions  = array((*self.center_m[:2], self.height_m)) + offsets
@@ -336,6 +367,19 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
             )
 
         return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def reached(cls, data: object) -> object:
+        """
+        Treats a `reach_m` of `None` as an omitted reach, so the field's
+        default reads the validated cruise speed.
+        """
+        if isinstance(data, Mapping) and "reach_m" in data and data["reach_m"] is None:
+            kept = dict(data)
+            kept.pop("reach_m")
+            return kept
+        return data
 
     @model_validator(mode="after")
     def spanned(self) -> Self:
