@@ -16,7 +16,7 @@
   white-space     : nowrap;
 }
 
-.vp-doc .credits-link:is(:hover, :focus-visible, :active) { color: var(--vp-c-text-1); }
+.vp-doc .credits-link:is(:hover, :focus-visible, :active) { color : var(--vp-c-text-1); }
 
 .vp-doc .credits-link:focus-visible {
   border-radius  : 2px;

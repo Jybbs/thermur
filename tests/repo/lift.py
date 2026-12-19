@@ -12,8 +12,8 @@ then prints, writes, and tries:
 - The releases `Site` reads as exact, and the ranges it leaves alone
 - The folder `Manager.info` runs `bun info` from, and the one `Site` runs
   each other Bun command from
-- The window `[tool.uv]` declares holding the releases `Tools` and
-  `Actions` read, short of a pin a lift moved inside it
+- The window `[tool.uv]` declares holding the releases `Tools`, `Actions`,
+  and `Wrangler` read, short of a pin a lift moved inside it
 - The table the lift prints with each recorded hold's reason, the holds
   and recorded holds naming no row, and the pins it lifts short of both
 - The commands the write runs, and the trial's verdict in a scratch clone
@@ -64,16 +64,6 @@ pytestmark = mark.reads(*DECLARED)
 
 
 @fixture
-def age(seconds: int) -> str:
-    """
-    Writes the `--minimum-release-age` flag, in whole seconds, that holds
-    a Bun resolve to releases older than the window the copy's `[tool.uv]`
-    declares.
-    """
-    return f"--minimum-release-age={seconds}"
-
-
-@fixture
 def answer(stand_in: Callable[[str, str], StandIn]) -> Callable[..., StandIn]:
     """
     Writes stand-in programs that answer by their arguments.
@@ -108,14 +98,6 @@ def recent(checkout: Checkout) -> str:
     the window.
     """
     return f"{datetime.now(UTC) - checkout.manifest.window / 2:%FT%TZ}"
-
-
-@fixture
-def seconds(checkout: Checkout) -> int:
-    """
-    Reads the window the copy's `[tool.uv]` declares in whole seconds.
-    """
-    return int(checkout.manifest.window.total_seconds())
 
 
 @fixture
@@ -200,7 +182,7 @@ def test_a_python_lift_within_its_minor_leaves_its_floor(
     answer(
         "mise",
         answers = {
-            '"outdated --bump --json --local"': printed(
+            '"outdated --bump --json --no-global"': printed(
                 value = {"python": {"latest": patch, "requested": python}}
             ),
             '"outdated "*'  : printed({}),
@@ -400,10 +382,14 @@ def test_images_reports_no_row_for_a_label_holding_more_than_a_family_and_a_vers
 ):
     """
     Asserts that `Images` reports no row where every job runs on a label
-    carrying a suffix past its version, such as one ending on `-arm`, even
-    where the README gives that label's family a newer version.
+    carrying a suffix past its version, such as one ending on `-arm`,
+    even where the README gives that label's family a newer version. The
+    case fails where the copy holds no workflow, so it cannot pass without
+    reading a label.
     """
-    for path in checkout.glob(".github/workflows/*.y*ml"):
+    assert checkout.workflows
+
+    for path in checkout.workflows:
         edit(
             checkout,
             str(path),
@@ -443,14 +429,19 @@ def test_locked_reads_each_package_the_upgrade_moves(
 ):
     """
     Asserts that `Locked` reports each package the dry run of `uv lock
-    --upgrade` updates, leaving out one it adds, as a package the lift
-    upgrades, beside the earliest upload of its newest release and each
-    advisory a release up to the newest fixes.
+    --upgrade` updates to a newer release, a post release and a final
+    release after its prerelease included, leaving out one it adds and
+    one it moves back to an older release, as a package the lift upgrades,
+    beside the earliest upload of its newest release and each advisory a
+    release up to the newest fixes.
     """
     dry_run = (
         "Resolved 3 packages in 1ms\n"
         "Update alpha v1.0.0 -> v1.1.0\n"
         "Add gamma v1.0.0\n"
+        "Update delta v2.0.0 -> v1.9.0\n"
+        "Update eps v1.0.0 -> v1.0.0.post1\n"
+        "Update zeta v3.0.0rc1 -> v3.0.0\n"
         "Update beta-pkg v0.9.0 -> v2.0.0"
     )
     alpha = {"name": "alpha", "version": "1.0.0"}
@@ -463,7 +454,13 @@ def test_locked_reads_each_package_the_upgrade_moves(
     tree = {
         "resolution": {
             "a" : package("alpha", uploaded="2026-10-07T00:00:00Z", version="1.1.0"),
-            "b" : package("beta-pkg", uploaded="2026-10-09T00:00:00Z", version="2.0.0")
+            "b" : package("beta-pkg", uploaded="2026-10-09T00:00:00Z", version="2.0.0"),
+            "e" : package(
+                name     = "eps",
+                uploaded = "2026-10-11T00:00:00Z",
+                version  = "1.0.0.post1"
+            ),
+            "z" : package("zeta", uploaded="2026-10-12T00:00:00Z", version="3.0.0")
         }
     }
     answer(
@@ -483,6 +480,20 @@ def test_locked_reads_each_package_the_upgrade_moves(
             pin        = "alpha",
             published  = datetime(2026, 10, 7, tzinfo=UTC),
             upgraded   = True
+        ),
+        Lag(
+            current   = "1.0.0",
+            newest    = "1.0.0.post1",
+            pin       = "eps",
+            published = datetime(2026, 10, 11, tzinfo=UTC),
+            upgraded  = True
+        ),
+        Lag(
+            current   = "3.0.0rc1",
+            newest    = "3.0.0",
+            pin       = "zeta",
+            published = datetime(2026, 10, 12, tzinfo=UTC),
+            upgraded  = True
         ),
         Lag(
             current   = "0.9.0",
@@ -565,8 +576,24 @@ def test_scripts_reads_each_exact_pin_a_task_script_declares(
     )) is bool(latest and listed)
 
 
+def test_mise_and_bun_hold_their_resolves_to_the_window(checkout: Checkout):
+    """
+    Asserts that `minimum_release_age` in `.mise/config.toml` and
+    `minimumReleaseAge` in the `bunfig.toml` beside `docs/package.json` each
+    state the window `[tool.uv]` declares, in days and in seconds, since the
+    lift passes neither tool a flag for it.
+    """
+    window = checkout.manifest.window
+
+    assert from_toml(checkout.read(CONFIG))["settings"]["minimum_release_age"] == (
+        f"{window.days}d"
+    )
+    assert from_toml(checkout.read(checkout.package.folder / "bunfig.toml"))[
+        "install"
+    ]["minimumReleaseAge"] == int(window.total_seconds())
+
+
 def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
-    age      : str,
     answer   : Callable[..., StandIn],
     checkout : Checkout
 ):
@@ -600,7 +627,7 @@ def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
     answer(
         "bun",
         answers = {
-            f'"outdated --filter=* {age}"': printed(
+            '"outdated --filter=*"' : printed(
                 value = "| Package | Current | Update | Latest | Workspace |\n"
                 "|---------|---------|--------|--------|-----------|\n"
                 f"| @zag-js/select | {zag} | 9.9.9 | 9.9.9 | @thermur/kit |\n"
@@ -609,9 +636,9 @@ def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
                 f"| vue (dev) | {vue} | {vue} | 9.9.9 | @thermur/kit |\n"
                 f"| vue (peer) | {vue} | 9.9.9 | 9.9.9 | @thermur/kit |"
             ),
-            '"info "*'       : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
-            '"audit --json"' : printed({}),
-            "*"              : "exit 1"
+            '"info "*'              : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
+            '"audit --json"'        : printed({}),
+            "*": "exit 1"
         }
     )
 
@@ -631,47 +658,6 @@ def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
         "devDependencies"  : {"vue": "9.9.9"},
         "peerDependencies" : {"vue": f"{vue} || ^4.0.0"}
     }
-    assert loads(checkout.read(PACKAGE))["devDependencies"]["vue"] == "9.9.9"
-
-
-def test_site_makes_one_row_for_each_release_a_workspace_pins_a_package_at(
-    age      : str,
-    answer   : Callable[..., StandIn],
-    checkout : Checkout
-):
-    """
-    Asserts that `Site` reports a package two manifests of the workspace pin
-    at different releases as one row for each release, each lifting only the
-    manifest declaring it, a release opening on the other's included.
-    """
-    kit = loads(checkout.read(KIT))
-    vue = override(checkout, {})["devDependencies"]["vue"]
-    (checkout.root / KIT).write_text(
-        dumps({**kit, "devDependencies": {"vue": f"{vue}0"}}, indent=4),
-        encoding = "utf-8"
-    )
-    answer(
-        "bun",
-        answers = {
-            f'"outdated --filter=* {age}"': printed(
-                value = "| Package | Current | Update | Latest | Workspace |\n"
-                "|---------|---------|--------|--------|-----------|\n"
-                f"| vue (dev) | {vue} | {vue} | 9.9.9 | thermur |\n"
-                f"| vue (dev) | {vue}0 | {vue}0 | 9.9.9 | @thermur/kit |"
-            ),
-            '"info "*'       : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
-            '"audit --json"' : printed({}),
-            "*"              : "exit 1"
-        }
-    )
-
-    lags = written(Site(checkout=checkout).lags, checkout.root)
-
-    assert [(lag.pin, lag.current, lag.files) for lag in lags] == [
-        ("vue", vue, [PACKAGE]),
-        ("vue", f"{vue}0", [KIT])
-    ]
-    assert loads(checkout.read(KIT))["devDependencies"] == {"vue": "9.9.9"}
     assert loads(checkout.read(PACKAGE))["devDependencies"]["vue"] == "9.9.9"
 
 
@@ -707,7 +693,6 @@ def test_site_reads_only_an_exact_release_as_a_pin(exact: bool, version: str):
 )
 def test_site_reads_each_package_bun_outdated_lists(
     after    : dict,
-    age      : str,
     answer   : Callable[..., StandIn],
     audited  : dict,
     checkout : Checkout,
@@ -742,11 +727,11 @@ def test_site_reads_each_package_bun_outdated_lists(
     bun    = answer(
         "bun",
         answers = {
-            f'"outdated --filter=* {age}"': printed(table),
-            '"info "*'       : printed(times),
-            '"audit --json"' : f'case "$PWD" in */thermur-*) {lifted} && '
+            '"outdated --filter=*"' : printed(table),
+            '"info "*'              : printed(times),
+            '"audit --json"'        : f'case "$PWD" in */thermur-*) {lifted} && '
             f"{printed(after)} || {printed(audited)} ;; *) {printed(audited)} ;; esac",
-            f'"install --lockfile-only {age}"': "test -f kit/package.json"
+            '"install --lockfile-only"': "test -f kit/package.json"
         }
     )
 
@@ -761,11 +746,50 @@ def test_site_reads_each_package_bun_outdated_lists(
         ("vitest", "9.0.0", datetime(2026, 10, 1, tzinfo=UTC), ()),
         ("vue", "9.9.9", datetime(2026, 10, 13, tzinfo=UTC), ())
     ]
-    assert (f"bun install --lockfile-only {age}" in bun.commands) is bool(audited)
+    assert ("bun install --lockfile-only" in bun.commands) is bool(audited)
+
+
+def test_site_makes_one_row_for_each_release_a_workspace_pins_a_package_at(
+    answer   : Callable[..., StandIn],
+    checkout : Checkout
+):
+    """
+    Asserts that `Site` reports a package two manifests of the workspace pin
+    at different releases as one row for each release, each lifting only the
+    manifest declaring it, a release opening on the other's included.
+    """
+    kit = loads(checkout.read(KIT))
+    vue = override(checkout, {})["devDependencies"]["vue"]
+    (checkout.root / KIT).write_text(
+        dumps({**kit, "devDependencies": {"vue": f"{vue}0"}}, indent=4),
+        encoding = "utf-8"
+    )
+    answer(
+        "bun",
+        answers = {
+            '"outdated --filter=*"' : printed(
+                value = "| Package | Current | Update | Latest | Workspace |\n"
+                "|---------|---------|--------|--------|-----------|\n"
+                f"| vue (dev) | {vue} | {vue} | 9.9.9 | thermur |\n"
+                f"| vue (dev) | {vue}0 | {vue}0 | 9.9.9 | @thermur/kit |"
+            ),
+            '"info "*'              : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
+            '"audit --json"'        : printed({}),
+            "*": "exit 1"
+        }
+    )
+
+    lags = written(Site(checkout=checkout).lags, checkout.root)
+
+    assert [(lag.pin, lag.current, lag.files) for lag in lags] == [
+        ("vue", vue, [PACKAGE]),
+        ("vue", f"{vue}0", [KIT])
+    ]
+    assert loads(checkout.read(KIT))["devDependencies"] == {"vue": "9.9.9"}
+    assert loads(checkout.read(PACKAGE))["devDependencies"]["vue"] == "9.9.9"
 
 
 def test_site_reads_each_release_overrides_holds_a_package_to(
-    age      : str,
     answer   : Callable[..., StandIn],
     checkout : Checkout,
     recent   : str
@@ -818,7 +842,7 @@ def test_site_reads_each_release_overrides_holds_a_package_to(
     answer(
         "bun",
         answers = {
-            f'"outdated --filter=* {age}"' : printed(
+            '"outdated --filter=*"'  : printed(
                 value = "| Package | Current | Update | Latest |\n"
                 "|---------|---------|--------|--------|\n"
                 f"| vue (dev) | {vue} | {vue} | 9.9.9 |"
@@ -827,8 +851,8 @@ def test_site_reads_each_release_overrides_holds_a_package_to(
                 f'"info {name} time --json"': printed(released)
                 for name, released in times.items()
             },
-            '"info vue time --json"'       : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
-            '"audit --json"'               : printed({}),
+            '"info vue time --json"' : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
+            '"audit --json"'         : printed({}),
             "*": "exit 1"
         }
     )
@@ -850,47 +874,6 @@ def test_site_reads_each_release_overrides_holds_a_package_to(
         "vue"        : "9.9.9"
     }
     assert lifted["devDependencies"]["vue"] == "9.9.9"
-
-
-def test_site_runs_each_bun_command_from_the_folder_holding_the_site_s_manifest(
-    age      : str,
-    answer   : Callable[..., StandIn],
-    checkout : Checkout
-):
-    """
-    Asserts that `Site` runs `bun outdated --filter=*`, `bun audit
-    --json`, and `bun install --lockfile-only` from the folder holding
-    `docs/package.json`, in the checkout and in the copy of `docs/` it
-    audits the lift in, through a stand-in `bun` that fails and prints no
-    report from any other folder. Bun reads the workspace, its lockfile,
-    and the registry from the folder it runs in, so a command run from the
-    checkout's root reads none of them.
-    """
-    pins = override(checkout, {})["devDependencies"]
-    here = (
-        f'test "${{PWD##*/}}" = {checkout.package.folder.name} && test -f package.json '
-        "|| { echo elsewhere; exit 1; };"
-    )
-    table = (
-        "| Package | Current | Update | Latest |\n"
-        "|---------|---------|--------|--------|\n"
-        f"| satori (dev) | {pins['satori']} | {pins['satori']} | 0.99.0 |"
-    )
-    lifted = 'grep -q \'"satori"[^,]*"0.99.0"\' package.json'
-    answer(
-        "bun",
-        answers = {
-            f'"outdated --filter=* {age}"': f"{here} {printed(table)}",
-            '"info "*'       : printed({"0.99.0": NOW.isoformat()}),
-            '"audit --json"' : f"{here} {lifted} && {printed({})} "
-            f"|| {printed(ADVISED)}",
-            f'"install --lockfile-only {age}"': here
-        }
-    )
-
-    assert [(lag.pin, lag.advisories) for lag in Site(checkout=checkout).lags] == [
-        ("satori", ("GHSA-s",))
-    ]
 
 
 @mark.parametrize(
@@ -1028,6 +1011,47 @@ def test_actions_reads_the_newest_release_older_than_the_window(
     )
 
 
+def test_site_runs_each_bun_command_from_the_folder_holding_the_site_s_manifest(
+    answer   : Callable[..., StandIn],
+    checkout : Checkout
+):
+    """
+    Asserts that `Site` runs `bun outdated --filter=*`, `bun audit
+    --json`, and `bun install --lockfile-only` from the folder holding
+    `docs/package.json`, in the checkout and in the copy of `docs/` it
+    audits the lift in, through a stand-in `bun` that fails and prints no
+    report from any other folder. Bun reads the workspace, its lockfile, its
+    `bunfig.toml`, and the registry from the folder it runs in, so a command
+    run from the checkout's root reads none of them.
+    """
+    pins = override(checkout, {})["devDependencies"]
+    here = (
+        f'test "${{PWD##*/}}" = {checkout.package.folder.name} && test -f package.json '
+        "&& test -f bunfig.toml "
+        "|| { echo elsewhere; exit 1; };"
+    )
+    table = (
+        "| Package | Current | Update | Latest |\n"
+        "|---------|---------|--------|--------|\n"
+        f"| satori (dev) | {pins['satori']} | {pins['satori']} | 0.99.0 |"
+    )
+    lifted = 'grep -q \'"satori"[^,]*"0.99.0"\' package.json'
+    answer(
+        "bun",
+        answers = {
+            '"outdated --filter=*"' : f"{here} {printed(table)}",
+            '"info "*'              : printed({"0.99.0": NOW.isoformat()}),
+            '"audit --json"'        : f"{here} {lifted} && {printed({})} "
+            f"|| {printed(ADVISED)}",
+            '"install --lockfile-only"': here
+        }
+    )
+
+    assert [(lag.pin, lag.advisories) for lag in Site(checkout=checkout).lags] == [
+        ("satori", ("GHSA-s",))
+    ]
+
+
 def test_the_lift_gathers_each_managers_lags_in_the_order_they_are_declared(
     checkout    : Checkout,
     monkeypatch : MonkeyPatch
@@ -1049,34 +1073,6 @@ def test_the_lift_gathers_each_managers_lags_in_the_order_they_are_declared(
     assert [lag.pin for lag in Lift(checkout=checkout).lags] == [
         "Actions", "Builds", "Images", "Locked", "Scripts", "Site", "Tools", "Wrangler"
     ]
-
-
-def test_the_lift_lifts_each_pin_no_hold_names_and_lists_each_hold_naming_none(
-    checkout: Checkout
-):
-    """
-    Asserts that the lift keeps each lagging pin that neither its holds, the
-    holds `pyproject.toml` records, nor the pins a trial holds name, a hold
-    naming every row carrying the pin, and lists in order each hold and each
-    recorded hold naming no row.
-    """
-    hold(checkout, {"beta": "Gone", "omega": "Gone", "satori": "It breaks"})
-    lags = [
-        Lag(
-            current  = "1",
-            newest   = "2",
-            pin      = "minijinja",
-            upgraded = True
-        ),
-        Lag(current="1", newest="2", pin="minijinja"),
-        Lag(current="1", newest="2", pin="satori"),
-        Lag(current="1", newest="2", pin="vue")
-    ]
-    lift = Lift(checkout=checkout, holds=("zeta", "minijinja", "alpha"), lags=lags)
-
-    assert [lag.pin for lag in lift.lifted()] == ["vue"]
-    assert lift.lifted({"vue"}) == []
-    assert (lift.unmatched, lift.stale) == (["alpha", "zeta"], ["beta", "omega"])
 
 
 @mark.parametrize(
@@ -1170,6 +1166,34 @@ def test_a_trial_whose_write_fails_fails_before_mise_ci_and_isolates_nothing(
     assert "mise run ci" not in mise.commands
 
 
+def test_the_lift_lifts_each_pin_no_hold_names_and_lists_each_hold_naming_none(
+    checkout: Checkout
+):
+    """
+    Asserts that the lift keeps each lagging pin that neither its holds, the
+    holds `pyproject.toml` records, nor the pins a trial holds name, a hold
+    naming every row carrying the pin, and lists in order each hold and each
+    recorded hold naming no row.
+    """
+    hold(checkout, {"beta": "Gone", "omega": "Gone", "satori": "It breaks"})
+    lags = [
+        Lag(
+            current  = "1",
+            newest   = "2",
+            pin      = "minijinja",
+            upgraded = True
+        ),
+        Lag(current="1", newest="2", pin="minijinja"),
+        Lag(current="1", newest="2", pin="satori"),
+        Lag(current="1", newest="2", pin="vue")
+    ]
+    lift = Lift(checkout=checkout, holds=("zeta", "minijinja", "alpha"), lags=lags)
+
+    assert [lag.pin for lag in lift.lifted()] == ["vue"]
+    assert lift.lifted({"vue"}) == []
+    assert (lift.unmatched, lift.stale) == (["alpha", "zeta"], ["beta", "omega"])
+
+
 def test_the_table_lists_each_lag_or_says_none_lags(checkout: Checkout):
     """
     Asserts that the lift prints one Markdown table holding a row for each
@@ -1204,31 +1228,30 @@ def test_the_table_lists_each_lag_or_says_none_lags(checkout: Checkout):
 
 def test_tools_holds_each_tool_and_the_floor_to_the_window(
     answer   : Callable[..., StandIn],
-    checkout : Checkout,
-    seconds  : int
+    checkout : Checkout
 ):
     """
-    Asserts that `Tools` asks `mise outdated` under `minimum_release_age`
-    set to the window `[tool.uv]` declares, in seconds, through a stand-in
-    `mise` failing under any other, and reports only a tool whose newest
-    release under the window is ahead of its pin. mise also lists a tool
-    and the floor it finds no installed release of at the pin itself or at
-    a release behind it, as a pin a lift moved inside the window is, and
-    neither makes a row.
+    Asserts that `Tools` runs `mise outdated` with no
+    `MISE_MINIMUM_RELEASE_AGE` set, through a stand-in `mise` failing under
+    one, so the window comes from `.mise/config.toml`, and reports only
+    a tool whose newest release `mise outdated` lists under the window
+    is ahead of its pin. mise also lists a tool and the floor it finds no
+    installed release of at the pin itself or at a release behind it, as a
+    pin a lift moved inside the window is, and neither makes a row.
     """
     config = checkout.config
     pinned = from_toml(checkout.read(CONFIG))["tools"]
-    held   = f'test "$MISE_MINIMUM_RELEASE_AGE" = {seconds}s || exit 1;'
     tools  = {
         "bun"    : {"latest": pinned["bun"], "requested": pinned["bun"]},
         "uv"     : {"latest": "9.0.0", "requested": config.uv},
         "zizmor" : {"latest": "0.0.1", "requested": pinned["zizmor"]}
     }
     floored = {"aqua:jdx/mise": {"latest": config.floor, "requested": config.floor}}
+    held    = 'test -z "${MISE_MINIMUM_RELEASE_AGE-}" || exit 1;'
     answer(
         "mise",
         answers = {
-            '"outdated --bump --json --local"': f"{held} {printed(tools)}",
+            '"outdated --bump --json --no-global"': f"{held} {printed(tools)}",
             f'"outdated --bump --json aqua:jdx/mise@{config.floor}"':
                 f"{held} {printed(floored)}",
             '"ls-remote "*': printed([])
@@ -1300,8 +1323,11 @@ def test_an_action_whose_repository_publishes_no_release_makes_no_row(
     Asserts that an action whose repository `gh` lists no release for makes
     no row without reading its tags, which a stand-in `git` failing every
     call stops, whereas a failure of `gh` raises rather than leaving the
-    action out of the table unreported.
+    action out of the table unreported. The case fails where the copy holds
+    no workflow.
     """
+    assert checkout.workflows
+
     answer("gh", answers={"*": answered})
     answer("git", answers={"*": "exit 1"})
 
@@ -1323,12 +1349,12 @@ def test_tools_lifts_a_tool_its_configuration_pins_through_a_table(
         checkout,
         str(CONFIG),
         new = f'zizmor = {{ os = ["linux"], version = "{zizmor}" }}',
-        old = f'zizmor                    = "{zizmor}"'
+        old = f'zizmor = "{zizmor}"'
     )
     answer(
         "mise",
         answers = {
-            '"outdated --bump --json --local"': printed(
+            '"outdated --bump --json --no-global"': printed(
                 value = {"zizmor": {"latest": "9.9.9", "requested": zizmor}}
             ),
             '"outdated "*'  : printed({}),
@@ -1352,14 +1378,14 @@ def test_tools_reads_each_tool_mise_reports_newer_and_the_floor(
     Asserts that `Tools` reports each tool `mise outdated --bump` names
     beside the date `mise ls-remote` gives its newest release, or none,
     then the floor under the name `mise`, and that writing its edits lifts
-    each pin, one under a quoted key and the `required-version` restating
-    the `uv` pin among them. A `python` lift to another minor moves the
-    `requires-python` floor, each restatement `repo:audit` holds to it, and
-    each task script's own floor with it, leaving the audit clean.
+    each pin, the `required-version` restating the `uv` pin among them. A
+    `python` lift to another minor moves the `requires-python` floor, each
+    restatement `repo:audit` holds to it, and each task script's own floor
+    with it, leaving the audit clean.
     """
     config = checkout.config
     pinned = from_toml(checkout.read(CONFIG))["tools"]
-    lychee = "aqua:lycheeverse/lychee"
+    lychee = "lychee"
     tools  = {
         "python" : {"latest": "3.99.0", "requested": pinned["python"]},
         "uv"     : {"latest": "9.0.0", "requested": config.uv},
@@ -1375,7 +1401,7 @@ def test_tools_reads_each_tool_mise_reports_newer_and_the_floor(
         "mise",
         answers = {
             '"tasks "*': f'exec {quote(which("mise"))} "$@"',
-            '"outdated --bump --json --local"': printed(tools),
+            '"outdated --bump --json --no-global"': printed(tools),
             f'"outdated --bump --json aqua:jdx/mise@{config.floor}"': printed(floored),
             f'"ls-remote --json {lychee}@"*'     : printed([{"version": "9.9.9"}]),
             '"ls-remote --json python@"*'        : printed([{"version": "3.99.0"}]),
@@ -1408,34 +1434,44 @@ def test_tools_reads_each_tool_mise_reports_newer_and_the_floor(
     assert ParityCheck(checkout=Checkout(root=checkout.root)).findings == []
 
 
-@mark.parametrize("lifted", [param(True, id="behind"), param(False, id="newest")])
+@mark.parametrize(
+    "lifted",
+    [
+        param(True, id="behind"),
+        param(False, id="newest"),
+        param(None, id="inside the window"),
+        param("ahead", id="ahead of the window")
+    ]
+)
 def test_wrangler_reads_the_release_each_step_installs(
     answer   : Callable[..., StandIn],
     checkout : Checkout,
-    lifted   : bool
+    lifted   : bool | str | None,
+    recent   : str
 ):
     """
-    Asserts that `Wrangler` reports the release a step installs wrangler at
-    through `wranglerVersion` where the `latest` tag of the package names
-    a newer one, beside the date `bun info` gives that release, and that
-    writing its edit lifts the input, whereas a step at the newest release
-    makes no row.
+    Asserts that `Wrangler` reports the release a step installs wrangler
+    at through `wranglerVersion` where `bun info` dates a newer release,
+    short of a prerelease, at least the window `[tool.uv]` declares ago,
+    beside the date it gives that release, and that writing its edit lifts
+    the input, whereas a step at that release, or one whose newer release is
+    inside the window, or a step at a release newer than the newest outside
+    it, makes no row.
     """
     pinned = next(
         str(step.inputs["wranglerVersion"])
         for _, step in checkout.steps
         if "wranglerVersion" in step.inputs
     )
-    newest = "99.0.0" if lifted else pinned
-    answer(
-        "bun",
-        answers = {
-            '"info wrangler version"'     : printed(newest),
-            '"info wrangler time --json"' : printed(
-                value = {newest: "2026-10-22T14:43:55.825Z"}
-            )
-        }
-    )
+    aged  = "2026-10-22T14:43:55.825Z"
+    times = {"100.0.0-rc.1": aged, "99.0.0": aged}
+    if lifted is False:
+        times = {"100.0.0-rc.1": aged, pinned: aged}
+    if lifted is None:
+        times = {"99.0.0": recent, pinned: aged}
+    if lifted == "ahead":
+        times = {"1.0.0": aged, pinned: recent}
+    answer("bun", answers={'"info wrangler time --json"': printed(times)})
 
     assert [
         (lag.pin, lag.current, lag.newest, lag.files, lag.published)
@@ -1448,10 +1484,10 @@ def test_wrangler_reads_the_release_each_step_installs(
                 datetime(2026, 10, 22, 14, 43, 55, 825000, tzinfo=UTC)
             )
         ]
-        if lifted
+        if lifted is True
         else []
     )
-    assert ("wranglerVersion : 99.0.0" in checkout.read(PAGES)) is lifted
+    assert ("wranglerVersion : 99.0.0" in checkout.read(PAGES)) is (lifted is True)
 
 
 def test_wrangler_lifts_a_quoted_release_inside_its_quotes(
@@ -1476,8 +1512,9 @@ def test_wrangler_lifts_a_quoted_release_inside_its_quotes(
     answer(
         "bun",
         answers = {
-            '"info wrangler version"'     : printed("99.0.0"),
-            '"info wrangler time --json"' : printed({})
+            '"info wrangler time --json"': printed(
+                value = {"99.0.0": "2026-10-22T14:43:55.825Z"}
+            )
         }
     )
 

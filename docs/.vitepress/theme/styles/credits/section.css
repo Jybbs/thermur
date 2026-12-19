@@ -15,12 +15,12 @@
   padding    : 0;
 }
 
-.credits-lines { overflow-wrap: anywhere; }
+.credits-lines { overflow-wrap : anywhere; }
 
-.vp-doc .credits-lines code { white-space: nowrap; }
+.vp-doc .credits-lines code { white-space : nowrap; }
 
 @media (width < 40rem) {
-  .credits-section { grid-template-columns: minmax(0, 1fr); }
+  .credits-section { grid-template-columns : minmax(0, 1fr); }
 
-  .credits-seal { justify-self: center; }
+  .credits-seal { justify-self : center; }
 }

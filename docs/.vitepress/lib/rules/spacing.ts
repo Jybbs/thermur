@@ -97,7 +97,8 @@ export const NAMES = {
   reference   : ['Constant, the default', 'Constant'],
   anisotropic : ['Anisotropic', 'Anisotropic'],
   weighted    : ['Distance-weighted', 'Weighted'],
-  metric      : ['Metric', 'Metric']
+  metric      : ['Metric', 'Metric'],
+  salient     : ['Salience-weighted', 'Salient']
 } as const
 /**
  * How each measured spacing's stop on the track is drawn.

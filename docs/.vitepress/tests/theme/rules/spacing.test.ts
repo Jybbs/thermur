@@ -81,11 +81,11 @@ describe('the coupling chart', () => {
     const chart = charted(RulesSpacing, 672)
     const read  = parts(chart)
     expect(read.rows.map(row => row.querySelector('text')!.textContent)).toEqual([
-      'Constant, the default', 'Anisotropic', 'Distance-weighted', 'Metric'
+      'Constant, the default', 'Anisotropic', 'Distance-weighted', 'Metric', 'Salience-weighted'
     ])
-    expect(read.values).toEqual(['0.98 ± 0.00', '1.00 ± 0.00', '1.00 ± 0.00', '0.99 ± 0.00'])
+    expect(read.values).toEqual(['0.98 ± 0.00', '1.00 ± 0.00', '1.00 ± 0.00', '0.99 ± 0.00', '0.98 ± 0.00'])
     expect(read.readout).toBe('10 m')
-    expect(chart.host.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 672 236')
+    expect(chart.host.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 672 274')
   })
 
   it('sets its caption above the track on a narrow column', () => {
@@ -104,11 +104,11 @@ describe('the coupling chart', () => {
     const chart   = charted(RulesSpacing, 672)
     const opacity = (): string[] => parts(chart).rows.map(row => row.style.getPropertyValue('opacity'))
     parts(chart).rows[2]!.dispatchEvent(new Event('pointerenter'))
-    expect(opacity()).toEqual(['0.35', '0.35', '1', '0.35'])
+    expect(opacity()).toEqual(['0.35', '0.35', '1', '0.35', '0.35'])
     chart.widen(640)
-    expect(opacity()).toEqual(['0.35', '0.35', '1', '0.35'])
+    expect(opacity()).toEqual(['0.35', '0.35', '1', '0.35', '0.35'])
     parts(chart).rows[2]!.dispatchEvent(new Event('pointerleave'))
-    expect(opacity()).toEqual(['1', '1', '1', '1'])
+    expect(opacity()).toEqual(['1', '1', '1', '1', '1'])
   })
 
   it('leaves no listener, observer, or frame behind once it unmounts mid-sweep', async () => {

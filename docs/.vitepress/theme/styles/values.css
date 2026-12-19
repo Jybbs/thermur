@@ -1,4 +1,4 @@
-.every-value { margin: 1rem 0; }
+.every-value { margin : 1rem 0; }
 
 .every-value > summary {
   align-items    : center;
@@ -12,7 +12,7 @@
   text-transform : uppercase;
 }
 
-.every-value > summary::-webkit-details-marker { display: none; }
+.every-value > summary::-webkit-details-marker { display : none; }
 
 .every-value > summary::before {
   background    : linear-gradient(currentcolor, currentcolor) center / 0.5rem 1px no-repeat,
@@ -31,4 +31,4 @@
   transform  : rotate(180deg);
 }
 
-.every-value > summary:hover { color: var(--vp-c-text-1); }
+.every-value > summary:hover { color : var(--vp-c-text-1); }

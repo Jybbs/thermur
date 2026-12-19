@@ -30,6 +30,7 @@ const MARKERS: Readonly<Record<string, string>> = {
   'flight'       : '<RoostView />\n',
   'heat'         : `<IdentityHeat />\n${FOLD}`,
   'kept'         : '<CropKept />\n',
+  'lookout'      : '<LookoutFlight />\n',
   'marks'        : `<IdentityMarks />\n${FOLD}`,
   'neighbors'    : '<RulesNeighbors />\n',
   'palette'      : `<IdentityPalette />\n${FOLD}`,
