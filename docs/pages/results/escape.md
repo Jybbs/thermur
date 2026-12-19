@@ -2,6 +2,8 @@
 
 A flock can reach cooler air simply because it started farther from a fire. To ask what the [escape rule](../methods/rules.md) changes, *Thermur* launches the same drones three times from the same positions, with the same headings, wind and random draws.
 
+<!-- escape -->
+
 ## Three Paths Through One Field
 
 Run `thermur fly fire_sweep` to record the comparison in `fire_sweep.nc` under the run's folder in `data/runs/`. The default plan flies 1,000 drones for 120 s on four seeds. The synthetic front moves east at 1, 5 and 10 m/s in successive trials. Those speeds span the default front speed to the flock's cruise speed.

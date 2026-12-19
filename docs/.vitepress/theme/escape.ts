@@ -1,0 +1,200 @@
+import { Frames, still } from '@thermur/kit'
+import { type Ref, type VNode, computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+import { frameAt, pulseProfile }             from '../lib/escape/data.ts'
+import { type LayerFocus, drawEscapeCanvas } from '../lib/escape/drawing.ts'
+import { type ApproachSpeed, DURATION_S, INITIAL_TIME_S, SPEEDS, rowFor } from '../lib/escape/sweep.ts'
+import { renderHeader, renderKeyHud, renderPulseBand, renderSparkStrip }  from './escape-parts.ts'
+
+/**
+ * Reactive state owned by one mounted escape elevation deck.
+ */
+interface DeckState {
+  canvasRef  : Ref<HTMLCanvasElement | undefined>
+  focusLayer : Ref<LayerFocus>
+  hoverCol   : Ref<number | null>
+  keyHover   : Ref<boolean>
+  keyPin     : Ref<boolean>
+  playing    : Ref<boolean>
+  pulseHover : Ref<{ active: number, pct: number, t: number } | null>
+  speed      : Ref<ApproachSpeed>
+  time       : Ref<number>
+  wrapRef    : Ref<HTMLElement | undefined>
+}
+
+/**
+ * Handles keyboard scrubbing on the wave-pulse slider.
+ */
+function handlePulseKey(event: KeyboardEvent, playing: Ref<boolean>, time: Ref<number>): void {
+  const step = event.shiftKey ? 2 : 0.8
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault()
+    playing.value = false
+    time.value    = Math.max(0, time.value - step)
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault()
+    playing.value = false
+    time.value    = Math.min(DURATION_S, time.value + step)
+  } else if (event.key === 'Home') {
+    event.preventDefault()
+    playing.value = false
+    time.value    = 0
+  } else if (event.key === 'End') {
+    event.preventDefault()
+    playing.value = false
+    time.value    = DURATION_S
+  }
+}
+
+/**
+ * Attaches the kit frame loop, observers, and Escape key listener.
+ */
+function mountObservers(
+  wrap    : HTMLElement | undefined,
+  playing : Ref<boolean>,
+  time    : Ref<number>,
+  paint   : () => void,
+  onEsc   : () => void
+): { destroy: () => void, sync: () => void } {
+  let visible = true
+  const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onEsc() }
+  const loop  = new Frames(seconds => {
+    if (playing.value && !still()) time.value = (time.value + Math.min(0.05, seconds) * 1.9) % DURATION_S
+    paint()
+  }, () => {
+    paint()
+    sync()
+  })
+  const sync = () => loop.run(visible && playing.value)
+  window.addEventListener('keydown', onKey)
+
+  const resize = wrap === undefined || typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(paint)
+  if (wrap !== undefined) resize?.observe(wrap)
+  const intersection = wrap === undefined || typeof IntersectionObserver === 'undefined'
+    ? undefined
+    : new IntersectionObserver(entries => {
+        visible = entries.at(-1)?.isIntersecting ?? true
+        sync()
+      })
+  if (wrap !== undefined) intersection?.observe(wrap)
+  const mutation = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(paint)
+  mutation?.observe(document.documentElement, { attributeFilter: ['class'] })
+  sync()
+
+  return {
+    destroy: () => {
+      loop.destroy()
+      window.removeEventListener('keydown', onKey)
+      resize?.disconnect()
+      intersection?.disconnect()
+      mutation?.disconnect()
+    },
+    sync
+  }
+}
+
+/**
+ * Updates hover readout and optionally scrubs playback to `clientX`.
+ */
+function scrubPulse(state: DeckState, element: HTMLElement, clientX: number, commit: boolean): void {
+  const rect = element.getBoundingClientRect()
+  if (rect.width <= 0) return
+  const ratio            = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
+  const sec              = ratio * DURATION_S
+  const snap             = frameAt(sec, state.speed.value)
+  state.pulseHover.value = { active: snap.escapeCount + snap.alertCount, pct: Math.max(8, Math.min(92, ratio * 100)), t: sec }
+  if (commit) {
+    state.playing.value = false
+    state.time.value    = sec
+  }
+}
+
+/**
+ * Renders the full Take J escape elevation deck from reactive state.
+ */
+function renderDeck(state: DeckState): VNode {
+  const spec    = rowFor(state.speed.value)
+  const frame   = frameAt(state.time.value, state.speed.value)
+  const profile = pulseProfile(state.speed.value)
+  return h('figure', { 'aria-label': 'Soaring escape cross-section', 'class': 'escape-frame' }, [
+    h('div', { class: 'escape-deck' }, [
+      renderHeader(
+        state.speed.value,
+        state.playing.value,
+        next => { state.speed.value = next; state.time.value = INITIAL_TIME_S },
+        () => { state.playing.value = !state.playing.value }
+      ),
+      h('div', { class: 'escape-plate' }, [
+        h('div', { class: 'escape-sky-wrap', ref: state.wrapRef }, [
+          h('canvas', { 'aria-label': 'Side-elevation starling soaring cross-section', 'class': 'escape-canvas', 'ref': state.canvasRef, 'role': 'img' }),
+          renderKeyHud({
+            focusLayer : state.focusLayer.value,
+            frame,
+            keyOpen    : state.keyHover.value || state.keyPin.value,
+            onFocus    : layer => { state.focusLayer.value = layer },
+            onHover    : open => {
+              state.keyHover.value = open
+              if (!open && !state.keyPin.value) state.focusLayer.value = 'all'
+            },
+            onPin      : () => {
+              state.keyPin.value = !state.keyPin.value
+              if (!state.keyPin.value) state.focusLayer.value = 'all'
+            },
+            onToggle   : layer => { state.focusLayer.value = state.focusLayer.value === layer ? 'all' : layer }
+          })
+        ]),
+        renderPulseBand({
+          onKey   : event => handlePulseKey(event, state.playing, state.time),
+          onLeave : () => { state.pulseHover.value = null },
+          onScrub : (element, clientX, commit) => scrubPulse(state, element, clientX, commit),
+          profile,
+          pulse   : state.pulseHover.value,
+          spec,
+          time    : state.time.value
+        })
+      ]),
+      renderSparkStrip(spec, SPEEDS.indexOf(state.speed.value), state.hoverCol.value, col => { state.hoverCol.value = col })
+    ])
+  ])
+}
+
+/**
+ * Interactive side-elevation soaring cross-section for *The Escape From Fire*.
+ */
+export default defineComponent({
+  name: 'ResultsEscape',
+  setup() {
+    const state: DeckState = {
+      canvasRef  : ref<HTMLCanvasElement>(),
+      focusLayer : ref<LayerFocus>('all'),
+      hoverCol   : ref<number | null>(null),
+      keyHover   : ref(false),
+      keyPin     : ref(false),
+      playing    : ref(true),
+      pulseHover : ref<{ active: number, pct: number, t: number } | null>(null),
+      speed      : ref<ApproachSpeed>(1.0),
+      time       : ref(INITIAL_TIME_S),
+      wrapRef    : ref<HTMLElement>()
+    }
+    const frame = computed(() => frameAt(state.time.value, state.speed.value))
+    const paint = () => {
+      if (state.canvasRef.value !== undefined) {
+        drawEscapeCanvas(state.canvasRef.value, frame.value, document.documentElement.classList.contains('dark'), state.focusLayer.value)
+      }
+    }
+
+    let handles: { destroy: () => void, sync: () => void } | undefined
+    onMounted(() => {
+      paint()
+      handles = mountObservers(state.wrapRef.value, state.playing, state.time, paint, () => {
+        state.keyPin.value     = false
+        state.keyHover.value   = false
+        state.focusLayer.value = 'all'
+      })
+    })
+    onBeforeUnmount(() => handles?.destroy())
+    watch([state.speed, state.time, state.focusLayer], paint)
+    watch(state.playing, () => handles?.sync())
+    return () => renderDeck(state)
+  }
+})

@@ -7,6 +7,7 @@ vi.mock('vitepress/theme-without-fonts', () => ({ default: { Layout: 'Layout' } 
 vi.mock('../../../docs/.vitepress/theme/credits/section.ts', () => ({ default: 'CreditsSection' }))
 vi.mock('../../../docs/.vitepress/theme/credits/snapshots.ts', () => ({ default: 'CreditsSnapshots' }))
 vi.mock('../../../docs/.vitepress/theme/crop.ts', () => ({ default: 'CropKept' }))
+vi.mock('../../../docs/.vitepress/theme/escape.ts', () => ({ default: 'ResultsEscape' }))
 vi.mock('../../../docs/.vitepress/theme/identity/faces.ts', () => ({ default: 'IdentityFaces' }))
 vi.mock('../../../docs/.vitepress/theme/identity/heat.ts', () => ({ default: 'IdentityHeat' }))
 vi.mock('../../../docs/.vitepress/theme/identity/marks.ts', () => ({ default: 'IdentityMarks' }))
@@ -41,6 +42,7 @@ describe('the theme', () => {
       ['IdentityPalette', 'IdentityPalette'],
       ['KitCatalog', 'KitCatalog'],
       ['LookoutFlight', 'LookoutFlight'],
+      ['ResultsEscape', 'ResultsEscape'],
       ['RulesNeighbors', 'RulesNeighbors'],
       ['RulesReach', 'RulesReach'],
       ['RulesSpacing', 'RulesSpacing'],
