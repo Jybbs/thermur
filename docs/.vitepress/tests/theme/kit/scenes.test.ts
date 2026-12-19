@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
-import { Radios, Select, Slider, Toggle }                           from '@thermur/kit'
-import { type VueWrapper, enableAutoUnmount, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi }                      from 'vitest'
+import { Radios, Select, Slider, Toggle }      from '@thermur/kit'
+import { type VueWrapper, mount }              from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { FUELS, GROUND, SPAN, reachOf } from '../../../lib/kit/front.ts'
 import { SCENES }                       from '../../../theme/kit/scenes.ts'
 import { RELEASED, browser }            from '../../common/browser.ts'
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   delete document.documentElement.dataset.paused

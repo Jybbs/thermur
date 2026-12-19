@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
-import { Radios }                                    from '@thermur/kit'
-import { type VueWrapper, enableAutoUnmount, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it }           from 'vitest'
+import { Radios }                 from '@thermur/kit'
+import { type VueWrapper, mount } from '@vue/test-utils'
+import { describe, expect, it }   from 'vitest'
 
 import { PIECES }            from '../../../lib/kit/pieces.ts'
 import KitCatalog            from '../../../theme/kit/catalog.ts'
 import { RELEASED, browser } from '../../common/browser.ts'
-
-enableAutoUnmount(afterEach)
 
 /**
  * Mounts the catalog into the document over the stand-in browser, the slider

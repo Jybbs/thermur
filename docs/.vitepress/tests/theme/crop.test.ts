@@ -1,14 +1,21 @@
 // @vitest-environment happy-dom
-import { type VueWrapper, enableAutoUnmount, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi }       from 'vitest'
-import { createSSRApp }                              from 'vue'
-import { renderToString }                            from 'vue/server-renderer'
+import { type VueWrapper, mount }                        from '@vue/test-utils'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { createSSRApp }                                  from 'vue'
+import { renderToString }                                from 'vue/server-renderer'
 
-import { Flock }                           from '../../lib/front/flock.ts'
-import CropKept                            from '../../theme/crop.ts'
 import { type Browser, RELEASED, browser } from '../common/browser.ts'
 
-vi.mock('vitepress', () => ({ withBase: (path: string) => path }))
+vi.resetModules()
+vi.doMock('vitepress', () => ({ withBase: (path: string) => path }))
+
+const { Flock }             = await import('../../lib/front/flock.ts')
+const { default: CropKept } = await import('../../theme/crop.ts')
+
+afterAll(() => {
+  vi.doUnmock('vitepress')
+  vi.resetModules()
+})
 
 /**
  * A mounted widget over the stand-in browser, beside the stand-ins.
@@ -49,8 +56,6 @@ function mounted(reduced = false): Mounted {
   stand.see(true)
   return { stand, widget }
 }
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   delete document.documentElement.dataset.paused

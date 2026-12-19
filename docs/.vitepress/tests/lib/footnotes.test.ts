@@ -62,6 +62,7 @@ const runOf = (run: Element): unknown[] =>
 /**
  * `PAGE` as the site renders it.
  */
+disposeMdItInstance()
 const rendered = await page(PAGE)
 
 afterAll(() => {

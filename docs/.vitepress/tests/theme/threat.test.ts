@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { Slider }                          from '@thermur/kit'
-import { type VueWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { Slider }                              from '@thermur/kit'
+import { type VueWrapper, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it }       from 'vitest'
 
 import ThreatFront                         from '../../theme/threat.ts'
 import { type Browser, RELEASED, browser } from '../common/browser.ts'
@@ -71,8 +71,6 @@ const RELEASES = [
   },
   { end: 'pointercancel', release: (rail: Rail): Promise<void> => rail.trigger('pointercancel') }
 ]
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   delete document.documentElement.dataset.paused

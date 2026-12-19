@@ -2,14 +2,15 @@
 import { createMarkdownRenderer, disposeMdItInstance } from 'vitepress'
 import { afterAll, describe, expect, it, vi }          from 'vitest'
 
-import page              from '../../../../pages/data/index.md?raw'
-import credit            from '../../../lib/rendered/credit.json' with { type: 'json' }
-import { creditCaption } from '../../../theme/credits/caption.ts'
-import caption           from '../../../theme/styles/credits/caption.css?raw'
-import { declared }      from '../../common/sheets.ts'
+import page         from '../../../../pages/data/index.md?raw'
+import credit       from '../../../lib/rendered/credit.json' with { type: 'json' }
+import caption      from '../../../theme/styles/credits/caption.css?raw'
+import { declared } from '../../common/sheets.ts'
 
-vi.mock(import('vitepress'), async original =>
-  ({ ...await original(), withBase: (to: string) => `/base${to}` }))
+vi.resetModules()
+vi.doMock('vitepress', () => ({ withBase: (to: string) => `/base${to}` }))
+
+const { creditCaption } = await import('../../../theme/credits/caption.ts')
 
 /**
  * The selector of the link closing a caption.
@@ -18,6 +19,8 @@ const LINK = '.vp-doc .credits-link'
 
 afterAll(() => {
   disposeMdItInstance()
+  vi.doUnmock('vitepress')
+  vi.resetModules()
 })
 
 it('closes the caption’s own words on a link to the Data page’s credits, named for the record’s dataset', () => {
@@ -27,6 +30,7 @@ it('closes the caption’s own words on a link to the Data page’s credits, nam
 })
 
 it('reaches the page’s last heading, over the lines naming the record’s dataset and its license', async () => {
+  disposeMdItInstance()
   const html    = await (await createMarkdownRenderer(process.cwd())).renderAsync(page)
   const section = html.slice(html.lastIndexOf('<h2 '))
   expect(section).toMatch(/^<h2 id="credits"/u)

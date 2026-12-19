@@ -1,14 +1,19 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, mount }            from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mount }                              from '@vue/test-utils'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 
-import { shadeOf }   from '../../../lib/identity.ts'
-import source        from '../../../lib/rendered/identity.json' with { type: 'json' }
-import IdentityMarks from '../../../theme/identity/marks.ts'
+import { shadeOf } from '../../../lib/identity.ts'
+import source      from '../../../lib/rendered/identity.json' with { type: 'json' }
 
-vi.mock('vitepress', () => ({ withBase: (path: string) => `/base${path}` }))
+vi.resetModules()
+vi.doMock('vitepress', () => ({ withBase: (path: string) => `/base${path}` }))
 
-enableAutoUnmount(afterEach)
+const { default: IdentityMarks } = await import('../../../theme/identity/marks.ts')
+
+afterAll(() => {
+  vi.doUnmock('vitepress')
+  vi.resetModules()
+})
 
 describe('IdentityMarks', () => {
   it('draws a card per mark, each file on the ground of its scheme, saved on a press', () => {

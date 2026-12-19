@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, mount }        from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { mount }                from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
 
 import { type Option, Radios } from '../../src/controls/radios.tsx'
 
@@ -22,8 +22,6 @@ const radios = (value: string) =>
     props    : { label: 'Pointer', options: OPTIONS, value },
     slots    : { item: (option?: Option) => `[${option?.words[0]}]` }
   })
-
-enableAutoUnmount(afterEach)
 
 describe('Radios', () => {
   it('names its group from its label, each radio its words, the one on checked', () => {

@@ -1,26 +1,31 @@
 // @vitest-environment happy-dom
-import { type DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { wcagContrast }                                             from 'culori'
-import { afterEach, describe, expect, it, vi }                      from 'vitest'
-import { createSSRApp, ref }                                        from 'vue'
-import { renderToString }                                           from 'vue/server-renderer'
+import { type DOMWrapper, flushPromises, mount }          from '@vue/test-utils'
+import { wcagContrast }                                   from 'culori'
+import { afterAll, afterEach, describe, expect, it, vi }  from 'vitest'
+import { createSSRApp, ref }                              from 'vue'
+import { renderToString }                                 from 'vue/server-renderer'
 
 import { colorOf, roles, shadeOf } from '../../../lib/identity.ts'
 import source                      from '../../../lib/rendered/identity.json' with { type: 'json' }
 import * as sketch                 from '../../../lib/specimen/sketch.ts'
-import IdentityPalette             from '../../../theme/identity/palette.ts'
 import { FLOORS, paintedIn }       from '../../common/contrast.ts'
 
 const isDark = ref(false)
 
-vi.mock('vitepress', () => ({ useData: () => ({ isDark }) }))
+vi.resetModules()
+vi.doMock('vitepress', () => ({ useData: () => ({ isDark }) }))
+
+const { default: IdentityPalette } = await import('../../../theme/identity/palette.ts')
+
+afterAll(() => {
+  vi.doUnmock('vitepress')
+  vi.resetModules()
+})
 
 /**
  * Mounts the palette and finds the warning and critical lines of its chart.
  */
 const levels = (): DOMWrapper<Element>[] => mount(IdentityPalette).findAll('.identity-level')
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   isDark.value = false

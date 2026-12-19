@@ -16,11 +16,12 @@ export default defineConfig({
       '**/.mise/**'
     ],
     include             : ['.vitepress/tests/**/*.test.ts', 'kit/tests/**/*.test.{ts,tsx}'],
+    isolate             : false,
     pool                : 'threads',
     resolveSnapshotPath : (testPath, extension) => testPath + extension,
     restoreMocks        : true,
     sequence            : { shuffle: true },
-    setupFiles          : ['.vitepress/tests/common/matchers.ts'],
+    setupFiles          : ['.vitepress/tests/common/matchers.ts', '.vitepress/tests/common/unmount.ts'],
     testTimeout         : 60_000,
     unstubGlobals       : true,
 

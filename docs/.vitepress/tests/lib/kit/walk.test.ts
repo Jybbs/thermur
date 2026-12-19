@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
 import { type markup }                                                  from '@thermur/kit'
-import { type VueWrapper, enableAutoUnmount, mount }                    from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi }                          from 'vitest'
+import { type VueWrapper, mount }                                       from '@vue/test-utils'
+import { describe, expect, it, vi }                                     from 'vitest'
 import { type Ref, type ShallowRef, defineComponent, h, nextTick, ref } from 'vue'
 
 import { Walk, pieceAt, useGuide } from '../../../lib/kit/walk.ts'
 import { RELEASED, browser }       from '../../common/browser.ts'
-
-enableAutoUnmount(afterEach)
 
 describe('Walk', () => {
   it('steps on and back from the first piece, wrapping at either end', () => {

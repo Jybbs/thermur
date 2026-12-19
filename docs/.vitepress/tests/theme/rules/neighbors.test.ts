@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { Slider }                              from '@thermur/kit'
-import { enableAutoUnmount }                   from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Marks }                 from '../../../lib/canvas/marks.ts'
@@ -103,8 +102,6 @@ function lengths(): { marked: number, others: number[], scales: number[], zoom: 
   const zoom              = Math.min(...scales)
   return { marked: last.at(-1)!.length, others, scales: scales.map(scale => scale / zoom), zoom }
 }
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   document.documentElement.style.removeProperty('--th-settle')

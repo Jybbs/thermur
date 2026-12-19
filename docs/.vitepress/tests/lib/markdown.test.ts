@@ -8,6 +8,7 @@ afterAll(() => {
 })
 
 it('sets the formulas, the widgets, and the footnotes on one renderer', async () => {
+  disposeMdItInstance()
   const md   = await createMarkdownRenderer(process.cwd(), { config: markdownRules })
   const html = await md.renderAsync('Cited $`x`$[^a].\n\n<!-- kept -->\n\n[^a]: Noted.\n')
   expect(html).toContain('class="katex"')

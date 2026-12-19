@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, mount }        from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { mount }                from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
 
 import { Slider, stepped } from '../../src/controls/slider.tsx'
 
@@ -20,8 +20,6 @@ function slider(value: number, stops: readonly number[] = []) {
   ;(widget.get('[role=slider]').element as HTMLElement).focus()
   return widget
 }
-
-enableAutoUnmount(afterEach)
 
 describe('a step between stops', () => {
   it.for([

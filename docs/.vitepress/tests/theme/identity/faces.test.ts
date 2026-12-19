@@ -1,14 +1,12 @@
 // @vitest-environment happy-dom
-import * as kit                                      from '@thermur/kit'
-import { type VueWrapper, enableAutoUnmount, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi }                      from 'vitest'
+import * as kit                     from '@thermur/kit'
+import { type VueWrapper, mount }   from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 
 import { fontStack } from '../../../lib/identity.ts'
 import source        from '../../../lib/rendered/identity.json' with { type: 'json' }
 import * as sketch   from '../../../lib/specimen/sketch.ts'
 import IdentityFaces from '../../../theme/identity/faces.ts'
-
-enableAutoUnmount(afterEach)
 
 describe('the rows', () => {
   it('writes a row per face naming it, its weights, its italic, and its stack', () => {

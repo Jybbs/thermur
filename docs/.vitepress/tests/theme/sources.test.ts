@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, mount }       from '@vue/test-utils'
+import { mount }                         from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { h, nextTick }                    from 'vue'
 import { renderToString }                 from 'vue/server-renderer'
@@ -47,8 +47,6 @@ const current = (): (string | null)[][] => [
   [...document.querySelectorAll('a.cite[data-current]')].map(each => each.id),
   [...document.querySelectorAll('[aria-current="location"]')].map(each => each.getAttribute('href'))
 ]
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   document.body.innerHTML = ''

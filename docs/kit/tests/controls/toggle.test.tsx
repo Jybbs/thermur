@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, mount }        from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { mount }                from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
 
 import { Toggle } from '../../src/controls/toggle.tsx'
-
-enableAutoUnmount(afterEach)
 
 describe('Toggle', () => {
   it('reports each press and shows the state its caller passes back, its slot drawing the face', async () => {

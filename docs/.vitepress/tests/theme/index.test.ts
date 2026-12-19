@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { VNode }               from 'vue'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import type { VNode }                         from 'vue'
 
 import theme from '../../theme/index.ts'
 
@@ -22,6 +22,38 @@ vi.mock('../../theme/rules/reach.ts', () => ({ default: 'RulesReach' }))
 vi.mock('../../theme/rules/spacing.ts', () => ({ default: 'RulesSpacing' }))
 vi.mock('../../theme/sources.ts', () => ({ default: 'SourcesFlock' }))
 vi.mock('../../theme/threat.ts', () => ({ default: 'ThreatFront' }))
+
+/**
+ * Every module whose stand-in this file clears before the worker runs another.
+ */
+const MOCKED = [
+  'vitepress/theme-without-fonts',
+  '../../theme/credits/section.ts',
+  '../../theme/credits/snapshots.ts',
+  '../../theme/crop.ts',
+  '../../theme/identity/faces.ts',
+  '../../theme/identity/heat.ts',
+  '../../theme/identity/marks.ts',
+  '../../theme/identity/palette.ts',
+  '../../theme/kit/catalog.ts',
+  '../../theme/lookout.ts',
+  '../../theme/front/hero.ts',
+  '../../theme/front/sky.ts',
+  '../../theme/not-found/page.ts',
+  '../../theme/pause.ts',
+  '../../theme/rules/neighbors.ts',
+  '../../theme/rules/reach.ts',
+  '../../theme/rules/spacing.ts',
+  '../../theme/sources.ts',
+  '../../theme/threat.ts'
+] as const
+
+afterAll(() => {
+  for (const specifier of MOCKED) {
+    vi.doUnmock(specifier)
+  }
+  vi.resetModules()
+})
 
 describe('the theme', () => {
   it('extends the default theme without its faces', () => {

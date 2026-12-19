@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi }     from 'vitest'
+import { flushPromises, mount }     from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 
 import { heatRamp } from '../../../lib/identity.ts'
 import source       from '../../../lib/rendered/identity.json' with { type: 'json' }
 import * as sketch  from '../../../lib/specimen/sketch.ts'
 import IdentityHeat from '../../../theme/identity/heat.ts'
-
-enableAutoUnmount(afterEach)
 
 describe('IdentityHeat', () => {
   it('fills its profile from the darkest step at the cool end to the lightest at the hot end', () => {

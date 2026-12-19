@@ -2,13 +2,19 @@
 import path from 'node:path'
 
 import { parseSync }                    from 'vite'
-import { expect, it, vi }               from 'vitest'
+import { afterAll, expect, it, vi }     from 'vitest'
 import { type Component, createSSRApp } from 'vue'
 import { renderToString }               from 'vue/server-renderer'
 
 import credit from '../../../lib/rendered/credit.json' with { type: 'json' }
 
-vi.mock('vitepress', () => ({ withBase: (to: string) => `/base${to}` }))
+vi.resetModules()
+vi.doMock('vitepress', () => ({ withBase: (to: string) => `/base${to}` }))
+
+afterAll(() => {
+  vi.doUnmock('vitepress')
+  vi.resetModules()
+})
 
 /**
  * Each module of the site, by its path under the site's own folder, as text.

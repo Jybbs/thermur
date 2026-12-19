@@ -1,12 +1,10 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, mount }        from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
-import { h }                               from 'vue'
+import { mount }                from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import { h }                    from 'vue'
 
 import { SEAL, rimOf } from '../../../lib/credits/seal.ts'
 import CreditsSeal     from '../../../theme/credits/seal.ts'
-
-enableAutoUnmount(afterEach)
 
 describe('CreditsSeal', () => {
   it('reads the record’s credit around its rim, each arc set along its own path', () => {
