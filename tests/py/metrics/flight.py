@@ -140,8 +140,19 @@ def composite() -> Composite:
 
 
 @fixture(
-    params = [param(120.0, id="two-minutes"), param(300.0, id="five-minutes")],
-    scope  = "module"
+    params = [
+        param(
+            120.0,
+            id    = "two-minutes",
+            marks = [mark.slow(100 * 120), mark.xdist_group("hundred-two-minutes")]
+        ),
+        param(
+            300.0,
+            id    = "five-minutes",
+            marks = [mark.slow(100 * 300), mark.xdist_group("hundred-five-minutes")]
+        )
+    ],
+    scope = "module"
 )
 def hundred(composite: Composite, request: FixtureRequest) -> Flight:
     """
@@ -403,9 +414,9 @@ def test_a_flight_of_100_drones_keeps_a_starling_flock_s_shape(hundred: Flight):
 @mark.parametrize(
     ("drones", "duration_s"),
     [
-        param(448, 120.0, id="448-for-two-minutes"),
-        param(448, 300.0, id="448-for-five-minutes"),
-        param(1000, 120.0, id="1000-for-two-minutes")
+        param(448, 120.0, id="448-for-two-minutes", marks=mark.slow(448 * 120)),
+        param(448, 300.0, id="448-for-five-minutes", marks=mark.slow(448 * 300)),
+        param(1000, 120.0, id="1000-for-two-minutes", marks=mark.slow(1000 * 120))
     ]
 )
 def test_a_larger_flight_keeps_a_starling_flock_s_shape(
@@ -461,7 +472,8 @@ def test_a_flight_of_100_drones_keeps_every_drone_over_the_roost(hundred: Flight
     assert (spots[..., 2] >= 0).all()
 
 
-@mark.slow
+@mark.slow(1000 * 300)
+@mark.xdist_group("thousand")
 def test_a_flight_of_1000_drones_keeps_every_drone_over_the_roost(thousand: Flight):
     """
     Asserts that every drone of a flight of 1,000 drones through five
