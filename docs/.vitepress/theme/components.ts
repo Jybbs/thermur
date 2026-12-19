@@ -5,9 +5,7 @@ import { IdentityFaces, IdentityHeat, IdentityMarks, IdentityPalette } from './i
 import KitCatalog       from './kit/catalog.ts'
 import LookoutFlight    from './lookout.ts'
 import RoostView        from './roost.ts'
-import RulesNeighbors   from './rules/neighbors.ts'
-import RulesReach       from './rules/reach.ts'
-import RulesSpacing     from './rules/spacing.ts'
+import { RulesNeighbors, RulesReach, RulesSpacing } from './rules/widgets.ts'
 import ThreatFront      from './threat.ts'
 
 /**

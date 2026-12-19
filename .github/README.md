@@ -12,6 +12,8 @@
 
 *Thermur* flies a flock of drones the way a starling flock flies around a hawk, with fire as the hawk.
 
+<a id="quick-start"></a>
+
 ## ⌨️ Quick Start
 
 ```bash
