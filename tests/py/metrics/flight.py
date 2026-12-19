@@ -57,6 +57,7 @@ from thermur.controller.components import (
     Marginal,
     Overdamped,
     Persistent,
+    Quartic,
     White
 )
 from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
@@ -72,6 +73,7 @@ from thermur.metrics.flight     import (
     crossed,
     directions,
     first_zero,
+    flank_initiators,
     integrated,
     kept,
     nearer,
@@ -81,6 +83,7 @@ from thermur.metrics.flight     import (
     ratio_on_border,
     response,
     stepped,
+    turning_radius_cv,
     uniform_in_shape
 )
 from thermur.metrics.schemas   import Plan
@@ -1391,6 +1394,33 @@ def test_each_step_of_a_flight_reads_a_draw_of_its_own(composite: Composite):
     assert (diff(sort(forces[..., 0], axis=1), axis=1) != 0).all()
 
 
+def test_equal_radius_turns_read_low_cv_while_parallel_path_turns_read_high_cv():
+    """
+    Asserts that `turning_radius_cv` reads near zero where every follower
+    turns at one common radius and well above 0.30 where outer followers
+    turn on wider radii than inner ones.
+    """
+    plan = short(
+        duration_s  = 4.0,
+        frame_every = 2,
+        turn_at_s   = 1.0,
+        turn_deg    = 60.0
+    )
+    initiators    = zeros(12, dtype=bool)
+    initiators[0] = True
+    times         = plan.frame_s * arange(25)[:, None]
+    equal_rot     = exp(1j * clip(ones((1, 12)) * times, 0.0, plan.turn_rad))
+    equal_vel     = broadcast_to(array([10.0, 0.0, 0.0]), (24, 12, 3))
+
+    spread_speeds = linspace(5.0, 20.0, 12)[None, :, None]
+    spread_rates  = linspace(1.5, 0.4, 12)[None, :]
+    spread_rot    = exp(1j * clip(spread_rates * times, 0.0, plan.turn_rad))
+    spread_vel    = broadcast_to(array([1.0, 0.0, 0.0]), (24, 12, 3)) * spread_speeds
+
+    assert turning_radius_cv(initiators, plan, equal_rot, equal_vel) < 0.01
+    assert turning_radius_cv(initiators, plan, spread_rot, spread_vel) > 0.30
+
+
 def test_headings_fluctuating_afresh_each_frame_relax_within_one_frame():
     """
     Asserts that 48 drones whose headings fluctuate about the course afresh
@@ -1636,32 +1666,99 @@ def test_stragglers_past_the_shape_s_reach_leave_the_crossing_speed_alone():
     )
 
 
-def test_the_first_drone_holds_its_turn_and_the_turn_reaches_the_flock(
-    composite: Composite
+@mark.parametrize(
+    ("turn_deg", "expected_side"),
+    [
+        param(60.0, -1, id="left-turn-picks-right-flank"),
+        param(-60.0, 1, id="right-turn-picks-left-flank")
+    ]
+)
+def test_flank_initiators_pick_the_outer_flank_banking_inward(
+    expected_side : int,
+    turn_deg      : float
 ):
     """
-    Asserts that from `turn_at_s` on, the first drone commands the turned
-    velocity, that the unturned flight in the same batch matches every frame
-    before the turn and never turns, and that the turn's speed and reach
-    read as finite values.
+    Asserts that a counterclockwise turn picks the rightmost drones along
+    the mean heading and a clockwise turn picks the leftmost, each banking
+    inward across the flock.
     """
-    plan  = short(duration_s=4.0, turn_at_s=1.0, turn_deg=90.0)
-    flown = Flight.flown(AIR, composite, plan)
+    plan      = short(drones=25, turn_deg=turn_deg, turn_fraction=0.08)
+    positions = stack([zeros(25), arange(-12.0, 13.0), zeros(25)], -1)
+    headings  = broadcast_to(array([1.0, 0.0, 0.0]), (25, 3))
+    mask      = flank_initiators(headings, plan, positions)
 
-    speed, reach = flown.turn_response
+    assert int(mask.sum()) == plan.turn_initiators == 2
+    assert (positions[mask, 1] * expected_side > 0).all()
 
-    assert_allclose(
-        flown.frames.commands[:, 10:, 0],
-        full((2, 30, 3), plan.turned),
-        atol = 1e-5
+
+@mark.slow(35_000)
+def test_quartic_soliton_propagates_an_inward_flank_turn_at_starling_scale():
+    """
+    Asserts that at starling scale under an inward-banking 60° flank
+    turn, the calibrated `Quartic` soliton inertial spin propagates a
+    linear turn wave inside the empirical 20 to 40 m/s starling band with
+    far-shell reach at least 0.70, equal-radius CV below 0.30, and an
+    overdamped spontaneous spectral peak at or below 0.35 Hz, outperforming
+    `Overdamped`.
+    """
+    plan = Plan(
+        drones           = 200,
+        duration_s       = 4.5,
+        frame_every      = 2,
+        seeds            = 3,
+        settled_s        = 1.0,
+        spacing_m        = 0.58,
+        starling_m       = 0.916,
+        step_s           = 0.005,
+        turn_at_s        = 1.5,
+        turn_deg         = 60.0,
+        turn_fraction    = 0.08,
+        turn_ramp_s      = 0.35,
+        turning_window_s = 0.05
     )
-    assert_array_equal(flown.unturned.positions[:, :10], flown.frames.positions[:, :10])
-    assert (
-        linalg.norm(flown.unturned.commands[:, 10:, 0] - plan.turned, axis=-1) > 1
-    ).all()
-    assert isfinite(speed).all()
-    assert (speed >= 0).all()
-    assert isfinite(reach).all()
+    base = Composite(
+        cohesion = Centered(),
+        contact  = HardSphere(),
+        coupling = Constant(),
+        heading  = Quartic(),
+        noise    = White(amplitude=1.6),
+        plant    = Plant(
+            climb_m_s       = 10.0,
+            climbing_m_s2   = 100.0,
+            descending_m_s2 = 100.0,
+            descent_m_s     = 10.0,
+            lag_s           = 0.005,
+            level_m_s       = 20.0,
+            level_m_s2      = 100.0
+        ),
+        radio = Radio(
+            delay_s = 0.0,
+            loss    = 0.0,
+            range_m = 100.0,
+            rate_hz = 200.0,
+            slots   = 16
+        ),
+        roost = Centroid(stiffness_per_s2=0.0),
+        speed = Marginal(amplitude=0.0, fixed=True)
+    )
+    quartic_flight    = Flight.flown(AIR, base, plan)
+    overdamped_flight = Flight.flown(AIR, replace(base, heading=Overdamped()), plan)
+    spontaneous       = Flight(
+        composite = base,
+        frames    = quartic_flight.unturned,
+        plan      = plan.changed(turn_deg=0.0)
+    )
+
+    q_speed, q_reach = quartic_flight.turn_response
+    overdamped       = overdamped_flight.turn_response
+
+    assert 20.0 <= float(quartic_flight.wave_speed_m_s.mean()) <= 40.0
+    assert float(q_speed.mean()) > 15.0
+    assert float(q_reach.mean()) >= 0.70
+    assert float(quartic_flight.equal_radius_cv.mean()) < 0.30
+    assert float(spontaneous.spectral_peak_hz.mean()) <= 0.35
+    assert float(q_reach.mean()) > float(overdamped[1].mean())
+    assert float(q_speed.mean()) > float(overdamped[0].mean())
 
 
 def test_the_frames_table_holds_each_kept_frame_at_its_time(flight: Flight):
@@ -1674,6 +1771,43 @@ def test_the_frames_table_holds_each_kept_frame_at_its_time(flight: Flight):
     assert table.positions.dims == ("seed", "time", "drone", "axis")
     assert table.positions.shape == (2, 20, 12, 3)
     assert_allclose(table.time, 0.1 * arange(1, 21))
+
+
+def test_the_initiating_flank_banks_inward_and_reaches_the_flock(composite: Composite):
+    """
+    Asserts that from `turn_at_s` on, the initiating flank banks inward
+    through `turn_deg`, that the unturned flight in the same batch matches
+    every frame before the turn and never turns, and that the turn's speed
+    and reach read as finite values.
+    """
+    plan = short(
+        duration_s  = 4.0,
+        turn_at_s   = 1.0,
+        turn_deg    = 90.0,
+        turn_ramp_s = 0.0
+    )
+    flown = Flight.flown(AIR, composite, plan)
+
+    speed, reach = flown.turn_response
+    start        = plan.framed(plan.turn_at_s)
+    for seed in range(plan.seeds):
+        initiators = flank_initiators(
+            asarray(flown.frames.headings)[seed, start - 1],
+            plan,
+            asarray(flown.frames.positions)[seed, start - 1]
+        )
+        assert (
+            linalg.norm(
+                asarray(flown.frames.commands)[seed, start:, initiators]
+                - asarray(flown.unturned.commands)[seed, start:, initiators],
+                axis = -1
+            ) > 1
+        ).all()
+
+    assert_array_equal(flown.unturned.positions[:, :10], flown.frames.positions[:, :10])
+    assert isfinite(speed).all()
+    assert (speed >= 0).all()
+    assert isfinite(reach).all()
 
 
 def test_the_largest_group_reads_its_own_shape_apart_from_a_stray_pair():
@@ -1778,11 +1912,12 @@ def test_the_statistics_table_holds_each_statistic_by_seed(flight: Flight):
 
     assert set(table.data_vars) == {
         "alignment_by_distance", "alignment_by_rank", "aspect_ratio",
-        "autocorrelation_s", "border_density", "fragments",
-        "neighbor_anisotropy", "neighbor_cosine_sq", "peak_height",
-        "peak_m", "polarization", "spacing_m",
-        "spectral_peak_hz", "turn_rate_per_s", "turn_reach",
-        "turn_speed_m_s", "uniform_anisotropy", "uniform_cosine_sq"
+        "autocorrelation_s", "border_density", "equal_radius_cv",
+        "fragments", "neighbor_anisotropy", "neighbor_cosine_sq",
+        "peak_height", "peak_m", "polarization",
+        "spacing_m", "spectral_peak_hz", "turn_rate_per_s",
+        "turn_reach", "turn_speed_m_s",
+        "uniform_anisotropy", "uniform_cosine_sq"
     }
     for name, read in zip(
         ("neighbor_anisotropy", "neighbor_cosine_sq"),
@@ -1799,6 +1934,7 @@ def test_the_statistics_table_holds_each_statistic_by_seed(flight: Flight):
     assert dict(table.sizes) == {"distance": 32, "rank": 7, "seed": 2}
     assert_allclose(table.distance[[0, -1]], (1 / 16, 4 - 1 / 16))
     assert ((table.polarization > 0) & (table.polarization <= 1)).all()
+    assert isnan(table.equal_radius_cv).all()
     assert isnan(table.turn_reach).all()
     assert isnan(table.turn_speed_m_s).all()
     assert flight.unturned is None

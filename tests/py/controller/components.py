@@ -1091,9 +1091,24 @@ def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
     ("component", "expected"),
     [
         param(
+            Anisotropic(across=1.0, coupling_per_s=2.0),
+            Anisotropic(across=1.0, coupling_per_s=0.5),
+            id = "anisotropic"
+        ),
+        param(
             Constant(coupling_per_s=2.0),
             Constant(coupling_per_s=0.5),
             id = "constant"
+        ),
+        param(
+            Metric(coupling_per_s=2.0, onset_k=5.0, range_m=10.0),
+            Metric(coupling_per_s=0.5, onset_k=5.0, range_m=40.0),
+            id = "metric"
+        ),
+        param(
+            Weighted(coupling_per_s=2.0, range_m=10.0),
+            Weighted(coupling_per_s=0.5, range_m=40.0),
+            id = "weighted"
         ),
         param(
             HardSphere(sphere_m=0.5, spread_m=1.0, weight_m_s2=8.0),
@@ -1105,12 +1120,52 @@ def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
             Centered(blind_deg=90.0, sphere_m=2.0, weight_m_s2=2.0),
             id = "centered"
         ),
+        param(
+            Centroid(stiffness_per_s2=8.0),
+            Centroid(stiffness_per_s2=0.5),
+            id = "centroid"
+        ),
+        param(
+            Elastic(rest_m=5.0, stiffness_per_s2=8.0),
+            Elastic(rest_m=20.0, stiffness_per_s2=0.5),
+            id = "elastic"
+        ),
+        param(
+            Fitted(
+                bearing          = 0.5,
+                range_m          = 10.0,
+                rest_m           = 5.0,
+                stiffness_per_s2 = 8.0
+            ),
+            Fitted(
+                bearing          = 0.5,
+                range_m          = 40.0,
+                rest_m           = 20.0,
+                stiffness_per_s2 = 0.5
+            ),
+            id = "fitted"
+        ),
         param(Consensus(), Consensus(), id="consensus"),
         param(Cruise(relaxation_s=1.0), Cruise(relaxation_s=4.0), id="cruise"),
         param(
             Home(band_m=2.0, stiffness_per_s2=8.0),
             Home(band_m=8.0, stiffness_per_s2=0.5),
             id = "home"
+        ),
+        param(
+            Intrinsic(copying_per_s=2.0, spontaneous=4.0),
+            Intrinsic(copying_per_s=0.5, spontaneous=2.0),
+            id = "intrinsic"
+        ),
+        param(
+            Persistent(persistence_s=1.0, strength_m_s2=8.0),
+            Persistent(persistence_s=4.0, strength_m_s2=2.0),
+            id = "persistent"
+        ),
+        param(
+            Vectorial(amplitude=4.0, floor=0.3),
+            Vectorial(amplitude=2.0, floor=0.3),
+            id = "vectorial"
         ),
         param(White(amplitude=4.0), White(amplitude=2.0), id="white"),
         param(
@@ -1145,13 +1200,21 @@ def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
             id = "conserved"
         ),
         param(
+            Quartic(friction=0.08, inertia_s=0.5, quartic=35.0),
+            Quartic(friction=0.08, inertia_s=2.0, quartic=35.0),
+            id = "quartic"
+        ),
+        param(
             Salient(coupling_per_s=0.8, lag_s=0.5),
             Salient(coupling_per_s=0.2, lag_s=0.5),
             id = "salient"
         ),
-        param(Marginal(), Marginal(), id="marginal"),
-        param(Overdamped(), Overdamped(), id="overdamped"),
-        param(Centroid(), Centroid(), id="centroid")
+        param(
+            Marginal(amplitude=4.0, confinement_per_s=2.0),
+            Marginal(amplitude=2.0, confinement_per_s=0.5),
+            id = "marginal"
+        ),
+        param(Overdamped(), Overdamped(), id="overdamped")
     ]
 )
 def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
@@ -1160,8 +1223,22 @@ def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
 ):
     """
     Asserts that each slot holding a starling flock's values multiplies its
-    lengths by the factor, divides its accelerations and rates by it, its
-    stiffness by its square, and its noise by its square root, leaving every
-    slot holding a drone flock's own values.
+    lengths and times by the factor, divides its accelerations and rates by
+    it, its stiffness by its square, and its noise by its square root.
     """
     assert_allclose(tree.leaves(component.scaled(4.0)), tree.leaves(expected))
+
+
+def test_inertial_spin_and_quartic_defaults_match_the_three_dimensional_dispersion():
+    """
+    Asserts that `InertialSpin` and its subclasses default to the
+    three-dimensional spin inertia `7 * 0.904 * 1.264**2 / (6 * 30**2)` and
+    that `Quartic` carries its calibrated soliton defaults.
+    """
+    expected_inertia = 7 * 0.904 * 1.264**2 / (6 * 30**2)
+
+    for heading in (InertialSpin(), Conserved(), Nonmutual(), Quartic()):
+        assert_allclose(heading.inertia_s, expected_inertia, rtol=2e-3)
+
+    assert_allclose(Quartic().friction, 0.08)
+    assert_allclose(Quartic().quartic, 35.0)

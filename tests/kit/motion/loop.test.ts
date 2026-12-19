@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
-import { type VueWrapper, enableAutoUnmount, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi }       from 'vitest'
+import { type VueWrapper, mount }            from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent }                           from 'vue'
 
 import { RELEASED, browser }          from '../../site/common/browser.ts'
 import { pause }                      from '../../../docs/kit/src/motion/gate.ts'
 import { Frames, type Loop, useLoop } from '../../../docs/kit/src/motion/loop.ts'
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   delete document.documentElement.dataset.paused

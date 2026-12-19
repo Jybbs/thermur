@@ -167,11 +167,19 @@ Flies the flock, or computes the steps of the graph named.
 │                               model's flock of 781 birds. [default: 0.69]    │
 │ --plan.step-s FLOAT           The step of the integrator, in seconds.        │
 │                               [default: 0.02]                                │
-│ --plan.turn-at-s FLOAT        The moment the first drone starts the turn, in │
-│                               seconds. [default: 25.0]                       │
-│ --plan.turn-deg FLOAT         The angle the first drone turns through and    │
-│                               then holds, in degrees counterclockwise, none  │
-│                               by default. [default: 0.0]                     │
+│ --plan.turn-at-s FLOAT        The moment the initiating flank starts the     │
+│                               turn, in seconds. [default: 25.0]              │
+│ --plan.turn-deg FLOAT         The angle the initiating flank banks inward    │
+│                               through and then holds, in degrees             │
+│                               counterclockwise, none by default. [default:   │
+│                               0.0]                                           │
+│ --plan.turn-fraction FLOAT    The share of drones on the outer flank         │
+│                               initiating a turn, banking inward across the   │
+│                               flock. [default: 0.08]                         │
+│ --plan.turn-ramp-s FLOAT      The time over which the initiating flank banks │
+│                               through turn_deg, in seconds, at a starling's  │
+│                               scale, scaled by similarity in flight.         │
+│                               [default: 0.35]                                │
 │ --plan.turning-deg-s FLOAT    The rotation of the flock's mean heading, over │
 │                               turning_window_s, past which a spontaneous     │
 │                               turn counts as started, in degrees per second. │

@@ -1,12 +1,10 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, mount }        from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { mount }                from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
 
 import credit           from '../../../../docs/.vitepress/lib/rendered/credit.json' with { type: 'json' }
 import CreditsSnapshots from '../../../../docs/.vitepress/theme/credits/snapshots.ts'
 import section          from '../../../../docs/.vitepress/theme/styles/credits/section.css?raw'
-
-enableAutoUnmount(afterEach)
 
 describe('CreditsSnapshots', () => {
   it('draws a dot for each snapshot the record’s sample holds, evenly along one line', () => {

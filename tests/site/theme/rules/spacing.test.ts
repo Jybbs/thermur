@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { Slider }                          from '@thermur/kit'
-import { enableAutoUnmount }               from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import RulesSpacing                     from '../../../../docs/.vitepress/theme/rules/spacing.ts'
@@ -69,8 +68,6 @@ async function swept(late: number): Promise<string | null> {
   chart.widget.unmount()
   return at
 }
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   delete document.documentElement.dataset.paused
