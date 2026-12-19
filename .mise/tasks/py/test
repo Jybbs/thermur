@@ -1,6 +1,17 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "test"
 #MISE description = "Run the test suite, passing any further arguments to `pytest`, on no workers where they only collect"
+#MISE sources     = [
+#MISE   "**",
+#MISE   "!**/node_modules/**",
+#MISE   "!.cache/**",
+#MISE   "!.claude/**",
+#MISE   "!.venv/**",
+#MISE   "!data/**",
+#MISE   "!docs/.vitepress/.temp/**",
+#MISE   "!docs/.vitepress/cache/**",
+#MISE   "!docs/.vitepress/dist/**"
+#MISE ]
 
 for argument in "$@"; do
   if [[ "$argument" == --collect-only || "$argument" == --co ]]; then
