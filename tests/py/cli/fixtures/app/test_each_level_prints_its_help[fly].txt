@@ -254,12 +254,19 @@ Flies the flock, or computes the steps of the graph named.
 │ --roost.center-m FLOAT FLOAT  The disk's center east and north, in meters,   │
 │   --roost.empty-center-m      by default the launch's. [default: (1000.0,    │
 │                               1000.0)]                                       │
+│ --roost.free-share FLOAT      The share of the turning radius forming the    │
+│                               inner free disk where no horizontal roost      │
+│                               return acts. [default: 0.6]                    │
 │ --roost.height-m FLOAT        The height of the band's middle, in meters     │
 │                               above the ground, by default that of the       │
 │                               launch's center, which Composite.from_settings │
 │                               reads from the plan and raises with the launch │
 │                               for a flock of more than 1,026 drones, a value │
 │                               set here holding as it is.                     │
+│ --roost.orbit FLOAT           The chiral tangential share of the orbital     │
+│                               return relative to the inward radial pull,     │
+│                               positive for counterclockwise banking around   │
+│                               the roost. [default: 1.0]                      │
 │ --roost.radius-m FLOAT        The disk's radius, in meters. [default:        │
 │                               1000.0]                                        │
 │ --roost.stiffness-per-s2      The acceleration toward the band per meter     │
@@ -270,10 +277,6 @@ Flies the flock, or computes the steps of the graph named.
 │                               per meter since the model multiplies it by the │
 │                               height away, although its table of parameters  │
 │                               lists it in newtons. [default: 2.5]            │
-│ --roost.turn FLOAT            The turn rate times the time to reach the rim, │
-│                               in radians, by default the strength fitted to  │
-│                               fish turning from the wall of their tank.      │
-│                               [default: 0.94]                                │
 │ --simulation PATH             The WRF-SFIRE output the graph reads, relative │
 │                               to the clone, such as the                      │
 │                               data/samples/wrf_sample.nc the thermur fetch   │

@@ -11,11 +11,12 @@ from equinox     import Module, field, filter_jit, tree_at
 from functools   import partial
 from itertools   import product
 from jax         import Array, ShapeDtypeStruct, lax, pure_callback, tree, vmap
-from jax.numpy     import (
+from jax.numpy import (
     broadcast_to,
     concatenate,
     cross,
     einsum,
+    exp,
     finfo,
     full,
     isfinite,
@@ -36,14 +37,20 @@ from numpy         import (
     argsort,
     array,
     asarray,
+    concatenate as np_concatenate,
+    cos,
     cumsum,
+    fill_diagonal,
     floor,
     lexsort,
     ndarray,
     newaxis,
+    pi,
     ravel_multi_index,
     repeat,
     searchsorted,
+    sin,
+    stack as np_stack,
     take_along_axis,
     zeros
 )
@@ -605,6 +612,18 @@ class Observation(Module):
     3)`, in the order of its rank.
     """
 
+    heard_distances: Array
+    """
+    The distance to each sender the drone's radio holds, `(n_slots,)`, in
+    meters, zero for a slot holding no sender.
+    """
+
+    heard_offsets: Array
+    """
+    The offset of each sender the drone's radio holds from the drone,
+    `(n_slots, 3)`, in meters, zero for a slot holding no sender.
+    """
+
     neighbors: Array
     """
     Each neighbor's velocity as its radio last heard it, `(n_neighbors, 3)`,
@@ -662,6 +681,17 @@ class Observation(Module):
         return self.offsets / maximum(
             self.distances,
             finfo(self.distances).tiny
+        )[:, None]
+
+    @property
+    def heard_bearings(self) -> Array:
+        """
+        Divides each held sender's offset by its distance, an empty slot
+        taking a bearing of zero.
+        """
+        return self.heard_offsets / maximum(
+            self.heard_distances,
+            finfo(self.heard_distances).tiny
         )[:, None]
 
     @property
@@ -723,25 +753,28 @@ class Observation(Module):
             """
             return where(found, held[rows, senders], own[:, newaxis])
 
-        offsets = told(inbox.positions, positions) - positions[:, newaxis]
+        offsets       = told(inbox.positions, positions) - positions[:, newaxis]
+        heard_offsets = where(inbox.heard[..., newaxis], apart, 0.0)
         return cls(
             air        = air.sampled(positions, t),
             centrality = linalg.norm(
                 where(inbox.heard[..., newaxis], unit(apart), 0.0).sum(1),
                 axis = -1
             ) / maximum(inbox.heard.sum(1), 1),
-            cruise    = full(drones, cruise),
-            delayed   = told(inbox.delayed, flock.commands),
-            distances = linalg.norm(offsets, axis=-1),
-            force     = flock.forces,
-            forces    = told(inbox.forces, flock.forces),
-            neighbors = told(inbox.velocities, flock.commands),
-            offsets   = offsets,
-            position  = positions,
-            spin      = flock.spins,
-            spins     = told(inbox.spins, flock.spins),
-            velocity  = flock.commands,
-            weights   = zeros_like(indices, dtype="float32")
+            cruise          = full(drones, cruise),
+            delayed         = told(inbox.delayed, flock.commands),
+            distances       = linalg.norm(offsets, axis=-1),
+            force           = flock.forces,
+            forces          = told(inbox.forces, flock.forces),
+            heard_distances = linalg.norm(heard_offsets, axis=-1),
+            heard_offsets   = heard_offsets,
+            neighbors       = told(inbox.velocities, flock.commands),
+            offsets         = offsets,
+            position        = positions,
+            spin            = flock.spins,
+            spins           = told(inbox.spins, flock.spins),
+            velocity        = flock.commands,
+            weights         = zeros_like(indices, dtype="float32")
         )
 
 
@@ -1122,6 +1155,68 @@ def closest(count: int, distances: Array) -> tuple[Array, Array]:
     """
     nearer, columns = lax.top_k(-distances, count)
     return columns, isfinite(nearer)
+
+
+def fibonacci_sphere(count: int = 64) -> ndarray:
+    """
+    Distributes `count` unit ray directions evenly over the unit sphere on
+    an antipodally symmetric golden-angle Fibonacci lattice, `(count, 3)`,
+    so opposing rays cancel identically on an isotropic cloud.
+    """
+    half  = count // 2
+    index = arange(half, dtype="float64") + 0.5
+    z     = 1.0 - index / half
+    rho   = (1.0 - z * z) ** 0.5
+    theta = pi * (1 + 5**0.5) * index
+    north = np_stack([rho * cos(theta), rho * sin(theta), z], axis=-1)
+    return np_concatenate([north, -north], axis=0).astype("float32")
+
+
+def geodesic_neighbors(rays: ndarray, count: int = 6) -> ndarray:
+    """
+    Finds the `count` nearest angular neighbor rays on the sphere for each
+    row of `rays`, `(n_rays, count)`.
+    """
+    dots = (rays @ rays.T).copy()
+    fill_diagonal(dots, -2.0)
+    return argsort(-dots, axis=1)[:, :count].astype("int32")
+
+
+def optical_depth(
+    bearings      : Array,
+    distances     : Array,
+    opacity_scale : float,
+    radius_m      : float,
+    rays          : Array
+) -> Array:
+    """
+    Evaluates the Beer-Lambert radiative-transfer optical depth along each
+    direction of `rays` from senders at `bearings` and `distances`, each
+    sender subtending angular radius `arctan(radius_m / distance)` with peak
+    optical depth `opacity_scale`.
+    """
+    cap = maximum(
+        1.0 - distances / sqrt(distances * distances + radius_m * radius_m),
+        finfo(distances).tiny
+    )
+    return opacity_scale * where(
+        (distances > 0)[:, newaxis],
+        exp(-maximum(1.0 - bearings @ rays.T, 0.0) / cap[:, newaxis]),
+        0.0
+    ).sum(0)
+
+
+SKY_RAYS: ndarray = fibonacci_sphere(64)
+"""
+The 64 unit ray directions distributed evenly over the celestial sphere on
+a golden-angle Fibonacci lattice.
+"""
+
+SKY_NEIGHBORS: ndarray = geodesic_neighbors(SKY_RAYS, 6)
+"""
+The six nearest angular neighbor rays on the sphere for each direction of
+`SKY_RAYS`.
+"""
 
 
 def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarray]:

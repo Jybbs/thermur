@@ -69,9 +69,19 @@ from scipy.stats            import linregress
 from typing                 import Self
 from xarray                 import Dataset
 
-from thermur.controller.schemas import Composite, Flock, Inbox, Observation, across, nearest, unit
-from thermur.environment.air    import Air
-from thermur.metrics.schemas    import Plan
+from thermur.controller.components import Projection
+from thermur.controller.schemas    import (
+    Composite,
+    Flock,
+    Inbox,
+    Observation,
+    SKY_RAYS,
+    across,
+    nearest,
+    unit
+)
+from thermur.environment.air import Air
+from thermur.metrics.schemas import Plan
 
 CHUNK_S = 10.0
 """
@@ -302,6 +312,17 @@ class Flight(Module):
         return asarray([labels.max() + 1 for labels in self.groups], dtype=float)
 
     @property
+    def giant_fraction(self) -> ndarray:
+        """
+        Divides the size of the largest connected component of the last
+        frame, under `reach_m`, by the flock's size.
+        """
+        return asarray(
+            [bincount(labels).max() / len(labels) for labels in self.groups],
+            dtype = float
+        )
+
+    @property
     def group_aspect_ratios(self) -> ndarray:
         """
         Averages the shape of the largest group each frame splits into over
@@ -472,6 +493,33 @@ class Flight(Module):
         return linspace(0.0, 1.0, self.bins.size)
 
     @property
+    def sky_visibility(self) -> ndarray:
+        """
+        Averages the mean unoccluded sky fraction over the 64-direction
+        Fibonacci sphere across every drone in the flock over the last
+        frames, evaluating Beer-Lambert optical depth at the scaled
+        silhouette reference radius.
+        """
+        cohesion  = self.composite.cohesion
+        reference = (
+            cohesion if isinstance(cohesion, Projection)
+            else Projection().scaled(self.plan.similarity)
+        )
+        return asarray(
+            [
+                [
+                    mean_sky_visibility(
+                        cloud         = cloud,
+                        opacity_scale = reference.opacity_scale,
+                        radius_m      = reference.radius_m
+                    )
+                    for cloud in frames
+                ]
+                for frames in asarray(self.last.positions)
+            ]
+        ).mean(1)
+
+    @property
     def spacing_m(self) -> ndarray:
         """
         Averages each drone's distance to its nearest neighbor over the last
@@ -587,8 +635,9 @@ class Flight(Module):
                     name: ("seed", getattr(self, name))
                     for name in (
                         "aspect_ratio", "autocorrelation_s", "border_density",
-                        "equal_radius_cv", "fragments", "polarization",
-                        "spacing_m", "spectral_peak_hz", "turn_rate_per_s"
+                        "equal_radius_cv", "fragments", "giant_fraction",
+                        "polarization", "sky_visibility", "spacing_m",
+                        "spectral_peak_hz", "turn_rate_per_s"
                     )
                 },
                 **{
@@ -1376,6 +1425,40 @@ def kept(
         state,
         plan.frame_every * (first + lax.iota("int32", count))
     )
+
+
+def mean_sky_visibility(
+    cloud         : ndarray,
+    opacity_scale : float = Projection().opacity_scale,
+    radius_m      : float = Projection().radius_m
+) -> float:
+    """
+    Computes the mean unoccluded sky fraction over the 64-direction
+    Fibonacci sphere across every drone in `cloud`, evaluating Beer-Lambert
+    radiative-transfer optical depth from every other drone at silhouette
+    radius `radius_m` and peak optical depth `opacity_scale`.
+    """
+    offsets   = cloud[newaxis, :, :] - cloud[:, newaxis, :]
+    distances = linalg.norm(offsets, axis=-1)
+    others    = distances > 0
+    bearings  = divide(
+        offsets,
+        distances[..., newaxis],
+        out   = zeros(offsets.shape, dtype=float),
+        where = others[..., newaxis]
+    )
+    dots = einsum("ijd,md->ijm", bearings, SKY_RAYS)
+    cap  = clip(
+        1.0 - where(others, distances / sqrt(distances**2 + radius_m**2), 1.0),
+        finfo(float).tiny,
+        None
+    )
+    tau = opacity_scale * where(
+        others[..., newaxis],
+        exp(-clip(1.0 - dots, 0.0, None) / cap[..., newaxis]),
+        0.0
+    ).sum(axis=1)
+    return float(exp(-tau).mean())
 
 
 def moving(motion: ndarray) -> ndarray:
