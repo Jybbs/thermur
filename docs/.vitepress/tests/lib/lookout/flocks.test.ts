@@ -5,6 +5,13 @@ import { Flying }                 from '../../../lib/lookout/flying.ts'
 import { Replayed }               from '../../../lib/lookout/replayed.ts'
 import model                      from '../../../lib/rendered/composite.json' with { type: 'json' }
 
+/**
+ * Stands in for `fetch` with a one-drone flight answering each address.
+ */
+const serving = () => vi.fn<(address: string, options: RequestInit) => Promise<Response>>(() =>
+  Promise.resolve(Response.json({ drones: 1, frame_s: 0.5, positions: [1, 2, 3], velocities: [0, 0, 0] }))
+)
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -35,14 +42,32 @@ describe('played', () => {
   })
 
   it('asks the served address for the flight of the size given and replays it', async () => {
-    const fetched = vi.fn<(address: string) => Promise<Response>>(() =>
-      Promise.resolve(Response.json({ drones: 1, frame_s: 0.5, positions: [1, 2, 3], velocities: [0, 0, 0] }))
-    )
+    const fetched = serving()
     vi.stubGlobal('fetch', fetched)
-    const flight = await played(1, '/flight')
-    expect(fetched).toHaveBeenCalledWith('/flight?drones=1')
+    const { signal } = new AbortController()
+    const flight     = await played(1, '/flight', false, signal)
+    expect(fetched).toHaveBeenCalledWith('/flight?drones=1', { signal })
     expect(flight).toBeInstanceOf(Replayed)
     expect(Array.from(flight.positions)).toEqual([1, 2, 3])
+  })
+
+  it('drops the frames if the flight is cancelled while its answer is being read', async () => {
+    const request = new AbortController()
+    const answer  = Response.json({})
+    vi.spyOn(answer, 'json').mockImplementation(() => {
+      request.abort()
+      return Promise.resolve({})
+    })
+    vi.stubGlobal('fetch', () => Promise.resolve(answer))
+    await expect(played(1, '/flight', true, request.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('asks the served address for the flock flown through the fire only where the fire is set', async () => {
+    const fetched = serving()
+    vi.stubGlobal('fetch', fetched)
+    await played(1, '/flight', true)
+    await played(1, '/flight', false)
+    expect(fetched.mock.calls.map(([address]) => address)).toEqual(['/flight?drones=1&fire=1', '/flight?drones=1'])
   })
 
   it('rejects where the served address answers with an error', async () => {

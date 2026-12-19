@@ -1,4 +1,4 @@
-import { Chip, Slider }                      from '@thermur/kit'
+import { Chip, Slider, Toggle }              from '@thermur/kit'
 import { type Ref, defineComponent, h, ref } from 'vue'
 
 import { useStage }               from '../lib/canvas/mount.ts'
@@ -20,9 +20,15 @@ const SHARE = `${100 * (DRONES.value - DRONES.min) / (DRONES.max - DRONES.min)}%
 
 /**
  * Draws the header holding the slider that sets the flock's size at `size`,
- * its default marked on the track, flying the size let go through `fly`.
+ * its default marked on the track, flying the size let go through `fly`, and
+ * the button that sets the fire beneath the flock at `fire`, flying the flock
+ * again through `fly` at each press.
  */
-const bar = (size: Ref<number>, fly: (count: number) => Promise<void>) =>
+const bar = (
+  size : Ref<number>,
+  fire : Ref<boolean>,
+  fly  : (count: number, burning?: boolean) => Promise<void>
+) =>
   h('div', { class: 'lookout-bar' }, [
     h('span', { class: 'lookout-size' }, [
       h('span', { 'aria-hidden': 'true', 'class': 'kit-slider-label' }, 'Drones'),
@@ -42,7 +48,13 @@ const bar = (size: Ref<number>, fly: (count: number) => Promise<void>) =>
         }),
         h('span', { 'aria-hidden': 'true', 'class': 'lookout-default', 'style': { left: SHARE } })
       ])
-    ])
+    ]),
+    h(Toggle, {
+      class    : 'lookout-fire',
+      label    : 'Fire beneath the flock',
+      onChange : (burning: boolean) => fly(size.value, burning),
+      pressed  : fire.value
+    }, { default: () => 'Fire' })
   ])
 
 /**
@@ -74,48 +86,58 @@ const readout = (boxes: Boxes): Readout => ({
  * polarization, and the number of groups, read as the flight plays. A size let
  * go flies the flight again from the same seed, in the page, or through the
  * package's graph where `thermur watch` opened the page, the size let go last
- * playing however the flights before it finish. A size the package refuses leaves the flight playing, the slider back at its size.
+ * playing however the flights before it finish. A button beside it sets the
+ * fire beneath the flock, off to begin with, and flies the flight again from
+ * the same seed at each press. A size or a fire the package refuses leaves the
+ * flight playing, the slider and the button back as they were. If a change
+ * cancelled the first flight and the new one fails, the Lookout asks for the
+ * default flight once more.
  */
 export default defineComponent({
   name: 'LookoutFlight',
   setup() {
     const size  = ref<number>(DRONES.value)
     const boxes = { drones: ref<HTMLElement>(), groups: ref<HTMLElement>(), polarization: ref<HTMLElement>(), time: ref<HTMLElement>() }
-    let asked   = 0
+    const fire  = ref(false)
     let flown   = DRONES.value
+    let lit     = false
     let drawing: LookoutStage | undefined
+    let pending: AbortController | undefined
     let served: string | null = null
-    let show: ((playing: Playing) => void) | null = null
-    const host  = useStage(box => {
-      let gone = false
-      served   = new URLSearchParams(window.location.search).get('flight')
-      show     = playing => {
-        if (gone) return
-        if (drawing) drawing.play(playing)
-        else drawing = new LookoutStage(box, playing, readout(boxes))
-      }
+    const host  = useStage(() => {
+      served = new URLSearchParams(window.location.search).get('flight')
       void fly(size.value)
       return {
         destroy: () => {
-          gone = true
+          pending?.abort()
           drawing?.destroy()
         }
       }
     })
-    const fly   = async (count: number): Promise<void> => {
-      const flight  = ++asked
-      size.value    = count
+    const fly   = async (count: number, burning = fire.value): Promise<void> => {
+      pending?.abort()
+      pending          = new AbortController()
+      const { signal } = pending
+      size.value       = count
+      fire.value       = burning
+      let playing: Playing
       try {
-        const playing = await played(count, served)
-        if (flight !== asked) return
-        flown = count
-        show?.(playing)
+        playing = await played(count, served, burning, signal)
       } catch {
-        if (flight === asked) size.value = flown
+        if (signal.aborted) return
+        size.value = flown
+        fire.value = lit
+        if (!drawing && (count !== flown || burning !== lit)) await fly(flown, lit)
+        return
       }
+      if (signal.aborted) return
+      if (drawing) drawing.play(playing)
+      else drawing = new LookoutStage(host.value!, playing, readout(boxes))
+      flown = count
+      lit   = burning
     }
     return () => h('figure', { class: 'lookout' }, [
-      bar(size, fly),
+      bar(size, fire, fly),
       h('div', { class: 'lookout-flight' }, [h('div', { class: 'lookout-stage', ref: host }), chips(boxes)])
     ])
   }
