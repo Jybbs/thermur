@@ -1,5 +1,5 @@
 # The Roost
 
-Two hundred drones fly over a roost a kilometer across while a fire spreads from its middle, the view following one ringed drone as it moves, with the flock's polarization, spacing, and height charted beside it.
+The flock flies over its circular roost disk through the composite's exported step, paired with a live vertical altitude column and its polarization, spacing, and height readings.
 
 <!-- flight -->

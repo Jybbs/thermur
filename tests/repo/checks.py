@@ -2097,13 +2097,13 @@ def test_a_stamped_source_that_is_gone_is_named(checkout: Checkout):
     the stamp.
     """
     stamped(checkout)
-    (checkout.root / "docs/.vitepress/lib/roost/burn.ts").unlink()
+    (checkout.root / "docs/.vitepress/lib/roost/projection.ts").unlink()
 
     assert [finding.message for finding in RecordingCheck(
         checkout = checkout
     ).findings] == [
-        "`docs/.vitepress/lib/roost/burn.ts` is stamped as a source of the flight "
-        "recordings, and is gone, which `mise run site:record` makes again"
+        "`docs/.vitepress/lib/roost/projection.ts` is stamped as a source of the "
+        "flight recordings, and is gone, which `mise run site:record` makes again"
     ]
 
 

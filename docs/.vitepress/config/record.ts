@@ -15,9 +15,9 @@ const QUALITY = 60
 const SCALE   = 0.75
 
 /**
- * The most frames one recording holds, which stops a loop that never closes.
+ * The frames one recording keeps: twelve seconds at `FPS` frames a second.
  */
-const MOST = 600
+const FRAMES = 120
 
 /**
  * The page frames each kept frame is stepped through, so no step runs past the
@@ -37,19 +37,22 @@ const SOURCES = [
   '.vitepress/lib/common.ts',
   '.vitepress/lib/front/composite.ts',
   '.vitepress/lib/front/curve.ts',
+  '.vitepress/lib/front/drawing.ts',
+  '.vitepress/lib/front/flight.ts',
   '.vitepress/lib/front/flock.ts',
   '.vitepress/lib/front/heat.ts',
   '.vitepress/lib/front/launch.ts',
+  '.vitepress/lib/front/lines.ts',
+  '.vitepress/lib/front/plume.ts',
+  '.vitepress/lib/front/pointer-heat.ts',
   '.vitepress/lib/front/radio.ts',
+  '.vitepress/lib/front/ring.ts',
+  '.vitepress/lib/front/sky.ts',
   '.vitepress/lib/front/slots.ts',
   '.vitepress/lib/identity.ts',
   '.vitepress/lib/rendered/composite.json',
   '.vitepress/lib/rendered/identity.json',
-  '.vitepress/lib/rendered/threat.json',
   '.vitepress/lib/roost/*.ts',
-  '.vitepress/lib/scene.ts',
-  '.vitepress/lib/threat/front.ts',
-  '.vitepress/lib/threat/shades.ts',
   '.vitepress/theme/roost.ts',
   '.vitepress/theme/styles/roost.css'
 ]
@@ -150,18 +153,15 @@ function started(command: string, args: string[], ready: RegExp): Promise<{ chil
 }
 
 /**
- * Keeps a screenshot of `rect` and steps the page one frame, until the view's
- * veil has fallen and risen again, which closes its loop, or `MOST` frames are
- * kept.
+ * Keeps a screenshot of `rect` and steps the page one frame until `FRAMES`
+ * frames are kept.
  */
-async function capture(page: Page, rect: Rect, frames: Uint8Array[] = [], fallen = false): Promise<Uint8Array[]> {
-  const veil = Number(await page.value<string>('getComputedStyle(document.querySelector(\'.roost\')).getPropertyValue(\'--veil\')'))
-  const low  = fallen || veil < 0.5
-  if ((low && veil > 0.999) || frames.length >= MOST) return frames
+async function capture(page: Page, rect: Rect, frames: Uint8Array[] = []): Promise<Uint8Array[]> {
+  if (frames.length >= FRAMES) return frames
   const { data } = await page.send('Page.captureScreenshot', { clip: { ...rect, scale: SCALE }, format: 'webp', quality: QUALITY })
   frames.push(Buffer.from(data, 'base64'))
   await page.value(`for (let k = 0; k < ${STEPS}; k++) window.__advance(${1000 / FPS / STEPS})`)
-  return capture(page, rect, frames, low)
+  return capture(page, rect, frames)
 }
 
 /**

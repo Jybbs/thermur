@@ -28,7 +28,7 @@ export const joined = (first: Heat, second: Heat): Heat => ({
  * The heat at which a push reaches full strength, and the gain below it that
  * makes the push proportional to the heat.
  */
-export const HOT = { full: 0.42, gain: 2.4 } as const
+const HOT = { full: 0.42, gain: 2.4 } as const
 
 /**
  * Writes into `out` the push away from `field`'s heat at a point, down its
