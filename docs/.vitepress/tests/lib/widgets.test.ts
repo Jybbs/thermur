@@ -63,3 +63,11 @@ describe('widgetRules', () => {
     expect(await rendered(`${block}\n`)).toBe(`${block}\n`)
   })
 })
+
+describe('the roost view', () => {
+  it('sets the roost view on its marker alone, leaving the rules page’s roost table without one', async () => {
+    expect(await rendered('<!-- flight -->\n')).toContain('<RoostView />')
+    const html = await rendered('<!-- roost -->\n\n| a |\n|---|\n| b |\n\n<!-- /roost -->\n')
+    expect(html).not.toContain('<RoostView />')
+  })
+})

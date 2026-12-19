@@ -13,6 +13,7 @@ vi.mock('../../theme/identity/marks.ts', () => ({ default: 'IdentityMarks' }))
 vi.mock('../../theme/identity/palette.ts', () => ({ default: 'IdentityPalette' }))
 vi.mock('../../theme/kit/catalog.ts', () => ({ default: 'KitCatalog' }))
 vi.mock('../../theme/lookout.ts', () => ({ default: 'LookoutFlight' }))
+vi.mock('../../theme/roost.ts', () => ({ default: 'RoostView' }))
 vi.mock('../../theme/front/hero.ts', () => ({ default: 'FrontHero' }))
 vi.mock('../../theme/front/sky.ts', () => ({ default: 'FrontSky' }))
 vi.mock('../../theme/not-found/page.ts', () => ({ default: 'NotFoundPage' }))
@@ -41,6 +42,7 @@ describe('the theme', () => {
       ['IdentityPalette', 'IdentityPalette'],
       ['KitCatalog', 'KitCatalog'],
       ['LookoutFlight', 'LookoutFlight'],
+      ['RoostView', 'RoostView'],
       ['RulesNeighbors', 'RulesNeighbors'],
       ['RulesReach', 'RulesReach'],
       ['RulesSpacing', 'RulesSpacing'],
