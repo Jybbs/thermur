@@ -16,8 +16,7 @@
 #MISE   "package.json",
 #MISE   "pages/**",
 #MISE   "!.vitepress/cache/**",
-#MISE   "!.vitepress/dist/**",
-#MISE   "!.vitepress/tests/**"
+#MISE   "!.vitepress/dist/**"
 #MISE ]
 
 node_modules/.bin/vitepress build "$@"
