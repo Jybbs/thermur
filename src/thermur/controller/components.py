@@ -97,7 +97,7 @@ class Centered(Component):
     wingspan.
     """
 
-    weight_m_s2: NonNegative = 12.5
+    weight_m_s2: Annotated[float, Field(ge=0, le=50.0)] = 12.5
     """
     The pull of a drone at a centrality of one, in meters per second
     squared, at a starling's scale, by default the model's cohesion weight
@@ -197,7 +197,7 @@ class Constant(Component):
     The coupling holding one rate over every topological neighbor.
     """
 
-    coupling_per_s: NonNegative = 0.904
+    coupling_per_s: Annotated[float, Field(ge=0, le=10.0)] = 0.904
     """
     The rate at which a drone aligns with each neighbor, in reciprocal
     seconds, at a starling's scale, by default the relaxation rate inferred
@@ -239,7 +239,7 @@ class Cruise(Speed):
     the flock at.
     """
 
-    relaxation_s: Positive = 1.0
+    relaxation_s: Annotated[float, Field(gt=0, le=10.0)] = 1.0
     """
     The time over which the drone's speed relaxes toward `cruise_m_s`, in
     seconds, at a starling's scale, by default the model's speed control of
@@ -1062,7 +1062,7 @@ class White(Noise):
     command.
     """
 
-    amplitude: NonNegative = 2.455
+    amplitude: Annotated[float, Field(ge=0, le=10.0)] = 2.455
     """
     The amplitude, in meters per second per root second, at a starling's
     scale, by default `10 * sqrt(2 * T)` at 10 meters per second, the

@@ -11,14 +11,15 @@ from pytest              import MonkeyPatch, mark
 from unittest.mock       import create_autospec
 from xarray              import DataTree, Dataset
 
-from thermur.controller.schemas import Composite
-from thermur.metrics            import steps
-from thermur.metrics.flight     import Flight
-from thermur.metrics.sweep      import Sweep
-from thermur.metrics.trials     import Trial
-from thermur.pipeline.graph     import Graph
-from thermur.pipeline.settings  import Settings
-from thermur.repo.checkout      import Checkout
+from thermur.controller.schemas  import Composite
+from thermur.metrics             import steps
+from thermur.metrics.calibration import Calibration
+from thermur.metrics.flight      import Flight
+from thermur.metrics.sweep       import Sweep
+from thermur.metrics.trials      import Trial
+from thermur.pipeline.graph      import Graph
+from thermur.pipeline.settings   import Settings
+from thermur.repo.checkout       import Checkout
 
 pytestmark = mark.reads(*PACKAGED)
 
@@ -66,6 +67,26 @@ def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):
     nodes = Graph(checkout=clone).driver.graph.nodes
 
     assert {trial.name for trial in Trial.listed()} <= set(nodes)
+
+
+def test_the_calibration_steps_fly_the_default_and_reduced_calibrations(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Asserts that the `calibration` and `reduced_calibration` steps fly the
+    default and reduced calibrations under the settings they read, returning
+    each one's tree.
+    """
+    settings = Settings(plan=short())
+    trees    = {Calibration(): DataTree(), Calibration.reduced(): DataTree()}
+    monkeypatch.setattr(
+        Calibration,
+        "flown",
+        lambda cal, read: trees[cal] if read == settings else None
+    )
+
+    assert steps.calibration("digest", settings) is trees[Calibration()]
+    assert steps.reduced_calibration("digest", settings) is trees[Calibration.reduced()]
 
 
 def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):

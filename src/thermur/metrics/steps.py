@@ -1,19 +1,29 @@
 """
 Declares the flight's Hamilton steps, meaning the reference flight the
 settings describe, its frames and its statistics as saved tables, one step
-per open slot flying the slot's candidates against that reference, and the
-sweep of flock sizes through still air.
+per open slot flying the slot's candidates against that reference, the sweep
+of flock sizes through still air, and the gradient-free calibration beside
+its reduced fit.
 """
 
 from hamilton.function_modifiers import parameterize, value
 from xarray import DataTree, Dataset
 
-from thermur.controller.schemas import Composite
-from thermur.environment.air    import Air
-from thermur.metrics.flight     import Flight
-from thermur.metrics.sweep      import Sweep
-from thermur.metrics.trials     import Trial
-from thermur.pipeline.settings  import Settings
+from thermur.controller.schemas  import Composite
+from thermur.environment.air     import Air
+from thermur.metrics.calibration import Calibration
+from thermur.metrics.flight      import Flight
+from thermur.metrics.sweep       import Sweep
+from thermur.metrics.trials      import Trial
+from thermur.pipeline.settings   import Settings
+
+
+def calibration(metrics_digest: str, settings: Settings) -> DataTree:
+    """
+    Calibrates the composite against the polarization and spacing norms and
+    checks the held-out statistics across flock sizes.
+    """
+    return Calibration().flown(settings)
 
 
 def flight(
@@ -35,11 +45,12 @@ def frames(flight: Flight, metrics_digest: str) -> Dataset:
     return flight.dataset
 
 
-def statistics(flight: Flight, metrics_digest: str) -> Dataset:
+def reduced_calibration(metrics_digest: str, settings: Settings) -> DataTree:
     """
-    Lays the flight's statistics out as a table.
+    Runs the reduced calibration fit and held-out check a reviewer runs
+    in minutes.
     """
-    return flight.statistics
+    return Calibration.reduced().flown(settings)
 
 
 @parameterize(
@@ -56,6 +67,13 @@ def flown_trial(
     Flies one open slot's candidates against the reference.
     """
     return trial.flown(air, composite, settings.plan)
+
+
+def statistics(flight: Flight, metrics_digest: str) -> Dataset:
+    """
+    Lays the flight's statistics out as a table.
+    """
+    return flight.statistics
 
 
 def sweep(composite: Composite, metrics_digest: str, settings: Settings) -> DataTree:
