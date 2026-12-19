@@ -40,6 +40,7 @@ from thermur.controller.components import (
     Cruise,
     Delayed,
     HardSphere,
+    Home,
     InertialSpin,
     Marginal,
     Overdamped,
@@ -576,10 +577,39 @@ def test_exciting_the_flock_counts_down_and_starts_a_zig_at_the_rim():
     )
 
 
+def test_from_settings_keeps_a_roost_height_the_settings_set():
+    """
+    Asserts that a roost height set in the settings holds in the composite,
+    where the launch's height fills only one left unset.
+    """
+    built = Composite.from_settings(Settings(roost=Home(height_m=300.0)))
+
+    assert built.roost.height_m == 300.0
+
+
+@mark.parametrize(("drones", "height_m"), [(1000, 150.0), (2000, 187.0)])
+def test_from_settings_centers_the_roost_band_at_the_launch_height(
+    drones   : int,
+    height_m : float
+):
+    """
+    Asserts that the roost slot's band sits at the height the plan launches
+    its flock at, which a flock of more than 1,026 drones lifts above the
+    default center.
+    """
+    plan = Settings().plan.changed(drones=drones)
+
+    built = Composite.from_settings(Settings(plan=plan))
+
+    assert built.roost.height_m == plan.height_m
+    assert_allclose(built.roost.height_m, height_m, atol=1.0)
+
+
 def test_from_settings_reads_each_slot_by_name_scaled_to_the_launch():
     """
     Asserts that each slot of the composite is the settings field naming it,
-    carried from a starling flock to the launch by the plan's similarity.
+    carried from a starling flock to the launch by the plan's similarity,
+    the roost's band at the launch's height.
     """
     settings = Settings(coupling=Constant(coupling_per_s=2.0))
 
@@ -588,6 +618,11 @@ def test_from_settings_reads_each_slot_by_name_scaled_to_the_launch():
     assert {slot.name: getattr(built, slot.name) for slot in fields(Composite)} == {
         slot.name: getattr(settings, slot.name).scaled(settings.plan.similarity)
         for slot in fields(Composite)
+    } | {
+        "roost": replace(
+            settings.roost.scaled(settings.plan.similarity),
+            height_m = settings.plan.height_m
+        )
     }
 
 
@@ -785,11 +820,10 @@ def test_the_composite_adds_each_slot_holding_the_flock_to_its_sum(
         cruise   = array(10.0),
         position = array([-10.0, 1700.0, 130.0])
     )
-    settings = Settings()
 
     assert_allclose(
         composite()(view)[0] - composite(**{slot: idle})(view)[0],
-        getattr(settings, slot).scaled(settings.plan.similarity)(view),
+        getattr(Composite.from_settings(Settings()), slot)(view),
         atol = 1e-5
     )
 
@@ -860,6 +894,42 @@ def test_summing_a_neighbor_on_the_drone_stays_finite():
     zero, so a slot reading it stays finite.
     """
     assert_allclose(viewed([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]).bearings[0], 0.0)
+
+
+def test_the_curve_gives_each_drone_its_predecessor_even_at_a_tie():
+    """
+    Asserts that with two slots and empty tables each drone hears just
+    its predecessor on the curve, the first hearing none. Each of the two
+    launches ties two drones at one point, in a different order.
+    """
+    radio = Radio(loss=0.0, slots=2)
+    empty = broadcast_to(arange(5)[:, newaxis], (5, 2))
+
+    def first(offsets: Array) -> Array:
+        """
+        Reads the sender the first packet fills, the receiver where empty.
+        """
+        flock = flock_of(stack([offsets, zeros(5), zeros(5)], 1), zeros((5, 3)))
+        inbox = replace(
+            Inbox.from_broadcast(flock, radio, flock),
+            heard   = zeros((5, 2), dtype=bool),
+            senders = empty
+        )
+        return radio.delivered(
+            broadcast = flock,
+            earlier   = flock,
+            flock     = flock,
+            inbox     = inbox,
+            key       = key(0),
+            listed    = empty,
+            step      = array(1),
+            step_s    = 0.1
+        ).senders[:, 0]
+
+    assert_array_equal(
+        jit(vmap(first))(array([[3.0, 0.0, 2.0, 0.0, 1.0], [1.0, 0.0, 0.0, 3.0, 2.0]])),
+        [[2, 1, 4, 1, 3], [2, 1, 1, 4, 0]]
+    )
 
 
 def test_the_curve_order_follows_the_drones_along_a_line():

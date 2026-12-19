@@ -1,6 +1,6 @@
 import { ranked }                                 from '../common.ts'
 import source                                     from '../rendered/composite.json' with { type: 'json' }
-import { launched }                               from './launch.ts'
+import { cloud, launched }                        from './launch.ts'
 import { type Broadcast, type Draw, Radio, SENT } from './radio.ts'
 import { type Model, type Place, TINY, capped, excited, home, zigging } from './slots.ts'
 
@@ -73,7 +73,7 @@ export class Composite {
     this.model          = model
     this.roost          = {
       center_m : [model.roost.center_m[0]!, model.roost.center_m[1]!],
-      height_m : model.roost.height_m,
+      height_m : model.roost.height_m ?? cloud(model.plan, count).height,
       radius_m : model.roost.radius_m
     }
     this.positions  = new Float64Array(count * 3)

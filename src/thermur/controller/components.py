@@ -434,7 +434,8 @@ class Home(Component):
     it, which keeps the flock flat while leaving its depth to grow with its
     size, beside the turn fish take from a wall, turning the drone across
     its heading away from the rim of a disk around the roost at a rate
-    rising as its time to reach that rim falls.
+    rising as its time to reach that rim falls, to the bound once it is
+    outside the disk.
 
     The pull also opposes the drone's climb over the ground at twice the
     square root of the stiffness, which damps the height critically outside
@@ -460,11 +461,12 @@ class Home(Component):
     The disk's center east and north, in meters, by default the launch's.
     """
 
-    height_m: float = 150.0
+    height_m: float | None = None
     """
     The height of the band's middle, in meters above the ground, by default
-    that of the launch's center, which a flock of more than 1,026 drones
-    launches above.
+    that of the launch's center, which `Composite.from_settings` reads from
+    the plan and raises with the launch for a flock of more than 1,026
+    drones, a value set here holding as it is.
     """
 
     radius_m: Positive = 1000.0
@@ -492,7 +494,9 @@ class Home(Component):
         Pulls the drone along the vertical by `vertical`, and turns it
         away from the rim it would reach on its ground velocity's course
         by `turn` times its ground speed over the time to reach it, at most
-        `bound_m_s2`, and by `bound_m_s2` outside the disk.
+        `bound_m_s2`, and by `bound_m_s2` outside the disk. Where the two
+        products of the determinant agree within rounding, the course is
+        radial and the pull points straight toward the center.
         """
         ground  = (observation.velocity + observation.wind)[:2]
         outward = observation.position[:2] - asarray(self.center_m)
@@ -503,8 +507,12 @@ class Home(Component):
             self.turn * linalg.norm(ground) / maximum(reach, finfo(reach).tiny),
             inf
         )
+        across  = outward - outward @ heading * heading
+        left    = outward[0] * ground[1]
+        right   = outward[1] * ground[0]
+        radial  = abs(left - right) <= finfo(ground).eps * (abs(left) + abs(right))
         lateral = -minimum(rate, self.bound_m_s2) * unit(
-            outward - outward @ heading * heading
+            where(radial | (across @ outward <= 0), outward, across)
         )
         return concat([lateral, asarray([self.vertical(observation)])])
 
@@ -512,14 +520,18 @@ class Home(Component):
         """
         Computes the time a drone at `outward` from the disk's center takes
         to reach its rim at the ground velocity `ground`, solving for where
-        that course meets the circle of `radius_m`.
+        that course meets the circle of `radius_m` less the distance the
+        speed takes to turn at `bound_m_s2`, which holds the plant's lag
+        inside the disk, which at a speed past the disk's turning reach is
+        the center.
         """
         along   = outward @ ground
         squared = ground @ ground
+        radius  = maximum(self.turning_m(sqrt(squared)), 0.0)
         return (
             sqrt(
                 maximum(
-                    square(along) - squared * (outward @ outward - self.radius_m**2),
+                    square(along) - squared * (outward @ outward - radius**2),
                     0.0
                 )
             )
@@ -538,13 +550,23 @@ class Home(Component):
             (self.band_m * factor, self.stiffness_per_s2 / factor**2)
         )
 
+    def turning_m(self, speed_m_s: float | Array) -> float | Array:
+        """
+        Computes the radius a drone at `speed_m_s` holds inside the disk
+        through its turn, `radius_m` less twice the speed squared over
+        `bound_m_s2`, the distance the speed takes to turn at the bound.
+        """
+        return self.radius_m - 2 * speed_m_s**2 / self.bound_m_s2
+
     def vertical(self, observation: Observation) -> Array:
         """
         Pulls the drone toward the band by `stiffness_per_s2` times its
         height outside it and against its climb over the ground by twice the
         stiffness's square root.
         """
-        away = observation.position[2] - self.height_m
+        away = observation.position[2] - (
+            150.0 if self.height_m is None else self.height_m
+        )
         return (
             -self.stiffness_per_s2 * (
                 away - clip(away, -self.band_m / 2, self.band_m / 2)

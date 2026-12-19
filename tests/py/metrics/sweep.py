@@ -13,6 +13,7 @@ from xarray        import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.metrics.flight     import Flight
+from thermur.metrics.schemas    import Plan
 from thermur.metrics.sweep      import CONTROL, Sweep
 from thermur.pipeline.settings  import Settings
 
@@ -41,6 +42,44 @@ def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
         assert plan.settled_s < node.attrs["duration_s"] <= plan.settled_s + 1.0
         assert node.sizes["seed"] == 2
         assert_allclose(node[CONTROL]["group_speed_m_s"], plan.cruise_m_s, rtol=1e-3)
+
+
+@mark.parametrize("height_m", [None, 150.0, 175.0])
+def test_each_size_centers_the_band_for_its_pilot_flight_and_control(
+    height_m    : float | None,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that every flight uses the height its flock launches at,
+    including a flock raised for clearance, unless the band is set.
+    """
+    heights = []
+
+    def flown(air: object, composite: Composite, plan: Plan) -> SimpleNamespace:
+        """
+        Records the roost's height and returns a pilot of zero relaxation.
+        """
+        heights.append((plan.drones, composite.roost.height_m))
+        return SimpleNamespace(
+            autocorrelation_s = array([0.0]),
+            rearrangement_s   = array([0.0]),
+            still_statistics  = Dataset()
+        )
+
+    monkeypatch.setattr(Flight, "flown", flown)
+    settings  = Settings(roost={"height_m": height_m})
+    sweep     = Sweep(sizes=(100, 2000, 3000))
+    composite = Composite.from_settings(settings)
+    if height_m is None:
+        sweep.flown(composite, settings.plan, follow_launch=True)
+    else:
+        sweep.flown(composite, settings.plan)
+
+    assert heights == [
+        (size, Plan(drones=size).height_m if height_m is None else height_m)
+        for size in sweep.sizes
+        for _ in range(3)
+    ]
 
 
 def test_a_pilot_reading_no_relaxation_still_flies_the_pilot_s_length(
