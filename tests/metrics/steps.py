@@ -1,7 +1,7 @@
 """
 Pins the flight's steps, meaning the reference flight the settings describe,
-its frames and statistics as tables, the fire head's scores, and one trial
-step per open slot.
+its frames and statistics as tables, the fire head's scores, one trial step
+per open slot, and the sweep through still air.
 """
 
 from common.declarations import PACKAGED
@@ -9,12 +9,13 @@ from common.drones       import short, small, still_air
 from numpy.testing       import assert_array_equal
 from pytest              import MonkeyPatch, mark
 from unittest.mock       import create_autospec
-from xarray              import Dataset
+from xarray              import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.metrics            import steps
 from thermur.metrics.escape     import Escape
 from thermur.metrics.flight     import Flight
+from thermur.metrics.sweep      import Sweep
 from thermur.metrics.trials     import Trial
 from thermur.pipeline.graph     import Graph
 from thermur.pipeline.settings  import Settings
@@ -111,3 +112,22 @@ def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):
         computed["flight"].frames.positions
     )
     assert computed["statistics"].identical(computed["flight"].statistics)
+
+
+def test_the_sweep_step_flies_the_settings_composite_and_plan(monkeypatch: MonkeyPatch):
+    """
+    Asserts that the `sweep` step flies the default sweep under the
+    composite and the plan the settings hold, returning its tree.
+    """
+    settings  = Settings(plan=short())
+    composite = Composite.from_settings(settings)
+    tree      = DataTree()
+    monkeypatch.setattr(
+        Sweep,
+        "flown",
+        lambda sweep, flown, plan: tree
+        if (sweep, flown, plan) == (Sweep(), composite, settings.plan)
+        else None
+    )
+
+    assert steps.sweep(composite, "digest", settings) is tree
