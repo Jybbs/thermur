@@ -35,15 +35,16 @@ from numpy         import (
     pi,
     sin,
     sort,
+    sqrt,
     stack,
     where,
     zeros
 )
 from numpy.random  import default_rng
 from numpy.testing import assert_allclose, assert_array_equal
-from pytest        import FixtureRequest, MonkeyPatch, fixture, mark, param
+from pytest        import CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param
 from scipy.signal  import lfilter
-from scipy.spatial import KDTree
+from scipy.spatial import ConvexHull, KDTree
 
 from thermur.controller.components import (
     Centered,
@@ -65,15 +66,22 @@ from thermur.metrics            import flight as flights
 from thermur.metrics.flight     import (
     Flight,
     alpha_shape,
+    alpha_simplices,
+    clearance,
     correlated,
     crossed,
+    directions,
     first_zero,
     integrated,
     kept,
+    nearer,
     opened,
+    pooled,
+    ranked_frame,
     ratio_on_border,
     response,
-    stepped
+    stepped,
+    uniform_in_shape
 )
 from thermur.metrics.schemas   import Plan
 from thermur.pipeline.settings import Settings
@@ -217,6 +225,45 @@ def pushed(flock: Flock) -> Array:
     ).commands
 
 
+def test_a_batched_border_search_agrees_with_every_triangle(monkeypatch: MonkeyPatch):
+    """
+    Asserts that limiting a batch to three points preserves the exact mask
+    from every face, even when a long face reaches much farther from its
+    center than the others.
+    """
+    draws       = default_rng(101)
+    surface     = draws.normal(size=(19, 3, 3))
+    surface[0] *= 20
+    points      = draws.normal(size=(35, 3))
+    distances   = sort(draws.uniform(0, 2, size=(len(points), 7)), axis=-1)
+    expected    = stack(
+        [
+            clearance(
+                points,
+                broadcast_to(face, (len(points), 3, 3))
+            ) for face in surface
+        ]
+    ).min(0)
+    monkeypatch.setattr(flights, "FACE_PAIRS", 3 * len(surface))
+
+    assert_array_equal(
+        nearer(distances, points, surface),
+        distances < expected[:, None]
+    )
+
+
+def test_a_closest_point_can_lie_on_a_face_an_edge_or_a_corner():
+    """
+    Asserts that a triangle's plane sets the distance only over its face,
+    while a point across the hypotenuse or past the origin reads the
+    distance to that segment or corner.
+    """
+    triangle = asarray([[0., 0., 0.], [2., 0., 0.], [0., 2., 0.]])
+    points   = asarray([[0.5, 0.5, 1.], [2., 2., 0.], [-3., -4., 0.]])
+
+    assert_allclose(clearance(points, stack([triangle] * 3)), [1., sqrt(2), 5.])
+
+
 def test_a_cloud_lying_wholly_on_its_border_reads_no_border_density():
     """
     Asserts that five drones in general position, each a corner of the
@@ -234,20 +281,6 @@ def test_a_cloud_lying_wholly_on_its_border_reads_no_border_density():
     )
 
     assert isnan(ratio_on_border(asarray(cloud), 10.0, ones(5)))
-
-
-def test_a_cloud_on_its_axes_reads_its_longest_axis_over_its_thinnest():
-    """
-    Asserts that drones in pairs on each axis at 30, 20, and 10 m from the
-    center read an aspect ratio of three, the longest axis over the thinnest
-    rather than over the middle one.
-    """
-    spots  = concat([diag([30.0, 20.0, 10.0]), -diag([30.0, 20.0, 10.0])] * 2)
-    flight = laid(spots, [10.0, 0.0, 0.0])
-
-    assert_allclose(flight.aspect_ratio, 3.0, rtol=1e-5)
-    assert_allclose(flight.middle_aspect_ratio, 2.0, rtol=1e-5)
-    assert_allclose(flight.group_speed_m_s, 10.0)
 
 
 @mark.parametrize(
@@ -399,6 +432,20 @@ def test_a_flight_of_100_drones_keeps_every_drone_over_the_roost(hundred: Flight
     assert (spots[..., 2] >= 0).all()
 
 
+def test_a_cloud_on_its_axes_reads_its_longest_axis_over_its_thinnest():
+    """
+    Asserts that drones in pairs on each axis at 30, 20, and 10 m from the
+    center read an aspect ratio of three, the longest axis over the thinnest
+    rather than over the middle one.
+    """
+    spots  = concat([diag([30.0, 20.0, 10.0]), -diag([30.0, 20.0, 10.0])] * 2)
+    flight = laid(spots, [10.0, 0.0, 0.0])
+
+    assert_allclose(flight.aspect_ratio, 3.0, rtol=1e-5)
+    assert_allclose(flight.middle_aspect_ratio, 2.0, rtol=1e-5)
+    assert_allclose(flight.group_speed_m_s, 10.0)
+
+
 def test_a_curve_integrates_over_the_window_emcee_takes():
     """
     Asserts that a curve falling from one to a half and then to zero reads
@@ -412,6 +459,23 @@ def test_a_curve_integrates_over_the_window_emcee_takes():
     assert_allclose(integrated(asarray([1.0, 0.5, *zeros(20)]), 0.1), 0.2)
     assert_allclose(integrated(ones(4), 0.1), 0.7)
     assert_allclose(integrated(function_1d(series), 1.0), integrated_time(series)[0])
+
+
+def test_a_drone_points_at_each_neighbor_by_rank():
+    """
+    Asserts that four drones on a line at 0, 1, 3, and 7 m point a unit
+    vector to their nearest neighbor, along the line toward it, and to their
+    second nearest.
+    """
+    found, distances = directions(
+        stack([array([0.0, 1.0, 3.0, 7.0]), zeros(4), zeros(4)], -1),
+        2
+    )
+
+    assert_allclose(distances[:, 0], [1.0, 1.0, 2.0, 4.0])
+    assert_allclose(found[:, 0, 0], [1.0, -1.0, -1.0, -1.0])
+    assert_allclose(found[:, 1, 0], [1.0, 1.0, -1.0, -1.0])
+    assert_allclose(linalg.norm(found, axis=-1), 1.0)
 
 
 def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
@@ -431,24 +495,6 @@ def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
     assert (commands[..., 2] <= plant.climb_m_s + 1e-4).all()
     assert (commands[..., 2] >= -plant.descent_m_s - 1e-4).all()
     assert allclose(abs(commands[..., 2]).max(), plant.climb_m_s)
-
-
-def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
-    composite   : Composite,
-    flight      : Flight,
-    monkeypatch : MonkeyPatch
-):
-    """
-    Asserts that a flight resumed across chunks of six frames, the last
-    shorter, holds the frames a flight in one chunk holds.
-    """
-    plan = short()
-    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
-
-    chunked = Flight.flown(AIR, composite, plan)
-
-    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
-    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
 
 
 @mark.parametrize("speed_m_s", [10.0, 20.0, 40.0])
@@ -477,6 +523,24 @@ def test_a_turn_spreading_from_the_center_reads_a_speed_in_proportion(speed_m_s:
         speed_m_s * (4 * pi / 3 * 512 / 729) ** (1 / 3),
         rtol = 0.05
     )
+
+
+def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
+    composite   : Composite,
+    flight      : Flight,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a flight resumed across chunks of six frames, the last
+    shorter, holds the frames a flight in one chunk holds.
+    """
+    plan = short()
+    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
+
+    chunked = Flight.flown(AIR, composite, plan)
+
+    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
+    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
 
 
 def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
@@ -517,6 +581,32 @@ def test_a_flock_turning_at_once_reads_no_crossing_speed():
     )
 
 
+def test_a_group_in_one_line_or_without_volume_has_no_readable_ranks():
+    """
+    Asserts that a collinear group and a lattice whose kept tetrahedra all
+    lie flat contribute no ranks in either the group or its null.
+    """
+    for cloud in (
+        stack([arange(8), zeros(8), zeros(8)], axis=-1),
+        gridded(*[[0., 1., 2.]] * 3)
+    ):
+        _, mask, _ = ranked_frame(cloud, 2, default_rng(0), (False, True), ones(3), 0.8)
+
+        assert not mask.any()
+
+
+def test_a_group_no_larger_than_the_neighbor_count_reads_no_anisotropy():
+    """
+    Asserts that a flock of seven drones, no more than the plan's seven
+    neighbors, leaves every frame unread, so the anisotropy and the cosine
+    read `nan`.
+    """
+    spots = stack([10.0 * arange(7), zeros(7), zeros(7)], -1)
+
+    for read in laid(spots, [10.0, 0.0, 0.0]).anisotropy():
+        assert isnan(read).all()
+
+
 def test_a_lattice_s_border_is_as_dense_as_its_inside():
     """
     Asserts that a regular lattice, every drone a step from its nearest
@@ -528,6 +618,86 @@ def test_a_lattice_s_border_is_as_dense_as_its_inside():
 
     assert_allclose(ratio_on_border(lattice, 1.5, ones(len(lattice))), 1.0)
     assert ratio_on_border(lattice, 1.5, where(inside, 0.5, 1.0)) < 1.0
+
+
+def test_a_lattice_s_outer_shell_sits_nearer_the_border_than_its_neighbors():
+    """
+    Asserts that in a lattice a meter apart and five drones across, only the
+    center drone's nearest neighbor sits nearer than the α-shape's border,
+    the layer in from each face being a meter from it, no farther than that
+    neighbor.
+    """
+    lattice = stack(meshgrid(*[linspace(0.0, 4.0, 5)] * 3), -1).reshape(-1, 3)
+
+    _, mask, _ = ranked_frame(lattice, 1, default_rng(0), (False,), ones(3), 1.5)
+
+    assert_array_equal(mask[0, :, 0], (lattice == 2.0).all(-1))
+
+
+@mark.parametrize("precision", ["float32", "float64"])
+def test_a_rank_is_excluded_on_the_border_or_outside_the_shape(precision: str):
+    """
+    Asserts that a cube's center counts none of its corners and that a
+    connected string outside every retained tetrahedron counts no ranks.
+    """
+    cube = gridded(*[[-1.0, 1.0]] * 3)
+    for cloud, reach, count in (
+        (concat([cube, zeros((1, 3))]), 3., 7),
+        (concat([cube, [[2.7, 1., 1.], [3.7, 1., 1.], [3.8, 1., 1.]]]), 2.1, 2)
+    ):
+        _, mask, _ = ranked_frame(
+            cloud.astype(precision),
+            count,
+            default_rng(0),
+            (False,),
+            ones(3),
+            reach
+        )
+
+        assert not mask.any()
+
+
+def test_a_lattice_stretched_along_the_motion_leaves_the_motion_off_the_eigenvector():
+    """
+    Asserts that a lattice 1 m apart along the motion and 10 m across it,
+    whose nearest neighbors lie along the motion, reads a squared cosine
+    of one and a squared projection of zero at the nearest rank, and that
+    points drawn uniformly inside its α-shape read a squared cosine under
+    a half, that the same draw repeats under one seed and differs under
+    another, and that ranks past the second, each neighbor no nearer than
+    the border, read `nan`.
+    """
+    lattice = stack(
+        meshgrid(
+            linspace(0.0, 5.0, 6),
+            linspace(0.0, 30.0, 4),
+            linspace(0.0, 30.0, 4),
+            indexing = "ij"
+        ),
+        -1
+    ).reshape(-1, 3)
+    flight             = laid(lattice, [10.0, 0.0, 0.0], shape_every_s=0.1)
+    anisotropy, cosine = flight.anisotropy()
+    null               = flight.anisotropy(uniform=True)
+
+    assert anisotropy.shape == cosine.shape == (
+        flight.plan.seeds, flight.plan.neighbors
+    )
+    assert_allclose(anisotropy[:, 0], 0.0, atol=1e-9)
+    assert_allclose(cosine[:, 0], 1.0)
+    assert isnan(anisotropy[:, 2:]).all()
+    assert isnan(cosine[:, 2:]).all()
+    assert (null[1][:, 0] < 0.5).all()
+    assert_array_equal(null[1], flight.anisotropy(uniform=True)[1])
+    assert (
+        laid(
+            positions     = lattice,
+            seed          = 1,
+            shape_every_s = 0.1,
+            velocities    = [10.0, 0.0, 0.0]
+        ).anisotropy(uniform=True)[1][:, 0]
+        != null[1][:, 0]
+    ).any()
 
 
 def test_a_long_box_reads_its_border_denser_by_the_cube_of_the_spacings():
@@ -548,6 +718,61 @@ def test_a_long_box_reads_its_border_denser_by_the_cube_of_the_spacings():
     )
 
 
+def test_a_long_speed_measurement_reports_completed_frames_by_seed(
+    capsys      : CaptureFixture[str],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that each frame's completion is reported only after its
+    correlation is read, and that the reporting interval leaves every value
+    and the quiet output of a short run alone.
+    """
+    plan   = short(shape_every_s=0.1)
+    shape  = (plan.seeds, plan.frames, plan.drones, 3)
+    draws  = default_rng(0)
+    flight = laid(draws.normal(size=shape), draws.normal(size=shape), shape_every_s=0.1)
+    total  = len(plan.shape_frames)
+    assert 2 < total <= flights.RANK_BATCH
+    baseline = flight.speed_correlation
+    assert baseline.sizes["seed"] == plan.seeds
+    assert capsys.readouterr().out == ""
+    completed = []
+    read      = flights.correlated
+
+    def watched(
+        cloud  : ndarray,
+        shares : ndarray,
+        speeds : ndarray
+    ) -> tuple[ndarray, float, float]:
+        """
+        Checks the number of progress lines visible at each new frame.
+        """
+        assert len(capsys.readouterr().out.splitlines()) == int(bool(completed))
+        result = read(cloud, shares, speeds)
+        completed.append(result)
+        return result
+
+    monkeypatch.setattr(flights, "RANK_BATCH", 1)
+    monkeypatch.setattr(flights, "correlated", watched)
+    assert flight.speed_correlation.identical(baseline)
+    assert len(completed) == plan.seeds * total
+    assert capsys.readouterr().out.strip() == (
+        f"seed 2/2, {total}/{total} frames correlated"
+    )
+
+
+def test_a_neighbor_beyond_the_face_is_excluded_even_near_its_center():
+    """
+    Asserts that two neighbors 40 cm apart and 10 cm from the top face of a
+    cube lie too near that face, even far from all its corners.
+    """
+    cube       = gridded(*[[-1.0, 1.0]] * 3)
+    cloud      = concat([cube, [[-0.2, 0.0, 0.9], [0.2, 0.0, 0.9]]])
+    _, mask, _ = ranked_frame(cloud, 1, default_rng(0), (False,), ones(3), 45.0)
+
+    assert not mask.any()
+
+
 def test_a_persistent_force_leaves_zero_in_flight(composite: Composite):
     """
     Asserts that a flight under the persistent force holds a nonzero force
@@ -563,6 +788,80 @@ def test_a_persistent_force_leaves_zero_in_flight(composite: Composite):
             ).frames.forces
         ) != 0
     ).any()
+
+
+def test_a_pooled_matrix_reads_a_climbing_frame_in_axes_of_unit_length():
+    """
+    Asserts that a frame climbing at 45 degrees, four of its sixteen
+    neighbors along its motion and the rest across it, reads a projection
+    of one and a squared cosine of a quarter, its axes across the motion of
+    unit length rather than shrunk by the climb.
+    """
+    motion = array([1.0, 0.0, 1.0]) / sqrt(2)
+    across = array([0.0, 1.0, 0.0])
+    above  = array([-1.0, 0.0, 1.0]) / sqrt(2)
+    found  = stack([motion, -motion] * 2 + [across, -across, above, -above] * 3)
+
+    anisotropy, cosine = pooled([(found[:, None], ones((16, 1), bool), motion)], (1,))
+
+    assert_allclose(anisotropy, [1.0], atol=1e-9)
+    assert_allclose(cosine, [0.25], atol=1e-9)
+
+
+def test_a_pooled_matrix_reads_each_frame_in_the_axes_moving_with_its_motion():
+    """
+    Asserts that two frames whose neighbors lie across their own motion,
+    one flying east and one north, read a projection of one and a cosine of
+    zero pooled together, rather than the half the world axes smear them to,
+    that a frame of neighbors along the motion the mask leaves out changes
+    neither, and that a rank whose every neighbor the mask leaves out reads
+    `nan`.
+    """
+    east = array([[0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]])
+    north = array(
+        [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]
+    )
+    along   = array([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]] * 4)
+    kept    = ones((4, 1), bool)
+    motions = array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]])
+
+    anisotropy, cosine = pooled(
+        [
+            (east[:, None], kept, motions[0]),
+            (north[:, None], kept, motions[1]),
+            (along[:, None], zeros((8, 1), bool), motions[2]),
+            (east[:, None], kept, zeros(3))
+        ],
+        (1,)
+    )
+    unread = pooled([(east[:, None], zeros((4, 1), bool), motions[0])], (1,))
+
+    assert_allclose(anisotropy, [1.0], atol=1e-9)
+    assert_allclose(cosine, [0.0], atol=1e-9)
+    assert isnan(unread[0]).all()
+    assert isnan(unread[1]).all()
+
+
+def test_a_pooled_matrix_reads_the_motion_off_its_smallest_eigenvector():
+    """
+    Asserts that neighbors in the plane across a motion along z read its
+    projection on the smallest eigenvector as one and their cosine as zero,
+    and neighbors in the plane holding the motion read a projection of zero
+    and a squared cosine of a half.
+    """
+    across_z = array(
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]]
+    )
+    along_z = array(
+        [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]]
+    )
+    anisotropy, cosine = pooled(
+        [(stack([across_z, along_z], 1), ones((4, 2), bool), array([0., 0., 1.]))] * 3,
+        (2,)
+    )
+
+    assert_allclose(anisotropy, [1.0, 0.0], atol=1e-9)
+    assert_allclose(cosine, [0.0, 0.5], atol=1e-9)
 
 
 def test_a_push_across_the_command_keeps_each_drone_s_speed():
@@ -756,6 +1055,26 @@ def test_two_strings_of_drones_read_their_spacing_and_their_groups(
     assert_allclose(flight.fragments, groups)
 
 
+def test_a_settled_group_keeps_the_largest_group_and_its_mean_velocity():
+    """
+    Asserts that a string of eight drones 10 m apart flying east, beside a
+    pair 500 m off flying north, reads as its largest group at every frame
+    the plan picks, the eight drones and the east velocity, once the group
+    holds more drones than the plan's seven neighbors.
+    """
+    string = stack([10.0 * arange(8), zeros(8), zeros(8)], -1)
+    flight = laid(
+        positions  = concat([string, [[500.0, 0.0, 0.0], [510.0, 0.0, 0.0]]]),
+        velocities = concat([[[10.0, 0.0, 0.0]] * 8, [[0.0, 10.0, 0.0]] * 2])
+    )
+
+    for found in flight.settled_groups():
+        assert len(found) == len(flight.plan.shape_frames)
+        for cloud, motion in found:
+            assert_allclose(cloud, string)
+            assert_allclose(motion, [10.0, 0.0, 0.0])
+
+
 def test_a_spin_the_friction_stops_within_the_step_leaves_the_heading():
     """
     Asserts that each command turns at the spin the step reaches, so a
@@ -791,6 +1110,41 @@ def test_a_traveling_wave_reads_its_frequency_at_the_spectral_peak():
     assert_allclose(flight.spectral_peak_hz, 4 / 3, rtol=1e-5)
 
 
+def test_a_uniform_draw_fills_the_cloud_s_shape_with_as_many_points():
+    """
+    Asserts that a draw inside the α-shape of a tetrahedron's corners and
+    center holds as many points as the cloud and every facet's half-space
+    holds each, and that a reach narrower than every tetrahedron returns the
+    cloud itself.
+    """
+    corners = array(
+        [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 4.0]]
+    )
+    cloud             = concat([corners, [[1.0, 1.0, 1.0]]])
+    cells, _, volumes = alpha_simplices(cloud, 10.0)
+    drawn             = uniform_in_shape(cells, cloud, default_rng(0), volumes)
+    facets            = ConvexHull(corners).equations
+
+    assert drawn.shape == (5, 3)
+    assert (drawn @ facets[:, :3].T + facets[:, 3] <= 1e-9).all()
+    cells, _, volumes = alpha_simplices(cloud, 0.1)
+    assert_array_equal(uniform_in_shape(cells, cloud, default_rng(0), volumes), cloud)
+
+
+def test_a_uniform_draw_leaves_the_gap_between_two_groups_empty():
+    """
+    Asserts that a uniform draw inside two disjoint cubes honors the
+    original boundary even in the gap across their convex hull.
+    """
+    cube              = gridded(*[[0., 1., 2.]] * 3)
+    cloud             = concat([cube, cube + [20., 0., 0.]])
+    cells, _, volumes = alpha_simplices(cloud, 1.5)
+    drawn             = uniform_in_shape(cells, cloud, default_rng(0), volumes)
+
+    assert ((drawn[:, 0] <= 2.) | (drawn[:, 0] >= 20.)).all()
+    assert (drawn[:, 0] < 2.).any() and (drawn[:, 0] > 20.).any()
+
+
 def test_an_alpha_shape_leaves_out_the_gap_a_convex_hull_spans():
     """
     Asserts that two lattices of 64 cubic meters 10 m apart, each drone
@@ -811,6 +1165,47 @@ def test_an_alpha_shape_leaves_out_the_gap_a_convex_hull_spans():
     assert_allclose(volume, 128.0, rtol=0.01)
     assert_array_equal(border, concat([faced, faced]))
     assert_array_equal(inside, ~border)
+
+
+def test_both_groups_share_one_border_search(monkeypatch: MonkeyPatch):
+    """
+    Asserts that reading both the flock and the uniform null builds one
+    border index and gives exactly the readings each mode sees alone.
+    """
+    cloud          = gridded(*[linspace(0.0, 4.0, 5)] * 3)
+    nearest_border = flights.nearer
+    calls          = []
+
+    def recorded(distances: ndarray, points: ndarray, surface: ndarray) -> ndarray:
+        """
+        Records how many points each query checks.
+        """
+        calls.append(len(points))
+        return nearest_border(distances, points, surface)
+
+    monkeypatch.setattr(flights, "nearer", recorded)
+    vectors, masks, _ = ranked_frame(
+        cloud,
+        7,
+        default_rng(20),
+        (False, True),
+        ones(3),
+        1.5
+    )
+    assert len(calls) == 1
+    for index, uniform in enumerate((False, True)):
+        frame, mask, _ = ranked_frame(
+            cloud,
+            7,
+            default_rng(20),
+            (uniform,),
+            ones(3),
+            1.5
+        )
+        assert_array_equal(vectors[index], frame[0])
+        assert_array_equal(masks[index], mask[0])
+
+    assert calls[0] == sum(calls[1:])
 
 
 def test_drones_holding_their_places_keep_every_neighbor_through_the_flight():
@@ -980,6 +1375,32 @@ def test_lines_of_three_drones_read_their_first_g_r_peak_over_shell_volume():
     )
 
 
+def test_long_flights_report_each_completed_batch_and_remainder(
+    capsys      : CaptureFixture[str],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that progress follows each complete batch of ranks and the last
+    partial one, leaving the first two frames quiet on their own.
+    """
+    cloud  = gridded(*[[0., 1., 2.]] * 3)
+    flight = laid(cloud, [10.,0.,0.], drones=len(cloud))
+    group  = (cloud, ones(3))
+    monkeypatch.setattr(flights, "RANK_BATCH", 2)
+
+    frames = flight.ranked_frames([group] * 3, (False,), 0)
+    next(frames)
+    next(frames)
+    assert capsys.readouterr().out == ""
+    list(frames)
+    assert capsys.readouterr().out.splitlines() == [
+        "seed 1/2, 2/3 frames ranked", "seed 1/2, 3/3 frames ranked"
+    ]
+
+    list(flight.ranked_frames([group] * 2, (False,), 0))
+    assert capsys.readouterr().out == ""
+
+
 def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
     composite: Composite
 ):
@@ -1011,6 +1432,45 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
     assert_allclose(composite.plant.held(moved.commands), moved.commands)
 
 
+def test_rearrangement_uses_each_seed_s_first_frame_across_batches(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Asserts that a changing pair of flocks gives exactly the time of one
+    query over every seed and frame, with each query limited to two frames
+    from a single seed.
+    """
+    plan      = short()
+    points    = default_rng(1).normal(size=(plan.seeds, plan.frames, plan.drones, 3))
+    flight    = laid(points, [10.0, 0.0, 0.0])
+    settled   = asarray(flight.settled.positions)
+    nearest   = flights.nearest
+    neighbors = nearest(plan.neighbors, settled)
+    floor     = plan.neighbors / (plan.drones - 1)
+    curves    = (
+        neighbors[..., None] == neighbors[:, :1, :, None, :]
+    ).any(-2).mean((-2, -1))
+    expected = [integrated(
+        (curve - floor) / (1 - floor),
+        plan.frame_s
+    ) for curve in curves]
+    calls = []
+
+    def queried(count: int, positions: ndarray) -> ndarray:
+        """
+        Records how many frames each query's trees cover.
+        """
+        calls.append(positions.shape)
+        return nearest(count, positions)
+
+    monkeypatch.setattr(flights, "RANK_BATCH", 2)
+    monkeypatch.setattr(flights, "nearest", queried)
+
+    assert_array_equal(flight.rearrangement_s, expected)
+    assert sum(shape[0] for shape in calls) == plan.seeds * settled.shape[1]
+    assert all(len(shape) == 3 and shape[0] <= 2 for shape in calls)
+
+
 def test_speeds_alternating_along_a_rod_cross_zero_in_the_first_bin():
     """
     Asserts that drones along a rod whose speeds alternate between neighbors
@@ -1025,6 +1485,25 @@ def test_speeds_alternating_along_a_rod_cross_zero_in_the_first_bin():
 
     assert curve[0] < 0
     assert_allclose(zero, extent / 64)
+
+
+@mark.parametrize(
+    ("curve", "expected"),
+    [
+        param([1.0, 0.5, -0.1, 0.3], 2, id="crossing"),
+        param([1.0, 0.0], 1, id="zero"),
+        param([1.0, 0.5], 2, id="none")
+    ]
+)
+def test_the_first_zero_is_the_first_value_at_or_below_zero(
+    curve    : list[float],
+    expected : int
+):
+    """
+    Asserts that `first_zero` finds the first value at or below zero, or the
+    curve's length where none is.
+    """
+    assert first_zero(array(curve)) == expected
 
 
 def test_speeds_rising_along_a_rod_cross_zero_at_its_finite_size_point():
@@ -1064,25 +1543,6 @@ def test_stragglers_past_the_shape_s_reach_leave_the_border_density_alone():
             for cloud in (strays, lattice)
         )
     )
-
-
-@mark.parametrize(
-    ("curve", "expected"),
-    [
-        param([1.0, 0.5, -0.1, 0.3], 2, id="crossing"),
-        param([1.0, 0.0], 1, id="zero"),
-        param([1.0, 0.5], 2, id="none")
-    ]
-)
-def test_the_first_zero_is_the_first_value_at_or_below_zero(
-    curve    : list[float],
-    expected : int
-):
-    """
-    Asserts that `first_zero` finds the first value at or below zero, or the
-    curve's length where none is.
-    """
-    assert first_zero(array(curve)) == expected
 
 
 def test_stragglers_past_the_shape_s_reach_leave_the_crossing_speed_alone():
@@ -1252,18 +1712,33 @@ def test_the_radio_s_table_reaches_the_replay():
 def test_the_statistics_table_holds_each_statistic_by_seed(flight: Flight):
     """
     Asserts that the statistics table holds one value per seed of each
-    statistic, the alignments by distance bin and by rank, the polarization
-    between zero and one, and no turn's response where the plan sets none.
+    statistic, the alignments by distance bin and by rank, the neighbors'
+    anisotropy and cosine by rank beside their uniform null, the
+    polarization between zero and one, and no turn's response where the plan
+    sets none.
     """
     table = flight.statistics
 
     assert set(table.data_vars) == {
         "alignment_by_distance", "alignment_by_rank", "aspect_ratio",
         "autocorrelation_s", "border_density", "fragments",
-        "peak_height", "peak_m", "polarization",
-        "spacing_m", "spectral_peak_hz", "turn_rate_per_s",
-        "turn_reach", "turn_speed_m_s"
+        "neighbor_anisotropy", "neighbor_cosine_sq", "peak_height",
+        "peak_m", "polarization", "spacing_m",
+        "spectral_peak_hz", "turn_rate_per_s", "turn_reach",
+        "turn_speed_m_s", "uniform_anisotropy", "uniform_cosine_sq"
     }
+    for name, read in zip(
+        ("neighbor_anisotropy", "neighbor_cosine_sq"),
+        flight.anisotropy(),
+        strict = True
+    ):
+        assert_allclose(table[name], read)
+    for name, read in zip(
+        ("uniform_anisotropy", "uniform_cosine_sq"),
+        flight.anisotropy(uniform=True),
+        strict = True
+    ):
+        assert_allclose(table[name], read)
     assert dict(table.sizes) == {"distance": 32, "rank": 7, "seed": 2}
     assert_allclose(table.distance[[0, -1]], (1 / 16, 4 - 1 / 16))
     assert ((table.polarization > 0) & (table.polarization <= 1)).all()
@@ -1277,17 +1752,20 @@ def test_the_still_statistics_hold_each_statistic_by_seed(flight: Flight):
     """
     Asserts that the still-air statistics hold one value per seed of each
     statistic set beside a norm, the speed correlation by the share of the
-    extent at each bin's center, and the largest radio group within the
-    flock.
+    extent at each bin's center, the largest radio group within the flock,
+    and the neighbors' anisotropy and cosine by rank on the flock and on its
+    uniform null.
     """
     table = flight.still_statistics
 
     assert set(table.data_vars) == {
-        "aspect_ratio", "autocorrelation_s", "border_density", "connected", "extent_m",
-        "group_speed_m_s", "middle_aspect_ratio", "polarization", "rearrangement_s",
-        "spacing_m", "speed_correlation", "speed_correlation_ratio", "wave_speed_m_s"
+        "aspect_ratio", "autocorrelation_s", "border_density", "connected",
+        "extent_m", "group_speed_m_s", "middle_aspect_ratio", "neighbor_anisotropy",
+        "neighbor_cosine_sq", "polarization", "rearrangement_s",
+        "spacing_m", "speed_correlation", "speed_correlation_ratio",
+        "uniform_anisotropy", "uniform_cosine_sq", "wave_speed_m_s"
     }
-    assert dict(table.sizes) == {"seed": 2, "share": 32}
+    assert dict(table.sizes) == {"rank": 7, "seed": 2, "share": 32}
     assert_allclose(table.share[[0, -1]], (1 / 64, 1 - 1 / 64))
     assert ((table.connected > 0) & (table.connected <= 1)).all()
 
@@ -1304,6 +1782,51 @@ def test_two_clusters_past_the_radio_s_range_read_half_the_flock_connected():
         laid(concat([string, string + [0.0, 200.0, 0.0]]), [10.0, 0.0, 0.0]).connected,
         0.5
     )
+
+
+def test_uniform_draws_repeat_with_a_negative_seed():
+    """
+    Asserts that a negative seed repeats its own null, distinct from the
+    same positive seed, whose draw keeps the original sequence, and from a
+    two-word positive seed that would absorb a trailing sign.
+    """
+    cloud  = gridded(*[[0.0, 1.0, 2.0]] * 3)
+    flight = laid(
+        positions  = cloud,
+        seed       = -1,
+        drones     = len(cloud),
+        velocities = [10.0, 0.0, 0.0]
+    )
+    positive = laid(
+        positions  = cloud,
+        seed       = 1,
+        drones     = len(cloud),
+        velocities = [10.0, 0.0, 0.0]
+    )
+    groups   = [(cloud, ones(3))]
+    negative = next(flight.ranked_frames(groups, (True,), 0))[0]
+    original = ranked_frame(
+        cloud,
+        flight.plan.neighbors,
+        default_rng([1, 0]),
+        (True,),
+        ones(3),
+        flight.reach_m
+    )[0]
+
+    assert_array_equal(next(flight.ranked_frames(groups, (True,), 0))[0], negative)
+    assert_array_equal(next(positive.ranked_frames(groups, (True,), 0))[0], original)
+    assert (negative != original).any()
+
+    wide = laid(
+        positions  = cloud,
+        seed       = 2**32 + 1,
+        drones     = len(cloud),
+        velocities = [10.0, 0.0, 0.0]
+    )
+    second = next(flight.ranked_frames(groups, (True,), 1))[0]
+    assert (second != next(wide.ranked_frames(groups, (True,), 1))[0]).any()
+    assert (second != negative).any()
 
 
 def threatened(composite: Composite, drones: int, duration_s: float) -> Flight:

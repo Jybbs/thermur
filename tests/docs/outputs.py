@@ -21,7 +21,7 @@ from common.edits        import append, edit
 from dataclasses         import asdict, fields
 from jax                 import numpy as jnp
 from jax.random          import key as seeded, uniform
-from json                import loads
+from json                import dumps, loads
 from numpy               import asarray, linalg, minimum
 from pathlib             import Path
 from pydantic            import BaseModel, Field
@@ -31,6 +31,7 @@ from typing              import Annotated
 from thermur.controller.components import HardSphere, Home
 from thermur.controller.schemas    import Composite, Flock, Radio
 from thermur.docs.kit              import Piece
+from thermur.docs.measured         import STILL_AIR
 from thermur.docs.outputs          import (
     Outputs,
     credited,
@@ -263,6 +264,49 @@ def test_a_sample_s_credit_is_laid_out_line_by_line():
         "990\N{NO-BREAK SPACE}s <!-- snapshots --> to 1,020\N{NO-BREAK SPACE}s, and "
         "rewritten as Zarr"
     ]
+
+
+def test_a_sweep_reports_the_flock_and_its_null_by_rank(checkout: Checkout):
+    """
+    Asserts that the page distinguishes a missing rank from a flock showing
+    no excess and keeps the null separate from both.
+    """
+    path = checkout.root / STILL_AIR
+    page = Path("docs/pages/results/still-air.md")
+    path.write_text("{}", encoding="utf-8")
+    assert "did not record" in Outputs(checkout=checkout).regions[page]["anisotropy"]
+
+    flock = {
+        "above" : False,
+        "rank"  : None,
+        "error" : [0.01, None],
+        "mean"  : [0.3, None],
+        "seeds" : [5, 0]
+    }
+    null = {
+        "above" : True,
+        "rank"  : 1.3333,
+        "error" : [None, 0.01],
+        "mean"  : [0.4, 0.2],
+        "seeds" : [6, 5]
+    }
+    sample = {"neighbor": flock, "uniform": null}
+    path.write_text(
+        dumps({"anisotropy": {"flocking": {"1000": sample}}}),
+        encoding = "utf-8"
+    )
+
+    text = Outputs(checkout=checkout).regions[page]["anisotropy"]
+
+    assert "| **Flock rank** | **1,000** |" in text
+    assert "| 1 | 0.3000 ± 0.0100 (5) |" in text
+    assert "| 2 | unread |" in text
+    assert "| First crossing | none |" in text
+    assert "| **Uniform null rank** | **1,000** |" in text
+    assert "| 1 | 0.4000 (SE unavailable, 6) |" in text
+    assert "| 2 | 0.2000 ± 0.0100 (5) |" in text
+    assert "| First crossing | 1.33 |" in text
+    assert "At 1,000 drones, the flock shows no excess" in text
 
 
 def test_a_table_bolds_each_heading_above_its_rows():
