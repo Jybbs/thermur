@@ -33,6 +33,7 @@ The table is written from `norms.toml`, and `mise render` rewrites it. The two a
 
 | **Field** | **Default** | **Bound** | **Holds** |
 |---|---|---|---|
+| `approaches_m_s` | `[1.0, 5.0, 10.0]` |  | The front speeds in meters per second, from the parametric threat's default to the flock's cruise speed, with half the cruise between |
 | `longest_s` | `600.0` | above 0 | The longest run past the settling a size flies, in seconds, which holds the sweep's wall time and the frames a size keeps in memory bounded |
 | `pilot_s` | `120.0` | above 0 | The length of the pilot flight each size's relaxation times are read from, and the shortest run past the settling a size flies, in seconds |
 | `pilot_seeds` | `2` | at least 1 | The launches each size's pilot flight flies |
