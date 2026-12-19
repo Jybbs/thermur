@@ -42,8 +42,10 @@ The table is written from the record each flight reads, set under `[tool.thermur
 | `spacing_m` | `15.0` | above 0 | The launch cloud's cube root of the volume per drone, in meters |
 | `starling_m` | `0.69` | above 0 | The nearest-neighbor distance of the starling flock the controller's values are taken at, in meters, by default that of the starling model's flock of 781 birds |
 | `step_s` | `0.02` | above 0 | The step of the integrator, in seconds |
-| `turn_at_s` | `25.0` | at least 0 | The moment the first drone starts the turn, in seconds |
-| `turn_deg` | `0.0` |  | The angle the first drone turns through and then holds, in degrees counterclockwise, none by default |
+| `turn_at_s` | `25.0` | at least 0 | The moment the initiating flank starts the turn, in seconds |
+| `turn_deg` | `0.0` |  | The angle the initiating flank banks inward through and then holds, in degrees counterclockwise, none by default |
+| `turn_fraction` | `0.08` | above 0 and at most 0.5 | The share of drones on the outer flank initiating a turn, banking inward across the flock |
+| `turn_ramp_s` | `0.35` | at least 0 | The time over which the initiating flank banks through `turn_deg`, in seconds, at a starling's scale, scaled by `similarity` in flight |
 | `turning_deg_s` | `2.0` | above 0 | The rotation of the flock's mean heading, over `turning_window_s`, past which a spontaneous turn counts as started, in degrees per second |
 | `turning_window_s` | `5.0` | above 0 | The time over which the flock's mean heading or a drone's heading is read for a turn, in seconds, longer than a step's noise on either |
 
@@ -118,8 +120,8 @@ The default speed rule is the starling model's speed control[^hildenbrandt2010],
 | `cruise.cruise_m_s` | `10.0` | above 0 | The speed the drone relaxes toward, in meters per second, by default the model's cruise speed of 10 meters per second, which the plan launches the flock at |
 | `cruise.relaxation_s` | `1.0` | above 0 | The time over which the drone's speed relaxes toward `cruise_m_s`, in seconds, at a starling's scale, by default the model's speed control of 1 second |
 | `marginal.fixed` | `False` |  | Whether a flight holds each drone at the cruise speed, leaving no speed to fluctuate |
-| `marginal.amplitude` | `1.0` | at least 0 | The amplitude of the random increments of the speed, in meters per second per root second, at a drone flock's scale |
-| `marginal.confinement_per_s` | `0.2` | above 0 | The strength of the potential, in reciprocal seconds, at a drone flock's scale |
+| `marginal.amplitude` | `1.0` | at least 0 | The amplitude of the random increments of the speed, in meters per second per root second, at a starling's scale |
+| `marginal.confinement_per_s` | `0.2` | above 0 | The strength of the potential, in reciprocal seconds, at a starling's scale |
 
 <!-- /speed -->
 
@@ -153,16 +155,16 @@ The candidates are the inertial spin model[^cavagna2015], its overdamped limit, 
 |---|---|---|---|
 | `consensus.centering` | `0.0002` | at least 0 | The rate at which a drone's velocity relaxes toward its neighbors' mean, as a share of the coupling's mean rate per neighbor, by default the source's aggregation strength of 0.01 over its alignment strength of 50 per neighbor, so it carries to any scale the coupling does |
 | `conserved.friction` | `0.1` | above 0 | The friction on the differences in spin, which relaxes a drone's spin toward its neighbors' mean at `friction / inertia_s`, by default the one of the 12 values from 0.003 to 3 tried at which the mean polarization over 30, 100, and 200 drones came nearest 0.96, since none held it at 0.96 |
-| `conserved.inertia_s` | `0.0112` | above 0 | The inertia of the spin, in seconds, at a starling's scale, by default the one carrying a turn across the launch at 30 meters per second, the middle of the 20 to 40 measured on turning starling flocks, `7 * 0.904 * 1.264**2 / 30**2`, where 1.264 meters is the launch's root-mean-square distance to its seven neighbors at a starling's scale |
+| `conserved.inertia_s` | `0.00187` | above 0 | The inertia of the spin, in seconds, at a starling's scale, by default the one carrying a turn across the launch at 30 meters per second, the middle of the 20 to 40 measured on turning starling flocks, `7 * 0.904 * 1.264**2 / (6 * 30**2)`, where 1.264 meters is the launch's root-mean-square distance to its seven neighbors at a starling's scale and 6 is the three-dimensional coordination factor `2d` |
 | `delayed.lag_s` | `0.5` | above 0 | The age of the neighbor states the slot reads, in seconds |
 | `inertialspin.friction` | `0.3` | above 0 | The friction on the spin, which relaxes it at `friction / inertia_s` |
-| `inertialspin.inertia_s` | `0.0112` | above 0 | The inertia of the spin, in seconds, at a starling's scale, by default the one carrying a turn across the launch at 30 meters per second, the middle of the 20 to 40 measured on turning starling flocks, `7 * 0.904 * 1.264**2 / 30**2`, where 1.264 meters is the launch's root-mean-square distance to its seven neighbors at a starling's scale |
+| `inertialspin.inertia_s` | `0.00187` | above 0 | The inertia of the spin, in seconds, at a starling's scale, by default the one carrying a turn across the launch at 30 meters per second, the middle of the 20 to 40 measured on turning starling flocks, `7 * 0.904 * 1.264**2 / (6 * 30**2)`, where 1.264 meters is the launch's root-mean-square distance to its seven neighbors at a starling's scale and 6 is the three-dimensional coordination factor `2d` |
 | `nonmutual.friction` | `0.3` | above 0 | The friction on the spin, which relaxes it at `friction / inertia_s` |
-| `nonmutual.inertia_s` | `0.0112` | above 0 | The inertia of the spin, in seconds, at a starling's scale, by default the one carrying a turn across the launch at 30 meters per second, the middle of the 20 to 40 measured on turning starling flocks, `7 * 0.904 * 1.264**2 / 30**2`, where 1.264 meters is the launch's root-mean-square distance to its seven neighbors at a starling's scale |
+| `nonmutual.inertia_s` | `0.00187` | above 0 | The inertia of the spin, in seconds, at a starling's scale, by default the one carrying a turn across the launch at 30 meters per second, the middle of the 20 to 40 measured on turning starling flocks, `7 * 0.904 * 1.264**2 / (6 * 30**2)`, where 1.264 meters is the launch's root-mean-square distance to its seven neighbors at a starling's scale and 6 is the three-dimensional coordination factor `2d` |
 | `nonmutual.asymmetry` | `0.5` | at least 0 and at most 1 | The added share of a neighbor's weight per unit cosine of its bearing off the drone's velocity, which takes the weight of a neighbor straight behind to zero at one |
-| `quartic.friction` | `0.6` | above 0 | The friction on the spin, which relaxes it at `friction / inertia_s` |
-| `quartic.inertia_s` | `0.0112` | above 0 | The inertia of the spin, in seconds, at a starling's scale, by default the one carrying a turn across the launch at 30 meters per second, the middle of the 20 to 40 measured on turning starling flocks, `7 * 0.904 * 1.264**2 / 30**2`, where 1.264 meters is the launch's root-mean-square distance to its seven neighbors at a starling's scale |
-| `quartic.quartic` | `10.0` | at least 0 | The strength of the quartic term over the quadratic one, at a difference in velocity equal to the cruise speed |
+| `quartic.friction` | `0.08` | above 0 | The friction on the spin, which relaxes it at `friction / inertia_s`, calibrated at the three-dimensional spin inertia so spontaneous fluctuations stay overdamped while large turns propagate as solitons |
+| `quartic.inertia_s` | `0.00187` | above 0 | The inertia of the spin, in seconds, at a starling's scale, by default the one carrying a turn across the launch at 30 meters per second, the middle of the 20 to 40 measured on turning starling flocks, `7 * 0.904 * 1.264**2 / (6 * 30**2)`, where 1.264 meters is the launch's root-mean-square distance to its seven neighbors at a starling's scale and 6 is the three-dimensional coordination factor `2d` |
+| `quartic.quartic` | `35.0` | at least 0 | The strength of the quartic term over the quadratic one, at a difference in velocity equal to the cruise speed |
 
 <!-- /heading -->
 

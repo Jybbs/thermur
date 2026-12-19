@@ -8,7 +8,7 @@ trial and the rules page's charts read.
 
 from dataclasses import replace
 from math        import inf
-from numpy       import sqrt
+from numpy       import isfinite, sqrt
 from pydantic    import BaseModel, InstanceOf
 from typing      import Self
 from xarray      import DataArray, Dataset, concat
@@ -217,12 +217,19 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 "measure"
             )
         )
-        error  = scores["error"]
-        margin = sqrt(error**2 + error.sel(candidate=REFERENCE) ** 2)
-        gain   = scores["mean"] - scores["mean"].sel(candidate=REFERENCE)
+        error     = scores["error"]
+        margin    = sqrt(error**2 + error.sel(candidate=REFERENCE) ** 2)
+        mean      = scores["mean"]
+        reference = mean.sel(candidate=REFERENCE)
+        gain      = mean - reference
+        not_worse = (
+            (gain >= -margin)
+            | isfinite(mean) & ~isfinite(reference)
+            | ~isfinite(mean) & ~isfinite(reference)
+        )
         return (
-            (gain >= -margin).all("measure")
-            & (gain > margin).any("measure")
+            not_worse.all("measure")
+            & ((gain > margin) | isfinite(mean) & ~isfinite(reference)).any("measure")
             & table.candidate.isin(list(self.candidates))
         )
 
@@ -349,6 +356,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                     Measure(condition="large", goal=1.0, statistic="turn_reach"),
                     Measure(condition="small", goal=inf, statistic="turn_speed_m_s"),
                     Measure(condition="large", goal=inf, statistic="turn_speed_m_s"),
+                    Measure(condition="large", goal=0.0, statistic="equal_radius_cv"),
                     Measure(condition="spontaneous", statistic="spectral_peak_hz"),
                     Measure(
                         condition = "spontaneous",

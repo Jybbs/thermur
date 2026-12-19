@@ -74,6 +74,17 @@ class Anisotropic(Component):
         """
         return self.coupling_per_s * (1 + self.across * (1 - square(observation.ahead)))
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the rate by `factor`, leaving the dimensionless lateral
+        share `across` as it stands.
+        """
+        return tree_at(
+            lambda coupling: coupling.coupling_per_s,
+            self,
+            self.coupling_per_s / factor
+        )
+
 
 @documented
 class Centered(Component):
@@ -152,6 +163,17 @@ class Centroid(Component):
         Multiplies the mean offset of the neighbors by the stiffness.
         """
         return self.stiffness_per_s2 * observation.offsets.mean(0)
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the stiffness by the square of `factor`, as a flock
+        magnified by `factor` at the same speed takes.
+        """
+        return tree_at(
+            lambda centroid: centroid.stiffness_per_s2,
+            self,
+            self.stiffness_per_s2 / factor**2
+        )
 
 
 @documented
@@ -322,6 +344,18 @@ class Elastic(Component):
         stretch = self.stiffness_per_s2 * (observation.distances - self.rest_m)
         return stretch @ observation.bearings
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Multiplies the rest length by `factor` and divides the stiffness
+        by its square, as a flock magnified by `factor` at the same speed
+        takes.
+        """
+        return tree_at(
+            lambda elastic: (elastic.rest_m, elastic.stiffness_per_s2),
+            self,
+            (self.rest_m * factor, self.stiffness_per_s2 / factor**2)
+        )
+
 
 @documented
 class Fitted(Component):
@@ -364,6 +398,21 @@ class Fitted(Component):
             * (1 + self.bearing * observation.ahead)
         )
         return pull @ observation.bearings
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Multiplies the lengths by `factor` and divides the stiffness by its
+        square, leaving the dimensionless bearing share as it stands.
+        """
+        return tree_at(
+            lambda fitted: (fitted.range_m, fitted.rest_m, fitted.stiffness_per_s2),
+            self,
+            (
+                self.range_m * factor,
+                self.rest_m * factor,
+                self.stiffness_per_s2 / factor**2
+            )
+        )
 
 
 @documented
@@ -607,6 +656,17 @@ class Intrinsic(Noise):
         )
         return command, zeros_like(command)
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the copying rate by `factor` and the spontaneous amplitude
+        by its square root, keeping both variance terms on one scale.
+        """
+        return tree_at(
+            lambda intrinsic: (intrinsic.copying_per_s, intrinsic.spontaneous),
+            self,
+            (self.copying_per_s / factor, self.spontaneous / factor**0.5)
+        )
+
 
 @documented
 class Marginal(Speed):
@@ -620,12 +680,12 @@ class Marginal(Speed):
     amplitude: NonNegative = 1.0
     """
     The amplitude of the random increments of the speed, in meters per second
-    per root second, at a drone flock's scale.
+    per root second, at a starling's scale.
     """
 
     confinement_per_s: Positive = 0.2
     """
-    The strength of the potential, in reciprocal seconds, at a drone flock's
+    The strength of the potential, in reciprocal seconds, at a starling's
     scale.
     """
 
@@ -657,6 +717,18 @@ class Marginal(Speed):
         """
         return (
             self.confinement_per_s / cruise**6 * (velocity @ velocity - cruise**2) ** 4
+        )
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the speed noise amplitude by the square root of `factor`
+        and the confinement strength by `factor`, holding the speed spread
+        invariant under magnification.
+        """
+        return tree_at(
+            lambda marginal: (marginal.amplitude, marginal.confinement_per_s),
+            self,
+            (self.amplitude / factor**0.5, self.confinement_per_s / factor)
         )
 
     def stiffness(self, cruise: float, speed: float) -> Array:
@@ -708,6 +780,17 @@ class Metric(Component):
             1.0
         )
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the rate by `factor` and multiplies the metric range by it,
+        leaving the thermal onset in kelvin as it stands.
+        """
+        return tree_at(
+            lambda metric: (metric.coupling_per_s, metric.range_m),
+            self,
+            (self.coupling_per_s / factor, self.range_m * factor)
+        )
+
 
 @documented
 class Overdamped(Heading):
@@ -741,13 +824,14 @@ class InertialSpin(Overdamped):
     The friction on the spin, which relaxes it at `friction / inertia_s`.
     """
 
-    inertia_s: Positive = 0.0112
+    inertia_s: Positive = 0.00187
     """
     The inertia of the spin, in seconds, at a starling's scale, by default
     the one carrying a turn across the launch at 30 meters per second, the
     middle of the 20 to 40 measured on turning starling flocks, `7 * 0.904 *
-    1.264**2 / 30**2`, where 1.264 meters is the launch's root-mean-square
-    distance to its seven neighbors at a starling's scale.
+    1.264**2 / (6 * 30**2)`, where 1.264 meters is the launch's
+    root-mean-square distance to its seven neighbors at a starling's scale
+    and 6 is the three-dimensional coordination factor `2d`.
     """
 
     def damping(self, observation: Observation) -> Array:
@@ -914,6 +998,18 @@ class Persistent(Noise):
         """
         return -observation.force / self.persistence_s
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Multiplies the persistence time by `factor` and divides the force
+        strength by it, as a flock magnified by `factor` at the same speed
+        takes.
+        """
+        return tree_at(
+            lambda persistent: (persistent.persistence_s, persistent.strength_m_s2),
+            self,
+            (self.persistence_s * factor, self.strength_m_s2 / factor)
+        )
+
 
 @documented
 class Quartic(InertialSpin):
@@ -925,12 +1021,14 @@ class Quartic(InertialSpin):
     damped.
     """
 
-    friction: Positive = 0.6
+    friction: Positive = 0.08
     """
-    The friction on the spin, which relaxes it at `friction / inertia_s`.
+    The friction on the spin, which relaxes it at `friction / inertia_s`,
+    calibrated at the three-dimensional spin inertia so spontaneous
+    fluctuations stay overdamped while large turns propagate as solitons.
     """
 
-    quartic: NonNegative = 10.0
+    quartic: NonNegative = 35.0
     """
     The strength of the quartic term over the quadratic one, at a difference
     in velocity equal to the cruise speed.
@@ -1051,6 +1149,17 @@ class Vectorial(Noise):
         command = self.amplitude / maximum(order, self.floor)
         return command, zeros_like(command)
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the amplitude by the square root of `factor`, leaving the
+        dimensionless order floor as it stands.
+        """
+        return tree_at(
+            lambda vectorial: vectorial.amplitude,
+            self,
+            self.amplitude / factor**0.5
+        )
+
 
 @documented
 class Weighted(Component):
@@ -1075,6 +1184,17 @@ class Weighted(Component):
         Weights each neighbor by the decay of the rate over its distance.
         """
         return self.coupling_per_s * exp(-observation.distances / self.range_m)
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the rate by `factor` and multiplies the decay range by it,
+        as a flock magnified by `factor` at the same speed takes.
+        """
+        return tree_at(
+            lambda weighted: (weighted.coupling_per_s, weighted.range_m),
+            self,
+            (self.coupling_per_s / factor, self.range_m * factor)
+        )
 
 
 @documented
