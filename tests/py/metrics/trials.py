@@ -6,7 +6,7 @@ table a flown trial returns, and the mean and standard error across seeds.
 
 from common.drones import short, still_air
 from dataclasses   import fields
-from math          import inf, sqrt
+from math          import inf, nan, sqrt
 from numpy         import array
 from numpy.testing import assert_allclose
 from pytest        import MonkeyPatch, mark, param, raises
@@ -244,7 +244,7 @@ def test_a_trial_flies_the_reference_then_each_candidate_then_each_control():
 
     assert list(composites) == [REFERENCE, "other", "uncoupled"]
     assert composites[REFERENCE] is composite
-    assert composites["other"].coupling == Weighted()
+    assert composites["other"].coupling == Weighted().scaled(settings.plan.similarity)
     assert composites["uncoupled"].coupling == Constant(coupling_per_s=0.0)
     assert composites["other"].cohesion == composite.cohesion
 
@@ -374,6 +374,39 @@ def test_the_heading_trial_favors_a_spontaneous_spectral_peak_nearest_zero():
     )
 
     assert measure.score(table).values.tolist() == [[0.0, 0.0], [-0.45, -0.45]]
+
+
+def test_the_heading_trial_favors_equal_radius_turning_nearest_zero():
+    """
+    Asserts that the heading trial scores a low equal-radius CV above
+    a higher one, and favors a candidate reading a finite CV where the
+    reference fails to turn the flock and reads `nan`.
+    """
+    measure = measure_of("heading", "equal_radius_cv")
+    table   = Dataset(
+        {
+            "equal_radius_cv": (
+                ("candidate", "condition", "seed"),
+                array([[[0.20, 0.22]], [[0.55, 0.58]]])
+            )
+        },
+        coords = {"candidate": ["soliton", "rigid"], "condition": ["large"]}
+    )
+    assert_allclose(measure.score(table).values, [[-0.20, -0.22], [-0.55, -0.58]])
+
+    nan_table = Dataset(
+        {
+            "spacing_m": (
+                ("candidate", "condition", "seed"),
+                array([[[nan, nan], [1.0, 1.0]], [[0.20, 0.22], [1.0, 1.0]]])
+            )
+        },
+        coords = {"candidate": [REFERENCE, "other"], "condition": ["dense", "sparse"]}
+    )
+    kept = trial(
+        Measure(condition="dense", goal=0.0, statistic="spacing_m")
+    ).favored(nan_table)
+    assert bool(kept.sel(candidate="other"))
 
 
 def trial(*measures: Measure) -> Trial:

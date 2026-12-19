@@ -151,13 +151,25 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     turn_at_s: NonNegative = 25.0
     """
-    The moment the first drone starts the turn, in seconds.
+    The moment the initiating flank starts the turn, in seconds.
     """
 
     turn_deg: float = 0.0
     """
-    The angle the first drone turns through and then holds, in degrees
-    counterclockwise, none by default.
+    The angle the initiating flank banks inward through and then holds, in
+    degrees counterclockwise, none by default.
+    """
+
+    turn_fraction: Annotated[float, Field(gt=0, le=0.5)] = 0.08
+    """
+    The share of drones on the outer flank initiating a turn, banking
+    inward across the flock.
+    """
+
+    turn_ramp_s: NonNegative = 0.35
+    """
+    The time over which the initiating flank banks through `turn_deg`, in
+    seconds, at a starling's scale, scaled by `similarity` in flight.
     """
 
     turning_deg_s: Positive = 2.0
@@ -261,9 +273,17 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         return self.frame_s * arange(1, self.frames + 1)
 
     @property
+    def turn_initiators(self) -> int:
+        """
+        Counts the drones on the initiating flank, at least one and at most
+        half the flock.
+        """
+        return min(max(1, round(self.turn_fraction * self.drones)), self.drones // 2)
+
+    @property
     def turn_rad(self) -> float:
         """
-        Converts the first drone's turn into radians.
+        Converts the initiating flank's turn into radians.
         """
         return radians(self.turn_deg)
 
@@ -384,10 +404,10 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     @model_validator(mode="after")
     def spanned(self) -> Self:
         """
-        Holds one turning window past the settling, and the first drone's
-        turn where the plan sets one, inside the flight, so every statistic
-        reads at least one frame, and that turn after the first kept frame,
-        which the turn's response reads its headings against.
+        Holds one turning window past the settling, and the initiating
+        flank's turn where the plan sets one, inside the flight, so every
+        statistic reads at least one frame, and that turn after the first
+        kept frame, which the turn's response reads its headings against.
 
         Raises:
             ValueError: Where `settled_s` plus `turning_window_s`, or

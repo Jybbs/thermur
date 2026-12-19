@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable, Iterator
 from diffrax         import AbstractPath, ControlTerm, Euler, MultiTerm, ODETerm, VirtualBrownianTree
 from emcee.autocorr  import auto_window, function_1d
 from equinox         import Module, field, tree_at
-from jax             import Array, jit, lax, tree, vmap
+from jax             import Array, jit, lax, numpy as jnp, tree, vmap
 from jax.numpy       import cross, where
 from jax.random      import fold_in, key as seeded, split
 from numpy           import (
@@ -48,6 +48,7 @@ from numpy           import (
     ndarray,
     newaxis,
     ones,
+    percentile,
     pi,
     repeat,
     sign,
@@ -123,8 +124,8 @@ class Flight(Module):
     unturned: Flock | None = None
     """
     The flock at each kept frame flown from the same launch, Brownian path,
-    and radio draws with the first drone left unturned, or `None` under a
-    plan setting no turn.
+    and radio draws with the initiating flank left unturned, or `None`
+    under a plan setting no turn.
     """
 
     @property
@@ -255,6 +256,42 @@ class Flight(Module):
                 "velocities" : (self.axes, asarray(self.frames.velocities))
             },
             coords = {"time": self.plan.times}
+        )
+
+    @property
+    def equal_radius_cv(self) -> ndarray:
+        """
+        Computes the coefficient of variation of per-drone turning radii
+        across non-initiating drones that rotate through at least a quarter
+        of the turn, near zero for equal-radius turning and large for
+        parallel-path rotation, `nan` for a plan with no turn or too few
+        turning drones.
+        """
+        plan = self.plan
+        if not plan.turn_deg:
+            return nan * ones(plan.seeds)
+
+        start            = plan.framed(plan.turn_at_s)
+        turned, unturned = (
+            asarray(flock.headings)[:, start - 1 :, :, :2] @ array([1, 1j])
+            for flock in (self.frames, self.unturned)
+        )
+        return asarray(
+            [
+                turning_radius_cv(
+                    initiators = flank_initiators(headings, plan, cloud),
+                    plan       = plan,
+                    rotation   = rotation,
+                    velocities = velocities
+                )
+                for rotation, cloud, headings, velocities in zip(
+                    turned / unturned,
+                    asarray(self.frames.positions)[:, start - 1],
+                    asarray(self.frames.headings)[:, start - 1],
+                    asarray(self.frames.velocities)[:, start:],
+                    strict = True
+                )
+            ]
         )
 
     @property
@@ -550,8 +587,8 @@ class Flight(Module):
                     name: ("seed", getattr(self, name))
                     for name in (
                         "aspect_ratio", "autocorrelation_s", "border_density",
-                        "fragments", "polarization", "spacing_m",
-                        "spectral_peak_hz", "turn_rate_per_s"
+                        "equal_radius_cv", "fragments", "polarization",
+                        "spacing_m", "spectral_peak_hz", "turn_rate_per_s"
                     )
                 },
                 **{
@@ -606,18 +643,19 @@ class Flight(Module):
     @property
     def turn_response(self) -> tuple[ndarray, ndarray]:
         """
-        Reads how the first drone's turn reaches the flock, averaging
-        the rotation of each drone's heading away from its heading in the
-        unturned flight over shells of equal count at growing distance from
-        the first drone, which leaves out each drone's own noise and every
-        rotation the turn did not cause.
+        Reads how the initiating flank's inward turn reaches the flock,
+        averaging the rotation of each non-initiating drone's heading away
+        from its heading in the unturned flight over shells of equal count
+        at growing distance from the initiating flank's centroid, which
+        leaves out each drone's own noise and every rotation the turn did
+        not cause.
 
         Returns:
             The speed of the response across the flock, from a line through
             each shell's distance against the first frame it has rotated
             through half the turn, in meters per second, and the farthest
-            shell's rotation at the flight's end over the turn. Both are `nan`
-            for a plan with no turn.
+            shell's peak rotation over the turn. Both are `nan` for a plan
+            with no turn.
         """
         plan = self.plan
         if not plan.turn_deg:
@@ -628,22 +666,23 @@ class Flight(Module):
             asarray(flock.headings)[:, start - 1 :, :, :2] @ array([1, 1j])
             for flock in (self.frames, self.unturned)
         )
-        return tuple(
-            asarray(
-                [
-                    response(
-                        plan      = plan,
-                        distances = linalg.norm(cloud - cloud[0], axis=-1),
-                        rotation  = rotation
-                    )
-                    for rotation, cloud in zip(
-                        turned / unturned,
-                        asarray(self.frames.positions)[:, start - 1],
-                        strict = True
-                    )
-                ]
-            ).T
-        )
+        results = []
+        for rotation, cloud, headings in zip(
+            turned / unturned,
+            asarray(self.frames.positions)[:, start - 1],
+            asarray(self.frames.headings)[:, start - 1],
+            strict = True
+        ):
+            initiators = flank_initiators(headings, plan, cloud)
+            results.append(
+                response(
+                    distances = linalg.norm(cloud - cloud[initiators].mean(0), axis=-1),
+                    initiators = initiators,
+                    plan       = plan,
+                    rotation   = rotation
+                )
+            )
+        return tuple(asarray(results).T)
 
     @property
     def wave_speed_m_s(self) -> ndarray:
@@ -751,8 +790,9 @@ class Flight(Module):
         Flies one flock per seed under `vmap`, compiling once for the batch,
         with each launch and each Brownian path deriving from `plan.seed`,
         and under a plan setting a turn, each flock again in the same batch
-        with the first drone left unturned. The flight runs in chunks of
-        `plan.framed(CHUNK_S)` frames, printing the frames flown after each.
+        with the initiating flank left unturned. The flight runs in chunks
+        of `plan.framed(CHUNK_S)` frames, printing the frames flown after
+        each.
         """
         keys    = split(seeded(plan.seed), plan.seeds)
         turning = array([True, False]) if plan.turn_deg else array([True])
@@ -1156,6 +1196,24 @@ def first_zero(curve: ndarray) -> int:
     return crossed[0] if crossed.size else curve.size
 
 
+def flank_initiators(
+    headings  : ndarray,
+    plan      : Plan,
+    positions : ndarray
+) -> ndarray:
+    """
+    Selects the boolean mask of the `plan.turn_initiators` drones on the
+    outer flank that banks inward through `plan.turn_deg`, relative to the
+    flock's mean heading.
+    """
+    mean_h = asarray(unit(headings.mean(0)))
+    side   = 1.0 if plan.turn_deg >= 0 else -1.0
+    flank  = side * asarray(unit(linalg.cross(array([0.0, 0.0, 1.0]), mean_h)))
+    mask   = zeros(len(positions), dtype=bool)
+    mask[argsort(positions @ flank)[: plan.turn_initiators]] = True
+    return mask
+
+
 def grouped(cloud: ndarray, hop_m: float) -> ndarray:
     """
     Labels the group each drone of `cloud` flies in, two drones sharing a
@@ -1187,14 +1245,14 @@ def kept(
     first     : Array | int,
     key       : Array,
     plan      : Plan,
-    state     : tuple[Flock, Inbox, Flock],
+    state     : tuple[Flock, Inbox, Flock, Array, Array],
     turning   : Array | bool = True
-) -> tuple[tuple[Flock, Inbox, Flock], Flock]:
+) -> tuple[tuple[Flock, Inbox, Flock, Array, Array], Flock]:
     """
     Flies one flock from `state` through `count` frames from frame `first`,
     an outer `lax.scan` keeping every `frame_every`-th step of an inner
     one, each inner step hearing over the radio, moving the flock through
-    `stepped`, and then setting the first drone's turn where `turning`
+    `stepped`, and then banking the initiating flank inward where `turning`
     holds.
 
     Args:
@@ -1205,10 +1263,11 @@ def kept(
         key: The key the launch, the Brownian path, each lost packet, and
              each step of the noise slot's state derive from.
         plan: The plan the flock flies to.
-        state: The flock, what each drone heard, and the broadcasts at frame
+        state: The flock, what each drone heard, the broadcasts, the
+               initiating flank mask, and the reference heading at frame
                `first`, as `opened` returns them at frame 0.
-        turning: Whether the first drone turns, which leaves every draw as
-                 it is either way.
+        turning: Whether the initiating flank turns, which leaves every draw
+                 as it is either way.
 
     Returns:
         The state after the last frame, and the flock at each frame flown.
@@ -1221,19 +1280,24 @@ def kept(
         shape = state[0].shapes,
         tol   = plan.resolution_s
     )
-    radio = composite.radio
-    lag   = round(composite.lag_s / plan.step_s)
+    radio     = composite.radio
+    lag       = round(composite.lag_s / plan.step_s)
+    turn_step = round(plan.turn_at_s / plan.step_s)
+    ramp_s    = plan.turn_ramp_s * plan.similarity
+    turn_rad  = plan.turn_rad
+    n_init    = plan.turn_initiators
+    side      = 1.0 if plan.turn_deg >= 0 else -1.0
+    omega_z   = turn_rad / ramp_s if ramp_s > 0 else 0.0
 
     def advance(
-        state : tuple[Flock, Inbox, Flock],
+        state : tuple[Flock, Inbox, Flock, Array, Array],
         step  : Array
-    ) -> tuple[tuple[Flock, Inbox, Flock], None]:
+    ) -> tuple[tuple[Flock, Inbox, Flock, Array, Array], None]:
         """
-        Advances the flock, what each drone heard, and the broadcasts the
-        radio keeps by one step.
+        Advances the flock, what each drone heard, the broadcasts the radio
+        keeps, and the turn state by one step.
         """
-        flock, inbox, sent = state
-        t           = step * plan.step_s
+        flock, inbox, sent, initiators, reference = state
         heard, sent = radio.heard(
             flock,
             inbox,
@@ -1251,22 +1315,56 @@ def kept(
             key       = fold_in(noise_key, step),
             path      = path,
             plan      = plan,
-            t         = t
+            t         = step * plan.step_s
         )
-        turned = tree_at(
-            lambda held: held.commands,
-            moved,
-            moved.commands.at[0].set(
-                where((t >= plan.turn_at_s) & turning, plan.turned, moved.commands[0])
+        if plan.turn_deg:
+            mean_h     = unit(flock.headings.mean(0))
+            flank      = side * unit(cross(jnp.array([0.0, 0.0, 1.0]), mean_h))
+            picked     = jnp.argsort(flock.positions @ flank)[:n_init]
+            selected   = jnp.zeros(plan.drones, dtype=bool).at[picked].set(True)
+            initiators = where(step == turn_step, selected, initiators)
+            reference  = where(step == turn_step, mean_h, reference)
+            elapsed    = (step - turn_step + 1) * plan.step_s
+            progress   = (
+                jnp.clip(elapsed / ramp_s, 0.0, 1.0)
+                if ramp_s > 0 else where(step >= turn_step, 1.0, 0.0)
             )
-        ) if plan.turn_deg else moved
-        return (turned, heard, sent), None
+            yaw     = progress * turn_rad
+            ca, sa  = jnp.cos(yaw), jnp.sin(yaw)
+            desired = plan.cruise_m_s * unit(
+                jnp.array(
+                    [
+                        ca * reference[0] - sa * reference[1],
+                        sa * reference[0] + ca * reference[1],
+                        reference[2]
+                    ]
+                )
+            )
+            active  = (step >= turn_step) & turning & initiators
+            ramping = active & (elapsed <= ramp_s) if ramp_s > 0 else jnp.zeros_like(
+                active
+            )
+            turned = tree_at(
+                lambda held: (held.commands, held.spins),
+                moved,
+                (
+                    where(active[:, None], desired, moved.commands),
+                    where(
+                        ramping[:, None],
+                        jnp.array([0.0, 0.0, omega_z]),
+                        where(active[:, None], jnp.zeros(3), moved.spins)
+                    )
+                )
+            )
+        else:
+            turned = moved
+        return (turned, heard, sent, initiators, reference), None
 
     def frame(
-        state : tuple[Flock, Inbox, Flock],
+        state : tuple[Flock, Inbox, Flock, Array, Array],
         start : Array,
         /
-    ) -> tuple[tuple[Flock, Inbox, Flock], Flock]:
+    ) -> tuple[tuple[Flock, Inbox, Flock, Array, Array], Flock]:
         """
         Advances the flock through `frame_every` steps, keeping the last.
         """
@@ -1331,16 +1429,26 @@ def nearer(distances: ndarray, points: ndarray, surface: ndarray) -> ndarray:
     return distances < boundary[:, newaxis]
 
 
-def opened(composite: Composite, key: Array, plan: Plan) -> tuple[Flock, Inbox, Flock]:
+def opened(
+    composite : Composite,
+    key       : Array,
+    plan      : Plan
+) -> tuple[Flock, Inbox, Flock, Array, Array]:
     """
-    Launches one flock and opens what each drone heard and the broadcasts
-    the radio keeps, from the key `kept` flies it under.
+    Launches one flock and opens what each drone heard, the broadcasts
+    the radio keeps, and the empty turn state, from the key `kept` flies
+    it under.
     """
     launch = plan.launched(split(key, 4)[0])
-    return launch, *composite.radio.opened(
+    return (
         launch,
-        round(composite.heading.lag_s / plan.step_s),
-        plan.step_s
+        *composite.radio.opened(
+            launch,
+            round(composite.lag_s / plan.step_s),
+            plan.step_s
+        ),
+        jnp.zeros(plan.drones, dtype=bool),
+        jnp.array([1.0, 0.0, 0.0], dtype=launch.velocities.dtype)
     )
 
 
@@ -1442,28 +1550,37 @@ def ratio_on_border(cloud: ndarray, reach_m: float, spacings: ndarray) -> float:
 
 
 def response(
-    distances : ndarray,
-    plan      : Plan,
-    rotation  : ndarray
+    distances  : ndarray,
+    plan       : Plan,
+    rotation   : ndarray,
+    initiators : ndarray | None = None
 ) -> tuple[float, float]:
     """
     Fits how one flock's shells of drones respond to a turn.
 
     Args:
-        distances: Each drone's distance from the first drone as the turn
-                   began, in meters.
+        distances: Each drone's distance from the initiating flank's
+                   centroid as the turn began, in meters.
         plan: The plan the flock flew to.
         rotation: The rotation of each drone's heading away from its heading
                   in the unturned flight, from the frame before the turn
                   began, as a complex number on the unit circle, `(n_frames,
                   n_drones)`.
+        initiators: Boolean mask of the initiating drones to leave out of
+                    the shells, or `None` to leave out the single nearest
+                    drone.
 
     Returns:
         The speed of the response, in meters per second, zero where fewer than
         three shells respond at distinct times, and the farthest shell's
-        rotation at the flight's end over the turn.
+        peak rotation over the turn.
     """
-    shells = array_split(argsort(distances)[1:], 5)
+    if initiators is None:
+        order = argsort(distances)[1:]
+    else:
+        followers = flatnonzero(~initiators)
+        order     = followers[argsort(distances[followers])]
+    shells = array_split(order, 5)
     curves = abs(
         angle(
             uniform_filter1d(
@@ -1477,7 +1594,7 @@ def response(
     joined = curves >= turn / 2
     joins  = joined.any(1)
     times  = plan.frame_s * argmax(joined[joins], axis=1)
-    reach  = float(curves[-1, -plan.window :].mean() / turn)
+    reach  = float(curves[-1].max() / turn)
     if joins.sum() < 3 or times.std() == 0:
         return 0.0, reach
 
@@ -1546,6 +1663,48 @@ def stepped(
         composite.plant.held(turned.commands)
     )
     return composite.excited(held, key, sensed, plan.step_s)
+
+
+def turning_radius_cv(
+    initiators : ndarray,
+    plan       : Plan,
+    rotation   : ndarray,
+    velocities : ndarray
+) -> float:
+    """
+    Computes the coefficient of variation of per-drone turning radii `v_i
+    / omega_i` across non-initiating drones that rotate through at least a
+    quarter of the turn, `nan` where fewer than three drones turn past the
+    rate floor.
+
+    Args:
+        initiators: Boolean mask of the initiating flank drones.
+        plan: The plan the flock flew to.
+        rotation: Differential complex heading rotation from the frame
+                  before the turn began, `(n_post, n_drones)`.
+        velocities: Post-turn air velocities, `(n_post - 1, n_drones, 3)`,
+                    in meters per second.
+
+    Returns:
+        The coefficient of variation of turning radii across turning
+        followers, or `nan` where too few drones turn.
+    """
+    dtheta = abs(angle(rotation))
+    if dtheta.shape[0] < 3:
+        return nan
+
+    followers = (dtheta.max(axis=0) >= 0.25 * abs(plan.turn_rad)) & ~initiators
+    if followers.sum() < 3:
+        return nan
+
+    rates  = percentile(diff(dtheta[:, followers], axis=0) / plan.frame_s, 90, axis=0)
+    speeds = linalg.norm(velocities[:, followers, :2], axis=-1).mean(axis=0)
+    valid  = rates > 0.05 / plan.similarity
+    if valid.sum() < 3:
+        return nan
+
+    radii = speeds[valid] / rates[valid]
+    return float(radii.std() / max(radii.mean(), finfo(float).tiny))
 
 
 def uniform_in_shape(
