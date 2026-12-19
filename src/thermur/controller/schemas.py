@@ -424,13 +424,19 @@ class Radio(Module):
                 & (senders != rows)
             )
 
-        curve   = zorder(broadcast.positions)
+        curve = zorder(broadcast.positions)
+        # Tied Z-order codes still give every drone one place on the curve.
+        rank = curve.at[curve].set(
+            lax.iota(curve.dtype, drones),
+            unique_indices        = True,
+            wrap_negative_indices = False
+        )
         members = arrived(inbox.senders)
         found   = concatenate(
             [
                 where(members[..., newaxis], listed[inbox.senders], rows[..., newaxis])
                 .reshape(drones, -1),
-                curve[(curve.argsort()[:, newaxis] + arange(slots) - slots // 2).clip(
+                curve[(rank[:, newaxis] + arange(slots) - slots // 2).clip(
                     0,
                     drones - 1
                 )]
@@ -1209,14 +1215,23 @@ class Composite(Module):
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:
         """
-        Reads each slot from the settings field naming it, scaled from a
-        starling flock to the plan's launch by `Plan.similarity`.
+        Reads each slot from the settings field naming it, scaled from
+        a starling flock to the plan's launch by `Plan.similarity`, and
+        centers the roost slot's band at the launch's height where the
+        settings leave it unset.
         """
-        return cls(
+        composite = cls(
             **{
                 slot.name: getattr(settings, slot.name).scaled(settings.plan.similarity)
                 for slot in fields(cls)
             }
+        )
+        return tree_at(
+            lambda held: held.roost.height_m,
+            composite,
+            settings.plan.height_m if settings.roost.height_m is None
+            else settings.roost.height_m,
+            is_leaf = lambda leaf: leaf is None
         )
 
 

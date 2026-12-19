@@ -201,6 +201,23 @@ class Settings(
 
         return self
 
+    @model_validator(mode="after")
+    def reachable(self) -> Self:
+        """
+        Refills the launch's `plan.reach_m` from `roost` where the plan
+        holds the reach it filled from the default roost, the disk's radius
+        less the distance the cruise speed takes to turn at its bound, and
+        keeps a `reach_m` the plan was given.
+        """
+        plan  = self.plan
+        reach = self.roost.turning_m(plan.cruise_m_s)
+        if "reach_m" not in plan.model_fields_set and plan.reach_m != reach:
+            filled = plan.changed(reach_m=reach)
+            filled.model_fields_set.remove("reach_m")
+            object.__setattr__(self, "plan", filled)
+
+        return self
+
     @classmethod
     def settings_customise_sources(
         cls,

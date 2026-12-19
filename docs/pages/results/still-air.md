@@ -14,6 +14,7 @@ The table is written from `norms.toml`, and `mise render` rewrites it. The two a
 |---|---|---|---|---|---|
 | `agitation_pulses` | 2.88 pulses | ±0.19, standard error | not stated | starlings | [10.1007/s00265-018-2609-0](https://doi.org/10.1007/s00265-018-2609-0) |
 | `agitation_s` | 3.5 s | ±0.23, standard error | not stated | starlings | [10.1007/s00265-018-2609-0](https://doi.org/10.1007/s00265-018-2609-0) |
+| `anisotropy_rank` | 6.5 | ±0.9, standard error | 10 | starlings | [10.1073/pnas.0711437105](https://doi.org/10.1073/pnas.0711437105) |
 | `aspect_ratio` | 5.6 | ±1, 95% confidence interval | 10 | starlings | [10.1016/j.anbehav.2008.02.004](https://doi.org/10.1016/j.anbehav.2008.02.004) |
 | `border_density` | above 1 | none stated | 10 | starlings | [10.1016/j.anbehav.2008.02.004](https://doi.org/10.1016/j.anbehav.2008.02.004) |
 | `middle_aspect_ratio` | 2.8 | ±0.4, 95% confidence interval | 10 | starlings | [10.1016/j.anbehav.2008.02.004](https://doi.org/10.1016/j.anbehav.2008.02.004) |
@@ -62,6 +63,22 @@ Each statistic over its norm, by flock size, sets the flock beside the starlings
 | `wave_speed_m_s` | 0.16 | 0.23 | 0.50 | 1.27 | 1.70 | 2.59 |
 | `spacing_m` | 4.72 | 2.22 | 1.05 | 0.68 | 0.54 | 0.42 |
 | `border_density` | 1.06 | 1.81 | 0.59 | 0.51 | 0.45 | 0.26 |
+
+## Where the Neighbors Fly
+
+Starlings have fewer near neighbors along the direction of flight than across it[^ballerini2008a]. At each neighbor rank, $`\gamma(n)`$ measures how closely the direction with the fewest neighbors follows the motion of the flock. A value of $`1/3`$ is the average for directions with no preferred axis. In ten starling flocks the factor starts above that level. A line fitted to its decline crosses one third at rank $`6.5 \pm 0.9`$, where 0.9 is the standard error[^ballerini2008a].
+
+For each seed, *Thermur* takes the largest group at each settled frame one second apart. A drone counts at a rank only if its neighbor lies closer than the nearest face of the group's α-shape. In axes moving with the group, each counted direction contributes the outer product of its unit vector with itself. The factor is the squared projection of the direction of flight onto the eigenvector of the smallest eigenvalue of the pooled matrix. The uniform null draws the same number of points inside the same border and applies the same distance test.
+
+Each reading gives the mean and its standard error, with the number of contributing seeds in parentheses. With only one seed the standard error is unavailable. An unread rank has no contributing seeds. The first crossing interpolates between consecutive ranks where the mean falls to a third, before rounding. A missing crossing can mean that the first rank already lies at or below a third, that a rank is unread, or that the mean stays above a third. A mean above a third alone gives no test of significance against the uniform null.
+
+After `thermur fly sweep`, `mise measure <run>` writes the rank readings from that run and `mise render` updates this section.
+
+<!-- anisotropy -->
+
+This sweep did not record neighbor directions by rank. It cannot show whether the flock has the anisotropy measured in starlings.
+
+<!-- /anisotropy -->
 
 ## What the Flock Does
 
@@ -134,5 +151,7 @@ The starling studies read a correlation length growing with the flock and a spee
 [^vasarhelyi2018]: Vásárhelyi et al. 2018. "Optimized flocking of autonomous drones in confined environments." *Science Robotics* 3(20): eaat3536. <https://doi.org/10.1126/scirobotics.aat3536>
 
 [^mora2016]: Mora et al. 2016. "Local equilibrium in bird flocks." *Nature Physics* 12(12): 1153–1157. <https://doi.org/10.1038/nphys3846>
+
+[^ballerini2008a]: Ballerini et al. 2008. "Interaction ruling animal collective behavior depends on topological rather than metric distance: Evidence from a field study." *Proceedings of the National Academy of Sciences* 105(4): 1232–1237. <https://doi.org/10.1073/pnas.0711437105>
 
 [^bialek2014]: Bialek et al. 2014. "Social interactions dominate speed control in poising natural flocks near criticality." *Proceedings of the National Academy of Sciences* 111(20): 7212–7217. <https://doi.org/10.1073/pnas.1324045111>

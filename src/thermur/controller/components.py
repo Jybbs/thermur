@@ -84,6 +84,17 @@ class Anisotropic(Component):
         """
         return self.coupling_per_s * (1 + self.across * (1 - square(observation.ahead)))
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the rate by `factor`, leaving the dimensionless lateral
+        share `across` as it stands.
+        """
+        return tree_at(
+            lambda coupling: coupling.coupling_per_s,
+            self,
+            self.coupling_per_s / factor
+        )
+
 
 @documented
 class Centered(Component):
@@ -162,6 +173,17 @@ class Centroid(Component):
         Multiplies the mean offset of the neighbors by the stiffness.
         """
         return self.stiffness_per_s2 * observation.offsets.mean(0)
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the stiffness by the square of `factor`, as a flock
+        magnified by `factor` at the same speed takes.
+        """
+        return tree_at(
+            lambda centroid: centroid.stiffness_per_s2,
+            self,
+            self.stiffness_per_s2 / factor**2
+        )
 
 
 @documented
@@ -331,6 +353,18 @@ class Elastic(Component):
         """
         stretch = self.stiffness_per_s2 * (observation.distances - self.rest_m)
         return stretch @ observation.bearings
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Multiplies the rest length by `factor` and divides the stiffness
+        by its square, as a flock magnified by `factor` at the same speed
+        takes.
+        """
+        return tree_at(
+            lambda elastic: (elastic.rest_m, elastic.stiffness_per_s2),
+            self,
+            (self.rest_m * factor, self.stiffness_per_s2 / factor**2)
+        )
 
 
 @documented
@@ -518,6 +552,21 @@ class Fitted(Component):
         )
         return pull @ observation.bearings
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Multiplies the lengths by `factor` and divides the stiffness by its
+        square, leaving the dimensionless bearing share as it stands.
+        """
+        return tree_at(
+            lambda fitted: (fitted.range_m, fitted.rest_m, fitted.stiffness_per_s2),
+            self,
+            (
+                self.range_m * factor,
+                self.rest_m * factor,
+                self.stiffness_per_s2 / factor**2
+            )
+        )
+
 
 @documented
 class HardSphere(Component):
@@ -587,7 +636,8 @@ class Home(Component):
     it, which keeps the flock flat while leaving its depth to grow with its
     size, beside the turn fish take from a wall, turning the drone across
     its heading away from the rim of a disk around the roost at a rate
-    rising as its time to reach that rim falls.
+    rising as its time to reach that rim falls, to the bound once it is
+    outside the disk.
 
     The pull also opposes the drone's climb over the ground at twice the
     square root of the stiffness, which damps the height critically outside
@@ -613,11 +663,12 @@ class Home(Component):
     The disk's center east and north, in meters, by default the launch's.
     """
 
-    height_m: float = 150.0
+    height_m: float | None = None
     """
     The height of the band's middle, in meters above the ground, by default
-    that of the launch's center, which a flock of more than 1,026 drones
-    launches above.
+    that of the launch's center, which `Composite.from_settings` reads from
+    the plan and raises with the launch for a flock of more than 1,026
+    drones, a value set here holding as it is.
     """
 
     radius_m: Positive = 1000.0
@@ -645,7 +696,9 @@ class Home(Component):
         Pulls the drone along the vertical by `vertical`, and turns it
         away from the rim it would reach on its ground velocity's course
         by `turn` times its ground speed over the time to reach it, at most
-        `bound_m_s2`, and by `bound_m_s2` outside the disk.
+        `bound_m_s2`, and by `bound_m_s2` outside the disk. Where the two
+        products of the determinant agree within rounding, the course is
+        radial and the pull points straight toward the center.
         """
         ground  = (observation.velocity + observation.wind)[:2]
         outward = observation.position[:2] - asarray(self.center_m)
@@ -656,8 +709,12 @@ class Home(Component):
             self.turn * linalg.norm(ground) / maximum(reach, finfo(reach).tiny),
             inf
         )
+        across  = outward - outward @ heading * heading
+        left    = outward[0] * ground[1]
+        right   = outward[1] * ground[0]
+        radial  = abs(left - right) <= finfo(ground).eps * (abs(left) + abs(right))
         lateral = -minimum(rate, self.bound_m_s2) * unit(
-            outward - outward @ heading * heading
+            where(radial | (across @ outward <= 0), outward, across)
         )
         return concat([lateral, asarray([self.vertical(observation)])])
 
@@ -665,14 +722,18 @@ class Home(Component):
         """
         Computes the time a drone at `outward` from the disk's center takes
         to reach its rim at the ground velocity `ground`, solving for where
-        that course meets the circle of `radius_m`.
+        that course meets the circle of `radius_m` less the distance the
+        speed takes to turn at `bound_m_s2`, which holds the plant's lag
+        inside the disk, which at a speed past the disk's turning reach is
+        the center.
         """
         along   = outward @ ground
         squared = ground @ ground
+        radius  = maximum(self.turning_m(sqrt(squared)), 0.0)
         return (
             sqrt(
                 maximum(
-                    square(along) - squared * (outward @ outward - self.radius_m**2),
+                    square(along) - squared * (outward @ outward - radius**2),
                     0.0
                 )
             )
@@ -691,13 +752,23 @@ class Home(Component):
             (self.band_m * factor, self.stiffness_per_s2 / factor**2)
         )
 
+    def turning_m(self, speed_m_s: float | Array) -> float | Array:
+        """
+        Computes the radius a drone at `speed_m_s` holds inside the disk
+        through its turn, `radius_m` less twice the speed squared over
+        `bound_m_s2`, the distance the speed takes to turn at the bound.
+        """
+        return self.radius_m - 2 * speed_m_s**2 / self.bound_m_s2
+
     def vertical(self, observation: Observation) -> Array:
         """
         Pulls the drone toward the band by `stiffness_per_s2` times its
         height outside it and against its climb over the ground by twice the
         stiffness's square root.
         """
-        away = observation.position[2] - self.height_m
+        away = observation.position[2] - (
+            150.0 if self.height_m is None else self.height_m
+        )
         return (
             -self.stiffness_per_s2 * (
                 away - clip(away, -self.band_m / 2, self.band_m / 2)
@@ -737,6 +808,17 @@ class Intrinsic(Noise):
             square(self.spontaneous) + self.copying_per_s * disagreement.mean() / 3
         )
         return command, zeros_like(command)
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the copying rate by `factor` and the spontaneous amplitude
+        by its square root, keeping both variance terms on one scale.
+        """
+        return tree_at(
+            lambda intrinsic: (intrinsic.copying_per_s, intrinsic.spontaneous),
+            self,
+            (self.copying_per_s / factor, self.spontaneous / factor**0.5)
+        )
 
 
 @documented
@@ -816,12 +898,12 @@ class Marginal(Speed):
     amplitude: NonNegative = 1.0
     """
     The amplitude of the random increments of the speed, in meters per second
-    per root second, at a drone flock's scale.
+    per root second, at a starling's scale.
     """
 
     confinement_per_s: Positive = 0.2
     """
-    The strength of the potential, in reciprocal seconds, at a drone flock's
+    The strength of the potential, in reciprocal seconds, at a starling's
     scale.
     """
 
@@ -853,6 +935,18 @@ class Marginal(Speed):
         """
         return (
             self.confinement_per_s / cruise**6 * (velocity @ velocity - cruise**2) ** 4
+        )
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the speed noise amplitude by the square root of `factor`
+        and the confinement strength by `factor`, holding the speed spread
+        invariant under magnification.
+        """
+        return tree_at(
+            lambda marginal: (marginal.amplitude, marginal.confinement_per_s),
+            self,
+            (self.amplitude / factor**0.5, self.confinement_per_s / factor)
         )
 
     def stiffness(self, cruise: float, speed: float) -> Array:
@@ -904,6 +998,17 @@ class Metric(Component):
             1.0
         )
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the rate by `factor` and multiplies the metric range by it,
+        leaving the thermal onset in kelvin as it stands.
+        """
+        return tree_at(
+            lambda metric: (metric.coupling_per_s, metric.range_m),
+            self,
+            (self.coupling_per_s / factor, self.range_m * factor)
+        )
+
 
 @documented
 class Overdamped(Heading):
@@ -937,13 +1042,14 @@ class InertialSpin(Overdamped):
     The friction on the spin, which relaxes it at `friction / inertia_s`.
     """
 
-    inertia_s: Positive = 0.0112
+    inertia_s: Positive = 0.00187
     """
     The inertia of the spin, in seconds, at a starling's scale, by default
     the one carrying a turn across the launch at 30 meters per second, the
     middle of the 20 to 40 measured on turning starling flocks, `7 * 0.904 *
-    1.264**2 / 30**2`, where 1.264 meters is the launch's root-mean-square
-    distance to its seven neighbors at a starling's scale.
+    1.264**2 / (6 * 30**2)`, where 1.264 meters is the launch's
+    root-mean-square distance to its seven neighbors at a starling's scale
+    and 6 is the three-dimensional coordination factor `2d`.
     """
 
     def damping(self, observation: Observation) -> Array:
@@ -1110,6 +1216,18 @@ class Persistent(Noise):
         """
         return -observation.force / self.persistence_s
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Multiplies the persistence time by `factor` and divides the force
+        strength by it, as a flock magnified by `factor` at the same speed
+        takes.
+        """
+        return tree_at(
+            lambda persistent: (persistent.persistence_s, persistent.strength_m_s2),
+            self,
+            (self.persistence_s * factor, self.strength_m_s2 / factor)
+        )
+
 
 @documented
 class Quartic(InertialSpin):
@@ -1121,12 +1239,14 @@ class Quartic(InertialSpin):
     damped.
     """
 
-    friction: Positive = 0.6
+    friction: Positive = 0.08
     """
-    The friction on the spin, which relaxes it at `friction / inertia_s`.
+    The friction on the spin, which relaxes it at `friction / inertia_s`,
+    calibrated at the three-dimensional spin inertia so spontaneous
+    fluctuations stay overdamped while large turns propagate as solitons.
     """
 
-    quartic: NonNegative = 10.0
+    quartic: NonNegative = 35.0
     """
     The strength of the quartic term over the quadratic one, at a difference
     in velocity equal to the cruise speed.
@@ -1247,6 +1367,17 @@ class Vectorial(Noise):
         command = self.amplitude / maximum(order, self.floor)
         return command, zeros_like(command)
 
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the amplitude by the square root of `factor`, leaving the
+        dimensionless order floor as it stands.
+        """
+        return tree_at(
+            lambda vectorial: vectorial.amplitude,
+            self,
+            self.amplitude / factor**0.5
+        )
+
 
 @documented
 class Weighted(Component):
@@ -1271,6 +1402,17 @@ class Weighted(Component):
         Weights each neighbor by the decay of the rate over its distance.
         """
         return self.coupling_per_s * exp(-observation.distances / self.range_m)
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the rate by `factor` and multiplies the decay range by it,
+        as a flock magnified by `factor` at the same speed takes.
+        """
+        return tree_at(
+            lambda weighted: (weighted.coupling_per_s, weighted.range_m),
+            self,
+            (self.coupling_per_s / factor, self.range_m * factor)
+        )
 
 
 @documented

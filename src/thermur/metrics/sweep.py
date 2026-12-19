@@ -130,12 +130,21 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
 
         return concat(trials, DataArray(list(self.approaches_m_s), dims="speed_m_s"))
 
-    def flown(self, composite: Composite, plan: Plan) -> DataTree:
+    def flown(
+        self,
+        composite     : Composite,
+        plan          : Plan,
+        *,
+        follow_launch : bool = False
+    ) -> DataTree:
         """
         Flies each size through still air, first over a pilot flight whose
         heading autocorrelation and neighbor rearrangement times set the
         run's length, then over every seed with `composite`, and then with
-        its speed slot holding each drone at the cruise speed.
+        its speed slot holding each drone at the cruise speed. A caller
+        supplying a composite keeps its band height. The sweep step sets
+        `follow_launch` where the settings leave that height unset, so each
+        size's band follows its own launch.
 
         Returns:
             The still-air statistics of each size's flight under the size,
@@ -143,13 +152,19 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             the pilot's two relaxation times kept as the size's attributes.
         """
         air   = Air.still()
-        fixed = replace(composite, speed=replace(composite.speed, fixed=True))
         nodes = {}
         for size in self.sizes:
             sized = plan.changed(drones=size, seeds=self.seeds)
+            held  = composite
+            if follow_launch:
+                held = replace(
+                    composite,
+                    roost = replace(composite.roost, height_m=sized.height_m)
+                )
+            fixed = replace(held, speed=replace(held.speed, fixed=True))
             pilot = Flight.flown(
                 air,
-                composite,
+                held,
                 sized.changed(duration_s=self.pilot_s, seeds=self.pilot_seeds)
             )
             times = {
@@ -165,7 +180,7 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             )
             nodes[str(size)] = Flight.flown(
                 air,
-                composite,
+                held,
                 run
             ).still_statistics.assign_attrs(
                 drones     = size,

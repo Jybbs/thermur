@@ -8,7 +8,7 @@ trial and the rules page's charts read.
 
 from dataclasses import replace
 from math        import inf
-from numpy       import sqrt
+from numpy       import isfinite, sqrt
 from pydantic    import BaseModel, InstanceOf
 from typing      import Self
 from xarray      import DataArray, Dataset, concat
@@ -217,41 +217,69 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 "measure"
             )
         )
-        error  = scores["error"]
-        margin = sqrt(error**2 + error.sel(candidate=REFERENCE) ** 2)
-        gain   = scores["mean"] - scores["mean"].sel(candidate=REFERENCE)
+        error     = scores["error"]
+        margin    = sqrt(error**2 + error.sel(candidate=REFERENCE) ** 2)
+        mean      = scores["mean"]
+        reference = mean.sel(candidate=REFERENCE)
+        gain      = mean - reference
+        not_worse = (
+            (gain >= -margin)
+            | isfinite(mean) & ~isfinite(reference)
+            | ~isfinite(mean) & ~isfinite(reference)
+        )
         return (
-            (gain >= -margin).all("measure")
-            & (gain > margin).any("measure")
+            not_worse.all("measure")
+            & ((gain > margin) | isfinite(mean) & ~isfinite(reference)).any("measure")
             & table.candidate.isin(list(self.candidates))
         )
 
-    def flown(self, air: Air, composite: Composite, plan: Plan) -> Dataset:
+    def flown(
+        self,
+        air           : Air,
+        composite     : Composite,
+        plan          : Plan,
+        *,
+        follow_launch : bool = False
+    ) -> Dataset:
         """
         Flies every composite under every condition over one set of seeds,
         then replays one short flight of each through each composite's
         drift, which shows whether likelihood ranking and force inference
         tell the composites apart on flights whose true composite is known.
+        Where `follow_launch` is set, the band follows each condition's
+        launch height and the trial's own height for the replay.
 
         Returns:
             The statistics by candidate, condition, and seed, beside `favored`
             and the `log_likelihood` and `coefficient` of each model on each
             candidate's flight.
         """
-        composites = self.composites(composite, plan.similarity)
-        long       = plan.changed(drones=self.drones, duration_s=self.duration_s)
-        short      = long.changed(
+        def centered(item: Composite, run: Plan) -> Composite:
+            """
+            Centers the band on the launch unless its height was set.
+            """
+            if not follow_launch:
+                return item
+            return replace(item, roost=replace(item.roost, height_m=run.height_m))
+
+        long  = plan.changed(drones=self.drones, duration_s=self.duration_s)
+        short = long.changed(
             duration_s  = self.replay_s,
             frame_every = 1,
             seeds       = 1,
             settled_s   = 0.0
         )
+        runs       = [long.changed(**changes) for changes in self.conditions.values()]
+        composites = {
+            name: centered(item, short)
+            for name, item in self.composites(composite, plan.similarity).items()
+        }
         table = concat(
             [
                 concat(
                     [
-                        Flight.flown(air, item, long.changed(**changes)).statistics
-                        for changes in self.conditions.values()
+                        Flight.flown(air, centered(item, run), run).statistics
+                        for run in runs
                     ],
                     DataArray(list(self.conditions), dims="condition")
                 ).assign(
@@ -328,6 +356,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                     Measure(condition="large", goal=1.0, statistic="turn_reach"),
                     Measure(condition="small", goal=inf, statistic="turn_speed_m_s"),
                     Measure(condition="large", goal=inf, statistic="turn_speed_m_s"),
+                    Measure(condition="large", goal=0.0, statistic="equal_radius_cv"),
                     Measure(condition="spontaneous", statistic="spectral_peak_hz"),
                     Measure(
                         condition = "spontaneous",

@@ -1,0 +1,269 @@
+"""
+Pins `Sweep`, meaning the flights it holds by size beside each size's
+fixed-speed control, the run length its pilot flight sets, and the slope of
+each statistic against the size.
+"""
+
+from common.drones import short, small
+from numpy         import array, nan, ndarray
+from numpy.testing import assert_allclose
+from pytest        import MonkeyPatch, mark, raises
+from types         import SimpleNamespace
+from xarray        import DataTree, Dataset
+
+from thermur.controller.schemas import Composite, Escape
+from thermur.environment.air    import Air
+from thermur.metrics.flight     import Flight
+from thermur.metrics.schemas    import Plan
+from thermur.metrics.sweep      import CONTROL, Sweep
+from thermur.pipeline.settings  import Settings
+
+
+@mark.slow
+def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
+    """
+    Asserts that a sweep of two sizes holds each size's statistics under the
+    size, beside its control holding every drone at the cruise speed, each
+    run no longer than the settling plus `longest_s`.
+    """
+    plan  = short()
+    sweep = Sweep(
+        longest_s = 1.0,
+        pilot_s   = 2.0,
+        seeds     = 2,
+        sizes     = (9, 12)
+    )
+
+    tree = sweep.flown(Composite.from_settings(Settings(plan=plan)), plan)
+
+    assert set(tree.children) == {"12", "9"}
+    for size in sweep.sizes:
+        node = tree[str(size)]
+        assert node.attrs["drones"] == size
+        assert plan.settled_s < node.attrs["duration_s"] <= plan.settled_s + 1.0
+        assert node.sizes["seed"] == 2
+        assert_allclose(node[CONTROL]["group_speed_m_s"], plan.cruise_m_s, rtol=1e-3)
+
+
+def test_a_fire_sweep_checks_the_snapshots_left_after_cropping():
+    """
+    Asserts that keeping only the first half of a thirty-second field leaves
+    a sixteen-second launch one second short of data.
+    """
+    settings = small()
+    grid     = settings.threat.grid.model_copy(update={"snapshots": 3})
+    cropped  = settings.model_copy(
+        update = {
+            "crop"   : settings.crop.model_copy(update={"window_s": (0.0, 15.0)}),
+            "plan"   : short(duration_s=16.0),
+            "threat" : settings.threat.model_copy(update={"grid": grid})
+        }
+    )
+
+    with raises(ValueError, match="outlasts the cropped"):
+        Sweep(approaches_m_s=(1.0,)).approached(
+            Composite.from_settings(cropped),
+            cropped
+        )
+
+
+def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Asserts that each speed flies the same plan, removes the fire cues for
+    the quiet flight and just the escape for the thermal control. Each score
+    reads the fire field at its own positions over the same alarm frames,
+    and the differences keep the sign of each seed.
+    """
+    settings  = small()
+    composite = Composite.from_settings(settings)
+    fields    = []
+    windows   = []
+    calls     = []
+
+    def flown(air: Air, model: Composite, plan: Plan) -> SimpleNamespace:
+        """
+        Records the inputs and returns a different score for each arm.
+        """
+        assert plan is settings.plan
+        if type(model.escape) is Escape:
+            arm = 2
+            assert air is fields[-1]
+            assert model.thermal is composite.thermal
+        elif (air.channels[air.names.index("excess")] == 0).all():
+            arm = 1
+            assert model is composite
+        else:
+            arm = 0
+            assert model is composite
+            fields.append(air)
+            windows.append(array([len(fields)]))
+        calls.append(arm)
+
+        def scored(reference: Air, window: ndarray) -> Dataset:
+            """
+            Returns two scores differing in opposite directions.
+            """
+            assert reference is fields[-1]
+            assert window is windows[-1]
+            return Dataset({"hottest_k": ("seed", [10 + arm, 10 - arm])})
+
+        return SimpleNamespace(alarmed=windows[-1], escape_statistics=scored)
+
+    monkeypatch.setattr(Flight, "flown", flown)
+
+    table = Sweep(approaches_m_s=(1.0, 2.0)).approached(composite, settings)
+
+    assert calls == [0, 1, 2, 0, 2]
+    assert_allclose(table.speed_m_s, [1.0, 2.0])
+    assert_allclose(table.hottest_k.sel(condition="fire_quiet"), [[-1, 1]] * 2)
+    assert_allclose(table.hottest_k.sel(condition="fire_thermal"), [[-2, 2]] * 2)
+
+
+def test_a_fire_sweep_refuses_to_hold_the_last_snapshot_past_the_front():
+    """
+    Asserts that a launch lasting longer than the threat's grid cannot
+    report an approach speed over the unobserved part.
+    """
+    longer = small().model_copy(update={"plan": short(duration_s=16.0)})
+
+    with raises(ValueError, match="outlasts"):
+        Sweep().approached(Composite.from_settings(longer), longer)
+
+
+@mark.parametrize("height_m", [None, 150.0, 175.0])
+def test_each_size_centers_the_band_for_its_pilot_flight_and_control(
+    height_m    : float | None,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that every flight uses the height its flock launches at,
+    including a flock raised for clearance, unless the band is set.
+    """
+    heights = []
+
+    def flown(air: object, composite: Composite, plan: Plan) -> SimpleNamespace:
+        """
+        Records the roost's height and returns a pilot of zero relaxation.
+        """
+        heights.append((plan.drones, composite.roost.height_m))
+        return SimpleNamespace(
+            autocorrelation_s = array([0.0]),
+            rearrangement_s   = array([0.0]),
+            still_statistics  = Dataset()
+        )
+
+    monkeypatch.setattr(Flight, "flown", flown)
+    settings  = Settings(roost={"height_m": height_m})
+    sweep     = Sweep(sizes=(100, 2000, 3000))
+    composite = Composite.from_settings(settings)
+    if height_m is None:
+        sweep.flown(composite, settings.plan, follow_launch=True)
+    else:
+        sweep.flown(composite, settings.plan)
+
+    assert heights == [
+        (size, Plan(drones=size).height_m if height_m is None else height_m)
+        for size in sweep.sizes
+        for _ in range(3)
+    ]
+
+
+def test_a_pilot_reading_no_relaxation_still_flies_the_pilot_s_length(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Asserts that a size whose pilot integrates both relaxation times to zero
+    flies `pilot_s` past the settling rather than the settling alone.
+    """
+    plan = short()
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        lambda air, composite, run: SimpleNamespace(
+            autocorrelation_s = array([0.0]),
+            rearrangement_s   = array([0.0]),
+            still_statistics  = Dataset()
+        )
+    )
+
+    tree = Sweep(pilot_s=3.0, sizes=(9,)).flown(
+        Composite.from_settings(Settings(plan=plan)),
+        plan
+    )
+
+    assert tree["9"].attrs["duration_s"] == plan.settled_s + 3.0
+
+
+def test_a_run_spans_its_share_of_the_slower_relaxation_time(monkeypatch: MonkeyPatch):
+    """
+    Asserts that a size whose pilot reads an autocorrelation time of 1 s
+    and a rearrangement time of 5 s flies `spans` of the slower past the
+    settling.
+    """
+    plan = short()
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        lambda air, composite, run: SimpleNamespace(
+            autocorrelation_s = array([1.0]),
+            rearrangement_s   = array([5.0]),
+            still_statistics  = Dataset()
+        )
+    )
+
+    tree = Sweep(pilot_s=3.0, sizes=(9,), spans=2.0).flown(
+        Composite.from_settings(Settings(plan=plan)),
+        plan
+    )
+
+    assert tree["9"].attrs["duration_s"] == plan.settled_s + 10.0
+
+
+def test_a_statistic_growing_as_a_power_of_the_size_reads_that_power():
+    """
+    Asserts that a statistic growing as the square root of the size reads a
+    slope of one half with no error, leaving out a seed it was not measured
+    on, while a statistic negative on any seed reads no slope.
+    """
+    tree = DataTree.from_dict(
+        {
+            str(size): Dataset(
+                {
+                    "grown"  : ("seed", array([size**0.5, size**0.5, nan])),
+                    "signed" : ("seed", array([1.0, -1.0, 1.0]))
+                },
+                attrs = {"drones": size}
+            )
+            for size in (10, 100, 1000)
+        }
+    )
+
+    slopes = Sweep.slopes(tree)
+
+    assert list(slopes.statistic.values) == ["grown"]
+    assert_allclose(slopes.slope, [0.5])
+    assert_allclose(slopes.error, [0.0], atol=1e-12)
+
+
+def test_a_tree_reads_its_sizes_in_ascending_order_by_flight():
+    """
+    Asserts that `sized` reads a tree holding its sizes largest first in
+    ascending order, each the composite's statistics by default and the
+    control's under `CONTROL`.
+    """
+    tree = DataTree.from_dict(
+        {
+            path: Dataset({"read": ("seed", array([value]))}, attrs={"drones": size})
+            for size in (100, 10)
+            for path, value in ((str(size), size), (f"{size}/{CONTROL}", -size))
+        }
+    )
+
+    assert {size: table.read.item() for size, table in Sweep.sized(tree).items()} == {
+        10  : 10.0,
+        100 : 100.0
+    }
+    assert list(Sweep.sized(tree, CONTROL)) == [10, 100]
+    assert Sweep.sized(tree, CONTROL)[10].read.item() == -10.0
