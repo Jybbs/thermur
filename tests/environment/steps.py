@@ -111,3 +111,19 @@ def test_the_graph_lays_out_the_air_of_the_output_the_settings_choose(
     assert_allclose(air.channels, expected.channels)
     cache = graph.driver.cache
     assert cache.behaviors[cache.last_run_id]["wrf_output"] is CachingBehavior.RECOMPUTE
+
+
+def test_the_quiet_air_step_lays_out_the_air_with_no_fire(
+    clone    : Checkout,
+    settings : Settings
+):
+    """
+    Asserts that the `quiet_air` step lays out the air the output's winds
+    blow through with no excess, on the grid the `air` step lays out.
+    """
+    computed   = graphed(clone, settings).compute("air", "quiet_air")
+    air, quiet = computed["air"], computed["quiet_air"]
+
+    assert isinstance(quiet, Air)
+    assert (quiet.origin, quiet.spacing) == (air.origin, air.spacing)
+    assert (quiet.channels[quiet.names.index("excess")] == 0).all()

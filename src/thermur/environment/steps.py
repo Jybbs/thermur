@@ -1,7 +1,7 @@
 """
 Declares the fire data's Hamilton steps, meaning the WRF-SFIRE output the
 settings name, or the dataset the parametric threat builds where they name
-none, and the air a flight samples from it.
+none, and the air a flight samples from it with the fire and without.
 """
 
 from hamilton.function_modifiers import cache
@@ -16,6 +16,13 @@ def air(environment_digest: str, wrf_output: WrfOutput) -> Air:
     Lays out the output's channels on the uniform grid a flight samples.
     """
     return wrf_output.air
+
+
+def quiet_air(environment_digest: str, wrf_output: WrfOutput) -> Air:
+    """
+    Lays out the air the output's winds blow through with no fire.
+    """
+    return wrf_output.quiet
 
 
 @cache(behavior="recompute")
