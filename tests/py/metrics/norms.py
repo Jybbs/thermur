@@ -17,9 +17,19 @@ def test_the_shipped_norms_hold_each_measurement_the_still_air_page_cites():
     norms = Norms.shipped()
 
     assert set(norms.root) == {
-        "aspect_ratio", "border_density", "middle_aspect_ratio", "polarization",
-        "spacing_m", "speed_by_size", "speed_correlation_ratio", "wave_speed_m_s"
+        "anisotropy_rank", "aspect_ratio", "border_density",
+        "middle_aspect_ratio", "polarization", "spacing_m",
+        "speed_by_size", "speed_correlation_ratio", "wave_speed_m_s"
     }
+    assert norms["anisotropy_rank"] == Norm(
+        doi    = "10.1073/pnas.0711437105",
+        figure = 6.5,
+        flocks = 10,
+        kind   = Spread.ERROR,
+        spread = 0.9,
+        system = "starlings",
+        unit   = ""
+    )
     assert norms["polarization"] == Norm(
         doi    = "10.1073/pnas.1005766107",
         figure = 0.96,
