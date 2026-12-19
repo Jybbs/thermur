@@ -35,6 +35,7 @@ from numpy           import (
     full,
     gradient,
     histogram,
+    hypot,
     inf,
     interp,
     isfinite,
@@ -318,7 +319,10 @@ class Flight(Module):
         frame, under `reach_m`, by the flock's size.
         """
         return asarray(
-            [bincount(labels).max() / len(labels) for labels in self.groups],
+            [
+                bincount(labels).max() / len(labels) if len(labels) else 0.0
+                for labels in self.groups
+            ],
             dtype = float
         )
 
@@ -1438,6 +1442,9 @@ def mean_sky_visibility(
     radiative-transfer optical depth from every other drone at silhouette
     radius `radius_m` and peak optical depth `opacity_scale`.
     """
+    if len(cloud) == 0:
+        return 1.0
+
     offsets   = cloud[newaxis, :, :] - cloud[:, newaxis, :]
     distances = linalg.norm(offsets, axis=-1)
     others    = distances > 0
@@ -1448,9 +1455,10 @@ def mean_sky_visibility(
         where = others[..., newaxis]
     )
     dots = einsum("ijd,md->ijm", bearings, SKY_RAYS)
+    hyp  = hypot(distances, radius_m)
     cap  = clip(
-        1.0 - where(others, distances / sqrt(distances**2 + radius_m**2), 1.0),
-        finfo(float).tiny,
+        where(others, radius_m * radius_m / (hyp * (hyp + distances)), 1.0),
+        1e-12,
         None
     )
     tau = opacity_scale * where(

@@ -19,6 +19,7 @@ from jax.numpy import (
     exp,
     finfo,
     full,
+    hypot,
     isfinite,
     linalg,
     maximum,
@@ -1163,6 +1164,9 @@ def fibonacci_sphere(count: int = 64) -> ndarray:
     an antipodally symmetric golden-angle Fibonacci lattice, `(count, 3)`,
     so opposing rays cancel identically on an isotropic cloud.
     """
+    if count <= 0 or count % 2:
+        raise ValueError(f"count must be a positive even integer, got {count}")
+
     half  = count // 2
     index = arange(half, dtype="float64") + 0.5
     z     = 1.0 - index / half
@@ -1195,10 +1199,8 @@ def optical_depth(
     sender subtending angular radius `arctan(radius_m / distance)` with peak
     optical depth `opacity_scale`.
     """
-    cap = maximum(
-        1.0 - distances / sqrt(distances * distances + radius_m * radius_m),
-        finfo(distances).tiny
-    )
+    hyp = hypot(distances, radius_m)
+    cap = maximum(radius_m * radius_m / (hyp * (hyp + distances)), 1e-12)
     return opacity_scale * where(
         (distances > 0)[:, newaxis],
         exp(-maximum(1.0 - bearings @ rays.T, 0.0) / cap[:, newaxis]),

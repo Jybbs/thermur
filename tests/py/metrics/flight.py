@@ -1431,6 +1431,8 @@ def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
 
     assert 0.0 < tight < sparse < 1.0
     assert_allclose(scaled, tight, rtol=1e-5)
+    assert mean_sky_visibility(zeros((0, 3))) == 1.0
+    assert isfinite(mean_sky_visibility(array([[0.0, 0.0, 0.0], [1e5, 0.0, 0.0]])))
 
 
 def test_headings_fluctuating_afresh_each_frame_relax_within_one_frame():

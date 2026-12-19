@@ -7,10 +7,11 @@ the second drone's action as it stands.
 from common.drones import flock_of, still_air, viewed
 from equinox       import filter_jit, tree_at
 from jax           import Array, lax, tree, vmap
-from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, linalg, linspace, newaxis, sqrt, zeros
+from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, isfinite, linalg, linspace, newaxis, sqrt
+from jax.numpy     import zeros
 from jax.random    import key, normal, split
 from numpy.testing import assert_allclose
-from pytest        import mark, param
+from pytest        import mark, param, raises
 
 from thermur.controller.components import (
     Anisotropic,
@@ -47,6 +48,7 @@ from thermur.controller.schemas import (
     Noise,
     Observation,
     across,
+    fibonacci_sphere,
     nearest,
     unit
 )
@@ -1272,6 +1274,34 @@ def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
     it, its stiffness by its square, and its noise by its square root.
     """
     assert_allclose(tree.leaves(component.scaled(4.0)), tree.leaves(expected))
+
+
+def test_projection_stays_finite_for_far_empty_and_overlapping_senders():
+    """
+    Asserts that `Projection` returns finite accelerations for distant
+    senders where `d / radius_m` exceeds float32 cancellation thresholds,
+    for an empty sender table, and for an overlapping sender at zero offset,
+    and that `fibonacci_sphere` rejects odd or non-positive ray counts.
+    """
+    projection = Projection()
+    overlap    = projection(viewed([[0.0, 0.0, 0.0]]))
+    empty      = projection(
+        tree_at(
+            lambda seen: (seen.heard_distances, seen.heard_offsets),
+            viewed([[1.0, 0.0, 0.0]]),
+            (zeros(0), zeros((0, 3)))
+        )
+    )
+
+    assert isfinite(projection(viewed([[2000.0, 0.0, 0.0]]))).all()
+    assert isfinite(projection.scaled(34.36)(viewed([[1e5, 0.0, 0.0]]))).all()
+    assert isfinite(overlap).all()
+    assert isfinite(empty).all()
+    assert_allclose(overlap, 0.0)
+    assert_allclose(empty, 0.0)
+    for bad in (0, -4, 63):
+        with raises(ValueError):
+            fibonacci_sphere(bad)
 
 
 def test_projection_steers_toward_silhouette_edges_and_regulates_opacity():

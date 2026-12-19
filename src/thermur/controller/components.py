@@ -1057,9 +1057,13 @@ class Projection(Component):
             Evaluates mean sky visibility for a virtual displacement
             `shift`.
             """
-            offsets   = where(heard[:, None], observation.heard_offsets - shift, 0.0)
-            distances = linalg.norm(offsets, axis=-1)
-            bearings  = offsets / maximum(distances, finfo(distances).tiny)[:, None]
+            safe      = where(heard[:, None], observation.heard_offsets - shift, 1.0)
+            distances = where(heard, linalg.norm(safe, axis=-1), 0.0)
+            bearings  = where(
+                heard[:, None],
+                safe / maximum(distances, finfo(distances).tiny)[:, None],
+                0.0
+            )
             return exp(
                 -optical_depth(
                     bearings      = bearings,
