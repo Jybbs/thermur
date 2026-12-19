@@ -404,10 +404,10 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     @model_validator(mode="after")
     def spanned(self) -> Self:
         """
-        Holds one turning window past the settling, and the first drone's
-        turn where the plan sets one, inside the flight, so every statistic
-        reads at least one frame, and that turn after the first kept frame,
-        which the turn's response reads its headings against.
+        Holds one turning window past the settling, and the initiating
+        flank's turn where the plan sets one, inside the flight, so every
+        statistic reads at least one frame, and that turn after the first
+        kept frame, which the turn's response reads its headings against.
 
         Raises:
             ValueError: Where `settled_s` plus `turning_window_s`, or

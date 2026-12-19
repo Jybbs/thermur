@@ -714,8 +714,9 @@ class Flight(Module):
         Flies one flock per seed under `vmap`, compiling once for the batch,
         with each launch and each Brownian path deriving from `plan.seed`,
         and under a plan setting a turn, each flock again in the same batch
-        with the first drone left unturned. The flight runs in chunks of
-        `plan.framed(CHUNK_S)` frames, printing the frames flown after each.
+        with the initiating flank left unturned. The flight runs in chunks
+        of `plan.framed(CHUNK_S)` frames, printing the frames flown after
+        each.
         """
         keys    = split(seeded(plan.seed), plan.seeds)
         turning = array([True, False]) if plan.turn_deg else array([True])
