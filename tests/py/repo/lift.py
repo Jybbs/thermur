@@ -337,15 +337,13 @@ def test_builds_reads_each_build_pin_against_every_build_pin_unpinned(
     resolved = checkout.root.parent / "resolved.py"
     tree     = {
         "resolution": {
-            "h": package(
+            "h" : package(
                 name     = "hatchling",
                 uploaded = "2026-09-20T00:00:00Z",
                 version  = pins["hatchling"]
             ),
-
-            "p": package("pluggy", uploaded="2026-10-15T00:00:00Z", version="9.9.9"),
-
-            "s": package(
+            "p" : package("pluggy", uploaded="2026-10-15T00:00:00Z", version="9.9.9"),
+            "s" : package(
                 name     = "setuptools",
                 uploaded = "2026-10-16T00:00:00Z",
                 version  = "99.0.0"
@@ -590,9 +588,9 @@ def test_mise_and_bun_hold_their_resolves_to_the_window(checkout: Checkout):
     assert from_toml(checkout.read(CONFIG))["settings"]["minimum_release_age"] == (
         f"{window.days}d"
     )
-    assert from_toml(checkout.read(checkout.package.folder / "bunfig.toml"))["install"]["minimumReleaseAge"] == int(
-        window.total_seconds()
-    )
+    assert from_toml(checkout.read(checkout.package.folder / "bunfig.toml"))[
+        "install"
+    ]["minimumReleaseAge"] == int(window.total_seconds())
 
 
 def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
@@ -615,9 +613,12 @@ def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
         dumps(
             {
                 **kit,
-                "dependencies"    : {**kit["dependencies"], "@zag-js/select": "^1.0.0"},
-                "devDependencies" : {"vue": vue},
-                "peerDependencies": {"vue": f"{vue} || ^4.0.0"}
+                "dependencies"     : {
+                    **kit["dependencies"],
+                    "@zag-js/select": "^1.0.0"
+                },
+                "devDependencies"  : {"vue": vue},
+                "peerDependencies" : {"vue": f"{vue} || ^4.0.0"}
             },
             indent = 4
         ),

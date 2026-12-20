@@ -20,12 +20,11 @@ def test_a_crossing_reads_the_means_before_rounding():
     """
     data = Dataset(
         {
-            "neighbor_anisotropy": (
+            "neighbor_anisotropy" : (
                 ("seed", "rank"),
                 array([[0.5, 0.33334, 0.6, 0.2]] * 2)
             ),
-
-            "uniform_anisotropy": (
+            "uniform_anisotropy"  : (
                 ("seed", "rank"),
                 array([[0.7, 0.5, 0.4, 0.33334]] * 2)
             )
@@ -90,19 +89,16 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
         {
             path: Dataset(
                 {
-                    "group_speed_m_s": ("seed", array([size, size + 1.0])),
-
-                    "neighbor_anisotropy": (
+                    "group_speed_m_s"     : ("seed", array([size, size + 1.0])),
+                    "neighbor_anisotropy" : (
                         ("seed", "rank"),
                         array([[0.5, 0.4, 0.2]] * 2)
                     ),
-
-                    "uniform_anisotropy": (
+                    "uniform_anisotropy"  : (
                         ("seed", "rank"),
                         array([[0.3, 0.3, 0.3]] * 2)
                     ),
-
-                    "wave_speed_m_s": ("seed", array([nan, nan]))
+                    "wave_speed_m_s"      : ("seed", array([nan, nan]))
                 },
                 coords = {"rank": [1, 2, 3]},
                 attrs  = {
@@ -132,15 +128,14 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
     }
     assert summary["statistics"]["wave_speed_m_s"][CONTROL][0]["mean"] is None
     assert summary["anisotropy"]["flocking"]["100"] == {
-        "neighbor": {
+        "neighbor" : {
             "above" : True,
             "error" : [0.0] * 3,
             "rank"  : 2.3333,
             "seeds" : [2] * 3,
             "mean"  : [0.5, 0.4, 0.2]
         },
-
-        "uniform": {
+        "uniform"  : {
             "above" : False,
             "error" : [0.0] * 3,
             "mean"  : [0.3] * 3,
@@ -176,7 +171,10 @@ def test_the_trials_read_by_slot_rule_and_condition(tmp_path: Path):
         "coupling" : {"other", REFERENCE},
         "heading"  : {"other", REFERENCE}
     }
-    assert trials["coupling"]["other"]["sparse"] == {"error": 0.0, "mean": 0.2}
+    assert trials["coupling"]["other"]["sparse"] == {
+        "error" : 0.0,
+        "mean"  : 0.2
+    }
     assert trials["heading"][REFERENCE] == {
         "large" : {"error": 0.0707, "mean": 0.6},
         "small" : {"error": 0.0, "mean": 0.4}

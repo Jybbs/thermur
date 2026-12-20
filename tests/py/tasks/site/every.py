@@ -111,10 +111,9 @@ def test_the_lint_runs_oxlint_from_the_root_over_the_site_and_its_suites(
         monkeypatch.setenv("GITHUB_ACTIONS", actions)
 
     assert run_site(site.parent, pytestconfig, "lint").stdout.splitlines() == [
-        "oxlint", "--config", "docs/.vitepress/config/.oxlintrc.json",
-        "--format", format, "--marker",
-        "docs/.vitepress", "docs/kit",
-        "tests/kit", "tests/site"
+        "oxlint", "--config", "docs/.vitepress/config/.oxlintrc.json", "--format",
+        format, "--marker", "docs/.vitepress",
+        "docs/kit", "tests/kit", "tests/site"
     ]
 
 
@@ -132,12 +131,9 @@ def test_a_bun_command_runs_no_install_script_and_caches_under_the_clone(
         monkeypatch.delenv(name, raising=False)
     printed = run(
         [
-            "mise",
-            "x",
-            "--",
-            "sh",
-            "-c",
-            'printf "%s\\n" "$NPM_CONFIG_IGNORE_SCRIPTS" "$BUN_INSTALL_CACHE_DIR"'
+            "mise", "x",
+            "--", "sh",
+            "-c", 'printf "%s\\n" "$NPM_CONFIG_IGNORE_SCRIPTS" "$BUN_INSTALL_CACHE_DIR"'
         ],
         capture_output = True,
         check          = True,

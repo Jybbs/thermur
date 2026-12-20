@@ -34,12 +34,12 @@ type Count           = Annotated[int, Field(ge=1)]
 type NonNegative     = Annotated[float, Field(ge=0)]
 type Positive        = Annotated[float, Field(gt=0)]
 type Range           = tuple[float, float]
+type Span            = Range | None
 BASE_K               = 300.0
 DRY_AIR_J_KG_K       = 287.0
 GRAVITY_M_S2         = 9.81
 HEAT_CAPACITY_J_KG_K = 1004.5
 REFERENCE_PA         = 100000.0
-type Span            = Range | None
 
 
 class Crop(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):

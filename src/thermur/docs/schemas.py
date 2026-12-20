@@ -221,9 +221,9 @@ class Preprint(Study):
     @property
     def venue(self) -> str:
         """
-        Names the study by its identifier and category in the form an arXiv
-        abstract page gives under `Cite as`, such as `arXiv:2111.05803
-        [cs.LG]`.
+        Names the study by its identifier and category in the
+        form an arXiv abstract page gives under `Cite as`, such as
+        `arXiv:2111.05803 [cs.LG]`.
         """
         return f"{self.archiveprefix}:{self.eprint} [{self.primaryclass}]"
 

@@ -663,16 +663,16 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
             ],
             8
         )
-    cloud = default_rng(plan.seed)
-    points = around(cloud.normal(center, 25.0, (340, 3)), 4)
-    points[2] = points[1]
-    crossing = around(cloud.normal(center, 25.0, (120, 3)), 4)
-    crossing[2] = crossing[1]
-    velocities = cloud.normal(0.0, 1.5, (120, 3))
+    cloud             = default_rng(plan.seed)
+    points            = around(cloud.normal(center, 25.0, (340, 3)), 4)
+    points[2]         = points[1]
+    crossing          = around(cloud.normal(center, 25.0, (120, 3)), 4)
+    crossing[2]       = crossing[1]
+    velocities        = cloud.normal(0.0, 1.5, (120, 3))
     velocities[:, 0] += plan.cruise_m_s * (-1.0) ** arange(120)
-    velocities = around(velocities, 4)
-    velocities[2] = velocities[1]
-    crossed = relayed(
+    velocities        = around(velocities, 4)
+    velocities[2]     = velocities[1]
+    crossed           = relayed(
         flock = tree.map(
             lambda leaf: jnp.asarray(leaf, dtype="float32"),
             Flock(
@@ -807,10 +807,10 @@ def posed(
             spins     = cross(
                 commands / linalg.norm(commands, axis=-1, keepdims=True),
                 launch.velocities / linalg.norm(
-                launch.velocities,
-                axis     = -1,
-                keepdims = True
-            )
+                    launch.velocities,
+                    axis     = -1,
+                    keepdims = True
+                )
             ),
             velocities = launch.velocities
         )

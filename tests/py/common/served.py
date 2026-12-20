@@ -120,7 +120,7 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                         )
                     )
                 ]
-                fault = served.faults.pop(0) if served.faults else None
+                fault          = served.faults.pop(0) if served.faults else None
                 self.answered += 1
                 if fault == "unavailable":
                     self.send_error(503)
@@ -222,7 +222,7 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 answered over it from none, before the handler reads from
                 it.
                 """
-                self.answered = 0
+                self.answered  = 0
                 served.opened += 1
                 super().setup()
 

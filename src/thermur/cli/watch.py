@@ -73,8 +73,8 @@ def flown(drones: int, graph: Graph) -> bytes:
     centimeter.
 
     Args:
-        drones : The flock's size.
-        graph  : The graph whose settings the flight starts from.
+        drones: The flock's size.
+        graph: The graph whose settings the flight starts from.
 
     Returns:
         The flight as JSON.

@@ -378,15 +378,15 @@ class Excitable(Escape):
     Greenberg-Hastings medium do, with the alertness of a starling escape
     model built from a stimulus only the fire produces.
 
-    The alertness relaxes toward `exp(-sqrt(d / alarm_m))`, `d` being
-    the drone's distance to the burning front, the falloff `exp(-sqrt(d)
-    / sigma)` of the starling model with `sigma` the square root of
-    `alarm_m`, air holding no front reading as no stimulus, and the drone
-    is alarmed while its alertness holds at or above `exp(-1)`. A resting
-    or alarmed drone fires as its firing neighbors set it off, each firing
-    neighbor it hears with the chance `branching` over the neighbor count
-    within one firing, the branching ratio of an excitable network, and
-    an alarmed drone also fires on its own at its alertness over `firing_s
+    The alertness relaxes toward `exp(-sqrt(d / alarm_m))`, `d` being the
+    drone's distance to the burning front, the falloff `exp(-sqrt(d) /
+    sigma)` of the starling model with `sigma` the square root of `alarm_m`,
+    air holding no front reading as no stimulus, and the drone is alarmed
+    while its alertness holds at or above `exp(-1)`. A resting or alarmed
+    drone fires as its firing neighbors set it off, each firing neighbor
+    it hears with the chance `branching` over the neighbor count within
+    one firing, the branching ratio of an excitable network, and an alarmed
+    drone also fires on its own at its alertness over `firing_s
     + refractory_s`, only while the stimulus stands above the alertness
     it held a step before, which lags the stimulus by `relaxation_s`, so
     only a drone whose reading rises along its own path fires unprompted.
@@ -1057,9 +1057,8 @@ class InertialSpin(Overdamped):
         `friction` of one as `inertia_s` falls to zero.
 
         Args:
-            increment   : The increment of the command, in meters per
-                          second.
-            observation : What the drone senses.
+            increment: The increment of the command, in meters per second.
+            observation: What the drone senses.
 
         Returns:
             The increment of the drone's command, in meters per second, and
@@ -1092,9 +1091,9 @@ class InertialSpin(Overdamped):
         toward the torque of the pull.
 
         Args:
-            force       : The other slots' acceleration on the drone, in
-                          meters per second squared.
-            observation : What the drone senses, its weights set.
+            force: The other slots' acceleration on the drone, in meters per
+                   second squared.
+            observation: What the drone senses, its weights set.
 
         Returns:
             The rate of the drone's command, in meters per second squared,

@@ -228,13 +228,22 @@ def test_a_grid_places_each_point_from_its_spacings():
         spacing_m  = 2.0
     )
 
-    assert (grid.centers.dims, grid.centers.values.tolist()) == (("west_east",), [1.0, 3.0, 5.0])
+    assert (
+        grid.centers.dims,
+        grid.centers.values.tolist()
+    ) == (("west_east",), [1.0, 3.0, 5.0])
     assert (grid.depths.dims, grid.depths.values.tolist()) == (
         ("bottom_top_stag",),
         [0.0, 4.0, 8.0]
     )
-    assert (grid.heights.dims, grid.heights.values.tolist()) == (("bottom_top",), [2.0, 6.0])
-    assert (grid.seconds.dims, grid.seconds.values.tolist()) == (("Time",), [0.0, 10.0, 20.0])
+    assert (
+        grid.heights.dims,
+        grid.heights.values.tolist()
+    ) == (("bottom_top",), [2.0, 6.0])
+    assert (
+        grid.seconds.dims,
+        grid.seconds.values.tolist()
+    ) == (("Time",), [0.0, 10.0, 20.0])
     assert (grid.length_m, grid.span_s) == (6.0, 20.0)
     assert grid.extent_m == (6.0, 10.0, 8.0)
 

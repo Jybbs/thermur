@@ -126,13 +126,13 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
             short at the end of the file.
 
         Raises:
-            HTTPException : Where every one of `attempts` fails, the last on
-                            its answer, such as a status other than 200 or
-                            206 or a body cut short.
-            OSError       : Where every one of `attempts` fails, the last on
-                            its connection or on a stalled read.
-            ValueError    : Where the server answers with the whole file, or
-                            sends no part holding one of the ranges.
+            HTTPException: Where every one of `attempts` fails, the last on
+                           its answer, such as a status other than 200 or
+                           206 or a body cut short.
+            OSError: Where every one of `attempts` fails, the last on its
+                     connection or on a stalled read.
+            ValueError: Where the server answers with the whole file, or
+                        sends no part holding one of the ranges.
         """
         address = urlsplit(self.url)
         try:
@@ -140,10 +140,7 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         except Empty:
             connection = (
                 HTTPSConnection if address.scheme == "https" else HTTPConnection
-            )(
-                address.netloc,
-                timeout = self.timeout_s
-            )
+            )(address.netloc, timeout=self.timeout_s)
 
         ranges = ",".join(
             f"{offset}-{offset + length - 1}" for offset, length in pieces
@@ -352,9 +349,9 @@ class Layout(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
                 for run in runs
             ]
         )
-        return frombuffer(data, self.dtype).reshape(starts.size, kept.size)[:, inverse].reshape(
-            starts.shape + picked.shape
-        ).astype(self.native)
+        return frombuffer(data, self.dtype).reshape(starts.size, kept.size)[
+            :, inverse
+        ].reshape(starts.shape + picked.shape).astype(self.native)
 
 
 class Header(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -571,9 +568,9 @@ class RemoteFile(RawIOBase):
         Returns:
             The count of bytes read.
         """
-        data = self.remote.fetch([(self.position, len(buffer))])
+        data                = self.remote.fetch([(self.position, len(buffer))])
         buffer[: len(data)] = data
-        self.position += len(data)
+        self.position      += len(data)
         return len(data)
 
 

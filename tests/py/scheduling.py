@@ -237,10 +237,9 @@ def test_slow_items_run_first_in_descending_weight_order_while_fast_items_stay_r
             line.split("::")[-1]
             for line in nested(
                 [
-                    executable, "-m", "pytest",
-                    "--collect-only", "-q", "--numprocesses=0",
-                    "-p", "no:cacheprovider",
-                    "-p", "common.scheduling",
+                    executable, "-m", "pytest", "--collect-only",
+                    "-q", "--numprocesses=0", "-p",
+                    "no:cacheprovider", "-p", "common.scheduling",
                     f"--randomly-seed={seed}",
                     tmp_path
                 ],

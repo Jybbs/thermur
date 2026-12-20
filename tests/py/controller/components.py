@@ -690,8 +690,8 @@ def test_an_alarmed_drone_fires_on_its_own_at_its_alertness_over_its_cycle(
 ):
     """
     Asserts that a drone alarmed at the front with a rising stimulus,
-    hearing no firing neighbor, fires on its own within a step of
-    `step_s` with the chance `1 - exp(-alertness * step_s / (firing_s
+    hearing no firing neighbor, fires on its own within a step of `step_s`
+    with the chance `1 - exp(-alertness * step_s / (firing_s
     + refractory_s))`.
     """
     assert_allclose(

@@ -90,4 +90,7 @@ def test_the_scan_fails_before_auditing_on_an_entry_it_cannot_set_aside(
 
     result = run_lock(lock_copy, "scan")
 
-    assert (result.returncode, result.stderr.strip(), bun.commands) == (1, reported, [])
+    assert (result.returncode, result.stderr.strip(), bun.commands) == (
+        1, reported,
+        []
+    )

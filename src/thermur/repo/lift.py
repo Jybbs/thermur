@@ -168,10 +168,9 @@ class Lift(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         moves, and relocks every other lockfile through `lock:sync`.
 
         Raises:
-            CalledProcessError : Where a command the write runs exits
-                                 nonzero.
-            ValueError         : Where a file names no release an edit
-                                 lifts.
+            CalledProcessError: Where a command the write runs exits
+                                nonzero.
+            ValueError: Where a file names no release an edit lifts.
         """
         lifted = self.lifted(held)
         for lag in lifted:
@@ -361,14 +360,14 @@ class Actions(Manager):
                 ),
                 edits = tuple(
                     Edit(
-                    ahead   = f"{escape(action)}@",
-                    current = commit,
-                    file    = path,
-                    newest  = tags[release["tagName"]]
-                )
+                        ahead   = f"{escape(action)}@",
+                        current = commit,
+                        file    = path,
+                        newest  = tags[release["tagName"]]
+                    )
                     for path in dict.fromkeys(
-                    path for path, step in steps if step.pin == (action, commit)
-                )
+                        path for path, step in steps if step.pin == (action, commit)
+                    )
                 ),
                 newest    = release["tagName"],
                 pin       = action,

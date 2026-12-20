@@ -401,15 +401,15 @@ class Radio(Module):
         holds, ranked by the positions it heard.
 
         Args:
-            broadcast : The broadcast each drone sent `delay_s` earlier.
-            earlier   : The flock `Composite.lag_s` before `broadcast`.
-            flock     : The state each drone now holds.
-            inbox     : What each drone heard by the step before.
-            key       : The key each packet's loss derives from.
-            listed    : The senders each drone's table held as it sent
-                        `broadcast`, `(n_drones, n_slots)`.
-            step      : The number of steps since launch.
-            step_s    : The step of the integrator, in seconds.
+            broadcast: The broadcast each drone sent `delay_s` earlier.
+            earlier: The flock `Composite.lag_s` before `broadcast`.
+            flock: The state each drone now holds.
+            inbox: What each drone heard by the step before.
+            key: The key each packet's loss derives from.
+            listed: The senders each drone's table held as it sent
+                    `broadcast`, `(n_drones, n_slots)`.
+            step: The number of steps since launch.
+            step_s: The step of the integrator, in seconds.
 
         Returns:
             What each drone heard by `step`.
@@ -484,9 +484,8 @@ class Radio(Module):
 
         return tree_at(
             lambda table: (
-                table.alarms, table.delayed, table.forces,
-                table.heard, table.positions, table.received,
-                table.senders, table.spins, table.velocities
+                table.alarms, table.delayed, table.forces, table.heard, table.positions,
+                table.received, table.senders, table.spins, table.velocities
             ),
             inbox,
             (
@@ -543,15 +542,15 @@ class Radio(Module):
         from it.
 
         Args:
-            flock  : The state each drone broadcasts.
-            inbox  : What each drone heard by the step before.
-            key    : The key each packet's loss derives from.
-            lag    : The number of steps `Composite.lag_s` spans.
-            sent   : The flock at each of the last steps the radio keeps,
-                     each array laid out as `(n_kept, n_drones, 3)`, the
-                     step `s` under the index `s % n_kept`.
-            step   : The number of steps since launch.
-            step_s : The step of the integrator, in seconds.
+            flock: The state each drone broadcasts.
+            inbox: What each drone heard by the step before.
+            key: The key each packet's loss derives from.
+            lag: The number of steps `Composite.lag_s` spans.
+            sent: The flock at each of the last steps the radio keeps, each
+                  array laid out as `(n_kept, n_drones, 3)`, the step `s`
+                  under the index `s % n_kept`.
+            step: The number of steps since launch.
+            step_s: The step of the integrator, in seconds.
 
         Returns:
             What each drone heard by `step`, and the broadcasts kept with
@@ -788,13 +787,13 @@ class Observation(Module):
         mean over the neighbors.
 
         Args:
-            air    : The channels each drone reads at its position.
-            count  : The number of neighbors each drone senses.
-            cruise : The speed each drone cruises at, in meters per second.
-            flock  : The state each drone senses.
-            inbox  : The states each drone last heard of each sender its
-                     table holds.
-            t      : The time, in seconds since the flight started.
+            air: The channels each drone reads at its position.
+            count: The number of neighbors each drone senses.
+            cruise: The speed each drone cruises at, in meters per second.
+            flock: The state each drone senses.
+            inbox: The states each drone last heard of each sender its table
+                   holds.
+            t: The time, in seconds since the flight started.
 
         Returns:
             The observation of the flock, one row per drone.
@@ -891,9 +890,9 @@ class Escape(Component):
         updates.
 
         Args:
-            draws       : Two numbers drawn uniformly between zero and one.
-            observation : What the drone senses at the step's start.
-            step_s      : The step of the integrator, in seconds.
+            draws: Two numbers drawn uniformly between zero and one.
+            observation: What the drone senses at the step's start.
+            step_s: The step of the integrator, in seconds.
         """
         return observation.alarm
 
@@ -916,9 +915,9 @@ class Heading(Component):
         the command whole, leaving the spin unchanged.
 
         Args:
-            increment   : The increment of the command across it, in meters
-                          per second.
-            observation : What the drone senses.
+            increment: The increment of the command across it, in meters
+                       per second.
+            observation: What the drone senses.
 
         Returns:
             The increment of the drone's command, in meters per second, and
@@ -933,9 +932,9 @@ class Heading(Component):
         `force` alone, holding the spin at zero.
 
         Args:
-            force       : The other slots' acceleration on the drone, in
-                          meters per second squared.
-            observation : What the drone senses, its weights set.
+            force: The other slots' acceleration on the drone, in meters per
+                   second squared.
+            observation: What the drone senses, its weights set.
 
         Returns:
             The rate of the drone's command, in meters per second squared,
@@ -986,13 +985,13 @@ class Noise(Component):
         leaving it as it stands for a slot whose state no step updates.
 
         Args:
-            delay_s     : The age of a broadcast as it arrives, in seconds.
-            draw        : A number drawn uniformly between zero and one.
-            observation : What the drone senses at the step's start, holding
-                          the state the step leaves it.
-            step_s      : The step of the integrator, in seconds.
-            turn        : The roost's acceleration on the drone, in meters
-                          per second squared.
+            delay_s: The age of a broadcast as it arrives, in seconds.
+            draw: A number drawn uniformly between zero and one.
+            observation: What the drone senses at the step's start, holding
+                         the state the step leaves it.
+            step_s: The step of the integrator, in seconds.
+            turn: The roost's acceleration on the drone, in meters per
+                  second squared.
         """
         return observation.force
 
@@ -1333,9 +1332,9 @@ def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarr
     lower index first among equals.
 
     Args:
-        points  : The positions, `(..., n_drones, 3)`.
-        range_m : The cell width and the greatest distance, in meters.
-        slots   : The number of senders per drone.
+        points: The positions, `(..., n_drones, 3)`.
+        range_m: The cell width and the greatest distance, in meters.
+        slots: The number of senders per drone.
 
     Returns:
         The index of each rank, the drone's own where none fills it, and
@@ -1349,25 +1348,25 @@ def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarr
     found  = repeat(found[newaxis], len(batch), 0)
     steps  = array(list(product((-1, 0, 1), repeat=3)))
     for at, cloud in enumerate(batch):
-        cells = floor(cloud / range_m).astype("int64")
+        cells  = floor(cloud / range_m).astype("int64")
         cells -= cells.min(0) - 1
-        shape = cells.max(0) + 2
-        keys = ravel_multi_index(tuple(cells.T), shape)
-        order = argsort(keys, kind="stable")
+        shape  = cells.max(0) + 2
+        keys   = ravel_multi_index(tuple(cells.T), shape)
+        order  = argsort(keys, kind="stable")
         beside = ravel_multi_index(tuple((cells[:, newaxis] + steps).T), shape).T
-        first = searchsorted(keys[order], beside, "left")
-        sizes = searchsorted(keys[order], beside, "right") - first
-        flat = sizes.ravel()
+        first  = searchsorted(keys[order], beside, "left")
+        sizes  = searchsorted(keys[order], beside, "right") - first
+        flat   = sizes.ravel()
         offset = arange(flat.sum()) - repeat(cumsum(flat) - flat, flat)
         sender = order[repeat(first.ravel(), flat) + offset]
-        taker = repeat(arange(drones), sizes.sum(1))
-        apart = norm(cloud[taker] - cloud[sender], axis=1)
+        taker  = repeat(arange(drones), sizes.sum(1))
+        apart  = norm(cloud[taker] - cloud[sender], axis=1)
         within = (apart <= range_m) & (taker != sender)
         taker, sender, apart = taker[within], sender[within], apart[within]
-        ranked = lexsort((sender, apart, taker))
-        taker, sender = taker[ranked], sender[ranked]
-        rank = arange(len(taker)) - searchsorted(taker, taker, "left")
-        fits = rank < slots
+        ranked               = lexsort((sender, apart, taker))
+        taker, sender        = taker[ranked], sender[ranked]
+        rank                 = arange(len(taker)) - searchsorted(taker, taker, "left")
+        fits                 = rank < slots
         found[at, taker[fits], rank[fits]] = sender[fits]
         heard[at, taker[fits], rank[fits]] = True
     shaped = (*clouds.shape[:-2], drones, slots)
@@ -1394,8 +1393,8 @@ def nearest(count: int, points: Array) -> ndarray:
     which `KDTree.query` may order ahead of it.
 
     Args:
-        count  : The number of neighbors per drone.
-        points : The positions, `(..., n_drones, 3)`.
+        count: The number of neighbors per drone.
+        points: The positions, `(..., n_drones, 3)`.
 
     Returns:
         The indices of each drone's neighbors in the order of their distance,

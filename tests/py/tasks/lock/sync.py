@@ -71,10 +71,9 @@ def test_the_sync_leaves_a_release_newer_than_the_window_out_of_uv_lock(
     (lock_copy / "pyproject.toml").write_text(
         "\n".join(
             [
-                "[project]", 'dependencies = ["aged"]',
-                'name = "probe"', 'requires-python = ">=3.15"',
-                'version = "0"', "",
-                "[tool.uv]",
+                "[project]", 'dependencies = ["aged"]', 'name = "probe"',
+                'requires-python = ">=3.15"', 'version = "0"',
+                "", "[tool.uv]",
                 f'exclude-newer = "{declared}"',
                 "offline = false\n"
             ]

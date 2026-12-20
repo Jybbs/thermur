@@ -684,10 +684,9 @@ class Flight(Module):
             self.ranked | {
                 name: ("seed", getattr(self, name))
                 for name in (
-                    "aspect_ratio", "autocorrelation_s", "border_density",
-                    "connected", "group_speed_m_s", "middle_aspect_ratio",
-                    "polarization", "rearrangement_s",
-                    "spacing_m", "wave_speed_m_s"
+                    "aspect_ratio", "autocorrelation_s", "border_density", "connected",
+                    "group_speed_m_s", "middle_aspect_ratio", "polarization",
+                    "rearrangement_s", "spacing_m", "wave_speed_m_s"
                 )
             }
         ).assign_coords(rank=arange(1, self.plan.neighbors + 1))
@@ -1164,13 +1163,13 @@ def clearance(points: ndarray, triangles: ndarray) -> ndarray:
     Reads the distance from each point to its triangle, perpendicular over
     the face and to the nearest segment elsewhere.
     """
-    edges = triangles[:, [1, 2, 0]] - triangles
+    edges   = triangles[:, [1, 2, 0]] - triangles
     offsets = points[:, newaxis] - triangles
-    normal = linalg.cross(edges[:, 0], edges[:, 1])
+    normal  = linalg.cross(edges[:, 0], edges[:, 1])
     normal /= maximum(linalg.norm(normal, axis=-1, keepdims=True), finfo(float).tiny)
-    over = (einsum("ijk,ik->ij", linalg.cross(edges, offsets), normal) >= 0).all(1)
+    over    = (einsum("ijk,ik->ij", linalg.cross(edges, offsets), normal) >= 0).all(1)
     lengths = einsum("ijk,ijk->ij", edges, edges)
-    along = clip(einsum("ijk,ijk->ij", edges, offsets) / lengths, 0, 1)
+    along   = clip(einsum("ijk,ijk->ij", edges, offsets) / lengths, 0, 1)
     nearest_edge = linalg.norm(offsets - along[..., newaxis] * edges, axis=-1).min(1)
     return np_where(over, abs(einsum("ij,ij->i", offsets[:, 0], normal)), nearest_edge)
 
@@ -1187,9 +1186,9 @@ def correlated(
     the bin holds and by the fluctuations' variance.
 
     Args:
-        cloud  : The drones' positions, in meters.
-        shares : The edges of the bins, as shares of the flock's extent.
-        speeds : The drones' speeds through the air, in meters per second.
+        cloud: The drones' positions, in meters.
+        shares: The edges of the bins, as shares of the flock's extent.
+        speeds: The drones' speeds through the air, in meters per second.
 
     Returns:
         The correlation in each bin, `nan` for a bin holding no pair, the
@@ -1251,14 +1250,13 @@ def crossed(
     times of the first half of the ranks of the drones the shape reaches.
 
     Args:
-        clouds     : The drones' positions at each frame, in meters,
-                     `(n_frames, n_drones, 3)`.
-        frame_s    : The time between two frames, in seconds.
-        reach_m    : The scale of the α-shape the density is read inside.
-        velocities : The drones' velocities through the air at each frame,
-                     in meters per second.
-        window     : The frames the rotation of the mean heading is read
-                     over.
+        clouds: The drones' positions at each frame, in meters, `(n_frames,
+                n_drones, 3)`.
+        frame_s: The time between two frames, in seconds.
+        reach_m: The scale of the α-shape the density is read inside.
+        velocities: The drones' velocities through the air at each frame, in
+                    meters per second.
+        window: The frames the rotation of the mean heading is read over.
 
     Returns:
         The speed of the turn, in meters per second, `nan` where the shape
@@ -1408,18 +1406,18 @@ def kept(
     holds.
 
     Args:
-        air       : The channels each drone reads.
-        composite : The slots the flock flies under.
-        count     : The frames to fly.
-        first     : The frame the flight resumes at.
-        key       : The key the launch, the Brownian path, each lost packet,
-                    and each step of the noise slot's state derive from.
-        plan      : The plan the flock flies to.
-        state     : The flock, what each drone heard, the broadcasts, the
-                    initiating flank mask, and the reference heading at
-                    frame `first`, as `opened` returns them at frame 0.
-        turning   : Whether the initiating flank turns, which leaves every
-                    draw as it is either way.
+        air: The channels each drone reads.
+        composite: The slots the flock flies under.
+        count: The frames to fly.
+        first: The frame the flight resumes at.
+        key: The key the launch, the Brownian path, each lost packet, and
+             each step of the noise slot's state derive from.
+        plan: The plan the flock flies to.
+        state: The flock, what each drone heard, the broadcasts, the
+               initiating flank mask, and the reference heading at frame
+               `first`, as `opened` returns them at frame 0.
+        turning: Whether the initiating flank turns, which leaves every draw
+                 as it is either way.
 
     Returns:
         The state after the last frame, and the flock at each frame flown.
@@ -1575,7 +1573,7 @@ def moving(motion: ndarray) -> ndarray:
     taking the east axis as the reference where the motion is near vertical.
     """
     reference = array([0.0, 0.0, 1.0] if abs(motion[2]) < 0.99 else [1.0, 0.0, 0.0])
-    sideways = np_cross(reference, motion)
+    sideways  = np_cross(reference, motion)
     sideways /= linalg.norm(sideways)
     return stack([motion, sideways, np_cross(motion, sideways)])
 
@@ -1651,8 +1649,8 @@ def pooled(
     The first diagonal entry is the mean squared cosine with the motion.
 
     Args:
-        samples : Each frame's directions, counted ranks and mean velocity.
-        shape   : The shape of the counts, one per mode and rank.
+        samples: Each frame's directions, counted ranks and mean velocity.
+        shape: The shape of the counts, one per mode and rank.
 
     Returns:
         The squared projection of the motion on the eigenvector of the
@@ -1665,12 +1663,12 @@ def pooled(
         speed = linalg.norm(motion)
         if not speed:
             continue
-        turned = einsum("...ird,ed->...ire", vectors, moving(asarray(motion) / speed))
+        turned  = einsum("...ird,ed->...ire", vectors, moving(asarray(motion) / speed))
         counts += mask.sum(-2)
         matrix += einsum("...ir,...ire,...irf->...ref", mask, turned, turned)
 
-    matrix /= maximum(counts, 1)[..., newaxis, newaxis]
-    cosine = matrix[..., 0, 0]
+    matrix    /= maximum(counts, 1)[..., newaxis, newaxis]
+    cosine     = matrix[..., 0, 0]
     anisotropy = linalg.eigh(matrix)[1][..., 0, 0] ** 2
     anisotropy[counts == 0] = cosine[counts == 0] = nan
     return anisotropy, cosine
@@ -1776,16 +1774,16 @@ def response(
     Fits how one flock's shells of drones respond to a turn.
 
     Args:
-        distances  : Each drone's distance from the initiating flank's
-                     centroid as the turn began, in meters.
-        plan       : The plan the flock flew to.
-        rotation   : The rotation of each drone's heading away from its
-                     heading in the unturned flight, from the frame before
-                     the turn began, as a complex number on the unit circle,
-                     `(n_frames, n_drones)`.
-        initiators : Boolean mask of the initiating drones to leave out of
-                     the shells, or `None` to leave out the single nearest
-                     drone.
+        distances: Each drone's distance from the initiating flank's
+                   centroid as the turn began, in meters.
+        plan: The plan the flock flew to.
+        rotation: The rotation of each drone's heading away from its heading
+                  in the unturned flight, from the frame before the turn
+                  began, as a complex number on the unit circle, `(n_frames,
+                  n_drones)`.
+        initiators: Boolean mask of the initiating drones to leave out of
+                    the shells, or `None` to leave out the single nearest
+                    drone.
 
     Returns:
         The speed of the response, in meters per second, zero where fewer than
@@ -1842,15 +1840,15 @@ def stepped(
     - The step of the noise slot's state
 
     Args:
-        air       : The channels each drone reads.
-        composite : The slots the flock flies under.
-        flock     : The flock at `t`.
-        inbox     : What each drone heard of every other by `t`.
-        key       : The key the noise slot's draws at this step derive from.
-        path      : The Brownian path the increments are read from, or a
-                    function of the step's two ends returning them.
-        plan      : The plan the flock flies to.
-        t         : The time, in seconds since the flight started.
+        air: The channels each drone reads.
+        composite: The slots the flock flies under.
+        flock: The flock at `t`.
+        inbox: What each drone heard of every other by `t`.
+        key: The key the noise slot's draws at this step derive from.
+        path: The Brownian path the increments are read from, or a function
+              of the step's two ends returning them.
+        plan: The plan the flock flies to.
+        t: The time, in seconds since the flight started.
 
     Returns:
         The flock at `t + plan.step_s`.
@@ -1895,12 +1893,12 @@ def turning_radius_cv(
     rate floor.
 
     Args:
-        initiators : Boolean mask of the initiating flank drones.
-        plan       : The plan the flock flew to.
-        rotation   : Differential complex heading rotation from the frame
-                     before the turn began, `(n_post, n_drones)`.
-        velocities : Post-turn air velocities, `(n_post - 1, n_drones, 3)`,
-                     in meters per second.
+        initiators: Boolean mask of the initiating flank drones.
+        plan: The plan the flock flew to.
+        rotation: Differential complex heading rotation from the frame
+                  before the turn began, `(n_post, n_drones)`.
+        velocities: Post-turn air velocities, `(n_post - 1, n_drones, 3)`,
+                    in meters per second.
 
     Returns:
         The coefficient of variation of turning radii across turning

@@ -74,8 +74,7 @@ def test_a_current_lock_passes(
     assert ((lock_copy / "scopes").read_text(), mise.commands) == (
         "project\n",
         [
-            "mise lock --check",
-            "mise install --dry-run --force --locked",
+            "mise lock --check", "mise install --dry-run --force --locked",
             "mise ls --no-header --project",
             "mise ls-remote -q --minimum-release-age 432000s uv"
         ]
@@ -180,7 +179,10 @@ def test_each_pin_mise_ls_remote_does_not_list_fails_naming_it(
 
     assert (result.returncode, result.stderr.splitlines()) == (
         1,
-        [f"lychee pins 0.99.9, {UNLISTED}", f"zizmor pins 1.32, {UNLISTED}"]
+        [
+            f"lychee pins 0.99.9, {UNLISTED}",
+            f"zizmor pins 1.32, {UNLISTED}"
+        ]
     )
     assert [command for command in mise.commands if "ls-remote" in command] == [
         f"mise ls-remote -q {AGE} {tool}" for tool in ("lychee", "bun", "zizmor")

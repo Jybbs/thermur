@@ -227,7 +227,10 @@ def test_a_summary_reads_the_mean_across_seeds_beside_its_standard_error():
     summary = summarized(TABLE["spacing_m"])
 
     assert summary["mean"].values.tolist() == [[5.0, 1.0], [2.0, 2.0]]
-    assert summary["error"].values.tolist() == [[1 / 2**0.5, 0.0], [0.0, 2 / 2**0.5]]
+    assert summary["error"].values.tolist() == [
+        [1 / 2**0.5, 0.0],
+        [0.0, 2 / 2**0.5]
+    ]
 
 
 def test_a_trial_flies_the_reference_then_each_candidate_then_each_control():

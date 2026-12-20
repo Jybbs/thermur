@@ -69,11 +69,11 @@ def small() -> Settings:
         threat = ParametricThreat(
             edge_m = 10.0,
             grid   = Grid(
-            columns   = 8,
-            levels    = 10,
-            rows      = 2,
-            snapshots = 2
-        )
+                columns   = 8,
+                levels    = 10,
+                rows      = 2,
+                snapshots = 2
+            )
         )
     )
 

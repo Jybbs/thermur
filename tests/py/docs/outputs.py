@@ -1,6 +1,6 @@
 """
-Pins what the render task writes and how it reads the copies the repository
-holds:
+Pins what the render task writes and how it reads the copies the
+repository holds:
 
 - The identity as JSON, the plume dataset's credit as JSON, the crop with
   the shape of the sample as JSON, the threat with the constants of its air
@@ -332,8 +332,7 @@ def test_a_table_names_each_field_beside_its_default_bound_and_description():
     """
     assert tabled(Outer) == "\n".join(
         [
-            "| **Field** | **Default** | **Bound** | **Holds** |",
-            "|---|---|---|---|",
+            "| **Field** | **Default** | **Bound** | **Holds** |", "|---|---|---|---|",
             "| `count` | `2` | at least 1 and at most 5 | The count, on two lines |",
             "| `inner.depth_m` | `1.0` | above 0 and below 10 | The depth, in meters |",
             "| `name` | `plain` |  | The name |"
@@ -348,8 +347,7 @@ def test_a_table_of_fields_setting_no_bound_carries_no_bound_column():
     """
     assert tabled(Unbounded) == "\n".join(
         [
-            "| **Field** | **Default** | **Holds** |",
-            "|---|---|---|",
+            "| **Field** | **Default** | **Holds** |", "|---|---|---|",
             "| `label` | `None` | The label |"
         ]
     )
@@ -706,7 +704,13 @@ def test_the_rules_page_tables_each_slot_s_default_beside_its_candidates(
     assert regions["roost"] == tabled(Home, {"height_m": Plan().height_m})
     assert regions["thermal"] == tabled(Kinetic)
     assert set(regions) == {
-        "contact", "escape", "plan", "plant", "radio", "roost", "thermal",
+        "contact",
+        "escape",
+        "plan",
+        "plant",
+        "radio",
+        "roost",
+        "thermal",
         *(trial.slot for trial in Trial.listed())
     }
     assert [row.split("`")[1].partition(".")[0] for row in rows] == [

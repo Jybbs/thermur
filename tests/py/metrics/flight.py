@@ -301,12 +301,12 @@ def test_a_batched_border_search_agrees_with_every_triangle(monkeypatch: MonkeyP
     from every face, even when a long face reaches much farther from its
     center than the others.
     """
-    draws = default_rng(101)
-    surface = draws.normal(size=(19, 3, 3))
+    draws       = default_rng(101)
+    surface     = draws.normal(size=(19, 3, 3))
     surface[0] *= 20
-    points = draws.normal(size=(35, 3))
-    distances = sort(draws.uniform(0, 2, size=(len(points), 7)), axis=-1)
-    expected = stack(
+    points      = draws.normal(size=(35, 3))
+    distances   = sort(draws.uniform(0, 2, size=(len(points), 7)), axis=-1)
+    expected    = stack(
         [
             clearance(
                 points,
@@ -2154,12 +2154,11 @@ def test_the_still_statistics_hold_each_statistic_by_seed(flight: Flight):
     table = flight.still_statistics
 
     assert set(table.data_vars) == {
-        "aspect_ratio", "autocorrelation_s", "border_density",
-        "connected", "extent_m", "group_speed_m_s",
-        "middle_aspect_ratio", "neighbor_anisotropy", "neighbor_cosine_sq",
-        "polarization", "rearrangement_s", "spacing_m",
-        "speed_correlation", "speed_correlation_ratio", "uniform_anisotropy",
-        "uniform_cosine_sq", "wave_speed_m_s"
+        "aspect_ratio", "autocorrelation_s", "border_density", "connected",
+        "extent_m", "group_speed_m_s", "middle_aspect_ratio", "neighbor_anisotropy",
+        "neighbor_cosine_sq", "polarization", "rearrangement_s",
+        "spacing_m", "speed_correlation", "speed_correlation_ratio",
+        "uniform_anisotropy", "uniform_cosine_sq", "wave_speed_m_s"
     }
     assert dict(table.sizes) == {"rank": 7, "seed": 2, "share": 32}
     assert_allclose(table.share[[0, -1]], (1 / 64, 1 - 1 / 64))

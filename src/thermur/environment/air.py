@@ -95,10 +95,10 @@ class Air(Module):
         and holds the value at the grid's edge beyond it.
 
         Args:
-            positions : Each drone's east, north, and height above the
-                        ground, in meters, `(n_drones, 3)`.
-            t         : The time, in seconds since the grid's first
-                        snapshot, which a flight counts from its own start.
+            positions: Each drone's east, north, and height above the
+                       ground, in meters, `(n_drones, 3)`.
+            t: The time, in seconds since the grid's first snapshot, which a
+               flight counts from its own start.
 
         Returns:
             Each channel's reading at each drone, `(n_drones,)`, by the

@@ -84,8 +84,7 @@ def test_running_the_fetch_imports_neither_jax_nor_xarray():
     """
     script = "; ".join(
         [
-            "import sys",
-            "from thermur.cli import app",
+            "import sys", "from thermur.cli import app",
             "from thermur.environment import schemas",
             "schemas.Sample.fetch = lambda self, root: root / self.path",
             "app(['fetch', 'sample'], result_action='return_value')",
@@ -123,7 +122,11 @@ def test_each_level_prints_its_help(
 
 @mark.parametrize(
     "tokens",
-    [param((), id="thermur"), param(("cut",), id="cut"), param(("fetch",), id="fetch")]
+    [
+        param((), id="thermur"),
+        param(("cut",), id="cut"),
+        param(("fetch",), id="fetch")
+    ]
 )
 def test_a_level_given_no_command_prints_its_help(
     printed : Callable[..., str],
