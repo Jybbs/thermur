@@ -429,7 +429,7 @@ The comprehensive metrics suite evaluates both imitation learning performance an
 mise doctor project
 ```
 
-In the project's `worktrees/<branch>` layout, mise puts uv and Bun downloads in the existing `.store/.cache` beside `worktrees/`. A standalone clone uses its own `.cache`. Each checkout keeps its own `.venv`, `docs/node_modules`, and Vitest modules under `.cache/vitest/modules`.
+Worktrees and standalone clones share downloads through the default uv and Bun caches. Each checkout keeps its own `.venv`, `docs/node_modules`, and Vitest modules under `.cache/vitest/modules`.
 
 CI restores downloads by platform, runtime, and lockfile. When a lock changes, the package manager can reuse matching downloads from the previous lock. A manual run of `warm.yml` on a development branch runs both suites with empty caches, rebuilds each installation offline, then reruns the suites. Only `warm.yml` on `main` saves archives. It keeps JAX compilations separate by CPU, compiler inputs, and backend. Treat compiled entries as executable code and keep the cache writable only by trusted users.
 

@@ -60,26 +60,32 @@ runs:
         versions=$(mise ls --project --json)
         if [[ "$SITE" == true ]]; then
           cache=bun
+          path="$HOME/.bun/install/cache"
           runtime=$(jq -er '.bun[0].version + "-node" + .node[0].version' <<< "$versions")
           lock=${BUN_LOCK:?}
         else
           cache=uv
+          path=$(mise x -- uv cache dir)
           runtime=$(jq -er '.uv[0].version + "-python" + .python[0].version' <<< "$versions")
           lock=${UV_LOCK:?}
         fi
-        echo "path=.cache/$cache" >> "$GITHUB_OUTPUT"
+        echo "cache=$cache" >> "$GITHUB_OUTPUT"
+        echo "paths<<END" >> "$GITHUB_OUTPUT"
+        echo "${path:?}" >> "$GITHUB_OUTPUT"
+        if [[ "$cache" == uv ]]; then
+          echo "!$path/environments-v*" >> "$GITHUB_OUTPUT"
+        fi
+        echo "END" >> "$GITHUB_OUTPUT"
         echo "prefix=$cache-$RUNNER_OS-$RUNNER_ARCH-$runtime-" >> "$GITHUB_OUTPUT"
         echo "lock=$lock" >> "$GITHUB_OUTPUT"
 
     - name : Restore package downloads, including matching wheels from the previous lock
       id   : packages
-      if   : ${{ steps.downloads.outputs.path }}
+      if   : ${{ steps.downloads.outputs.cache }}
       uses : actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         key          : ${{ steps.downloads.outputs.prefix }}${{ steps.downloads.outputs.lock }}
-        path: |
-          ${{ steps.downloads.outputs.path }}
-          !.cache/uv/environments-v*
+        path         : ${{ steps.downloads.outputs.paths }}
         restore-keys : ${{ steps.downloads.outputs.prefix }}
 
     - name  : Identify the JAX backend, XLA build and CPU features
@@ -103,25 +109,23 @@ runs:
         restore-keys : ${{ steps.compiler.outputs.prefix }}${{ steps.downloads.outputs.lock }}-
 
     - name  : Populate the project and script downloads
-      if    : ${{ steps.writer.outputs.save && steps.downloads.outputs.path == '.cache/uv' && steps.packages.outputs.cache-hit != 'true' }}
+      if    : ${{ steps.writer.outputs.save && steps.downloads.outputs.cache == 'uv' && steps.packages.outputs.cache-hit != 'true' }}
       shell : bash
       run: |
         source .mise/lib/lockfiles.sh
         each_lockfile mise x -- uv sync --locked
 
     - name  : Populate the site downloads
-      if    : ${{ steps.writer.outputs.save && steps.downloads.outputs.path == '.cache/bun' && steps.packages.outputs.cache-hit != 'true' }}
+      if    : ${{ steps.writer.outputs.save && steps.downloads.outputs.cache == 'bun' && steps.packages.outputs.cache-hit != 'true' }}
       run   : mise run site:install
       shell : bash
 
     - name : Save the downloads
-      if   : ${{ steps.writer.outputs.save && steps.downloads.outputs.path && steps.packages.outputs.cache-hit != 'true' }}
+      if   : ${{ steps.writer.outputs.save && steps.downloads.outputs.cache && steps.packages.outputs.cache-hit != 'true' }}
       uses : actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         key  : ${{ steps.packages.outputs.cache-primary-key }}
-        path: |
-          ${{ steps.downloads.outputs.path }}
-          !.cache/uv/environments-v*
+        path : ${{ steps.downloads.outputs.paths }}
 
     - name  : Compile the kernels the package suite runs
       if    : ${{ steps.writer.outputs.save && inputs.jax == 'true' && steps.jax.outputs.cache-hit != 'true' }}

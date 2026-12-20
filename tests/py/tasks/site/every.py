@@ -124,7 +124,7 @@ def test_the_lint_runs_oxlint_from_the_root_over_the_site_and_its_suites(
 
 
 @mark.parametrize("shared", [True, False])
-def test_a_worktree_shares_downloads_only_where_the_store_exists(
+def test_worktrees_keep_the_default_package_caches_and_installations(
     monkeypatch  : MonkeyPatch,
     pytestconfig : Config,
     shared       : bool,
@@ -133,8 +133,8 @@ def test_a_worktree_shares_downloads_only_where_the_store_exists(
     """
     Asserts that the environment mise sets for every command in the clone,
     a `bun` typed by hand included, skips each package's install scripts and
-    shares the two download caches through the project store only where it
-    exists, leaving each installation in its own worktree.
+    leaves the download caches, link mode and environment at their defaults
+    even when the project has a shared store.
     """
     root = tmp_path / "worktrees/branch"
     (root / ".mise").mkdir(parents=True)
@@ -144,7 +144,10 @@ def test_a_worktree_shares_downloads_only_where_the_store_exists(
     store = tmp_path / ".store"
     if shared:
         store.mkdir()
-    for name in ("BUN_INSTALL_CACHE_DIR", "NPM_CONFIG_IGNORE_SCRIPTS", "UV_CACHE_DIR"):
+    for name in (
+        "BUN_INSTALL_CACHE_DIR", "NPM_CONFIG_IGNORE_SCRIPTS", "UV_CACHE_DIR",
+        "UV_LINK_MODE", "UV_PROJECT_ENVIRONMENT"
+    ):
         monkeypatch.delenv(name, raising=False)
     printed = run(
         [
@@ -154,7 +157,7 @@ def test_a_worktree_shares_downloads_only_where_the_store_exists(
             "sh",
             "-c",
             'printf "%s\\n" "$NPM_CONFIG_IGNORE_SCRIPTS" "$BUN_INSTALL_CACHE_DIR" '
-            '"$UV_CACHE_DIR"'
+            '"$UV_CACHE_DIR" "$UV_LINK_MODE" "$UV_PROJECT_ENVIRONMENT"'
         ],
         capture_output = True,
         check          = True,
@@ -162,11 +165,4 @@ def test_a_worktree_shares_downloads_only_where_the_store_exists(
         text           = True
     )
 
-    ignore, bun, uv = printed.stdout.splitlines()
-    cache           = (store if shared else root) / ".cache"
-
-    assert (ignore, Path(bun).resolve(), Path(uv).resolve()) == (
-        "true",
-        cache / "bun",
-        cache / "uv"
-    )
+    assert printed.stdout.splitlines() == ["true", "", "", "", ""]

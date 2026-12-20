@@ -15,19 +15,14 @@ description = "`.venv` was built on the interpreter `.mise/config.toml` pins"
 hint        = "Run `mise x -- uv venv --clear` and then `mise x -- uv sync`, which rebuild `.venv` on the interpreter mise pins."
 run         = '''test .venv/bin/python -ef "$(mise which python)"'''
 
-[vars]
-downloads = "{{config_root}}/{% if config_root ~ '/../../.store' is dir %}../../.store/{% endif %}.cache"
-
 [env]
 AUDIT_IGNORE                   = "GHSA-fc5q-39xc-vjpf" # A ReDoS in picomatch, which only the development tooling installs and no release fixes
-BUN_INSTALL_CACHE_DIR          = "{{vars.downloads}}/bun"
 HAMILTON_AUTOLOAD_EXTENSIONS   = "0"
 JAX_COMPILATION_CACHE_DIR      = "{{config_root}}/.cache/jax"
 JAX_COMPILATION_CACHE_MAX_SIZE = "67108864" # 64 MiB against the 8.7 MB in 32 entries that full runs wrote, since JAX locks the cache through filelock only under a limit
 NPM_CONFIG_IGNORE_SCRIPTS      = "true"
 PROSE_CACHE_DIR                = "{{config_root}}/.cache/prose"
 PYTHONPYCACHEPREFIX            = "{{config_root}}/.cache/pycache"
-UV_CACHE_DIR                   = "{{vars.downloads}}/uv"
 UV_LOCKED                      = "1"
 _.path                         = ".mise/bin"
 
