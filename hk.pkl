@@ -1,6 +1,22 @@
 amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+hooks {
+  ["pre-commit"] {
+    fix = false
+    stash = "git"
+  }
+}
 
 steps {
+  ["check-merge-conflict"] = Builtins.check_merge_conflict
+  ["check-added-large-files"] = (Builtins.check_added_large_files) {
+    exclude = List("docs/.vitepress/lib/rendered/parity.json")
+  }
+  ["check-parity-size"] {
+    glob = "docs/.vitepress/lib/rendered/parity.json"
+    check = "hk util check-added-large-files --maxkb 1024 {{files}}"
+  }
   ["actionlint"] {
     glob = ".github/workflows/*.{yml,yaml}"
     check = "actionlint {{files}}"
@@ -9,6 +25,15 @@ steps {
     glob = "**/*.{ts,tsx}"
     check = "docs/node_modules/.bin/oxfmt --config docs/.vitepress/config/.oxfmtrc.json --check {{files}}"
     fix = "docs/node_modules/.bin/oxfmt --config docs/.vitepress/config/.oxfmtrc.json --write {{files}}"
+  }
+  ["oxlint"] {
+    glob = "**/*.{ts,tsx}"
+    check = "docs/node_modules/.bin/oxlint --config docs/.vitepress/config/.oxlintrc.json {{files}}"
+  }
+  ["prose"] {
+    glob = "**/*.py"
+    check = ".mise/bin/prose check {{files}}"
+    fix = ".mise/bin/prose format {{files}}"
   }
   ["taplo"] {
     glob = "**/*.toml"

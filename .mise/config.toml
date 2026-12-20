@@ -27,6 +27,7 @@ UV_LOCKED                      = "1"
 _.path                         = ".mise/bin"
 
 [settings]
+activate_aggressive = true
 auto_install        = false
 experimental        = true
 minimum_release_age = "3d"

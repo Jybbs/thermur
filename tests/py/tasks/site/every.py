@@ -141,9 +141,8 @@ def test_worktrees_keep_the_default_package_caches_and_installations(
     (root / "docs").mkdir()
     (pytestconfig.rootpath / ".mise/config.toml").copy(root / ".mise/config.toml")
     monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(root))
-    store = tmp_path / ".store"
     if shared:
-        store.mkdir()
+        (tmp_path / ".store").mkdir()
     for name in (
         "BUN_INSTALL_CACHE_DIR", "NPM_CONFIG_IGNORE_SCRIPTS", "UV_CACHE_DIR",
         "UV_LINK_MODE", "UV_PROJECT_ENVIRONMENT"

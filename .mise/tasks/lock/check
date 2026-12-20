@@ -17,7 +17,10 @@
 source "$MISE_PROJECT_ROOT/.mise/lib/lockfiles.sh"
 
 each_lockfile uv lock --check
-mise lock --check >/dev/null
+report=$(mise lock --check --json) || {
+  [[ -z "$report" ]] || echo "$report" >&2
+  exit 1
+}
 report=$(MISE_LOCKED_SCOPES=project mise install --dry-run --force --locked 2>&1) || {
   echo "$report" >&2
   exit 1

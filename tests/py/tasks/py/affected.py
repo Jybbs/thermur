@@ -252,25 +252,60 @@ def suite(
     return branch
 
 
-def test_the_affected_tests_run_whole_where_no_main_resolves(
+def test_an_unavailable_baseline_directory_runs_the_whole_suite(
     branch       : Checkout,
     pytestconfig : Config,
     stand_in     : Callable[[str, str], StandIn]
 ):
     """
-    Asserts that `py:affected` runs pytest without testmon where the
-    repository holds no `main` to take the merge base with.
+    Asserts that a file blocking the baseline directory leaves pytest
+    running without selection and preserves the caller's arguments.
     """
-    stand_in("pytest", 'echo "ran $*"')
-    git(branch, "branch", "--move", "main", "trunk")
-    ran = run(
-        [pytestconfig.rootpath / ".mise/tasks/py/affected"],
+    (branch.root / ".cache").mkdir()
+    (branch.root / ".cache/testmon").write_text("occupied")
+    stand_in("pytest", 'echo "$*"')
+    result = run(
+        [pytestconfig.rootpath / ".mise/tasks/py/affected", "--marker"],
+        capture_output = True,
+        check          = True,
+        cwd            = branch.root,
+        text           = True
+    )
+
+    assert result.stdout.strip() == "--marker"
+
+
+@mark.parametrize(("status", "expected"), [(1, 1), (3, 0)])
+def test_selection_errors_retry_but_test_failures_stand(
+    branch       : Checkout,
+    expected     : int,
+    pytestconfig : Config,
+    stand_in     : Callable[[str, str], StandIn],
+    status       : int
+):
+    """
+    Asserts that a selector error runs the full suite without testmon and
+    that a failed run never publishes a partly written baseline.
+    """
+    baseline = branch.root / ".cache/testmon/data"
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text("good")
+    stand_in(
+        "pytest",
+        'if [ -n "${TESTMON_DATAFILE:-}" ]; then\n'
+        '  echo broken > "$TESTMON_DATAFILE"\n'
+        f'  exit {status}\nfi\necho "$*"'
+    )
+    result = run(
+        [pytestconfig.rootpath / ".mise/tasks/py/affected", "--marker"],
         capture_output = True,
         cwd            = branch.root,
         text           = True
     )
 
-    assert (ran.returncode, ran.stdout) == (0, "ran \n")
+    assert result.returncode == expected
+    assert result.stdout.strip() == ("" if expected else "--marker")
+    assert baseline.read_text() == "good"
 
 
 @mark.parametrize(
@@ -335,57 +370,22 @@ def test_the_affected_tests_are_those_opening_a_changed_file(
     assert sorted(affected(pytestconfig, suite, tmp_path_factory)) == passed
 
 
-def test_an_unavailable_baseline_directory_runs_the_whole_suite(
+def test_the_affected_tests_run_whole_where_no_main_resolves(
     branch       : Checkout,
     pytestconfig : Config,
     stand_in     : Callable[[str, str], StandIn]
 ):
     """
-    Asserts that a file blocking the baseline directory leaves pytest
-    running without selection and preserves the caller's arguments.
+    Asserts that `py:affected` runs pytest without testmon where the
+    repository holds no `main` to take the merge base with.
     """
-    (branch.root / ".cache").mkdir()
-    (branch.root / ".cache/testmon").write_text("occupied")
-    stand_in("pytest", 'echo "$*"')
-    result = run(
-        [pytestconfig.rootpath / ".mise/tasks/py/affected", "--marker"],
-        capture_output = True,
-        check          = True,
-        cwd            = branch.root,
-        text           = True
-    )
-
-    assert result.stdout.strip() == "--marker"
-
-
-@mark.parametrize(("status", "expected"), [(1, 1), (3, 0)])
-def test_selection_errors_retry_but_test_failures_stand(
-    branch       : Checkout,
-    expected     : int,
-    pytestconfig : Config,
-    stand_in     : Callable[[str, str], StandIn],
-    status       : int
-):
-    """
-    Asserts that a selector error runs the full suite without testmon and
-    that a failed run never publishes a partly written baseline.
-    """
-    baseline = branch.root / ".cache/testmon/data"
-    baseline.parent.mkdir(parents=True)
-    baseline.write_text("good")
-    stand_in(
-        "pytest",
-        'if [ -n "${TESTMON_DATAFILE:-}" ]; then\n'
-        '  echo broken > "$TESTMON_DATAFILE"\n'
-        f'  exit {status}\nfi\necho "$*"'
-    )
-    result = run(
-        [pytestconfig.rootpath / ".mise/tasks/py/affected", "--marker"],
+    stand_in("pytest", 'echo "ran $*"')
+    git(branch, "branch", "--move", "main", "trunk")
+    ran = run(
+        [pytestconfig.rootpath / ".mise/tasks/py/affected"],
         capture_output = True,
         cwd            = branch.root,
         text           = True
     )
 
-    assert result.returncode == expected
-    assert result.stdout.strip() == ("" if expected else "--marker")
-    assert baseline.read_text() == "good"
+    assert (ran.returncode, ran.stdout) == (0, "ran \n")

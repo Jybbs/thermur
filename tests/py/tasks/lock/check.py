@@ -74,7 +74,7 @@ def test_a_current_lock_passes(
     assert ((lock_copy / "scopes").read_text(), mise.commands) == (
         "project\n",
         [
-            "mise lock --check", "mise install --dry-run --force --locked",
+            "mise lock --check --json", "mise install --dry-run --force --locked",
             "mise ls --project --json",
             "mise ls-remote -q --minimum-release-age 432000s uv"
         ]
