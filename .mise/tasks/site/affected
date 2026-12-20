@@ -9,10 +9,7 @@ if deleted=$(
   git diff --diff-filter=D --merge-base --name-only --no-renames "$base" \
     -- ':/' ':(top,exclude)*.py'
 ) && [[ -z "$deleted" ]]; then
-  node_modules/.bin/vitest run --changed "$base" "$@" && exit 0
-  status=$?
-  (( status < 128 )) || exit "$status"
-  echo "The affected run failed. Running the whole site suite." >&2
+  exec node_modules/.bin/vitest run --changed "$base" "$@"
 fi
 
 node_modules/.bin/vitest run "$@"

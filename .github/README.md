@@ -431,7 +431,9 @@ mise doctor project
 
 Worktrees and standalone clones share downloads through the default uv and Bun caches. Each checkout keeps its own `.venv`, `docs/node_modules`, and Vitest modules under `.cache/vitest/modules`.
 
-CI restores downloads by platform, runtime, and lockfile. When a lock changes, the package manager can reuse matching downloads from the previous lock. A manual run of `warm.yml` on a development branch runs both suites with empty caches, rebuilds each installation offline, then reruns the suites. Only `warm.yml` on `main` saves archives. It keeps JAX compilations separate by CPU, compiler inputs, and backend. Treat compiled entries as executable code and keep the cache writable only by trusted users.
+CI restores downloads by platform, runtime, and lockfile. When a lock changes, the package manager can reuse matching downloads from the previous lock. Only `warm.yml` on `main` saves archives. It keeps JAX compilations separate by CPU, compiler inputs, and backend. Treat compiled entries as executable code and keep the cache writable only by trusted users.
+
+A manual run of `warm.yml` on a development branch runs each suite on two fresh runners. One starts with empty caches. The other restores the download archive for the current lockfile, installs offline, and runs the suite. The package suite must also read a restored JAX compilation. Verification fails if `main` has yet to save a matching archive.
 
 ### Tasks
 
@@ -466,7 +468,7 @@ Each operation runs as a mise task, and the tasks that run the formatter and pyt
 | `mise typecheck` | Type-checks the site's TypeScript through `tsc` |
 | `mise cruft` | Reports every unused file, export, and dependency in the site, and every import cycle, through knip |
 | `mise run site:test` | Runs the site's Vitest suite, passing any further arguments to it |
-| `mise run site:affected` | Runs the site's tests that the changes since the merge base with `main`'s upstream, or `main` where it tracks none, reach, through Vitest's `--changed`, counting each file a test names through `import.meta.glob`, or the whole suite where selection fails, a lockfile, a `package.json`, a file under `.mise`, or the Vitest configuration or a module it imports changed, or a file other than Python was deleted or renamed, passing any further arguments to Vitest |
+| `mise run site:affected` | Runs the site's tests through Vitest's `--changed` from the merge base with the upstream of `main`, or `main` where it tracks none. Runs the whole suite if Git cannot compute the diff, a lockfile, a `package.json`, a file under `.mise`, the Vitest configuration, or a module it imports changed, or a file other than Python was deleted or renamed. Passes any further arguments to Vitest and returns its exit status without retrying |
 | `mise run site:coverage` | Runs the site's suite under coverage, failing below 95% on statements, branches, functions, or lines |
 
 [`.github/CONTRIBUTING.md`](CONTRIBUTING.md) takes a contributor from a clone to a merged pull request, then sets out the code's style, the checks each pull request runs, and the labels each issue and pull request takes.

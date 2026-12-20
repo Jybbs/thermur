@@ -2,10 +2,6 @@ name        : Provision
 description : Check the repository out and, where `tools` names any, install mise at the `min_version` floor `.mise/config.toml` sets and then those tools, restoring their archive and saving it again only where `save` is `'true'`.
 
 inputs:
-  cold:
-    default     : 'false'
-    description : Start with empty download caches for the offline installation checks.
-
   jax:
     default     : 'false'
     description : Restore CPU compilations for a job that runs the Python suite.
@@ -17,6 +13,10 @@ inputs:
   tools:
     default     : ''
     description : A space-separated subset of the tools `.mise/config.toml` pins, or nothing for a job that only checks the repository out. The mise action hashes the names into the archive's key, so each subset is an archive of its own.
+
+  verify:
+    default     : ''
+    description : Start with empty caches and either skip restoration (cold) or require the saved archives (restore).
 
 runs:
   using: composite
@@ -50,12 +50,13 @@ runs:
 
     - name  : Group downloads by platform and resolved runtimes
       id    : downloads
-      if    : ${{ inputs.cold != 'true' && (inputs.tools == 'python uv' || contains(inputs.tools, 'node')) }}
+      if    : ${{ inputs.tools == 'python uv' || contains(inputs.tools, 'node') }}
       shell : bash
       env:
         BUN_LOCK : ${{ hashFiles('docs/bun.lock') }}
-        UV_LOCK  : ${{ hashFiles('uv.lock', '.mise/tasks/**/*.py.lock') }}
         SITE     : ${{ contains(inputs.tools, 'node') }}
+        UV_LOCK  : ${{ hashFiles('uv.lock', '.mise/tasks/**/*.py.lock') }}
+        VERIFY   : ${{ inputs.verify }}
       run: |
         versions=$(mise ls --project --json)
         if [[ "$SITE" == true ]]; then
@@ -69,11 +70,15 @@ runs:
           runtime=$(jq -er '.uv[0].version + "-python" + .python[0].version' <<< "$versions")
           lock=${UV_LOCK:?}
         fi
+        if [[ -n "$VERIFY" && -d "${path:?}" ]]; then
+          mv "$path" "$RUNNER_TEMP/preinstalled-$cache"
+        fi
         echo "cache=$cache" >> "$GITHUB_OUTPUT"
         echo "paths<<END" >> "$GITHUB_OUTPUT"
-        echo "${path:?}" >> "$GITHUB_OUTPUT"
         if [[ "$cache" == uv ]]; then
-          echo "!$path/environments-v*" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "${path:?}"/{archive,wheels,sdists,simple}-v'*' >> "$GITHUB_OUTPUT"
+        else
+          echo "${path:?}" >> "$GITHUB_OUTPUT"
         fi
         echo "END" >> "$GITHUB_OUTPUT"
         echo "prefix=$cache-$RUNNER_OS-$RUNNER_ARCH-$runtime-" >> "$GITHUB_OUTPUT"
@@ -81,14 +86,21 @@ runs:
 
     - name : Restore package downloads, including matching wheels from the previous lock
       id   : packages
-      if   : ${{ steps.downloads.outputs.cache }}
+      if   : ${{ steps.downloads.outputs.cache && inputs.verify != 'cold' }}
       uses : actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         key          : ${{ steps.downloads.outputs.prefix }}${{ steps.downloads.outputs.lock }}
         path         : ${{ steps.downloads.outputs.paths }}
         restore-keys : ${{ steps.downloads.outputs.prefix }}
 
-    - name  : Identify the JAX backend, XLA build and CPU features
+    - name  : Require the exact download archive for offline verification
+      if    : ${{ inputs.verify == 'restore' && steps.packages.outputs.cache-hit != 'true' }}
+      shell : bash
+      run   : |
+        echo 'No download archive matched the current lockfile.' >&2
+        exit 1
+
+    - name  : Identify the JAX backend, XLA build, and CPU features
       id    : compiler
       if    : ${{ inputs.jax == 'true' }}
       shell : bash
@@ -101,12 +113,13 @@ runs:
 
     - name : Restore CPU compilations only for this hardware and locked jaxlib
       id   : jax
-      if   : ${{ inputs.jax == 'true' }}
+      if   : ${{ inputs.jax == 'true' && inputs.verify != 'cold' }}
       uses : actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
-        key          : ${{ steps.compiler.outputs.prefix }}${{ steps.downloads.outputs.lock }}-${{ hashFiles('src/**', 'tests/py/**') }}
-        path         : .cache/jax
-        restore-keys : ${{ steps.compiler.outputs.prefix }}${{ steps.downloads.outputs.lock }}-
+        fail-on-cache-miss : ${{ inputs.verify == 'restore' }}
+        key                : ${{ steps.compiler.outputs.prefix }}${{ steps.downloads.outputs.lock }}-${{ hashFiles('src/**', 'tests/py/**') }}
+        path               : .cache/jax
+        restore-keys       : ${{ steps.compiler.outputs.prefix }}${{ steps.downloads.outputs.lock }}-
 
     - name  : Populate the project and script downloads
       if    : ${{ steps.writer.outputs.save && steps.downloads.outputs.cache == 'uv' && steps.packages.outputs.cache-hit != 'true' }}

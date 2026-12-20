@@ -54,30 +54,39 @@ jobs:
     runs-on : *image
 
     steps:
-      - name : Install the tools without restoring package downloads
+      - name : Install the tools and prepare the selected caches
         uses : $/.github/actions/provision
-        with : { cold: 'true', tools: "${{ matrix.tools }}" }
+        with : { jax: "${{ matrix.task == 'py:test' }}", tools: "${{ matrix.tools }}", verify: "${{ matrix.mode }}" }
 
-      - name : Run the package suite with cold caches
-        if   : ${{ matrix.task == 'py:test' }}
-        run  : mise test
+      - name : Run the suite with cold caches
+        env  : { TASK: "${{ matrix.task }}" }
+        if   : ${{ matrix.mode == 'cold' }}
+        run  : mise run "$TASK"
 
-      - name : Rebuild the environment offline and reuse the compiled kernels
-        if   : ${{ matrix.task == 'py:test' }}
+      - name : Rebuild every environment offline and check for a restored kernel hit
+        env  : { JAX_RAISE_PERSISTENT_CACHE_ERRORS: 'true' }
+        if   : ${{ matrix.mode == 'restore' && matrix.task == 'py:test' }}
         run: |
-          mv .venv "$RUNNER_TEMP/cold-venv"
-          mise x -- uv sync --locked --offline
-          mise run --force py:test
+          source .mise/lib/lockfiles.sh
+          each_lockfile mise x -- uv sync --locked --offline
+          restored=(.cache/jax/*-cache)
+          test -s "${restored[0]}"
+          marker="$RUNNER_TEMP/jax-restored"
+          touch "$marker"
+          UV_OFFLINE=1 mise run --force py:test
+          for entry in "${restored[@]}"; do
+            if [[ -s "$entry" && ! "$entry" -nt "$marker" && "${entry%-cache}-atime" -nt "$marker" ]]; then
+              exit 0
+            fi
+          done
+          echo 'JAX did not read any restored compilation.' >&2
+          exit 1
 
-      - name : Run the site suite with cold caches
-        if   : ${{ matrix.task == 'site:test' }}
-        run  : mise run site:test
-
-      - name : Reinstall the workspace offline and reuse the Vitest modules
-        if   : ${{ matrix.task == 'site:test' }}
+      - name : Install the workspace offline and run the site suite
+        if   : ${{ matrix.mode == 'restore' && matrix.task == 'site:test' }}
         run: |
-          mv docs/node_modules "$RUNNER_TEMP/cold-modules"
           mise x -- bun install --no-orphans --cwd docs --frozen-lockfile --offline
+          ln -s ../docs/node_modules tests/node_modules
           mise run --force --skip-deps site:test
 
     strategy:
@@ -85,10 +94,20 @@ jobs:
 
       matrix:
         include:
-          - name  : 🧊 Reuse · Package
+          - name  : 🧊 Cold · Package
+            mode  : cold
             task  : py:test
             tools : *package
-          - name  : 🧊 Reuse · Site
+          - name  : 🧊 Cold · Site
+            mode  : cold
+            task  : site:test
+            tools : *site
+          - name  : 📦 Restore · Package
+            mode  : restore
+            task  : py:test
+            tools : *package
+          - name  : 📦 Restore · Site
+            mode  : restore
             task  : site:test
             tools : *site
 

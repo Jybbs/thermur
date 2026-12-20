@@ -54,6 +54,7 @@ def test_a_current_lock_passes(
     and `mise ls-remote` lists the version each pin names, while the task
     prints nothing and leaves `.mise/mise.lock` the file it found.
     """
+    (lock_copy / CONFIG).write_text('[tools]\nuv = "0.13.8"\n')
     manifest = lock_copy / "pyproject.toml"
     manifest.write_text(sub(r'"P3D"', '"P5D"', manifest.read_text()))
     monkeypatch.setenv("MISE_LOCKED_SCOPES", "global")
@@ -151,6 +152,7 @@ def test_the_check_fails_printing_what_each_program_reports(
     that a `mise ls-remote` listing no version at all, as it does offline
     before it caches a list, fails the task naming the tool.
     """
+    (lock_copy / CONFIG).write_text('[tools]\nuv = "0.13.8"\n')
     stand_in(program, script)
 
     result = run_lock(lock_copy)
@@ -167,6 +169,9 @@ def test_each_pin_mise_ls_remote_does_not_list_fails_naming_it(
     lists no line of its own, naming each tool and its version, rather than
     stopping at the first or passing a version that only opens a listed one.
     """
+    (lock_copy / CONFIG).write_text(
+        '[tools]\nlychee = "0.99.9"\nbun = "1.4.4"\nzizmor = "1.32"\n'
+    )
     mise = stand_in(
         "mise",
         """[ "$1" = ls ] && echo '{"lychee":[{"version":"0.99.9"}],"""

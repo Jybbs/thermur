@@ -30,9 +30,9 @@ LINT = (
     "docs/kit/src/index.ts", "tests/kit/motion/gate.test.ts", "docs/package.json"
 )
 LOCK = (
-    ".mise/config.toml", ".mise/lib/lockfiles.sh", ".mise/mise.lock",
-    ".mise/tasks/lock/check", "docs/bun.lock", "docs/bunfig.toml",
-    "docs/kit/package.json", "docs/package.json",
+    ".mise/config.toml", ".mise/lib/lockfiles.sh", ".mise/lib/pins.py",
+    ".mise/mise.lock", ".mise/tasks/lock/check", "docs/bun.lock",
+    "docs/bunfig.toml", "docs/kit/package.json", "docs/package.json",
     "pyproject.toml", "uv.lock"
 )
 PROGRAMS = ("coverage", "hk", "lychee", "node", "prose", "pytest", "zizmor")
@@ -184,6 +184,8 @@ def test_the_lock_check_skips_while_its_files_are_unchanged_and_reruns_on_a_chan
     skips, and a run after one file it reads changes, or with an argument a
     reader adds, runs it again.
     """
+    config = lock_copy / ".mise/config.toml"
+    config.write_text(config.read_text().split("[tools]")[0] + '[tools]\nuv = "1"\n')
     monkeypatch.setenv("PINS", '{"uv": [{"version": "1"}]}')
     trusted(monkeypatch, lock_copy)
     skipped = f"[lock:check] {SKIPPED}"

@@ -9,7 +9,7 @@ from common.edits     import committed, git, upstream
 from common.stand_ins import StandIn
 from os               import environ, pathsep
 from pathlib          import Path
-from pytest           import Config, TempPathFactory, fixture, mark, param
+from pytest           import Config, MonkeyPatch, TempPathFactory, fixture, mark, param
 from subprocess       import run
 from sys              import executable
 
@@ -279,6 +279,7 @@ def test_an_unavailable_baseline_directory_runs_the_whole_suite(
 def test_selection_errors_retry_but_test_failures_stand(
     branch       : Checkout,
     expected     : int,
+    monkeypatch  : MonkeyPatch,
     pytestconfig : Config,
     stand_in     : Callable[[str, str], StandIn],
     status       : int
@@ -287,6 +288,7 @@ def test_selection_errors_retry_but_test_failures_stand(
     Asserts that a selector error runs the full suite without testmon and
     that a failed run never publishes a partly written baseline.
     """
+    monkeypatch.delenv("TESTMON_DATAFILE", raising=False)
     baseline = branch.root / ".cache/testmon/data"
     baseline.parent.mkdir(parents=True)
     baseline.write_text("good")

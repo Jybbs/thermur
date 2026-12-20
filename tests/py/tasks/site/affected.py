@@ -65,6 +65,21 @@ def test_the_affected_site_tests_run_whole_where_a_file_other_than_python_was_de
     assert run_site(site, pytestconfig, "affected").stdout.splitlines() == passed
 
 
+def test_a_failed_site_test_is_never_retried(pytestconfig: Config, site: Path):
+    """
+    A passing full run must never replace the failure of a selected test.
+    """
+    vitest = site / "node_modules/.bin/vitest"
+    vitest.write_text('#!/bin/sh\necho "$*"\n[ "$2" != --changed ]\n')
+
+    result = run_site(site, pytestconfig, "affected")
+
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == [
+        "run --changed main --config .vitepress/config/vitest.config.ts --marker"
+    ]
+
+
 def test_the_affected_site_tests_diff_from_the_upstream_of_main(
     pytestconfig : Config,
     site         : Path

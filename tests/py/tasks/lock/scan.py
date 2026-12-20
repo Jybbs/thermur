@@ -11,18 +11,33 @@ from common.tasks     import run_lock
 from json             import dumps
 from pathlib          import Path
 from pytest           import MonkeyPatch, fixture, mark, param
+from shlex            import quote
 from syrupy.assertion import SnapshotAssertion
+from tomllib          import loads
 
 MICROMATCH = "GHSA-952p-6rrq-rcjv"
 PICOMATCH  = "GHSA-fc5q-39xc-vjpf"
 
 
 @fixture
-def mise(stand_in: Callable[[str, str], StandIn]) -> StandIn:
+def listing(lock_copy: Path) -> str:
+    """
+    Lists every project pin before the stand-in answers the audit.
+    """
+    pins  = loads((lock_copy / ".mise/config.toml").read_text())["tools"]
+    tools = dumps({name: [{"version": version}] for name, version in pins.items()})
+    return f'[ "$1" = ls ] && echo {quote(tools)} && exit 0\n'
+
+
+@fixture
+def mise(listing: str, stand_in: Callable[[str, str], StandIn]) -> StandIn:
     """
     Reports a complete, clean scan of the project tools.
     """
-    return stand_in("mise", """echo '{"vulnerabilities":[],"unchecked":[]}'""")
+    return stand_in(
+        "mise",
+        listing + """echo '{"vulnerabilities":[],"unchecked":[]}'"""
+    )
 
 
 @mark.usefixtures("mise")
@@ -119,6 +134,7 @@ def test_the_scan_fails_before_auditing_on_an_entry_it_cannot_set_aside(
     ]
 )
 def test_an_incomplete_tool_scan_fails(
+    listing   : str,
     lock_copy : Path,
     response  : str,
     stand_in  : Callable[[str, str], StandIn],
@@ -127,10 +143,12 @@ def test_an_incomplete_tool_scan_fails(
     """
     Asserts that a failed command or an incomplete response cannot pass.
     """
-    tool = stand_in("mise", f"echo '{response}'\nexit {status}")
+    tool = stand_in("mise", listing + f"echo {quote(response)}\nexit {status}")
 
     assert run_lock(lock_copy, "scan").returncode != 0
-    assert tool.commands == ["mise audit --no-global --json"]
+    assert tool.commands == [
+        "mise ls --project --json", "mise audit --no-global --json"
+    ]
 
 
 @mark.parametrize(
@@ -145,6 +163,7 @@ def test_an_incomplete_tool_scan_fails(
 )
 def test_the_scan_reports_each_tool_finding_and_limits_the_exception(
     change    : dict,
+    listing   : str,
     lock_copy : Path,
     stand_in  : Callable[[str, str], StandIn],
     status    : int
@@ -162,7 +181,7 @@ def test_the_scan_reports_each_tool_finding_and_limits_the_exception(
     }
     findings = [pending, pending | {"id": "CVE-2026-19552"} | change]
     response = dumps({"vulnerabilities": findings, "unchecked": []})
-    stand_in("mise", f"echo '{response}'\nexit 1")
+    stand_in("mise", listing + f"echo '{response}'\nexit 1")
 
     result = run_lock(lock_copy, "scan")
 

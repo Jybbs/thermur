@@ -27,16 +27,7 @@ report=$(MISE_LOCKED_SCOPES=project mise install --dry-run --force --locked 2>&1
 }
 bun install --no-orphans --cwd docs --dry-run --frozen-lockfile >/dev/null
 age=$(release_age)
-listing=$(mise ls --project --json)
-pins=$(python -c '
-import json, sys
-tools = json.load(sys.stdin)
-if not tools or not all(tools.values()):
-    sys.exit("mise listed no project tools")
-for name, versions in tools.items():
-    for tool in versions:
-        print(name + "@" + tool["version"])
-' <<< "$listing")
+pins=$(python "$MISE_PROJECT_ROOT/.mise/lib/pins.py")
 unlisted=0
 for pin in $pins; do
   tool=${pin%@*}

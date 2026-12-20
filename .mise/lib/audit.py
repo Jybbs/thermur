@@ -4,6 +4,7 @@ failed lookup must fail the scan even when mise also lists known findings.
 """
 
 from json       import loads
+from pins       import project_pins
 from subprocess import run
 from sys        import stderr
 
@@ -13,6 +14,7 @@ def main():
     Reports every advisory. The two CPython advisories have no released fix
     on 3.15. A new interpreter or a listed fix ends the exception.
     """
+    project_pins()
     audit = run(
         ["mise", "audit", "--no-global", "--json"],
         capture_output = True,
