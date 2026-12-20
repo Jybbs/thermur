@@ -2,7 +2,7 @@ name : 🐦‍⬛ Warm
 
 concurrency:
   cancel-in-progress : false
-  group              : ${{ github.workflow }}
+  group              : ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
   kit:
@@ -25,7 +25,7 @@ jobs:
           - name  : 🎒 Kit · Package
             tools : &package python uv
           - name  : 🎒 Kit · Site
-            tools : bun hk lychee node
+            tools : &site bun hk lychee node
           - name  : 🎒 Kit · Workflows
             tools : actionlint hk taplo zizmor
 
@@ -48,10 +48,56 @@ jobs:
 
     timeout-minutes : *timeout
 
+  verify:
+    name    : ${{ matrix.name }}
+    if      : ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
+    runs-on : *image
+
+    steps:
+      - name : Install the tools without restoring package downloads
+        uses : $/.github/actions/provision
+        with : { cold: 'true', tools: "${{ matrix.tools }}" }
+
+      - name : Run the package suite with cold caches
+        if   : ${{ matrix.task == 'py:test' }}
+        run  : mise test
+
+      - name : Rebuild the environment offline and reuse the compiled kernels
+        if   : ${{ matrix.task == 'py:test' }}
+        run: |
+          mv .venv "$RUNNER_TEMP/cold-venv"
+          mise x -- uv sync --locked --offline
+          mise run --force py:test
+
+      - name : Run the site suite with cold caches
+        if   : ${{ matrix.task == 'site:test' }}
+        run  : mise run site:test
+
+      - name : Reinstall the workspace offline and reuse the Vitest modules
+        if   : ${{ matrix.task == 'site:test' }}
+        run: |
+          mv docs/node_modules "$RUNNER_TEMP/cold-modules"
+          mise x -- bun install --no-orphans --cwd docs --frozen-lockfile --offline
+          mise run --force --skip-deps site:test
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - name  : 🧊 Reuse · Package
+            task  : py:test
+            tools : *package
+          - name  : 🧊 Reuse · Site
+            task  : site:test
+            tools : *site
+
+    timeout-minutes : 35
+
   gate:
     name    : 📡 Readout
     if      : ${{ always() }}
-    needs   : [kit, prune]
+    needs   : [kit, prune, verify]
     runs-on : *image
 
     steps:

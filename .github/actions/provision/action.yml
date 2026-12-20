@@ -2,6 +2,10 @@ name        : Provision
 description : Check the repository out and, where `tools` names any, install mise at the `min_version` floor `.mise/config.toml` sets and then those tools, restoring their archive and saving it again only where `save` is `'true'`.
 
 inputs:
+  cold:
+    default     : 'false'
+    description : Start with empty download caches for the offline installation checks.
+
   jax:
     default     : 'false'
     description : Restore CPU compilations for a job that runs the Python suite.
@@ -46,7 +50,7 @@ runs:
 
     - name  : Group downloads by platform and resolved runtimes
       id    : downloads
-      if    : ${{ inputs.tools == 'python uv' || contains(inputs.tools, 'node') }}
+      if    : ${{ inputs.cold != 'true' && (inputs.tools == 'python uv' || contains(inputs.tools, 'node')) }}
       shell : bash
       env:
         BUN_LOCK : ${{ hashFiles('docs/bun.lock') }}
