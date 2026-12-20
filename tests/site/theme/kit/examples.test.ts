@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
 import { Radios, Select, Slider, Toggle }      from '@thermur/kit'
-import { enableAutoUnmount, mount }            from '@vue/test-utils'
+import { mount }                               from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PIECES }   from '../../../../docs/.vitepress/lib/kit/pieces.ts'
 import { EXAMPLES } from '../../../../docs/.vitepress/theme/kit/examples.ts'
 import { browser }  from '../../common/browser.ts'
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   document.documentElement.style.removeProperty('--th-settle')

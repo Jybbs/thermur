@@ -20,11 +20,9 @@ from jax.numpy  import (
     expm1,
     finfo,
     full,
-    inf,
     linalg,
     log1p,
     maximum,
-    minimum,
     select,
     sqrt,
     square,
@@ -39,8 +37,11 @@ from thermur.controller.schemas  import (
     Heading,
     Noise,
     Observation,
+    SKY_NEIGHBORS,
+    SKY_RAYS,
     Speed,
     along,
+    optical_depth,
     torque,
     unit
 )
@@ -481,10 +482,9 @@ class Home(Component):
     The roost term of a starling flock model, pulling a drone back toward
     a band about the roost's height in proportion to its distance outside
     it, which keeps the flock flat while leaving its depth to grow with its
-    size, beside the turn fish take from a wall, turning the drone across
-    its heading away from the rim of a disk around the roost at a rate
-    rising as its time to reach that rim falls, to the bound once it is
-    outside the disk.
+    size, beside a smooth chiral orbital return outside an inner free disk
+    around the roost, so flocks approaching the rim radially bank coherently
+    in one direction instead of bisecting across the radial axis.
 
     The pull also opposes the drone's climb over the ground at twice the
     square root of the stiffness, which damps the height critically outside
@@ -510,12 +510,25 @@ class Home(Component):
     The disk's center east and north, in meters, by default the launch's.
     """
 
+    free_share: Annotated[float, Field(ge=0, lt=1)] = 0.6
+    """
+    The share of the turning radius forming the inner free disk where no
+    horizontal roost return acts.
+    """
+
     height_m: float | None = None
     """
     The height of the band's middle, in meters above the ground, by default
     that of the launch's center, which `Composite.from_settings` reads from
     the plan and raises with the launch for a flock of more than 1,026
     drones, a value set here holding as it is.
+    """
+
+    orbit: float = 1.0
+    """
+    The chiral tangential share of the orbital return relative to the
+    inward radial pull, positive for counterclockwise banking around the
+    roost.
     """
 
     radius_m: Positive = 1000.0
@@ -532,66 +545,41 @@ class Home(Component):
     the height away, although its table of parameters lists it in newtons.
     """
 
-    turn: NonNegative = 0.94
-    """
-    The turn rate times the time to reach the rim, in radians, by default
-    the strength fitted to fish turning from the wall of their tank.
-    """
-
     def __call__(self, observation: Observation) -> Array:
         """
-        Pulls the drone along the vertical by `vertical`, and turns it
-        away from the rim it would reach on its ground velocity's course
-        by `turn` times its ground speed over the time to reach it, at most
-        `bound_m_s2`, and by `bound_m_s2` outside the disk. Where the two
-        products of the determinant agree within rounding, the course is
-        radial and the pull points straight toward the center.
+        Pulls the drone along the vertical by `vertical`, leaves it free
+        horizontally inside `free_share` of its turning radius, and outside
+        that inner free disk ramps a chiral inward-orbital acceleration
+        quadratically up to `bound_m_s2` at the turning radius and beyond,
+        combining the inward radial vector with `orbit` times the outward
+        alignment along the counterclockwise tangent so radial approaches
+        bank coherently in one direction without sign flips.
         """
-        ground  = (observation.velocity + observation.wind)[:2]
-        outward = observation.position[:2] - asarray(self.center_m)
-        reach   = self.rim_s(ground, outward)
-        heading = unit(ground)
-        rate    = where(
-            outward @ outward < self.radius_m**2,
-            self.turn * linalg.norm(ground) / maximum(reach, finfo(reach).tiny),
-            inf
-        )
-        across  = outward - outward @ heading * heading
-        left    = outward[0] * ground[1]
-        right   = outward[1] * ground[0]
-        radial  = abs(left - right) <= finfo(ground).eps * (abs(left) + abs(right))
-        lateral = -minimum(rate, self.bound_m_s2) * unit(
-            where(radial | (across @ outward <= 0), outward, across)
+        ground      = (observation.velocity + observation.wind)[:2]
+        outward     = observation.position[:2] - asarray(self.center_m)
+        radius      = linalg.norm(outward)
+        turning     = maximum(self.turning_m(linalg.norm(ground)), 0.0)
+        free        = self.free_share * turning
+        span        = maximum(turning - free, finfo(radius).tiny)
+        strength    = self.bound_m_s2 * square(clip((radius - free) / span, 0.0, 1.0))
+        radial      = unit(outward)
+        tangent     = asarray([-radial[1], radial[0]])
+        heading     = unit(ground)
+        outwardness = 0.5 * (1.0 + radial @ heading)
+        direction   = unit(-radial + self.orbit * outwardness * tangent)
+        lateral     = where(
+            radius > free,
+            strength * (direction - direction @ heading * heading),
+            zeros_like(outward)
         )
         return concat([lateral, asarray([self.vertical(observation)])])
-
-    def rim_s(self, ground: Array, outward: Array) -> Array:
-        """
-        Computes the time a drone at `outward` from the disk's center takes
-        to reach its rim at the ground velocity `ground`, solving for where
-        that course meets the circle of `radius_m` less the distance the
-        speed takes to turn at `bound_m_s2`, which holds the plant's lag
-        inside the disk, which at a speed past the disk's turning reach is
-        the center.
-        """
-        along   = outward @ ground
-        squared = ground @ ground
-        radius  = maximum(self.turning_m(sqrt(squared)), 0.0)
-        return (
-            sqrt(
-                maximum(
-                    square(along) - squared * (outward @ outward - radius**2),
-                    0.0
-                )
-            )
-            - along
-        ) / maximum(squared, finfo(squared).tiny)
 
     def scaled(self, factor: float) -> Self:
         """
         Multiplies the band by `factor` and divides the stiffness by its
         square, as a flock magnified by `factor` at the same speed takes,
-        and leaves the disk and the turn at a drone flock's own values.
+        and leaves the disk and the orbital return at a drone flock's own
+        values.
         """
         return tree_at(
             lambda home: (home.band_m, home.stiffness_per_s2),
@@ -1008,6 +996,126 @@ class Persistent(Noise):
             lambda persistent: (persistent.persistence_s, persistent.strength_m_s2),
             self,
             (self.persistence_s * factor, self.strength_m_s2 / factor)
+        )
+
+
+@documented
+class Projection(Component):
+    """
+    The optical-depth projection cohesion of a visual flock model,
+    evaluating Beer-Lambert radiative-transfer optical depth across a
+    64-direction Fibonacci sphere from the bearings and distances of
+    every sender the drone's `Observation` holds, combining silhouette
+    edge-contrast steering with homeostatic regulation toward a target sky
+    visibility near marginal opacity.
+    """
+
+    edge_m_s2: NonNegative = 6.0
+    """
+    The steering weight toward silhouette edge contrast, in meters per
+    second squared, at a starling's scale.
+    """
+
+    homeostasis_m_s2: NonNegative = 220.0
+    """
+    The steering weight regulating perceived sky visibility toward
+    `target_visibility`, in meters per second squared, at a starling's
+    scale.
+    """
+
+    opacity_scale: Positive = 3.0
+    """
+    The peak single-bird optical depth along a sender's center ray,
+    dimensionless, setting a single silhouette at 95% opacity on axis.
+    """
+
+    radius_m: Positive = 0.34
+    """
+    The angular reference silhouette radius of a neighbor, in meters, at a
+    starling's scale.
+    """
+
+    target_visibility: Annotated[float, Field(gt=0, lt=1)] = 0.50
+    """
+    The target local unoccluded sky fraction evaluated over the senders in
+    `Observation`, holding global flock visibility near marginal opacity.
+    """
+
+    def __call__(self, observation: Observation) -> Array:
+        """
+        Computes radiative-transfer transmittance over the 64-direction
+        Fibonacci sphere from the held senders in `observation`,
+        steering along the silhouette edge-contrast direction and
+        descending the quadratic visibility error `0.5 * (visibility -
+        target_visibility)**2` with respect to the drone's position.
+        """
+        rays  = asarray(SKY_RAYS)
+        heard = observation.heard_distances > 0
+
+        def sky_from(shift: Array) -> Array:
+            """
+            Evaluates mean sky visibility for a virtual displacement
+            `shift`.
+            """
+            safe      = where(heard[:, None], observation.heard_offsets - shift, 1.0)
+            distances = where(heard, linalg.norm(safe, axis=-1), 0.0)
+            bearings  = where(
+                heard[:, None],
+                safe / maximum(distances, finfo(distances).tiny)[:, None],
+                0.0
+            )
+            return exp(
+                -optical_depth(
+                    bearings      = bearings,
+                    distances     = distances,
+                    opacity_scale = self.opacity_scale,
+                    radius_m      = self.radius_m,
+                    rays          = rays
+                )
+            ).mean()
+
+        transmittance = exp(
+            -optical_depth(
+                bearings      = observation.heard_bearings,
+                distances     = observation.heard_distances,
+                opacity_scale = self.opacity_scale,
+                radius_m      = self.radius_m,
+                rays          = rays
+            )
+        )
+        opacity  = 1.0 - transmittance
+        contrast = maximum(
+            sqrt(
+                square(opacity[:, None] - opacity[asarray(SKY_NEIGHBORS)]).mean(1)
+                + 1e-12
+            ) - 1e-6,
+            0.0
+        )
+        edge = (contrast[:, None] * rays).sum(0) / maximum(contrast.sum(), 1e-6)
+        return (
+            self.edge_m_s2 * edge
+            - self.homeostasis_m_s2
+                * (transmittance.mean() - self.target_visibility)
+                * self.radius_m
+                * grad(sky_from)(zeros_like(observation.position))
+        )
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Multiplies the angular reference radius by `factor` and divides
+        both steering weights by `factor`, leaving dimensionless opacity and
+        target visibility unchanged.
+        """
+        return tree_at(
+            lambda projection: (
+                projection.edge_m_s2, projection.homeostasis_m_s2, projection.radius_m
+            ),
+            self,
+            (
+                self.edge_m_s2 / factor,
+                self.homeostasis_m_s2 / factor,
+                self.radius_m * factor
+            )
         )
 
 

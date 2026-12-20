@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Slider }                                            from '@thermur/kit'
-import { type VueWrapper, enableAutoUnmount, flushPromises } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi }               from 'vitest'
+import { type VueWrapper, flushPromises }    from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DRONES }                 from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import LookoutFlight              from '../../../docs/.vitepress/theme/lookout.ts'
@@ -44,8 +44,6 @@ const served = (count: number): Response => Response.json({
   positions  : Array.from({ length: count * 6 }, (_, at) => at),
   velocities : Array.from({ length: count * 6 }, () => 1)
 })
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   window.history.replaceState(null, '', '/')

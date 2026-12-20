@@ -29,6 +29,7 @@ from thermur.controller.components import (
     Nonmutual,
     Overdamped,
     Persistent,
+    Projection,
     Quartic,
     Salient,
     Vectorial,
@@ -304,9 +305,10 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         return [
             cls(
                 candidates = {
-                    "centroid" : Centroid(),
-                    "elastic"  : Elastic(),
-                    "fitted"   : Fitted()
+                    "centroid"   : Centroid(),
+                    "elastic"    : Elastic(),
+                    "fitted"     : Fitted(),
+                    "projection" : Projection()
                 },
                 conditions = SIZES,
                 controls   = {"uncoupled": {"coupling": Constant(coupling_per_s=0.0)}},
@@ -314,7 +316,9 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                     Measure(statistic="spacing_m"),
                     Measure(condition="middle", goal=inf, statistic="border_density"),
                     Measure(condition="middle", goal=inf, statistic="peak_height"),
-                    Measure(condition="small", goal=1.0, statistic="fragments")
+                    Measure(condition="small", goal=1.0, statistic="fragments"),
+                    Measure(condition="middle", goal=1.0, statistic="giant_fraction"),
+                    Measure(condition="middle", goal=0.31, statistic="sky_visibility")
                 ),
                 slot = "cohesion"
             ),

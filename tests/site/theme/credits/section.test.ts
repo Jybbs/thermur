@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { afterEach, expect, it }    from 'vitest'
-import { h }                        from 'vue'
+import { mount }      from '@vue/test-utils'
+import { expect, it } from 'vitest'
+import { h }          from 'vue'
 
 import CreditsSection from '../../../../docs/.vitepress/theme/credits/section.ts'
-
-enableAutoUnmount(afterEach)
 
 it('sets the page’s own lines beside the seal', () => {
   const section = mount(CreditsSection, { slots: { default: () => h('ul', [h('li', 'a line')]) } })

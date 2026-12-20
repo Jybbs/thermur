@@ -118,20 +118,22 @@ def viewed(
     return Observation(
         **{
             "air": {"excess": asarray(excess)} | dict.fromkeys("uvw", asarray(0.0)),
-            "centrality" : linalg.norm(unit(spots).sum(0))
+            "centrality"      : linalg.norm(unit(spots).sum(0))
             / max(int((distances > 0).sum()), 1),
-            "cruise"     : linalg.norm(own),
-            "delayed"    : own * ones((len(offsets), 3)),
-            "distances"  : distances,
-            "force"      : zeros(3),
-            "forces"     : zeros((len(offsets), 3)),
-            "neighbors"  : own * ones((len(offsets), 3)),
-            "offsets"    : spots,
-            "position"   : array(Plan().center_m),
-            "spin"       : zeros(3),
-            "spins"      : zeros((len(offsets), 3)),
-            "velocity"   : own,
-            "weights"    : ones(len(offsets)),
+            "cruise"          : linalg.norm(own),
+            "delayed"         : own * ones((len(offsets), 3)),
+            "distances"       : distances,
+            "force"           : zeros(3),
+            "forces"          : zeros((len(offsets), 3)),
+            "heard_distances" : distances,
+            "heard_offsets"   : spots,
+            "neighbors"       : own * ones((len(offsets), 3)),
+            "offsets"         : spots,
+            "position"        : array(Plan().center_m),
+            "spin"            : zeros(3),
+            "spins"           : zeros((len(offsets), 3)),
+            "velocity"        : own,
+            "weights"         : ones(len(offsets)),
             **fields
         }
     )

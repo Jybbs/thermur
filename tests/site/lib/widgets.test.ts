@@ -1,5 +1,5 @@
 import { createMarkdownRenderer, disposeMdItInstance } from 'vitepress'
-import { afterAll, describe, expect, it }              from 'vitest'
+import { afterAll, beforeAll, describe, expect, it }   from 'vitest'
 
 import { widgetRules } from '../../../docs/.vitepress/lib/widgets.ts'
 
@@ -9,6 +9,10 @@ import { widgetRules } from '../../../docs/.vitepress/lib/widgets.ts'
  */
 const rendered = async (markdown: string): Promise<string> =>
   (await createMarkdownRenderer(process.cwd(), { config: widgetRules })).renderAsync(markdown)
+
+beforeAll(() => {
+  disposeMdItInstance()
+})
 
 afterAll(() => {
   disposeMdItInstance()
