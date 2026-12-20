@@ -30,7 +30,8 @@ describe('widgetRules', () => {
     { marker: 'faces', widget: 'IdentityFaces' },
     { marker: 'heat', widget: 'IdentityHeat' },
     { marker: 'marks', widget: 'IdentityMarks' },
-    { marker: 'palette', widget: 'IdentityPalette' }
+    { marker: 'palette', widget: 'IdentityPalette' },
+    { marker: 'scaling', widget: 'ResultsScaling' }
   ])('sets $widget over the $marker table, folded shut', async ({ marker, widget }) => {
     const html = await rendered(`<!-- ${marker} -->\n\n| a |\n|---|\n| b |\n\n<!-- /${marker} -->\n`)
     expect(html).toMatch(new RegExp(`^<${widget} />\n<details class="every-value">`, 'u'))

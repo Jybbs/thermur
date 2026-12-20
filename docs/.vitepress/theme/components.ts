@@ -4,9 +4,8 @@ import CropKept         from './crop.ts'
 import { IdentityFaces, IdentityHeat, IdentityMarks, IdentityPalette } from './identity/widgets.ts'
 import KitCatalog       from './kit/catalog.ts'
 import LookoutFlight    from './lookout.ts'
-import RulesNeighbors   from './rules/neighbors.ts'
-import RulesReach       from './rules/reach.ts'
-import RulesSpacing     from './rules/spacing.ts'
+import { RulesNeighbors, RulesReach, RulesSpacing } from './rules/widgets.ts'
+import ResultsScaling   from './still-air.ts'
 import ThreatFront      from './threat.ts'
 
 /**
@@ -22,6 +21,7 @@ export const COMPONENTS = {
   IdentityPalette,
   KitCatalog,
   LookoutFlight,
+  ResultsScaling,
   RulesNeighbors,
   RulesReach,
   RulesSpacing,
