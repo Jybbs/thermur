@@ -4,12 +4,11 @@ flock per seed, beside each statistic its frames give, which the `flight`,
 `frames`, `statistics`, and `sweep` steps and `thermur fly` read.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from diffrax         import AbstractPath, ControlTerm, Euler, MultiTerm, ODETerm, VirtualBrownianTree
 from emcee.autocorr  import auto_window, function_1d
 from equinox         import Module, field, tree_at
-from itertools       import combinations
-from jax             import Array, jit, lax, tree, vmap
+from jax             import Array, jit, lax, numpy as jnp, tree, vmap
 from jax.numpy       import cross, where
 from jax.random      import fold_in, key as seeded, split
 from numpy           import (
@@ -24,6 +23,7 @@ from numpy           import (
     bincount,
     clip,
     concatenate,
+    cross as np_cross,
     cumsum,
     diff,
     divide,
@@ -35,6 +35,7 @@ from numpy           import (
     full,
     gradient,
     histogram,
+    hypot,
     inf,
     interp,
     isfinite,
@@ -42,37 +43,67 @@ from numpy           import (
     linalg,
     linspace,
     log,
+    maximum,
+    minimum,
     nan,
     ndarray,
     newaxis,
     ones,
+    percentile,
     pi,
+    repeat,
     sign,
     sort,
     sqrt,
     stack,
     take_along_axis,
-    unique,
+    where as np_where,
     zeros
 )
+from numpy.random           import Generator, SeedSequence, default_rng
 from scipy.ndimage          import uniform_filter1d
 from scipy.signal           import find_peaks, peak_widths
 from scipy.sparse.csgraph   import connected_components
-from scipy.spatial          import ConvexHull, Delaunay, KDTree
+from scipy.spatial          import ConvexHull, Delaunay, KDTree, QhullError
 from scipy.spatial.distance import pdist
 from scipy.stats            import linregress
 from typing                 import Self
 from xarray                 import Dataset
 
-from thermur.controller.schemas import Composite, Flock, Inbox, Observation, across, nearest, unit
-from thermur.environment.air    import Air
-from thermur.metrics.schemas    import Plan
+from thermur.controller.components import Projection
+from thermur.controller.schemas    import (
+    Composite,
+    Flock,
+    Inbox,
+    Observation,
+    SKY_RAYS,
+    across,
+    nearest,
+    unit
+)
+from thermur.environment.air import Air
+from thermur.metrics.schemas import Plan
 
 CHUNK_S = 10.0
 """
 The seconds of flight each chunk of `Flight.flown` covers between two
 progress lines, a length chosen for output cadence, whose frames differ
 from a single pass only by float rounding.
+"""
+
+
+FACE_PAIRS = 65_536
+"""
+The most point and triangle pairs per candidate batch after the first
+distance estimate, or one point against every triangle where the surface
+itself exceeds this budget.
+"""
+
+
+RANK_BATCH = 25
+"""
+The number of frames queried together for neighbor retention and the
+interval in frames between reports on long rank and speed measurements.
 """
 
 
@@ -104,8 +135,8 @@ class Flight(Module):
     unturned: Flock | None = None
     """
     The flock at each kept frame flown from the same launch, Brownian path,
-    and radio draws with the first drone left unturned, or `None` under a
-    plan setting no turn.
+    and radio draws with the initiating flank left unturned, or `None`
+    under a plan setting no turn.
     """
 
     @property
@@ -239,11 +270,61 @@ class Flight(Module):
         )
 
     @property
+    def equal_radius_cv(self) -> ndarray:
+        """
+        Computes the coefficient of variation of per-drone turning radii
+        across non-initiating drones that rotate through at least a quarter
+        of the turn, near zero for equal-radius turning and large for
+        parallel-path rotation, `nan` for a plan with no turn or too few
+        turning drones.
+        """
+        plan = self.plan
+        if not plan.turn_deg:
+            return nan * ones(plan.seeds)
+
+        start            = plan.framed(plan.turn_at_s)
+        turned, unturned = (
+            asarray(flock.headings)[:, start - 1 :, :, :2] @ array([1, 1j])
+            for flock in (self.frames, self.unturned)
+        )
+        return asarray(
+            [
+                turning_radius_cv(
+                    initiators = flank_initiators(headings, plan, cloud),
+                    plan       = plan,
+                    rotation   = rotation,
+                    velocities = velocities
+                )
+                for rotation, cloud, headings, velocities in zip(
+                    turned / unturned,
+                    asarray(self.frames.positions)[:, start - 1],
+                    asarray(self.frames.headings)[:, start - 1],
+                    asarray(self.frames.velocities)[:, start:],
+                    strict = True
+                )
+            ]
+        )
+
+    @property
     def fragments(self) -> ndarray:
         """
         Counts the groups the last frame splits into.
         """
         return asarray([labels.max() + 1 for labels in self.groups], dtype=float)
+
+    @property
+    def giant_fraction(self) -> ndarray:
+        """
+        Divides the size of the largest connected component of the last
+        frame, under `reach_m`, by the flock's size.
+        """
+        return asarray(
+            [
+                bincount(labels).max() / len(labels) if len(labels) else 0.0
+                for labels in self.groups
+            ],
+            dtype = float
+        )
 
     @property
     def group_aspect_ratios(self) -> ndarray:
@@ -356,6 +437,24 @@ class Flight(Module):
         return asarray(self.settled.polarization).mean(1)
 
     @property
+    def ranked(self) -> dict[str, tuple[tuple[str, str], ndarray]]:
+        """
+        Names each rank's two readings for both statistics tables, with the
+        same group, border and frame of motion for the flock and null.
+        """
+        return {
+            name: (("seed", "rank"), value)
+            for name, value in zip(
+                (
+                    "neighbor_anisotropy", "neighbor_cosine_sq",
+                    "uniform_anisotropy", "uniform_cosine_sq"
+                ),
+                self.anisotropy(uniform=None),
+                strict = True
+            )
+        }
+
+    @property
     def reach_m(self) -> float:
         """
         Triples `spacing_m`, the hop under which two drones fly in one group
@@ -373,22 +472,21 @@ class Flight(Module):
         leaves, over the window `integrated`'s estimator takes, the time
         over which the neighbors a drone reads rearrange, in seconds.
         """
-        count  = self.plan.neighbors
-        floor  = count / (self.plan.drones - 1)
-        stayed = asarray(
-            [
-                (
-                    found[..., newaxis] == found[0, :, newaxis, :]
-                ).any(-2).mean((-2, -1))
-                for found in nearest(count, asarray(self.settled.positions))
-            ]
-        )
-        return asarray(
-            [
-                integrated(curve, self.plan.frame_s)
-                for curve in (stayed - floor) / (1 - floor)
-            ]
-        )
+        count = self.plan.neighbors
+        floor = count / (self.plan.drones - 1)
+        times = []
+        for positions in asarray(self.settled.positions):
+            first  = None
+            stayed = []
+            for start in range(0, len(positions), RANK_BATCH):
+                found = nearest(count, positions[start:start + RANK_BATCH])
+                if first is None:
+                    first = found[0, :, newaxis, :].copy()
+                stayed.append((found[..., newaxis] == first).any(-2).mean((-2, -1)))
+            curve = (concatenate(stayed) - floor) / (1 - floor)
+            times.append(integrated(curve, self.plan.frame_s))
+
+        return asarray(times)
 
     @property
     def settled(self) -> Flock:
@@ -405,6 +503,33 @@ class Flight(Module):
         shares of the flock's extent.
         """
         return linspace(0.0, 1.0, self.bins.size)
+
+    @property
+    def sky_visibility(self) -> ndarray:
+        """
+        Averages the mean unoccluded sky fraction over the 64-direction
+        Fibonacci sphere across every drone in the flock over the last
+        frames, evaluating Beer-Lambert optical depth at the scaled
+        silhouette reference radius.
+        """
+        cohesion  = self.composite.cohesion
+        reference = (
+            cohesion if isinstance(cohesion, Projection)
+            else Projection().scaled(self.plan.similarity)
+        )
+        return asarray(
+            [
+                [
+                    mean_sky_visibility(
+                        cloud         = cloud,
+                        opacity_scale = reference.opacity_scale,
+                        radius_m      = reference.radius_m
+                    )
+                    for cloud in frames
+                ]
+                for frames in asarray(self.last.positions)
+            ]
+        ).mean(1)
 
     @property
     def spacing_m(self) -> ndarray:
@@ -464,20 +589,28 @@ class Flight(Module):
             curve stays positive throughout.
         """
         picked = self.plan.shape_frames
-        read   = asarray(
-            [
-                [
-                    correlated(cloud, self.shares, linalg.norm(flying, axis=-1))
-                    for cloud, flying in zip(clouds, moving, strict=True)
-                ]
-                for clouds, moving in zip(
-                    asarray(self.frames.positions)[:, picked],
-                    asarray(self.frames.velocities)[:, picked],
-                    strict = True
+        shares = self.shares
+        rows   = []
+        for seed, (clouds, speeds) in enumerate(
+            zip(
+                asarray(self.frames.positions),
+                asarray(self.frames.velocities),
+                strict = True
+            )
+        ):
+            readings = []
+            for index, frame in enumerate(picked, start=1):
+                readings.append(
+                    correlated(
+                        cloud  = clouds[frame],
+                        shares = shares,
+                        speeds = linalg.norm(speeds[frame], axis=-1)
+                    )
                 )
-            ],
-            dtype = object
-        )
+                self.progress(index, seed, "correlated", len(picked))
+            rows.append(readings)
+
+        read    = asarray(rows, dtype=object)
         extents = read[..., 1].astype(float)
         return Dataset(
             {
@@ -491,7 +624,7 @@ class Flight(Module):
                     read[..., 2].astype(float) / extents
                 )
             },
-            coords = {"share": (self.shares[1:] + self.shares[:-1]) / 2}
+            coords = {"share": (shares[1:] + shares[:-1]) / 2}
         ).mean("frame")
 
     @property
@@ -509,11 +642,13 @@ class Flight(Module):
                     self.alignment_by_distance
                 ),
                 "alignment_by_rank"     : (("seed", "rank"), self.alignment_by_rank),
+                **self.ranked,
                 **{
                     name: ("seed", getattr(self, name))
                     for name in (
                         "aspect_ratio", "autocorrelation_s", "border_density",
-                        "fragments", "polarization", "spacing_m",
+                        "equal_radius_cv", "fragments", "giant_fraction",
+                        "polarization", "sky_visibility", "spacing_m",
                         "spectral_peak_hz", "turn_rate_per_s"
                     )
                 },
@@ -537,10 +672,12 @@ class Flight(Module):
         """
         Lays out the statistics a flight through still air is set beside the
         starling and drone norms with, by seed, beside the speed correlation
-        by the share of the flock's extent.
+        by the share of the flock's extent and the neighbors' anisotropy
+        by rank, read on the flock and on points drawn uniformly inside
+        its α-shape.
         """
         return self.speed_correlation.assign(
-            {
+            self.ranked | {
                 name: ("seed", getattr(self, name))
                 for name in (
                     "aspect_ratio", "autocorrelation_s", "border_density", "connected",
@@ -548,7 +685,7 @@ class Flight(Module):
                     "rearrangement_s", "spacing_m", "wave_speed_m_s"
                 )
             }
-        )
+        ).assign_coords(rank=arange(1, self.plan.neighbors + 1))
 
     @property
     def turn_rate_per_s(self) -> ndarray:
@@ -567,18 +704,19 @@ class Flight(Module):
     @property
     def turn_response(self) -> tuple[ndarray, ndarray]:
         """
-        Reads how the first drone's turn reaches the flock, averaging
-        the rotation of each drone's heading away from its heading in the
-        unturned flight over shells of equal count at growing distance from
-        the first drone, which leaves out each drone's own noise and every
-        rotation the turn did not cause.
+        Reads how the initiating flank's inward turn reaches the flock,
+        averaging the rotation of each non-initiating drone's heading away
+        from its heading in the unturned flight over shells of equal count
+        at growing distance from the initiating flank's centroid, which
+        leaves out each drone's own noise and every rotation the turn did
+        not cause.
 
         Returns:
             The speed of the response across the flock, from a line through
             each shell's distance against the first frame it has rotated
             through half the turn, in meters per second, and the farthest
-            shell's rotation at the flight's end over the turn. Both are `nan`
-            for a plan with no turn.
+            shell's peak rotation over the turn. Both are `nan` for a plan
+            with no turn.
         """
         plan = self.plan
         if not plan.turn_deg:
@@ -589,22 +727,23 @@ class Flight(Module):
             asarray(flock.headings)[:, start - 1 :, :, :2] @ array([1, 1j])
             for flock in (self.frames, self.unturned)
         )
-        return tuple(
-            asarray(
-                [
-                    response(
-                        plan      = plan,
-                        distances = linalg.norm(cloud - cloud[0], axis=-1),
-                        rotation  = rotation
-                    )
-                    for rotation, cloud in zip(
-                        turned / unturned,
-                        asarray(self.frames.positions)[:, start - 1],
-                        strict = True
-                    )
-                ]
-            ).T
-        )
+        results = []
+        for rotation, cloud, headings in zip(
+            turned / unturned,
+            asarray(self.frames.positions)[:, start - 1],
+            asarray(self.frames.headings)[:, start - 1],
+            strict = True
+        ):
+            initiators = flank_initiators(headings, plan, cloud)
+            results.append(
+                response(
+                    distances = linalg.norm(cloud - cloud[initiators].mean(0), axis=-1),
+                    initiators = initiators,
+                    plan       = plan,
+                    rotation   = rotation
+                )
+            )
+        return tuple(asarray(results).T)
 
     @property
     def wave_speed_m_s(self) -> ndarray:
@@ -630,6 +769,35 @@ class Flight(Module):
                 )
             ]
         )
+
+    def anisotropy(self, uniform: bool | None = False) -> tuple[ndarray, ...]:
+        """
+        Pools the neighbors' directions in axes moving with the largest
+        group at each settled frame `Plan.shape_frames` picks, counting a
+        neighbor only where it sits nearer than the group's α-shape border.
+
+        Args:
+            uniform: Whether to read uniform points inside that border in
+                     place of the group. With `None`, read both in one pass.
+
+        Returns:
+            The squared projection of the motion on the eigenvector of the
+            smallest eigenvalue and the mean squared cosine with the motion,
+            each `(n_seeds, n_neighbors)`, the flock first when reading both,
+            with `nan` at a rank no frame counts a neighbor at.
+        """
+        modes = (False, True) if uniform is None else (uniform,)
+        reads = []
+        for seed, found in enumerate(self.settled_groups()):
+            projected, cosine = pooled(
+                samples = self.ranked_frames(found, modes, seed),
+                shape   = (len(modes), self.plan.neighbors)
+            )
+            reads.append(
+                stack([projected, cosine], axis=1).reshape(-1, self.plan.neighbors)
+            )
+
+        return tuple(stack(reads, axis=1))
 
     def drifts(self, air: Air, composite: Composite) -> Array:
         """
@@ -683,8 +851,9 @@ class Flight(Module):
         Flies one flock per seed under `vmap`, compiling once for the batch,
         with each launch and each Brownian path deriving from `plan.seed`,
         and under a plan setting a turn, each flock again in the same batch
-        with the first drone left unturned. The flight runs in chunks of
-        `plan.framed(CHUNK_S)` frames, printing the frames flown after each.
+        with the initiating flank left unturned. The flight runs in chunks
+        of `plan.framed(CHUNK_S)` frames, printing the frames flown after
+        each.
         """
         keys    = split(seeded(plan.seed), plan.seeds)
         turning = array([True, False]) if plan.turn_deg else array([True])
@@ -778,16 +947,77 @@ class Flight(Module):
             coords = {"model": list(drifts)}
         )
 
+    def progress(
+        self,
+        index : int,
+        seed  : int,
+        step  : str,
+        total : int
+    ):
+        """
+        Reports completed batches and any remainder in a long measurement.
+        """
+        if total > RANK_BATCH and (index % RANK_BATCH == 0 or index == total):
+            print(
+                f"seed {seed + 1}/{self.plan.seeds}, {index}/{total} frames {step}",
+                flush = True
+            )
+
+    def ranked_frames(
+        self,
+        groups : list[tuple[ndarray, ndarray]],
+        modes  : tuple[bool, ...],
+        seed   : int
+    ) -> Iterator[tuple[ndarray, ndarray, ndarray]]:
+        """
+        Yields the rank readings of each group from one seed, reporting
+        completed frames on long flights after their matrices are pooled.
+        """
+        # Keep negative seeds in a separate spawn key from unsigned entropy words.
+        start = self.plan.seed
+        draws = default_rng(
+            [start, seed] if start >= 0 else SeedSequence(-start, spawn_key=(1, seed))
+        )
+        total = len(groups)
+        for index, (cloud, motion) in enumerate(groups, start=1):
+            yield ranked_frame(
+                cloud   = cloud,
+                count   = self.plan.neighbors,
+                draws   = draws,
+                modes   = modes,
+                motion  = motion,
+                reach_m = self.reach_m
+            )
+            self.progress(index, seed, "ranked", total)
+
+    def settled_groups(self) -> Iterator[list[tuple[ndarray, ndarray]]]:
+        """
+        Reads, for each seed, the positions and the mean velocity of the
+        largest group of each frame `Plan.shape_frames` picks, skipping
+        a frame whose largest group holds no more drones than a drone has
+        neighbors.
+        """
+        plan       = self.plan
+        positions  = asarray(self.frames.positions)
+        velocities = asarray(self.frames.velocities)
+        for seed in range(plan.seeds):
+            found = []
+            for frame in plan.shape_frames:
+                cloud  = positions[seed, frame]
+                labels = grouped(cloud, self.reach_m)
+                inside = labels == bincount(labels).argmax()
+                if inside.sum() > plan.neighbors:
+                    found.append(
+                        (cloud[inside], velocities[seed, frame][inside].mean(0))
+                    )
+
+            yield found
+
 
 def alpha_shape(cloud: ndarray, reach_m: float) -> tuple[ndarray, ndarray, float]:
     """
-    Builds the α-shape of `cloud` at `reach_m`, the tetrahedra of its
-    `Delaunay` triangulation whose circumscribed sphere is narrower than
-    `reach_m`. A flat tetrahedron, which the triangulation lays across
-    points sharing one sphere and whose volume falls within the precision of
-    `cloud` of the product of its edges, takes the circle through its first
-    three corners in place of a sphere, unbounded where those corners share
-    a line.
+    Builds the α-shape of `cloud` at `reach_m` from the tetrahedra
+    `alpha_simplices` keeps.
 
     Returns:
         Whether each drone sits on a triangle exactly one kept tetrahedron
@@ -796,7 +1026,36 @@ def alpha_shape(cloud: ndarray, reach_m: float) -> tuple[ndarray, ndarray, float
         tetrahedron reaches counts as neither, and the shape's volume, in
         cubic meters.
     """
-    simplices = Delaunay(cloud).simplices
+    cells, faces, volumes = alpha_simplices(cloud, reach_m)
+    border                = isin(arange(len(cloud)), faces)
+    return border, isin(arange(len(cloud)), cells) & ~border, float(volumes.sum())
+
+
+def alpha_simplices(
+    cloud   : ndarray,
+    reach_m : float
+) -> tuple[ndarray, ndarray, ndarray]:
+    """
+    Triangulates `cloud` and marks the tetrahedra of the α-shape at
+    `reach_m`, those whose circumscribed sphere is narrower than `reach_m`,
+    a flat tetrahedron, which the triangulation lays across points sharing
+    one sphere and whose volume falls within the precision of `cloud` of the
+    product of its edges, taking the circle through its first three corners
+    in place of a sphere, unbounded where those corners share a line.
+
+    Returns:
+        Each retained tetrahedron and each exposed face by corner index,
+        and each retained tetrahedron's volume, in cubic meters.
+    """
+    cloud = asarray(cloud)
+    try:
+        triangulation = Delaunay(cloud)
+    except QhullError:
+        if linalg.matrix_rank(cloud - cloud[0]) == 3:
+            raise
+        return zeros((0, 4), int), zeros((0, 3), int), zeros(0)
+
+    simplices = triangulation.simplices
     corners   = cloud[simplices]
     edges     = corners[:, 1:] - corners[:, :1]
     volumes   = abs(linalg.det(edges)) / 6
@@ -819,18 +1078,28 @@ def alpha_shape(cloud: ndarray, reach_m: float) -> tuple[ndarray, ndarray, float
         out   = full(len(flat), inf),
         where = across > 0
     )
-    held  = radii < reach_m
-    faces = sort(
-        simplices[held][:, list(combinations(range(4), 3))].reshape(-1, 3),
-        axis = 1
-    )
-    found, counts = unique(faces, axis=0, return_counts=True)
-    border        = isin(arange(len(cloud)), found[counts == 1])
-    return (
-        border,
-        isin(arange(len(cloud)), simplices[held]) & ~border,
-        float(volumes[held].sum())
-    )
+    held          = radii < reach_m
+    adjacent      = triangulation.neighbors[held]
+    cells         = simplices[held]
+    row, opposite = ((adjacent < 0) | ~held[adjacent]).nonzero()
+    faces         = cells[row][arange(4) != opposite[:, newaxis]].reshape(-1, 3)
+    return cells, faces, volumes[held]
+
+
+def clearance(points: ndarray, triangles: ndarray) -> ndarray:
+    """
+    Reads the distance from each point to its triangle, perpendicular over
+    the face and to the nearest segment elsewhere.
+    """
+    edges   = triangles[:, [1, 2, 0]] - triangles
+    offsets = points[:, newaxis] - triangles
+    normal  = linalg.cross(edges[:, 0], edges[:, 1])
+    normal /= maximum(linalg.norm(normal, axis=-1, keepdims=True), finfo(float).tiny)
+    over    = (einsum("ijk,ik->ij", linalg.cross(edges, offsets), normal) >= 0).all(1)
+    lengths = einsum("ijk,ijk->ij", edges, edges)
+    along   = clip(einsum("ijk,ijk->ij", edges, offsets) / lengths, 0, 1)
+    nearest_edge = linalg.norm(offsets - along[..., newaxis] * edges, axis=-1).min(1)
+    return np_where(over, abs(einsum("ij,ij->i", offsets[:, 0], normal)), nearest_edge)
 
 
 def correlated(
@@ -964,6 +1233,21 @@ def crossed(
     return float(linregress(turned, reached).slope)
 
 
+def directions(cloud: ndarray, count: int) -> tuple[ndarray, ndarray]:
+    """
+    Reads each drone's `count` nearest neighbors once, returning the unit
+    vectors toward them and their distances in meters.
+    """
+    points  = asarray(cloud, dtype=float)
+    offsets = take_along_axis(
+        points[..., newaxis, :],
+        nearest(count, points)[..., newaxis],
+        axis = -3
+    ) - points[..., newaxis, :]
+    lengths = linalg.norm(offsets, axis=-1)
+    return offsets / maximum(lengths[..., newaxis], finfo(float).tiny), lengths
+
+
 def first_zero(curve: ndarray) -> int:
     """
     Finds the index of the first value at or below zero, or the length of a
@@ -971,6 +1255,24 @@ def first_zero(curve: ndarray) -> int:
     """
     crossed = flatnonzero(curve <= 0)
     return crossed[0] if crossed.size else curve.size
+
+
+def flank_initiators(
+    headings  : ndarray,
+    plan      : Plan,
+    positions : ndarray
+) -> ndarray:
+    """
+    Selects the boolean mask of the `plan.turn_initiators` drones on the
+    outer flank that banks inward through `plan.turn_deg`, relative to the
+    flock's mean heading.
+    """
+    mean_h = asarray(unit(headings.mean(0)))
+    side   = 1.0 if plan.turn_deg >= 0 else -1.0
+    flank  = side * asarray(unit(linalg.cross(array([0.0, 0.0, 1.0]), mean_h)))
+    mask   = zeros(len(positions), dtype=bool)
+    mask[argsort(positions @ flank)[: plan.turn_initiators]] = True
+    return mask
 
 
 def grouped(cloud: ndarray, hop_m: float) -> ndarray:
@@ -1004,14 +1306,14 @@ def kept(
     first     : Array | int,
     key       : Array,
     plan      : Plan,
-    state     : tuple[Flock, Inbox, Flock],
+    state     : tuple[Flock, Inbox, Flock, Array, Array],
     turning   : Array | bool = True
-) -> tuple[tuple[Flock, Inbox, Flock], Flock]:
+) -> tuple[tuple[Flock, Inbox, Flock, Array, Array], Flock]:
     """
     Flies one flock from `state` through `count` frames from frame `first`,
     an outer `lax.scan` keeping every `frame_every`-th step of an inner
     one, each inner step hearing over the radio, moving the flock through
-    `stepped`, and then setting the first drone's turn where `turning`
+    `stepped`, and then banking the initiating flank inward where `turning`
     holds.
 
     Args:
@@ -1022,10 +1324,11 @@ def kept(
         key: The key the launch, the Brownian path, each lost packet, and
              each step of the noise slot's state derive from.
         plan: The plan the flock flies to.
-        state: The flock, what each drone heard, and the broadcasts at frame
+        state: The flock, what each drone heard, the broadcasts, the
+               initiating flank mask, and the reference heading at frame
                `first`, as `opened` returns them at frame 0.
-        turning: Whether the first drone turns, which leaves every draw as
-                 it is either way.
+        turning: Whether the initiating flank turns, which leaves every draw
+                 as it is either way.
 
     Returns:
         The state after the last frame, and the flock at each frame flown.
@@ -1038,19 +1341,24 @@ def kept(
         shape = state[0].shapes,
         tol   = plan.resolution_s
     )
-    radio = composite.radio
-    lag   = round(composite.lag_s / plan.step_s)
+    radio     = composite.radio
+    lag       = round(composite.lag_s / plan.step_s)
+    turn_step = round(plan.turn_at_s / plan.step_s)
+    ramp_s    = plan.turn_ramp_s * plan.similarity
+    turn_rad  = plan.turn_rad
+    n_init    = plan.turn_initiators
+    side      = 1.0 if plan.turn_deg >= 0 else -1.0
+    omega_z   = turn_rad / ramp_s if ramp_s > 0 else 0.0
 
     def advance(
-        state : tuple[Flock, Inbox, Flock],
+        state : tuple[Flock, Inbox, Flock, Array, Array],
         step  : Array
-    ) -> tuple[tuple[Flock, Inbox, Flock], None]:
+    ) -> tuple[tuple[Flock, Inbox, Flock, Array, Array], None]:
         """
-        Advances the flock, what each drone heard, and the broadcasts the
-        radio keeps by one step.
+        Advances the flock, what each drone heard, the broadcasts the radio
+        keeps, and the turn state by one step.
         """
-        flock, inbox, sent = state
-        t           = step * plan.step_s
+        flock, inbox, sent, initiators, reference = state
         heard, sent = radio.heard(
             flock,
             inbox,
@@ -1068,22 +1376,56 @@ def kept(
             key       = fold_in(noise_key, step),
             path      = path,
             plan      = plan,
-            t         = t
+            t         = step * plan.step_s
         )
-        turned = tree_at(
-            lambda held: held.commands,
-            moved,
-            moved.commands.at[0].set(
-                where((t >= plan.turn_at_s) & turning, plan.turned, moved.commands[0])
+        if plan.turn_deg:
+            mean_h     = unit(flock.headings.mean(0))
+            flank      = side * unit(cross(jnp.array([0.0, 0.0, 1.0]), mean_h))
+            picked     = jnp.argsort(flock.positions @ flank)[:n_init]
+            selected   = jnp.zeros(plan.drones, dtype=bool).at[picked].set(True)
+            initiators = where(step == turn_step, selected, initiators)
+            reference  = where(step == turn_step, mean_h, reference)
+            elapsed    = (step - turn_step + 1) * plan.step_s
+            progress   = (
+                jnp.clip(elapsed / ramp_s, 0.0, 1.0)
+                if ramp_s > 0 else where(step >= turn_step, 1.0, 0.0)
             )
-        ) if plan.turn_deg else moved
-        return (turned, heard, sent), None
+            yaw     = progress * turn_rad
+            ca, sa  = jnp.cos(yaw), jnp.sin(yaw)
+            desired = plan.cruise_m_s * unit(
+                jnp.array(
+                    [
+                        ca * reference[0] - sa * reference[1],
+                        sa * reference[0] + ca * reference[1],
+                        reference[2]
+                    ]
+                )
+            )
+            active  = (step >= turn_step) & turning & initiators
+            ramping = active & (elapsed <= ramp_s) if ramp_s > 0 else jnp.zeros_like(
+                active
+            )
+            turned = tree_at(
+                lambda held: (held.commands, held.spins),
+                moved,
+                (
+                    where(active[:, None], desired, moved.commands),
+                    where(
+                        ramping[:, None],
+                        jnp.array([0.0, 0.0, omega_z]),
+                        where(active[:, None], jnp.zeros(3), moved.spins)
+                    )
+                )
+            )
+        else:
+            turned = moved
+        return (turned, heard, sent, initiators, reference), None
 
     def frame(
-        state : tuple[Flock, Inbox, Flock],
+        state : tuple[Flock, Inbox, Flock, Array, Array],
         start : Array,
         /
-    ) -> tuple[tuple[Flock, Inbox, Flock], Flock]:
+    ) -> tuple[tuple[Flock, Inbox, Flock, Array, Array], Flock]:
         """
         Advances the flock through `frame_every` steps, keeping the last.
         """
@@ -1097,17 +1439,198 @@ def kept(
     )
 
 
-def opened(composite: Composite, key: Array, plan: Plan) -> tuple[Flock, Inbox, Flock]:
+def mean_sky_visibility(
+    cloud         : ndarray,
+    opacity_scale : float = Projection().opacity_scale,
+    radius_m      : float = Projection().radius_m
+) -> float:
     """
-    Launches one flock and opens what each drone heard and the broadcasts
-    the radio keeps, from the key `kept` flies it under.
+    Computes the mean unoccluded sky fraction over the 64-direction
+    Fibonacci sphere across every drone in `cloud`, evaluating Beer-Lambert
+    radiative-transfer optical depth from every other drone at silhouette
+    radius `radius_m` and peak optical depth `opacity_scale`.
+    """
+    if len(cloud) == 0:
+        return 1.0
+
+    offsets   = cloud[newaxis, :, :] - cloud[:, newaxis, :]
+    distances = linalg.norm(offsets, axis=-1)
+    others    = distances > 0
+    bearings  = divide(
+        offsets,
+        distances[..., newaxis],
+        out   = zeros(offsets.shape, dtype=float),
+        where = others[..., newaxis]
+    )
+    dots = einsum("ijd,md->ijm", bearings, SKY_RAYS)
+    hyp  = hypot(distances, radius_m)
+    cap  = clip(
+        where(others, radius_m * radius_m / (hyp * (hyp + distances)), 1.0),
+        1e-12,
+        None
+    )
+    tau = opacity_scale * where(
+        others[..., newaxis],
+        exp(-clip(1.0 - dots, 0.0, None) / cap[..., newaxis]),
+        0.0
+    ).sum(axis=1)
+    return float(exp(-tau).mean())
+
+
+def moving(motion: ndarray) -> ndarray:
+    """
+    Lays out the axes moving with a flock as rows, the unit `motion`, the
+    horizontal axis across it, and the one completing a right-handed frame,
+    taking the east axis as the reference where the motion is near vertical.
+    """
+    reference = array([0.0, 0.0, 1.0] if abs(motion[2]) < 0.99 else [1.0, 0.0, 0.0])
+    sideways  = np_cross(reference, motion)
+    sideways /= linalg.norm(sideways)
+    return stack([motion, sideways, np_cross(motion, sideways)])
+
+
+def nearer(distances: ndarray, points: ndarray, surface: ndarray) -> ndarray:
+    """
+    Marks the neighbors strictly nearer than the α-shape border. A triangle
+    can come within the farthest neighbor only if its center is within that
+    distance plus the triangle's radius. Check those faces alone.
+    """
+    centers      = surface.mean(1)
+    radii        = linalg.norm(surface - centers[:, newaxis], axis=-1).max(1)
+    tree         = KDTree(centers)
+    closest_face = tree.query(points)[1]
+    boundary     = clearance(points, surface[closest_face])
+    active       = flatnonzero(distances[:, 0] < boundary)
+    upper        = minimum(boundary, distances[:, -1])
+    batch        = max(1, FACE_PAIRS // len(surface))
+    for start in range(0, len(active), batch):
+        group      = active[start:start + batch]
+        candidates = tree.query_ball_point(
+            points[group],
+            upper[group] + radii.max(),
+            return_sorted = False
+        )
+        rows = repeat(group, [len(found) for found in candidates])
+        if not rows.size:
+            continue
+
+        faces = concatenate(candidates).astype(int)
+        close = (faces != closest_face[rows]) & (
+            linalg.norm(
+                points[rows] - centers[faces],
+                axis = -1
+            ) <= upper[rows] + radii[faces]
+        )
+        rows = rows[close]
+        if rows.size:
+            minimum.at(boundary, rows, clearance(points[rows], surface[faces[close]]))
+
+    return distances < boundary[:, newaxis]
+
+
+def opened(
+    composite : Composite,
+    key       : Array,
+    plan      : Plan
+) -> tuple[Flock, Inbox, Flock, Array, Array]:
+    """
+    Launches one flock and opens what each drone heard, the broadcasts
+    the radio keeps, and the empty turn state, from the key `kept` flies
+    it under.
     """
     launch = plan.launched(split(key, 4)[0])
-    return launch, *composite.radio.opened(
+    return (
         launch,
-        round(composite.heading.lag_s / plan.step_s),
-        plan.step_s
+        *composite.radio.opened(
+            launch,
+            round(composite.lag_s / plan.step_s),
+            plan.step_s
+        ),
+        jnp.zeros(plan.drones, dtype=bool),
+        jnp.array([1.0, 0.0, 0.0], dtype=launch.velocities.dtype)
     )
+
+
+def pooled(
+    samples : Iterable[tuple[ndarray, ndarray, ndarray]],
+    shape   : tuple[int, ...]
+) -> tuple[ndarray, ndarray]:
+    """
+    Pools the neighbor direction matrices in axes moving with each frame.
+    The first diagonal entry is the mean squared cosine with the motion.
+
+    Args:
+        samples: Each frame's directions, counted ranks and mean velocity.
+        shape: The shape of the counts, one per mode and rank.
+
+    Returns:
+        The squared projection of the motion on the eigenvector of the
+        smallest eigenvalue, and the mean squared cosine, with `nan` at
+        any rank no frame counts.
+    """
+    counts = zeros(shape, int)
+    matrix = zeros((*shape, 3, 3))
+    for vectors, mask, motion in samples:
+        speed = linalg.norm(motion)
+        if not speed:
+            continue
+        turned  = einsum("...ird,ed->...ire", vectors, moving(asarray(motion) / speed))
+        counts += mask.sum(-2)
+        matrix += einsum("...ir,...ire,...irf->...ref", mask, turned, turned)
+
+    matrix    /= maximum(counts, 1)[..., newaxis, newaxis]
+    cosine     = matrix[..., 0, 0]
+    anisotropy = linalg.eigh(matrix)[1][..., 0, 0] ** 2
+    anisotropy[counts == 0] = cosine[counts == 0] = nan
+    return anisotropy, cosine
+
+
+def ranked_frame(
+    cloud   : ndarray,
+    count   : int,
+    draws   : Generator,
+    modes   : tuple[bool, ...],
+    motion  : ndarray,
+    reach_m : float
+) -> tuple[ndarray, ndarray, ndarray]:
+    """
+    Reads each rank's directions and border mask on the group and its
+    uniform null, triangulating the group once for both. Points outside
+    every kept tetrahedron and those on the border contribute no ranks.
+    """
+    cells, faces, volumes = alpha_simplices(cloud, reach_m)
+    shape                 = (len(modes), len(cloud), count)
+    mask = zeros(shape, bool)
+    if not volumes.sum():
+        return zeros((*shape, 3)), mask, motion
+
+    samples = stack(
+        [
+            uniform_in_shape(
+                cells   = cells,
+                cloud   = cloud,
+                draws   = draws,
+                volumes = volumes
+            ) if uniform else cloud
+            for uniform in modes
+        ]
+    )
+    frames, distances = directions(samples, count)
+    inside            = ones(shape[:-1], bool)
+    if False in modes:
+        inside[modes.index(False)] = isin(arange(len(cloud)), cells) & ~isin(
+            arange(len(cloud)),
+            faces
+        )
+
+    if inside.any():
+        mask[inside] = nearer(
+            distances = distances[inside],
+            points    = asarray(samples[inside], dtype=float),
+            surface   = asarray(cloud, dtype=float)[faces]
+        )
+
+    return frames, mask, motion
 
 
 def ratio_on_border(cloud: ndarray, reach_m: float, spacings: ndarray) -> float:
@@ -1126,28 +1649,37 @@ def ratio_on_border(cloud: ndarray, reach_m: float, spacings: ndarray) -> float:
 
 
 def response(
-    distances : ndarray,
-    plan      : Plan,
-    rotation  : ndarray
+    distances  : ndarray,
+    plan       : Plan,
+    rotation   : ndarray,
+    initiators : ndarray | None = None
 ) -> tuple[float, float]:
     """
     Fits how one flock's shells of drones respond to a turn.
 
     Args:
-        distances: Each drone's distance from the first drone as the turn
-                   began, in meters.
+        distances: Each drone's distance from the initiating flank's
+                   centroid as the turn began, in meters.
         plan: The plan the flock flew to.
         rotation: The rotation of each drone's heading away from its heading
                   in the unturned flight, from the frame before the turn
                   began, as a complex number on the unit circle, `(n_frames,
                   n_drones)`.
+        initiators: Boolean mask of the initiating drones to leave out of
+                    the shells, or `None` to leave out the single nearest
+                    drone.
 
     Returns:
         The speed of the response, in meters per second, zero where fewer than
         three shells respond at distinct times, and the farthest shell's
-        rotation at the flight's end over the turn.
+        peak rotation over the turn.
     """
-    shells = array_split(argsort(distances)[1:], 5)
+    if initiators is None:
+        order = argsort(distances)[1:]
+    else:
+        followers = flatnonzero(~initiators)
+        order     = followers[argsort(distances[followers])]
+    shells = array_split(order, 5)
     curves = abs(
         angle(
             uniform_filter1d(
@@ -1161,7 +1693,7 @@ def response(
     joined = curves >= turn / 2
     joins  = joined.any(1)
     times  = plan.frame_s * argmax(joined[joins], axis=1)
-    reach  = float(curves[-1, -plan.window :].mean() / turn)
+    reach  = float(curves[-1].max() / turn)
     if joins.sum() < 3 or times.std() == 0:
         return 0.0, reach
 
@@ -1230,3 +1762,68 @@ def stepped(
         composite.plant.held(turned.commands)
     )
     return composite.excited(held, key, sensed, plan.step_s)
+
+
+def turning_radius_cv(
+    initiators : ndarray,
+    plan       : Plan,
+    rotation   : ndarray,
+    velocities : ndarray
+) -> float:
+    """
+    Computes the coefficient of variation of per-drone turning radii `v_i
+    / omega_i` across non-initiating drones that rotate through at least a
+    quarter of the turn, `nan` where fewer than three drones turn past the
+    rate floor.
+
+    Args:
+        initiators: Boolean mask of the initiating flank drones.
+        plan: The plan the flock flew to.
+        rotation: Differential complex heading rotation from the frame
+                  before the turn began, `(n_post, n_drones)`.
+        velocities: Post-turn air velocities, `(n_post - 1, n_drones, 3)`,
+                    in meters per second.
+
+    Returns:
+        The coefficient of variation of turning radii across turning
+        followers, or `nan` where too few drones turn.
+    """
+    dtheta = abs(angle(rotation))
+    if dtheta.shape[0] < 3:
+        return nan
+
+    followers = (dtheta.max(axis=0) >= 0.25 * abs(plan.turn_rad)) & ~initiators
+    if followers.sum() < 3:
+        return nan
+
+    rates  = percentile(diff(dtheta[:, followers], axis=0) / plan.frame_s, 90, axis=0)
+    speeds = linalg.norm(velocities[:, followers, :2], axis=-1).mean(axis=0)
+    valid  = rates > 0.05 / plan.similarity
+    if valid.sum() < 3:
+        return nan
+
+    radii = speeds[valid] / rates[valid]
+    return float(radii.std() / max(radii.mean(), finfo(float).tiny))
+
+
+def uniform_in_shape(
+    cells   : ndarray,
+    cloud   : ndarray,
+    draws   : Generator,
+    volumes : ndarray
+) -> ndarray:
+    """
+    Draws one point per drone inside the group's α-shape. Each tetrahedron
+    draws in proportion to its volume, each point uniformly by barycentric
+    weights. An empty shape leaves the cloud in place with no counted ranks.
+    """
+    if not volumes.sum():
+        return cloud
+
+    weights = asarray(volumes, dtype=float)
+    drawn   = draws.choice(len(cells), size=len(cloud), p=weights / weights.sum())
+    return einsum(
+        "ij,ijk->ik",
+        draws.dirichlet(ones(4), size=len(cloud)),
+        asarray(cloud)[cells[drawn]]
+    )

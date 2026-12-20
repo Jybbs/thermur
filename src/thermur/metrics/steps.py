@@ -71,11 +71,20 @@ def flown_trial(
     """
     Flies one open slot's candidates against the reference.
     """
-    return trial.flown(air, composite, settings.plan)
+    return trial.flown(
+        air,
+        composite,
+        settings.plan,
+        follow_launch = settings.roost.height_m is None
+    )
 
 
 def sweep(composite: Composite, metrics_digest: str, settings: Settings) -> DataTree:
     """
     Flies the composite through still air at each size of the sweep.
     """
-    return Sweep().flown(composite, settings.plan)
+    return Sweep().flown(
+        composite,
+        settings.plan,
+        follow_launch = settings.roost.height_m is None
+    )
