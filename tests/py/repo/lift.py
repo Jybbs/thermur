@@ -114,6 +114,19 @@ def floor(checkout: Checkout) -> Lag:
     )
 
 
+def action_tags(checkout: Checkout) -> dict[str, str]:
+    """
+    Answers tag requests for each repository, including repositories that
+    publish several actions under separate paths.
+    """
+    return {
+        "*/" + "/".join(action.split("/")[:2]): printed(f"{commit}\trefs/tags/v1")
+        for _, step in checkout.steps
+        if step.pin
+        for action, commit in [step.pin]
+    }
+
+
 def override(checkout: Checkout, pins: dict[str, str]) -> dict:
     """
     Writes `pins` as the `overrides` of the copy's `docs/package.json`.
@@ -288,8 +301,7 @@ def test_an_action_under_a_subpath_reads_the_releases_of_its_repository(
         "name: s\non:\n  push:\njobs:\n  a:\n    runs-on: x\n    steps:\n"
         f"      - uses: github/codeql-action/init@{'a' * 40}\n"
     )
-    pins = dict(step.pin for _, step in checkout.steps if step.pin)
-    gh   = answer(
+    gh = answer(
         "gh",
         answers = {
             "*codeql-action": printed(
@@ -301,11 +313,8 @@ def test_an_action_under_a_subpath_reads_the_releases_of_its_repository(
     answer(
         "git",
         answers = {
-            "*/github/codeql-action": printed(f"{lifted}\trefs/tags/v4"),
-            **{
-                f"*/{action}": printed(f"{commit}\trefs/tags/v1")
-                for action, commit in pins.items()
-            }
+            **action_tags(checkout),
+            "*/github/codeql-action": printed(f"{lifted}\trefs/tags/v4")
         }
     )
 
@@ -903,8 +912,9 @@ def test_actions_reads_each_action_its_latest_release_moves(
     whose latest release tags its pin makes no row. Writing its edits lifts
     the pin in every file naming it.
     """
-    pins    = dict(step.pin for _, step in checkout.steps if step.pin)
-    pinned  = pins.pop("actions/upload-artifact")
+    pinned = dict(step.pin for _, step in checkout.steps if step.pin)[
+        "actions/upload-artifact"
+    ]
     lifted  = "f" * 40
     listing = [
         *(tag.format(pin=pinned) for tag in tags),
@@ -923,11 +933,8 @@ def test_actions_reads_each_action_its_latest_release_moves(
     answer(
         "git",
         answers = {
-            "*/actions/upload-artifact": printed("\n".join(listing)),
-            **{
-                f"*/{action}": printed(f"{commit}\trefs/tags/v1")
-                for action, commit in pins.items()
-            }
+            **action_tags(checkout),
+            "*/actions/upload-artifact": printed("\n".join(listing))
         }
     )
 
@@ -1350,8 +1357,8 @@ def test_tools_lifts_a_tool_its_configuration_pins_through_a_table(
     edit(
         checkout,
         str(CONFIG),
-        new = f'zizmor = {{ os = ["linux"], version = "{zizmor}" }}',
-        old = f'zizmor = "{zizmor}"'
+        new = f'{{ os = ["linux"], version = "{zizmor}" }}',
+        old = f'"{zizmor}"'
     )
     answer(
         "mise",

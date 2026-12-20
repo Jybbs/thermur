@@ -116,8 +116,8 @@ def test_a_check_declaring_nothing_makes_no_finding(checked: Checkout):
         ),
         param(
             ".mise/config.toml",
-            'python = "{python}"',
-            'python = "3.99.0"',
+            '"{python}"',
+            '"3.99.0"',
             "The minor of the `python` pin in `.mise/config.toml` reads `3.99`, "
             f"where {FLOOR}",
             id = "mise-python"
@@ -664,8 +664,8 @@ def test_a_hatchling_pin_in_another_spelling_passes(
         ),
         param(
             ".mise/config.toml",
-            'python = "{python}"',
-            'python = "3"',
+            '"{python}"',
+            '"3"',
             [
                 "`tools.python` in `.mise/config.toml`: Value error, names no major "
                 "and minor version"
@@ -956,7 +956,7 @@ def test_a_gate_that_cannot_carry_every_verdict_is_named(
         param(
             CI,
             "    paths : ['**', '!docs/.vitepress/**', '!tests/kit/**', "
-            "'!tests/site/**', docs/.vitepress/lib/rendered/**]\n"
+            "'!tests/site/**', docs/.vitepress/lib/rendered/**, '**/*.toml']\n"
             "    types : [opened, synchronize, reopened, ready_for_review]\n",
             "",
             f"`{CI}` runs on no `ready_for_review` pull request",
