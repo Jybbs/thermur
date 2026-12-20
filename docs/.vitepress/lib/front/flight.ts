@@ -39,6 +39,8 @@ interface Eight {
  */
 type Paths = Pick<Run, 'hs' | 'xs' | 'ys'>
 
+type Vector = [number, number]
+
 /**
  * The eight's flight down the page: each bird's path through the samples,
  * smoothed, and the heat it felt at each, beside the fire they part around, the
@@ -112,7 +114,7 @@ function flight(course: Course): Paths {
   const { samples } = course
   const rows = (): Float32Array[] => Array.from({ length: EIGHT }, () => new Float32Array(samples))
   const [xs, ys, hs] = [rows(), rows(), rows()]
-  const out: [number, number] = [0, 0]
+  const out: Vector = [0, 0]
   for (let k = 0, t = 0; k < samples; k++) {
     for (let i = 0; i < EIGHT; i++) {
       xs[i]![k] = eight.x[i]!
@@ -161,14 +163,7 @@ function move(eight: Eight, landing: number): void {
  * the heat's slope, back from the page's edges, and onto its perch as `landing`
  * runs from 0 to 1.
  */
-function steer(
-  eight: Eight,
-  course: Course,
-  landing: number,
-  out: [number, number],
-  random: () => number,
-  t: number
-): void {
+function steer(eight: Eight, course: Course, landing: number, out: Vector, random: () => number, t: number): void {
   const { ax, ay, vx, vy, x, y } = eight
   const { fire, perches, roostX, roostY, w } = course
   let mvx = 0,

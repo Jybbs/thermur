@@ -163,8 +163,7 @@ export class Reach {
         x2: x0 + ring.width * Math.min(1.1, share + spread / turned)
       })
       ring.angle.textContent = `${shown.toFixed(1)}°`
-      ring.share.textContent =
-        `of ${Math.round(this.#turn)}° · ` + `${(share * 100).toFixed(1)}% ± ${(error * 100).toFixed(1)}`
+      ring.share.textContent = `of ${Math.round(this.#turn)}° · ${(share * 100).toFixed(1)}% ± ${(error * 100).toFixed(1)}`
     })
     const [x, y] = dial.at(layout, layout.outer + 6, this.#turn)
     markup.set(this.#marker!, { d: `M${layout.center[0]},${layout.center[1]} L${x},${y}` })

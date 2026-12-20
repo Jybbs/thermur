@@ -159,9 +159,7 @@ export function contours(color: string, terrain: typeof TERRAIN = TERRAIN): stri
       9 * Math.sin(x / 47 + k) +
       4 * Math.sin(x / 19 + k * 2)
     const opacity = k % 4 === 0 ? 0.14 : 0.08
-    return (
-      `<path d="${scene.trace(CANVAS.width, height)}" fill="none" stroke="${color}" ` + `stroke-opacity="${opacity}"/>`
-    )
+    return `<path d="${scene.trace(CANVAS.width, height)}" fill="none" stroke="${color}" stroke-opacity="${opacity}"/>`
   }).join('')
 }
 

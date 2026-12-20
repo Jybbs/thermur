@@ -158,7 +158,7 @@ export class Previews {
     const alt =
       section === undefined
         ? MAIN_CARD.alt
-        : `${title}, in the ${section.label} section, ` + 'over a flock crossing a sky banded above a fire on a ridge'
+        : `${title}, in the ${section.label} section, over a flock crossing a sky banded above a fire on a ridge`
     if (section !== undefined) this.#named.set(card, { section, title })
 
     const properties = {
@@ -181,22 +181,11 @@ export class Previews {
     const tags = [...metaTags('property', properties), ...metaTags('name', names)]
     if (url === undefined) return tags
 
+    const data = linked(article, homepage, { description, image, site: siteData.title, title, url })
     return [
       ...tags,
       ['link', { href: url, rel: 'canonical' }],
-      [
-        'script',
-        { type: 'application/ld+json' },
-        JSON.stringify(
-          linked(article, homepage, {
-            description,
-            image,
-            site: siteData.title,
-            title: title,
-            url
-          })
-        )
-      ]
+      ['script', { type: 'application/ld+json' }, JSON.stringify(data)]
     ]
   }
 

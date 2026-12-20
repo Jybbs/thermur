@@ -58,6 +58,23 @@ export function githubSlug(text: string): string {
   return text.toLowerCase().replaceAll(DROPPED, '').replaceAll(' ', '-')
 }
 
+/** Reads the text GitHub includes in a heading anchor. */
+function headingText(markdown: MarkdownRenderer, tokens: Tokens): string {
+  return tokens
+    .map(token =>
+      token.type === 'text'
+        ? markdown.utils.unescapeAll(token.content)
+        : token.type === 'code_inline'
+          ? token.content
+          : token.type === 'emoji'
+            ? token.markup
+            : token.type === 'footnote_ref'
+              ? String(token.meta.id + 1)
+              : ''
+    )
+    .join('')
+}
+
 /**
  * Names each link in the Markdown files `guides` whose fragment matches no
  * heading or raw anchor in the file it leads to, each beside the file and line
@@ -73,20 +90,7 @@ export async function strayFragments(guides: string[], metaUrl: string): Promise
   try {
     const markdown: MarkdownRenderer = await createMarkdownRenderer(docsDir(metaUrl), {
       anchor: {
-        getTokensText: tokens =>
-          tokens
-            .map(token =>
-              token.type === 'text'
-                ? markdown.utils.unescapeAll(token.content)
-                : token.type === 'code_inline'
-                  ? token.content
-                  : token.type === 'emoji'
-                    ? token.markup
-                    : token.type === 'footnote_ref'
-                      ? String(token.meta.id + 1)
-                      : ''
-            )
-            .join(''),
+        getTokensText: tokens => headingText(markdown, tokens),
         slugify: githubSlug
       },
       attrs: false,

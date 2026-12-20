@@ -8,7 +8,7 @@ import type { Rule } from '../../../../docs/.vitepress/lib/rules/measured.ts'
 import { Reach } from '../../../../docs/.vitepress/lib/rules/reach.ts'
 import RulesReach from '../../../../docs/.vitepress/theme/rules/reach.ts'
 import { RELEASED } from '../../common/browser.ts'
-import { type Charted, charted } from '../../common/rules.ts'
+import { type Charted, arcs, barsOf, centerOf, charted, roomAfter, xsOf } from '../../common/rules.ts'
 
 /**
  * Two rules on the 20° and 90° turns, the second's farthest drones turning
@@ -68,75 +68,35 @@ const knobs = ({ host }: Charted): HTMLInputElement[] => [
 const dots = ({ host }: Charted): (string | undefined)[] =>
   [...host.querySelectorAll<SVGElement>('.rules-knob')].map(knob => knob.dataset.on)
 
-/**
- * Measures how far the end of `node`'s words falls from its start, at the
- * advance of 0.6 of its size that every glyph of the site's monospace face
- * takes.
- */
-const across = (node: Element): number => node.textContent.length * 0.6 * Number(node.getAttribute('font-size'))
+const AT_20 = [
+  '0.2°',
+  'of 20° · 0.9% ± 0.6',
+  '0.1°',
+  'of 20° · 0.5% ± 0.3',
+  '0.6°',
+  'of 20° · 2.8% ± 2.1',
+  '0.1°',
+  'of 20° · 0.4% ± 0.3',
+  '0.5°',
+  'of 20° · 2.6% ± 2.1',
+  '0.5°',
+  'of 20° · 2.6% ± 2.2'
+]
 
-/**
- * Finds where `node`'s words start, from its `x` and its anchor.
- */
-const startOf = (node: Element): number =>
-  Number(node.getAttribute('x')) - (node.getAttribute('text-anchor') === 'end' ? across(node) : 0)
-
-/**
- * Measures the room between the end of `angle` and the start of the nearest
- * words after it on its line.
- */
-const roomAfter = (angle: Element, texts: readonly Element[]): number =>
-  Math.min(
-    ...texts
-      .filter(text => text.getAttribute('y') === angle.getAttribute('y') && startOf(text) > startOf(angle))
-      .map(text => startOf(text))
-  ) -
-  startOf(angle) -
-  across(angle)
-
-/**
- * Reads the widths of the track and the bar drawn in `color`.
- */
-const barsOf = ({ host }: Charted, color: string): number[] =>
-  [...host.querySelectorAll('rect')]
-    .filter(rect => rect.getAttribute('fill') === color && rect.getAttribute('rx') === '2')
-    .map(rect => Number(rect.getAttribute('width')))
-
-/**
- * Reads the path of the full ring and of the lighter ring past the first
- * drone's turn, for each rule.
- */
-const arcs = ({ host }: Charted): [string, string][] =>
-  [...host.querySelectorAll('g.rules-fade')]
-    .filter(group => group.querySelector('path'))
-    .map(group => {
-      const paths = [...group.querySelectorAll('path')].map(path => path.getAttribute('d') ?? '')
-      return [paths[1]!, paths[3]!]
-    })
-
-/**
- * Finds the x of the dial's center, where the marker of the first drone's
- * turn starts.
- */
-const centerOf = ({ host }: Charted): number =>
-  Number(
-    [...host.querySelectorAll('path')]
-      .map(path => path.getAttribute('d')!)
-      .find(d => d.includes(' L'))!
-      .slice(1)
-      .split(',')[0]
-  )
-
-/**
- * Reads the x of every point the chart's paths pass through.
- */
-const xsOf = ({ host }: Charted): number[] =>
-  [
-    ...[...host.querySelectorAll('path')]
-      .map(path => path.getAttribute('d') ?? '')
-      .join(' ')
-      .matchAll(/(-?[\d.]+),-?[\d.]+/gu)
-  ].map(([, x]) => Number(x))
+const AT_90 = [
+  '0.3°',
+  'of 90° · 0.3% ± 0.2',
+  '0.3°',
+  'of 90° · 0.3% ± 0.2',
+  '0.4°',
+  'of 90° · 0.5% ± 0.3',
+  '0.3°',
+  'of 90° · 0.3% ± 0.2',
+  '0.5°',
+  'of 90° · 0.5% ± 0.3',
+  '1.8°',
+  'of 90° · 2.0% ± 1.6'
+]
 
 afterEach(() => {
   document.documentElement.style.removeProperty('--th-settle')
@@ -155,20 +115,7 @@ describe('the heading chart', () => {
         'Quartic'
       ])
     )
-    expect(readings(chart)).toEqual([
-      '0.2°',
-      'of 20° · 0.9% ± 0.6',
-      '0.1°',
-      'of 20° · 0.5% ± 0.3',
-      '0.6°',
-      'of 20° · 2.8% ± 2.1',
-      '0.1°',
-      'of 20° · 0.4% ± 0.3',
-      '0.5°',
-      'of 20° · 2.6% ± 2.1',
-      '0.5°',
-      'of 20° · 2.6% ± 2.2'
-    ])
+    expect(readings(chart)).toEqual(AT_20)
     expect(knobs(chart).map(knob => knob.checked)).toEqual([true, false])
     expect(dots(chart)).toEqual(['true', 'false'])
   })
@@ -204,20 +151,7 @@ describe('the stops on the dial’s rim', () => {
     const chart = charted(RulesReach, 672)
     knobs(chart)[1]!.click()
     await chart.widget.vm.$nextTick()
-    expect(readings(chart)).toEqual([
-      '0.3°',
-      'of 90° · 0.3% ± 0.2',
-      '0.3°',
-      'of 90° · 0.3% ± 0.2',
-      '0.4°',
-      'of 90° · 0.5% ± 0.3',
-      '0.3°',
-      'of 90° · 0.3% ± 0.2',
-      '0.5°',
-      'of 90° · 0.5% ± 0.3',
-      '1.8°',
-      'of 90° · 2.0% ± 1.6'
-    ])
+    expect(readings(chart)).toEqual(AT_90)
     expect(knobs(chart).map(knob => knob.checked)).toEqual([false, true])
     expect(dots(chart)).toEqual(['false', 'true'])
   })
@@ -283,7 +217,9 @@ describe('the rings', () => {
       .map(Number)
     expect(Math.max(...ends)).toBeLessThanOrEqual(width)
   })
+})
 
+describe('the ring sweep', () => {
   it('staggers the rings over the theme’s settling time, outer first', () => {
     document.documentElement.style.setProperty('--th-settle', '240ms')
     vi.spyOn(performance, 'now').mockReturnValue(0)

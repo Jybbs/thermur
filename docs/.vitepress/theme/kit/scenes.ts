@@ -20,14 +20,10 @@ import { FUELS, Front, GROUND, SNAPSHOT, SPAN, WINDS, reachOf } from '../../lib/
 import { Flight } from '../../lib/kit/flight.ts'
 import { STEPS, part, playing, turn, useSteps } from './parts.ts'
 
-/**
- * The stops the front's time takes, one at each snapshot of its run.
- */
+/** The stops the front's time takes, one at each snapshot of its run. */
 const STOPS = Array.from({ length: SPAN / SNAPSHOT + 1 }, (_, place) => place * SNAPSHOT)
 
-/**
- * The seconds of the front's run a second of play covers.
- */
+/** The seconds of the front's run a second of play covers. */
 const PACE = 12
 
 /**
@@ -57,6 +53,24 @@ function useFront(host: Ref<HTMLElement | undefined>, reach: () => number): void
   useWidth(host, width => front.fit(width))
 }
 
+/** Keeps the play control and the slider on the same clock. */
+function usePlayback() {
+  const seconds = ref(45)
+  const moved = (value: number): void => {
+    seconds.value = value
+  }
+  const loop = useLoop(step => {
+    seconds.value = Math.min(SPAN, seconds.value + step * PACE)
+    if (seconds.value === SPAN) loop.run(false)
+  })
+  const play = (on: boolean): void => {
+    if (on && seconds.value === SPAN) seconds.value = 0
+    if (on && loop.standing.value) seconds.value = SPAN
+    loop.run(on)
+  }
+  return { loop, moved, play, seconds }
+}
+
 /**
  * The controls a widget sets around a drawing of a fire front: a menu inside
  * a sentence picking the fuel, radios picking the wind, a toggle playing the
@@ -68,21 +82,9 @@ const Controls = defineComponent({
   setup() {
     const fuel = ref(0)
     const wind = ref(1)
-    const seconds = ref(45)
-    const moved = (value: number): void => {
-      seconds.value = value
-    }
+    const { loop, moved, play, seconds } = usePlayback()
     const host = ref<HTMLElement>()
     useFront(host, () => reachOf(fuel.value, wind.value, seconds.value))
-    const loop = useLoop(step => {
-      seconds.value = Math.min(SPAN, seconds.value + step * PACE)
-      if (seconds.value === SPAN) loop.run(false)
-    })
-    const play = (on: boolean): void => {
-      if (on && seconds.value === SPAN) seconds.value = 0
-      if (on && loop.standing.value) seconds.value = SPAN
-      loop.run(on)
-    }
     return () =>
       h('div', { class: 'kit-catalog-scene' }, [
         h('div', { class: 'kit-catalog-plate', ref: host }),
@@ -283,17 +285,13 @@ export const Width = defineComponent({
   }
 })
 
-/**
- * The drawing helpers at work, the heat ramp written at the stage's width.
- */
+/** The drawing helpers at work, the heat ramp written at the stage's width. */
 const Drawing = defineComponent(
   () => () => h('div', { class: 'kit-catalog-scene' }, [part('markup', h(Width), true)]),
   { name: 'KitDrawingScene' }
 )
 
-/**
- * The scene the stage sets out for each part of the kit, by the part's folder.
- */
+/** The scene the stage sets out for each part of the kit, by the part's folder. */
 export const SCENES: Readonly<Record<string, Component>> = {
   chrome: Chrome,
   controls: Controls,

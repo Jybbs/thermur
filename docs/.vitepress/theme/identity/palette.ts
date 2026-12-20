@@ -37,8 +37,7 @@ function chart(shown: readonly boolean[]): VNode {
   return h(
     'svg',
     {
-      'aria-label':
-        'Temperatures through a plume, one line per chart series, against the warning and ' + 'critical lines',
+      'aria-label': 'Temperatures through a plume, one line per chart series, against the warning and critical lines',
       class: 'identity-chart',
       role: 'img',
       viewBox: `0 0 ${width} ${height}`

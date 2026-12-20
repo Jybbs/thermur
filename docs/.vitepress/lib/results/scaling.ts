@@ -103,16 +103,8 @@ export function decades(low: number, high: number): number[] {
   return steps.length > 9 ? within(powers) : steps
 }
 
-/**
- * Draws one figure as SVG in `scheme`: the composite's mean by size on a
- * logarithmic axis joined by a line, its control's dashed, each with its
- * standard error as a bar, over a band across the norm's spread or a dotted
- * line at a figure stated alone, and a size no seed measured left out. A
- * figure whose bars and norm lie above zero and together span more than a
- * decade reads on a logarithmic vertical axis too, so a value far from the
- * rest leaves the others apart.
- */
-export function scaling(chart: Scaling, scheme: Scheme, identity: Identity = source): string {
+/** Fits the axes to the available observations and the bounds of the reference norm. */
+function axes(chart: Scaling) {
   const { bottom, height, left, right, top, width } = FRAME
   const kept = [chart.flocking, chart.fixed].map(points => points.filter(point => point.mean !== null))
   const values = kept.flat().flatMap(({ error, mean }) => [mean! - (error ?? 0), mean! + (error ?? 0)])
@@ -129,6 +121,22 @@ export function scaling(chart: Scaling, scheme: Scheme, identity: Identity = sou
   const x = (size: number) => left + ((Math.log(size) - logs[0]) / (logs[1] - logs[0])) * (width - left - right)
   const y = (value: number) =>
     height - bottom - ((scale(value) - range[0]) / (range[1] - range[0])) * (height - top - bottom)
+  return { bounds, kept, logged, range, sizes, x, y }
+}
+
+/**
+ * Draws one figure as SVG in `scheme`: the composite's mean by size on a
+ * logarithmic axis joined by a line, its control's dashed, each with its
+ * standard error as a bar, over a band across the norm's spread or a dotted
+ * line at a figure stated alone, and a size no seed measured left out. A
+ * figure whose bars and norm lie above zero and together span more than a
+ * decade reads on a logarithmic vertical axis too, so a value far from the
+ * rest leaves the others apart.
+ */
+export function scaling(chart: Scaling, scheme: Scheme, identity: Identity = source): string {
+  const { bottom, height, left, right, top, width } = FRAME
+  const { bounds, kept, logged, range, sizes, x, y } = axes(chart)
+  const norm = chart.norm
   const ink = shadeOf('ink', scheme, identity)
   const faces = identity.faces
   const series = kept.map((points, place) => {

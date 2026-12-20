@@ -60,7 +60,9 @@ describe('widgetRules', () => {
     expect(html).toContain('<li>from 0 s <CreditsSnapshots /> to 60 s</li>')
     expect(html).toMatch(/<\/CreditsSection>\n$/u)
   })
+})
 
+describe('unrecognized widget markers', () => {
   it('leaves another comment inside a line as it was written', async () => {
     expect(await rendered('a <!-- kept --> b\n')).toBe('<p>a <!-- kept --> b</p>\n')
   })

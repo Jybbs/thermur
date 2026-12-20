@@ -9,10 +9,7 @@ import { PointerHeat } from '../front/pointer-heat.ts'
 import { type Identity, type Scheme, fontStack, seriesOf } from '../identity.ts'
 import * as paint from './paint.ts'
 
-/**
- * What the pointer does over the sky: chase the flock as the falcon, or mark
- * the bird it presses.
- */
+/** What the pointer does over the sky: chase the flock as the falcon, or mark the bird it presses. */
 export type Mode = (typeof MODES)[number]
 /**
  * What the controls set and the drawing reads: the marked bird, how far its
@@ -54,9 +51,7 @@ export interface Tuning {
  * head, the marked bird and its seven are drawn.
  */
 export const ALONG = { marked: 1, seven: 0.62 } as const
-/**
- * What the pointer does over the sky, the first its start.
- */
+/** What the pointer does over the sky, the first its start. */
 export const MODES = ['predator', 'select'] as const
 /**
  * The place in the palette's chart series of the color the drawing gives the
@@ -115,17 +110,12 @@ export class Falcon implements Part {
     this.#flame.fire = tuning.fire
   }
 
-  /**
-   * Reads the mean length of a bird, in the flock's own pixels.
-   */
+  /** Reads the mean length of a bird, in the flock's own pixels. */
   get #length(): number {
     return (flock.FLIGHT.size[0] + flock.FLIGHT.size[1]) / 2
   }
 
-  /**
-   * Reads the distance to the last sender the marked bird ranks, in bird
-   * lengths, or 0 where it ranked none.
-   */
+  /** Reads the distance to the last sender the marked bird ranks, in bird lengths, or 0 where it ranked none. */
   get #farthest(): number {
     const last = this.#nbr[this.#ranked - 1]
     return last === undefined ? 0 : this.#flock!.apart(last, this.#shared.chosen) / this.#length
@@ -146,9 +136,7 @@ export class Falcon implements Part {
     }
   }
 
-  /**
-   * Finds the bird nearest the flock's middle.
-   */
+  /** Finds the bird nearest the flock's middle. */
   #middle(): number {
     const { x, y } = this.#flock!
     const cx = x.reduce((sum, each) => sum + each, 0) / x.length
@@ -202,9 +190,7 @@ export class Falcon implements Part {
     )
   }
 
-  /**
-   * Finds the bird nearest the pointer within reach, or -1.
-   */
+  /** Finds the bird nearest the pointer within reach, or -1. */
   #under(g: Geometry): number {
     if (g.pointer === null) return -1
     const { x, y } = this.#flock!

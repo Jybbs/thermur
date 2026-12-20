@@ -55,13 +55,9 @@ export interface Tuning {
   wide: number
 }
 
-/**
- * How the band of a rule's standard error is stroked along its ring.
- */
+/** How the band of a rule's standard error is stroked along its ring. */
 const BAND = { opacity: 0.55, 'stroke-linecap': 'round', 'stroke-width': 3 } as const
-/**
- * How the chart lays itself out and moves unless told otherwise.
- */
+/** How the chart lays itself out and moves unless told otherwise. */
 export const DIAL: Tuning = { lag: 0.14, narrow: 600, sweep: 5, wide: 960 }
 /**
  * The radius of the disc in the page's ground color drawn under each stop on
@@ -80,21 +76,13 @@ export const NAMES = {
   nonmutual: ['Nonmutual', 'Nonmutual'],
   quartic: ['Quartic', 'Quartic']
 } as const
-/**
- * The heading rule drawn in the ink, the palette holding no hue for it.
- */
+/** The heading rule drawn in the ink, the palette holding no hue for it. */
 export const INKED = 'overdamped' satisfies keyof typeof NAMES
-/**
- * The opacity a ring and its band take past the first drone's turn.
- */
+/** The opacity a ring and its band take past the first drone's turn. */
 const PAST = 0.4
-/**
- * The radians in one degree.
- */
+/** The radians in one degree. */
 const RAD = Math.PI / 180
-/**
- * How the ring of each stop on the dial's rim is drawn.
- */
+/** How the ring of each stop on the dial's rim is drawn. */
 const RIM = { fill: markup.TONE.ground, r: 7, stroke: markup.TONE.lead, 'stroke-width': 1.5 } as const
 /**
  * How far right of an angle a reading's name starts where the two share a
@@ -159,10 +147,7 @@ function extent(outer: number, reach: number, turns: readonly number[]): { left:
   }
 }
 
-/**
- * Finds the widest outer radius, up to `cap`, whose dial spans no more than
- * `span`.
- */
+/** Finds the widest outer radius, up to `cap`, whose dial spans no more than `span`. */
 function outerFor(cap: number, reach: number, span: number, turns: readonly number[]): number {
   let outer = cap
   while (outer > 80) {
@@ -195,10 +180,7 @@ export function arc(layout: Layout, radius: number, from: number, to: number): s
   return `M${x0},${y0} A${radius},${radius} 0 0 0 ${x1},${y1}`
 }
 
-/**
- * Finds the point `radius` from the dial's center at `degrees` above the
- * horizontal.
- */
+/** Finds the point `radius` from the dial's center at `degrees` above the horizontal. */
 export function at(layout: Layout, radius: number, degrees: number): [number, number] {
   const angle = degrees * RAD
   return [layout.center[0] + radius * Math.cos(angle), layout.center[1] - radius * Math.sin(angle)]
@@ -229,10 +211,7 @@ export function drawFrame(layout: Layout, plot: SVGElement): SVGElement {
   })
 }
 
-/**
- * Draws the disc in the page's ground color under the stop for the turn of
- * `turn` degrees on the dial's rim.
- */
+/** Draws the disc in the page's ground color under the stop for the turn of `turn` degrees on the dial's rim. */
 export function drawHalo(layout: Layout, turn: number): SVGElement {
   const [cx, cy] = at(layout, layout.outer + 6, turn)
   return markup.svg('circle', { cx, cy, fill: markup.TONE.ground, r: HALO })

@@ -88,9 +88,7 @@ export default defineComponent({
       return stage
     })
     const rails = handlers(playback, () => stage?.repaint())
-    const named =
-      `The air temperature ${front.lowest} m up against the distance east, ` +
-      'a front of hot air advancing from the western edge'
+    const named = `The air temperature ${front.lowest} m up against the distance east, a front of hot air advancing from the western edge`
     return () =>
       h('figure', { class: 'threat-front' }, [
         h('div', { class: 'threat-plot' }, [

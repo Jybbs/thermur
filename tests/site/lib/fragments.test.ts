@@ -99,10 +99,10 @@ test('a fragment GitHub writes for no heading is named beside its line', async (
   )
 
   expect(await strayFragments(['.github/CONTRIBUTING.md'], repository.metaUrl)).toEqual([
-    '.github/CONTRIBUTING.md:1: `README.md#-quick-start` names no heading GitHub writes in ' + '`.github/README.md`',
+    '.github/CONTRIBUTING.md:1: `README.md#-quick-start` names no heading GitHub writes in `.github/README.md`',
     '.github/CONTRIBUTING.md:3: `README.md#tagged` names no heading GitHub writes in `.github/README.md`',
     '.github/CONTRIBUTING.md:5: `#Notes` names no heading GitHub writes in `.github/CONTRIBUTING.md`',
-    '.github/CONTRIBUTING.md:7: `GONE.md#notes` names no heading GitHub writes in ' + '`.github/GONE.md`',
+    '.github/CONTRIBUTING.md:7: `GONE.md#notes` names no heading GitHub writes in `.github/GONE.md`',
     '.github/CONTRIBUTING.md:9: `#gone` names no heading GitHub writes in `.github/CONTRIBUTING.md`',
     '.github/CONTRIBUTING.md:11: `README.md#` names no heading GitHub writes in `.github/README.md`'
   ])

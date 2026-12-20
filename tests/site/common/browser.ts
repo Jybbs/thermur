@@ -53,10 +53,7 @@ interface Held {
   observed: number
 }
 
-/**
- * A pointer's place as a pointer event carries it, in the client's coordinates
- * or in the offset from its target.
- */
+/** A pointer's place as a pointer event carries it, in the client's coordinates or in the offset from its target. */
 type Place = Partial<Record<'clientX' | 'clientY' | 'offsetX' | 'offsetY', number>>
 
 /**
@@ -104,15 +101,10 @@ class Watcher {
   }
 }
 
-/**
- * What a drawing holds once its teardown has released everything.
- */
+/** What a drawing holds once its teardown has released everything. */
 export const RELEASED: Held = { canvases: 0, frames: 0, listeners: 0, motion: 0, observed: 0 }
 
-/**
- * Reports whether a listener added with `options` was released through the
- * abort signal it was added with.
- */
+/** Reports whether a listener added with `options` was released through the abort signal it was added with. */
 const aborted = (options: unknown): boolean =>
   (options as AddEventListenerOptions | undefined)?.signal?.aborted === true
 
@@ -224,10 +216,7 @@ function notify(kind: string, entries: unknown[], target?: Element, attribute?: 
   }
 }
 
-/**
- * Writes `before` and then a box of the class `name` into the document's body,
- * and returns the box.
- */
+/** Writes `before` and then a box of the class `name` into the document's body, and returns the box. */
 export function box(name: string, before = ''): HTMLElement {
   document.body.innerHTML = `${before}<div class="${name}"></div>`
   return document.querySelector<HTMLElement>(`.${name}`)!

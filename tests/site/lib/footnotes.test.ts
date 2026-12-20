@@ -173,8 +173,7 @@ describe('the Sources list', () => {
 
 describe('the resolver', () => {
   it('keeps a study’s form whole where its closing link leads past the DOI resolver', async () => {
-    const markdown =
-      'See[^x].\n\n[^x]: Ballerini et al. 2008. "Flocks." *Animal Behaviour*. ' + '<https://example.org/x>\n'
+    const markdown = 'See[^x].\n\n[^x]: Ballerini et al. 2008. "Flocks." *Animal Behaviour*. <https://example.org/x>\n'
     const entry = (await page(markdown)).querySelector('.source-entry')
     expect([entry?.querySelector('.source-names'), entry?.querySelector('a')?.classList.length]).toEqual([null, 0])
   })

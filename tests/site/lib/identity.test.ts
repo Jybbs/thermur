@@ -155,7 +155,7 @@ describe('identityCss', () => {
     expect(css).toContain('--th-fill-edge: light-dark(var(--th-heat-4), var(--th-heat-1));')
     expect(css).toContain('--th-fill-hot: light-dark(var(--th-heat-2), var(--th-heat-4));')
     expect(css).toContain(
-      '--th-fill-ember: light-dark(color-mix(in srgb, var(--th-heat-1) 50%, var(--th-ground)), ' + 'var(--th-heat-6));'
+      '--th-fill-ember: light-dark(color-mix(in srgb, var(--th-heat-1) 50%, var(--th-ground)), var(--th-heat-6));'
     )
   })
 

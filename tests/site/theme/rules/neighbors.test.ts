@@ -157,16 +157,11 @@ describe('the marked bird', () => {
     const before = frame(chart.birds)
     const target = before[0]!
     point(canvas(chart), { offsetX: target.x, offsetY: target.y })
-    expect(chart.stand.context.arc).toHaveBeenLastCalledWith(
-      expect.closeTo(target.x, 6),
-      expect.closeTo(target.y, 6),
-      9,
-      0,
-      Math.PI * 2
-    )
+    const position = [expect.closeTo(target.x, 6), expect.closeTo(target.y, 6)]
+    expect(chart.stand.context.arc).toHaveBeenLastCalledWith(...position, 9, 0, Math.PI * 2)
     canvas(chart).dispatchEvent(new Event('click'))
     const marked = frame(chart.birds).at(-1)!
-    expect([marked.x, marked.y]).toEqual([expect.closeTo(target.x, 6), expect.closeTo(target.y, 6)])
+    expect([marked.x, marked.y]).toEqual(position)
   })
 
   it('keeps its mark under a press in predator mode or away from any bird', () => {

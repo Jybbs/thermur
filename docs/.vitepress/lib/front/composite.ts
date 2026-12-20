@@ -4,10 +4,7 @@ import { cloud, launched } from './launch.ts'
 import { type Broadcast, type Draw, Radio, SENT } from './radio.ts'
 import { type Model, type Place, TINY, capped, excited, home, zigging } from './slots.ts'
 
-/**
- * The kind of component each slot holds that `Composite` copies, which a model
- * naming any other fails to build.
- */
+/** The kind of component each slot holds that `Composite` copies, which a model naming any other fails to build. */
 const KINDS = {
   cohesion: 'Centered',
   contact: 'HardSphere',
@@ -19,20 +16,11 @@ const KINDS = {
 }
 
 /**
- * The package's composite under its default slots, stepped the way a flight
- * steps it. Each step the radio delivers, at its rate and late by its delay,
- * the broadcasts its link keeps from the drones within its range, then each
- * drone ranks the senders it heard by the positions it heard, sums the
- * consensus at the constant coupling, the part across its command of the
- * centered cohesion, the hard-sphere contact, the zig, and the roost, and the
- * cruise into the rate of its command, and moves through one Euler step of the
- * plan's `step_s`, its velocity carried toward its command by the plant, its
- * command's speed set to the stepped command's part along its last one and
- * held to the plant's bounds, and its zig started, copied, or counted down.
- * Each drone's east, north, and height sit in meters at three places of
- * `positions`, and its velocity, command, and zig state likewise in
- * `velocities`, `commands`, and `forces`. Every array a step reads and writes
- * is built once, so a step allocates nothing.
+ * Each drone ranks the positions its radio delivered, then combines consensus,
+ * centered cohesion, hard-sphere contact, zig, roost and cruise. An Euler step
+ * of `step_s` advances the plant toward the command and bounds its speed.
+ * Positions, velocities, commands and forces each store three consecutive
+ * components per drone, east, north and up. All arrays are allocated once.
  */
 export class Composite {
   readonly commands: Float64Array
@@ -45,10 +33,7 @@ export class Composite {
    * nearest first and `-1` past the last, the plan's `neighbors` to a drone.
    */
   readonly ranks: Int32Array
-  /**
-   * The roost's disk and height the drones are held over, the package's own
-   * until a drawing places it.
-   */
+  /** The roost's disk and height the drones are held over, the package's own until a drawing places it. */
   readonly roost: Place
   readonly velocities: Float64Array
   readonly #before: Float64Array

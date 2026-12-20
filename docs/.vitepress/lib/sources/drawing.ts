@@ -116,7 +116,7 @@ export function crowds(a: Bird, b: Bird, pad: number): boolean {
 export const fillOf = ({ current, t }: Bird): string =>
   current
     ? 'var(--th-lead)'
-    : `color-mix(in srgb, var(${seriesProperty(0)}) ${(smoothstep(0, 0.8, t) * 100).toFixed(1)}%, ` + 'var(--th-ink))'
+    : `color-mix(in srgb, var(${seriesProperty(0)}) ${(smoothstep(0, 0.8, t) * 100).toFixed(1)}%, var(--th-ink))`
 
 /**
  * Lays the flock out over `scene` from `glyphs` traced birds, rising up the
