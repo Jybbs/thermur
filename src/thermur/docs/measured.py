@@ -105,17 +105,12 @@ def measured(run: Path) -> dict[str, dict[str, dict[str, dict[str, float]]]]:
     return {
         slot: tabled(
             summary = summarized(
-                (
-                    open_dataset(run / f"{trials[slot].name}.nc")[statistic]
+                open_dataset(run / f"{trials[slot].name}.nc")[statistic]
                     .dropna("condition", how="all")
                     .astype("float64")
-                )
             ).round(DIGITS)
         )
-        for slot, statistic in {
-            "coupling" : "polarization",
-            "heading"  : "turn_reach"
-        }.items()
+        for slot, statistic in {"coupling": "polarization", "heading": "turn_reach"}.items()
     }
 
 
@@ -163,7 +158,8 @@ def swept(run: Path) -> dict[str, object]:
     return {
         "anisotropy" : {flight: anisotropic(table) for flight, table in tables.items()},
         "norms"      : Norms.shipped().model_dump(mode="json"),
-        "runs"       : {
+
+        "runs": {
             str(size): {
                 name: round(float(value), DIGITS)
                 for name, value in table.attrs.items()
@@ -171,18 +167,22 @@ def swept(run: Path) -> dict[str, object]:
             }
             for size, table in flocking.items()
         },
-        "sizes"      : sizes,
-        "slopes"     : (
+
+        "sizes": sizes,
+
+        "slopes": (
             Sweep.slopes(tree)
                  .round(DIGITS)
                  .to_dataframe()
                  .to_dict("index")
         ),
-        "speed_by_size" : {
+
+        "speed_by_size": {
             "p"   : round(float(ranked.pvalue), DIGITS),
             "rho" : round(float(ranked.statistic), DIGITS)
         },
-        "statistics"    : {
+
+        "statistics": {
             str(name): {
                 flight: [
                     {"size": size} | {

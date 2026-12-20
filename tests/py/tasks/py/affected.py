@@ -205,9 +205,11 @@ def suite(
         "README.md" : "A flock.\n",
         "guide.md"  : "A guide.\n",
         "notes.md"  : "Unread.\n",
+
         "tests/conftest.py": (pytestconfig.rootpath / "tests/py/conftest.py").read_text(
             encoding = "utf-8"
         ),
+
         "tests/test_flock.py": (
             "from pathlib import Path\n"
             "from pytest import fixture\n\n"

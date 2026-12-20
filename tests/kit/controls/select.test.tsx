@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { enableAutoUnmount, mount }        from '@vue/test-utils'
-import { afterEach, describe, expect, it } from 'vitest'
+import { mount }                from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
 
 import { Select } from '../../../docs/kit/src/controls/select.tsx'
 
@@ -14,8 +14,6 @@ const CHOICES = ['every snapshot', 'the last two snapshots']
  */
 const menu = (picked: number) =>
   mount(Select, { attachTo: document.body, props: { choices: CHOICES, label: 'When', picked } })
-
-enableAutoUnmount(afterEach)
 
 describe('Select', () => {
   it('names its button from its label and stacks every choice in it, showing the one picked', () => {

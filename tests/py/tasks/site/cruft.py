@@ -33,7 +33,5 @@ def test_the_cruft_report_runs_both_passes_and_fails_where_either_fails(
 
     assert (reported.returncode, reported.stdout.splitlines()) == (
         1,
-        [
-            "--reporter symbols --marker", "--cycles --reporter symbols --marker"
-        ]
+        ["--reporter symbols --marker", "--cycles --reporter symbols --marker"]
     )

@@ -580,10 +580,7 @@ def test_an_output_on_disk_reads_as_the_dataset_it_holds(
 
 @mark.parametrize(
     "scale",
-    [
-        param(3.0, id="starting-above-the-floor"),
-        param(0.25, id="ending-below-the-top")
-    ]
+    [param(3.0, id="starting-above-the-floor"), param(0.25, id="ending-below-the-top")]
 )
 def test_the_air_aloft_refuses_a_band_one_column_misses(
     crop   : Crop,

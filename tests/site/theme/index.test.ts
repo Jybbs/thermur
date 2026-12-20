@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { VNode }               from 'vue'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import type { VNode }                         from 'vue'
 
 import theme from '../../../docs/.vitepress/theme/index.ts'
+
+vi.hoisted(() => {
+  vi.resetModules()
+})
 
 vi.mock('vitepress/theme-without-fonts', () => ({ default: { Layout: 'Layout' } }))
 vi.mock('../../../docs/.vitepress/theme/credits/section.ts', () => ({ default: 'CreditsSection' }))
@@ -23,6 +27,38 @@ vi.mock('../../../docs/.vitepress/theme/rules/reach.ts', () => ({ default: 'Rule
 vi.mock('../../../docs/.vitepress/theme/rules/spacing.ts', () => ({ default: 'RulesSpacing' }))
 vi.mock('../../../docs/.vitepress/theme/sources.ts', () => ({ default: 'SourcesFlock' }))
 vi.mock('../../../docs/.vitepress/theme/threat.ts', () => ({ default: 'ThreatFront' }))
+
+/**
+ * Every module whose stand-in this file clears before the worker runs another.
+ */
+const MOCKED = [
+  'vitepress/theme-without-fonts',
+  '../../../docs/.vitepress/theme/credits/section.ts',
+  '../../../docs/.vitepress/theme/credits/snapshots.ts',
+  '../../../docs/.vitepress/theme/crop.ts',
+  '../../../docs/.vitepress/theme/identity/faces.ts',
+  '../../../docs/.vitepress/theme/identity/heat.ts',
+  '../../../docs/.vitepress/theme/identity/marks.ts',
+  '../../../docs/.vitepress/theme/identity/palette.ts',
+  '../../../docs/.vitepress/theme/kit/catalog.ts',
+  '../../../docs/.vitepress/theme/lookout.ts',
+  '../../../docs/.vitepress/theme/front/hero.ts',
+  '../../../docs/.vitepress/theme/front/sky.ts',
+  '../../../docs/.vitepress/theme/not-found/page.ts',
+  '../../../docs/.vitepress/theme/pause.ts',
+  '../../../docs/.vitepress/theme/rules/neighbors.ts',
+  '../../../docs/.vitepress/theme/rules/reach.ts',
+  '../../../docs/.vitepress/theme/rules/spacing.ts',
+  '../../../docs/.vitepress/theme/sources.ts',
+  '../../../docs/.vitepress/theme/threat.ts'
+] as const
+
+afterAll(() => {
+  for (const specifier of MOCKED) {
+    vi.doUnmock(specifier)
+  }
+  vi.resetModules()
+})
 
 describe('the theme', () => {
   it('extends the default theme without its faces', () => {

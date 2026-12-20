@@ -17,11 +17,12 @@ export default defineConfig({
       '**/.mise/**'
     ],
     include             : ['../tests/{kit,site}/**/*.test.{ts,tsx}'],
+    isolate             : false,
     pool                : 'threads',
     resolveSnapshotPath : (testPath, extension) => testPath + extension,
     restoreMocks        : true,
     sequence            : { shuffle: true },
-    setupFiles          : ['../tests/site/common/matchers.ts'],
+    setupFiles          : ['../tests/site/common/matchers.ts', '../tests/site/common/unmount.ts'],
     testTimeout         : 60_000,
     unstubGlobals       : true,
 

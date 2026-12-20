@@ -1,11 +1,17 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import type { Stage } from '../../../../docs/.vitepress/lib/canvas/stage.ts'
 import { drawKept }   from '../../../../docs/.vitepress/lib/crop/drawing.ts'
 import { Kept }       from '../../../../docs/.vitepress/lib/crop/kept.ts'
 import * as harness   from '../../common/browser.ts'
 import { FLOCK }      from '../../common/front.ts'
+
+const stages: Stage[] = []
+
+afterEach(() => {
+  for (const stage of stages.splice(0)) stage.destroy()
+})
 
 /**
  * Draws a strip over the stand-in browser into a box of the stand-in's size,
@@ -14,6 +20,7 @@ import { FLOCK }      from '../../common/front.ts'
 function drawn(reduced = false): { stage: Stage, stand: harness.Browser } {
   const stand = harness.browser(reduced)
   const stage = drawKept(harness.box('crop-canvas'), new Kept(), undefined, FLOCK)
+  stages.push(stage)
   stand.see(true)
   return { stage, stand }
 }

@@ -106,7 +106,7 @@ class Subpackage(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
         pending = [path for path in reached if path.suffix == ".py"]
         while pending:
             for module in self.imports(pending.pop()) - reached:
-                holder   = Subpackage(folder=root / module.relative_to(root).parts[0])
+                holder = Subpackage(folder=root / module.relative_to(root).parts[0])
                 reached |= {module} | {
                     path for path in holder.contents if path.suffix != ".py"
                 }

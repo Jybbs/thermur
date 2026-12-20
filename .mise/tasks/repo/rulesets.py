@@ -48,9 +48,12 @@ def main():
             from_json,
             check_output(
                 [
-                    "gh", "api",
-                    "--jq", ".[] | [.name, .id]",
-                    "--paginate", "repos/{owner}/{repo}/rulesets?includes_parents=false"
+                    "gh",
+                    "api",
+                    "--jq",
+                    ".[] | [.name, .id]",
+                    "--paginate",
+                    "repos/{owner}/{repo}/rulesets?includes_parents=false"
                 ],
                 text = True
             ).splitlines()

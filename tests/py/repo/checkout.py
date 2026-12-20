@@ -1,6 +1,6 @@
 """
-Pins what `Checkout` reads from the clone and lists for the `repo` tasks
-and the pipeline:
+Pins what `Checkout` reads from the clone and lists for the `repo` tasks and
+the pipeline:
 
 - The tasks mise lists for the clone and the programs on its path
 - The check run and the task of each pull-request row, the steps its
@@ -474,7 +474,8 @@ def test_tracked_leaves_out_the_file_mise_lock_writes_and_keeps_the_lock(
 @mark.parametrize(
     "written",
     [
-        "docs/.vitepress/.temp/_headers", "docs/.vitepress/dist/_headers",
+        "docs/.vitepress/.temp/_headers",
+        "docs/.vitepress/dist/_headers",
         "docs/kit/node_modules/.vite-temp/config.ts.timestamp-0-0.mjs",
         "docs/node_modules/.vite-temp/config.ts.timestamp-0-0.mjs"
     ]

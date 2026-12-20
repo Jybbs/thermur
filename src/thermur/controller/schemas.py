@@ -13,13 +13,15 @@ from equinox     import Module, field, filter_jit, tree_at
 from functools   import partial
 from itertools   import product
 from jax         import Array, ShapeDtypeStruct, lax, pure_callback, tree, vmap
-from jax.numpy     import (
+from jax.numpy import (
     broadcast_to,
     concatenate,
     cross,
     einsum,
+    exp,
     finfo,
     full,
+    hypot,
     isfinite,
     linalg,
     maximum,
@@ -39,14 +41,20 @@ from numpy         import (
     argsort,
     array,
     asarray,
+    concatenate as np_concatenate,
+    cos,
     cumsum,
+    fill_diagonal,
     floor,
     lexsort,
     ndarray,
     newaxis,
+    pi,
     ravel_multi_index,
     repeat,
     searchsorted,
+    sin,
+    stack as np_stack,
     take_along_axis,
     zeros
 )
@@ -393,15 +401,15 @@ class Radio(Module):
         holds, ranked by the positions it heard.
 
         Args:
-            broadcast: The broadcast each drone sent `delay_s` earlier.
-            earlier: The flock `Composite.lag_s` before `broadcast`.
-            flock: The state each drone now holds.
-            inbox: What each drone heard by the step before.
-            key: The key each packet's loss derives from.
-            listed: The senders each drone's table held as it sent
-                    `broadcast`, `(n_drones, n_slots)`.
-            step: The number of steps since launch.
-            step_s: The step of the integrator, in seconds.
+            broadcast : The broadcast each drone sent `delay_s` earlier.
+            earlier   : The flock `Composite.lag_s` before `broadcast`.
+            flock     : The state each drone now holds.
+            inbox     : What each drone heard by the step before.
+            key       : The key each packet's loss derives from.
+            listed    : The senders each drone's table held as it sent
+                        `broadcast`, `(n_drones, n_slots)`.
+            step      : The number of steps since launch.
+            step_s    : The step of the integrator, in seconds.
 
         Returns:
             What each drone heard by `step`.
@@ -476,8 +484,9 @@ class Radio(Module):
 
         return tree_at(
             lambda table: (
-                table.alarms, table.delayed, table.forces, table.heard, table.positions,
-                table.received, table.senders, table.spins, table.velocities
+                table.alarms, table.delayed, table.forces,
+                table.heard, table.positions, table.received,
+                table.senders, table.spins, table.velocities
             ),
             inbox,
             (
@@ -534,15 +543,15 @@ class Radio(Module):
         from it.
 
         Args:
-            flock: The state each drone broadcasts.
-            inbox: What each drone heard by the step before.
-            key: The key each packet's loss derives from.
-            lag: The number of steps `Composite.lag_s` spans.
-            sent: The flock at each of the last steps the radio keeps, each
-                  array laid out as `(n_kept, n_drones, 3)`, the step `s`
-                  under the index `s % n_kept`.
-            step: The number of steps since launch.
-            step_s: The step of the integrator, in seconds.
+            flock  : The state each drone broadcasts.
+            inbox  : What each drone heard by the step before.
+            key    : The key each packet's loss derives from.
+            lag    : The number of steps `Composite.lag_s` spans.
+            sent   : The flock at each of the last steps the radio keeps,
+                     each array laid out as `(n_kept, n_drones, 3)`, the
+                     step `s` under the index `s % n_kept`.
+            step   : The number of steps since launch.
+            step_s : The step of the integrator, in seconds.
 
         Returns:
             What each drone heard by `step`, and the broadcasts kept with
@@ -667,6 +676,18 @@ class Observation(Module):
     3)`, in the order of its rank.
     """
 
+    heard_distances: Array
+    """
+    The distance to each sender the drone's radio holds, `(n_slots,)`, in
+    meters, zero for a slot holding no sender.
+    """
+
+    heard_offsets: Array
+    """
+    The offset of each sender the drone's radio holds from the drone,
+    `(n_slots, 3)`, in meters, zero for a slot holding no sender.
+    """
+
     neighbors: Array
     """
     Each neighbor's velocity as its radio last heard it, `(n_neighbors, 3)`,
@@ -727,6 +748,17 @@ class Observation(Module):
         )[:, None]
 
     @property
+    def heard_bearings(self) -> Array:
+        """
+        Divides each held sender's offset by its distance, an empty slot
+        taking a bearing of zero.
+        """
+        return self.heard_offsets / maximum(
+            self.heard_distances,
+            finfo(self.heard_distances).tiny
+        )[:, None]
+
+    @property
     def wind(self) -> Array:
         """
         Gathers the east, north, and upward wind at the drone's position, in
@@ -756,13 +788,13 @@ class Observation(Module):
         mean over the neighbors.
 
         Args:
-            air: The channels each drone reads at its position.
-            count: The number of neighbors each drone senses.
-            cruise: The speed each drone cruises at, in meters per second.
-            flock: The state each drone senses.
-            inbox: The states each drone last heard of each sender its table
-                   holds.
-            t: The time, in seconds since the flight started.
+            air    : The channels each drone reads at its position.
+            count  : The number of neighbors each drone senses.
+            cruise : The speed each drone cruises at, in meters per second.
+            flock  : The state each drone senses.
+            inbox  : The states each drone last heard of each sender its
+                     table holds.
+            t      : The time, in seconds since the flight started.
 
         Returns:
             The observation of the flock, one row per drone.
@@ -785,7 +817,8 @@ class Observation(Module):
             """
             return where(found, held[rows, senders], own[:, newaxis])
 
-        offsets = told(inbox.positions, positions) - positions[:, newaxis]
+        offsets       = told(inbox.positions, positions) - positions[:, newaxis]
+        heard_offsets = where(inbox.heard[..., newaxis], apart, 0.0)
         return cls(
             air        = air.sampled(positions, t),
             alarm      = flock.alarms,
@@ -794,18 +827,20 @@ class Observation(Module):
                 where(inbox.heard[..., newaxis], unit(apart), 0.0).sum(1),
                 axis = -1
             ) / maximum(inbox.heard.sum(1), 1),
-            cruise    = full(drones, cruise),
-            delayed   = told(inbox.delayed, flock.commands),
-            distances = linalg.norm(offsets, axis=-1),
-            force     = flock.forces,
-            forces    = told(inbox.forces, flock.forces),
-            neighbors = told(inbox.velocities, flock.commands),
-            offsets   = offsets,
-            position  = positions,
-            spin      = flock.spins,
-            spins     = told(inbox.spins, flock.spins),
-            velocity  = flock.commands,
-            weights   = zeros_like(indices, dtype="float32")
+            cruise          = full(drones, cruise),
+            delayed         = told(inbox.delayed, flock.commands),
+            distances       = linalg.norm(offsets, axis=-1),
+            force           = flock.forces,
+            forces          = told(inbox.forces, flock.forces),
+            heard_distances = linalg.norm(heard_offsets, axis=-1),
+            heard_offsets   = heard_offsets,
+            neighbors       = told(inbox.velocities, flock.commands),
+            offsets         = offsets,
+            position        = positions,
+            spin            = flock.spins,
+            spins           = told(inbox.spins, flock.spins),
+            velocity        = flock.commands,
+            weights         = zeros_like(indices, dtype="float32")
         )
 
 
@@ -856,9 +891,9 @@ class Escape(Component):
         updates.
 
         Args:
-            draws: Two numbers drawn uniformly between zero and one.
-            observation: What the drone senses at the step's start.
-            step_s: The step of the integrator, in seconds.
+            draws       : Two numbers drawn uniformly between zero and one.
+            observation : What the drone senses at the step's start.
+            step_s      : The step of the integrator, in seconds.
         """
         return observation.alarm
 
@@ -881,9 +916,9 @@ class Heading(Component):
         the command whole, leaving the spin unchanged.
 
         Args:
-            increment: The increment of the command across it, in meters
-                       per second.
-            observation: What the drone senses.
+            increment   : The increment of the command across it, in meters
+                          per second.
+            observation : What the drone senses.
 
         Returns:
             The increment of the drone's command, in meters per second, and
@@ -898,9 +933,9 @@ class Heading(Component):
         `force` alone, holding the spin at zero.
 
         Args:
-            force: The other slots' acceleration on the drone, in meters per
-                   second squared.
-            observation: What the drone senses, its weights set.
+            force       : The other slots' acceleration on the drone, in
+                          meters per second squared.
+            observation : What the drone senses, its weights set.
 
         Returns:
             The rate of the drone's command, in meters per second squared,
@@ -951,13 +986,13 @@ class Noise(Component):
         leaving it as it stands for a slot whose state no step updates.
 
         Args:
-            delay_s: The age of a broadcast as it arrives, in seconds.
-            draw: A number drawn uniformly between zero and one.
-            observation: What the drone senses at the step's start, holding
-                         the state the step leaves it.
-            step_s: The step of the integrator, in seconds.
-            turn: The roost's acceleration on the drone, in meters per
-                  second squared.
+            delay_s     : The age of a broadcast as it arrives, in seconds.
+            draw        : A number drawn uniformly between zero and one.
+            observation : What the drone senses at the step's start, holding
+                          the state the step leaves it.
+            step_s      : The step of the integrator, in seconds.
+            turn        : The roost's acceleration on the drone, in meters
+                          per second squared.
         """
         return observation.force
 
@@ -1262,6 +1297,34 @@ def closest(count: int, distances: Array) -> tuple[Array, Array]:
     return columns, isfinite(nearer)
 
 
+def fibonacci_sphere(count: int = 64) -> ndarray:
+    """
+    Distributes `count` unit ray directions evenly over the unit sphere on
+    an antipodally symmetric golden-angle Fibonacci lattice, `(count, 3)`,
+    so opposing rays cancel identically on an isotropic cloud.
+    """
+    if count <= 0 or count % 2:
+        raise ValueError(f"count must be a positive even integer, got {count}")
+
+    half  = count // 2
+    index = arange(half, dtype="float64") + 0.5
+    z     = 1.0 - index / half
+    rho   = (1.0 - z * z) ** 0.5
+    theta = pi * (1 + 5**0.5) * index
+    north = np_stack([rho * cos(theta), rho * sin(theta), z], axis=-1)
+    return np_concatenate([north, -north], axis=0).astype("float32")
+
+
+def geodesic_neighbors(rays: ndarray, count: int = 6) -> ndarray:
+    """
+    Finds the `count` nearest angular neighbor rays on the sphere for each
+    row of `rays`, `(n_rays, count)`.
+    """
+    dots = (rays @ rays.T).copy()
+    fill_diagonal(dots, -2.0)
+    return argsort(-dots, axis=1)[:, :count].astype("int32")
+
+
 def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarray]:
     """
     Finds the `slots` nearest other drones within `range_m` of each drone on
@@ -1270,9 +1333,9 @@ def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarr
     lower index first among equals.
 
     Args:
-        points: The positions, `(..., n_drones, 3)`.
-        range_m: The cell width and the greatest distance, in meters.
-        slots: The number of senders per drone.
+        points  : The positions, `(..., n_drones, 3)`.
+        range_m : The cell width and the greatest distance, in meters.
+        slots   : The number of senders per drone.
 
     Returns:
         The index of each rank, the drone's own where none fills it, and
@@ -1286,29 +1349,42 @@ def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarr
     found  = repeat(found[newaxis], len(batch), 0)
     steps  = array(list(product((-1, 0, 1), repeat=3)))
     for at, cloud in enumerate(batch):
-        cells  = floor(cloud / range_m).astype("int64")
+        cells = floor(cloud / range_m).astype("int64")
         cells -= cells.min(0) - 1
-        shape  = cells.max(0) + 2
-        keys   = ravel_multi_index(tuple(cells.T), shape)
-        order  = argsort(keys, kind="stable")
+        shape = cells.max(0) + 2
+        keys = ravel_multi_index(tuple(cells.T), shape)
+        order = argsort(keys, kind="stable")
         beside = ravel_multi_index(tuple((cells[:, newaxis] + steps).T), shape).T
-        first  = searchsorted(keys[order], beside, "left")
-        sizes  = searchsorted(keys[order], beside, "right") - first
-        flat   = sizes.ravel()
+        first = searchsorted(keys[order], beside, "left")
+        sizes = searchsorted(keys[order], beside, "right") - first
+        flat = sizes.ravel()
         offset = arange(flat.sum()) - repeat(cumsum(flat) - flat, flat)
         sender = order[repeat(first.ravel(), flat) + offset]
-        taker  = repeat(arange(drones), sizes.sum(1))
-        apart  = norm(cloud[taker] - cloud[sender], axis=1)
+        taker = repeat(arange(drones), sizes.sum(1))
+        apart = norm(cloud[taker] - cloud[sender], axis=1)
         within = (apart <= range_m) & (taker != sender)
         taker, sender, apart = taker[within], sender[within], apart[within]
-        ranked               = lexsort((sender, apart, taker))
-        taker, sender        = taker[ranked], sender[ranked]
-        rank                 = arange(len(taker)) - searchsorted(taker, taker, "left")
-        fits                 = rank < slots
+        ranked = lexsort((sender, apart, taker))
+        taker, sender = taker[ranked], sender[ranked]
+        rank = arange(len(taker)) - searchsorted(taker, taker, "left")
+        fits = rank < slots
         found[at, taker[fits], rank[fits]] = sender[fits]
         heard[at, taker[fits], rank[fits]] = True
     shaped = (*clouds.shape[:-2], drones, slots)
     return found.reshape(shaped), heard.reshape(shaped)
+
+
+SKY_RAYS: ndarray = fibonacci_sphere(64)
+"""
+The 64 unit ray directions distributed evenly over the celestial sphere on
+a golden-angle Fibonacci lattice.
+"""
+
+SKY_NEIGHBORS: ndarray = geodesic_neighbors(SKY_RAYS, 6)
+"""
+The six nearest angular neighbor rays on the sphere for each direction of
+`SKY_RAYS`.
+"""
 
 
 def nearest(count: int, points: Array) -> ndarray:
@@ -1318,8 +1394,8 @@ def nearest(count: int, points: Array) -> ndarray:
     which `KDTree.query` may order ahead of it.
 
     Args:
-        count: The number of neighbors per drone.
-        points: The positions, `(..., n_drones, 3)`.
+        count  : The number of neighbors per drone.
+        points : The positions, `(..., n_drones, 3)`.
 
     Returns:
         The indices of each drone's neighbors in the order of their distance,
@@ -1342,6 +1418,28 @@ def nearest(count: int, points: Array) -> ndarray:
             for row in found
         ]
     ).reshape(*clouds.shape[:-1], count).astype("int32")
+
+
+def optical_depth(
+    bearings      : Array,
+    distances     : Array,
+    opacity_scale : float,
+    radius_m      : float,
+    rays          : Array
+) -> Array:
+    """
+    Evaluates the Beer-Lambert radiative-transfer optical depth along each
+    direction of `rays` from senders at `bearings` and `distances`, each
+    sender subtending angular radius `arctan(radius_m / distance)` with peak
+    optical depth `opacity_scale`.
+    """
+    hyp = hypot(distances, radius_m)
+    cap = maximum(radius_m * radius_m / (hyp * (hyp + distances)), 1e-12)
+    return opacity_scale * where(
+        (distances > 0)[:, newaxis],
+        exp(-maximum(1.0 - bearings @ rays.T, 0.0) / cap[:, newaxis]),
+        0.0
+    ).sum(0)
 
 
 def torque(accelerations: Array, velocities: Array) -> Array:

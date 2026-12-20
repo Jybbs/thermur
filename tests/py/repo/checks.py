@@ -867,6 +867,7 @@ def test_a_drifted_page_is_named_once_for_each_drift(
     messages = {
         "definitions": f"The footnote definitions in `{page}` have drifted from their "
         "entries in `docs/pages/references.bib`, and `mise render` writes them again",
+
         "region": f"The `sample` region of `{page}` has drifted from the declaration "
         "it is written from, which `mise render` writes again"
     }

@@ -248,10 +248,7 @@ def test_a_yaml_document_reports_its_error_under_its_path(
         Workflow.read(tmp_path, path)
 
     assert error.value.title == str(path)
-    assert [(
-        detail["loc"],
-        message in detail["msg"]
-    ) for detail in error.value.errors()] == [(location, True)]
+    assert [(detail["loc"], message in detail["msg"]) for detail in error.value.errors()] == [(location, True)]
 
 
 @mark.parametrize(

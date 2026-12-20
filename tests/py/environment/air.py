@@ -77,9 +77,7 @@ def test_air_lays_each_variable_out_as_a_channel_on_the_grid(air: Air):
     assert air.names == ("linear", "negated")
     assert air.channels.shape == (2, 2, 3, 2, 3)
     assert air.channels.dtype == numpy.float32
-    assert (
-        air.origin, air.spacing
-    ) == ((0.0, 5.0, 20.0, 20.0), (10.0, 5.0, 40.0, 40.0))
+    assert (air.origin, air.spacing) == ((0.0, 5.0, 20.0, 20.0), (10.0, 5.0, 40.0, 40.0))
 
 
 def test_air_refuses_unevenly_spaced_points():

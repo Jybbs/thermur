@@ -737,9 +737,7 @@ def test_the_cache_keeps_nothing_of_a_saver(
 
     assert {row["node_name"] for row in cache.metadata_store.get_run(
         cache.last_run_id
-    )} == {
-        "pipeline_digest", "table"
-    }
+    )} == {"pipeline_digest", "table"}
     assert not list((clone.root / ".cache/hamilton").glob("table_saved*"))
 
 

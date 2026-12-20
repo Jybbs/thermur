@@ -20,14 +20,17 @@ CHECK = (
     "tests/py/flock.py", "uv.lock"
 )
 LINKS = (
-    ".github/CONTRIBUTING.md", ".github/README.md", ".mise/config.toml",
-    ".mise/mise.lock", "LICENSE", "docs/.vitepress/dist/index.html",
-    "docs/.vitepress/lib/paths.ts", "docs/bun.lock", "docs/mathematical-framework.md",
-    "docs/package.json", "pyproject.toml"
+    ".github/CONTRIBUTING.md", ".github/README.md",
+    ".mise/config.toml", ".mise/mise.lock",
+    "LICENSE", "docs/.vitepress/dist/index.html",
+    "docs/.vitepress/lib/paths.ts", "docs/bun.lock",
+    "docs/mathematical-framework.md", "docs/package.json",
+    "pyproject.toml"
 )
 LINT = (
-    "docs/.vitepress/lib/paths.ts", "tests/site/config.test.ts", "docs/bun.lock",
-    "docs/kit/src/index.ts", "tests/kit/motion/gate.test.ts", "docs/package.json"
+    "docs/.vitepress/lib/paths.ts", "tests/site/config.test.ts",
+    "docs/bun.lock", "docs/kit/src/index.ts",
+    "tests/kit/motion/gate.test.ts", "docs/package.json"
 )
 LOCK = (
     ".mise/config.toml", ".mise/lib/lockfiles.sh", ".mise/mise.lock",
@@ -43,15 +46,17 @@ VET      = (
 )
 
 PY = (
-    ".gitattributes", ".github/workflows/ci.yml", ".gitignore",
-    "CITATION.cff", "LICENSE", "NOTES.md",
+    ".gitattributes", ".github/workflows/ci.yml",
+    ".gitignore", "CITATION.cff",
+    "LICENSE", "NOTES.md",
     "docs/.vitepress/lib/rendered/identity.json", "docs/pages/index.md",
     *CHECK
 )
 SITE = (
     *LINT,
-    "docs/pages/index.md", ".github/README.md", ".gitignore",
-    ".mise/mise.lock", "docs/mathematical-framework.md", "pyproject.toml",
+    "docs/pages/index.md", ".github/README.md",
+    ".gitignore", ".mise/mise.lock",
+    "docs/mathematical-framework.md", "pyproject.toml",
     "src/thermur/identity/fonts/stand-in.woff2", "uv.lock"
 )
 

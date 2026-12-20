@@ -1,13 +1,19 @@
 // @vitest-environment happy-dom
-import { mount }                               from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ref }                                 from 'vue'
-
-import MotionPause from '../../../docs/.vitepress/theme/pause.ts'
+import { mount }                                         from '@vue/test-utils'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { ref }                                           from 'vue'
 
 const page = ref<{ isNotFound?: boolean, relativePath: string }>({ relativePath: 'index.md' })
 
-vi.mock('vitepress', () => ({ useData: () => ({ page }) }))
+vi.resetModules()
+vi.doMock('vitepress', () => ({ useData: () => ({ page }) }))
+
+const { default: MotionPause } = await import('../../../docs/.vitepress/theme/pause.ts')
+
+afterAll(() => {
+  vi.doUnmock('vitepress')
+  vi.resetModules()
+})
 
 afterEach(() => {
   delete document.documentElement.dataset.paused

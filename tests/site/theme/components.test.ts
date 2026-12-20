@@ -1,18 +1,25 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
-import { type Component, h, ref }   from 'vue'
-import { renderToString }           from 'vue/server-renderer'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import { type Component, h, ref }             from 'vue'
+import { renderToString }                     from 'vue/server-renderer'
 
-import { PIECES }     from '../../../docs/.vitepress/lib/kit/pieces.ts'
-import { COMPONENTS } from '../../../docs/.vitepress/theme/components.ts'
-import FrontSky       from '../../../docs/.vitepress/theme/front/sky.ts'
-import NotFoundPage   from '../../../docs/.vitepress/theme/not-found/page.ts'
-import MotionPause    from '../../../docs/.vitepress/theme/pause.ts'
+import { PIECES } from '../../../docs/.vitepress/lib/kit/pieces.ts'
 
-vi.mock('vitepress', () => ({
+vi.resetModules()
+vi.doMock('vitepress', () => ({
   useData  : () => ({ isDark: ref(false), page: ref({ relativePath: 'index.md' }) }),
   withBase : (path: string) => path
 }))
+
+const { COMPONENTS }            = await import('../../../docs/.vitepress/theme/components.ts')
+const { default: FrontSky }     = await import('../../../docs/.vitepress/theme/front/sky.ts')
+const { default: NotFoundPage } = await import('../../../docs/.vitepress/theme/not-found/page.ts')
+const { default: MotionPause }  = await import('../../../docs/.vitepress/theme/pause.ts')
+
+afterAll(() => {
+  vi.doUnmock('vitepress')
+  vi.resetModules()
+})
 
 /**
  * Renders `view` the way the site's build renders a page, in an environment

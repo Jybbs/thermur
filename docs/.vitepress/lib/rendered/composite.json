@@ -65,10 +65,11 @@
       1000.0,
       1000.0
     ],
+    "free_share": 0.6,
     "height_m": null,
+    "orbit": 1.0,
     "radius_m": 1000.0,
-    "stiffness_per_s2": 0.0021123725555282054,
-    "turn": 0.94
+    "stiffness_per_s2": 0.0021123725555282054
   },
   "speed": {
     "kind": "Cruise",
