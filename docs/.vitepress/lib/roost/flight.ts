@@ -6,7 +6,7 @@ import composite from '../rendered/composite.json' with { type: 'json' }
  */
 export const ROOST = {
   east    : composite.roost.center_m[0]!,
-  height  : composite.roost.height_m,
+  height  : composite.roost.height_m ?? composite.plan.center_m[2]!,
   north   : composite.roost.center_m[1]!,
   spacing : composite.plan.spacing_m
 } as const
