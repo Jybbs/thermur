@@ -1,7 +1,7 @@
-import * as common    from '../common.ts'
-import source         from '../rendered/composite.json' with { type: 'json' }
-import { Composite }  from './composite.ts'
-import type { Draw }  from './radio.ts'
+import * as common from '../common.ts'
+import source from '../rendered/composite.json' with { type: 'json' }
+import { Composite } from './composite.ts'
+import type { Draw } from './radio.ts'
 import type { Model } from './slots.ts'
 
 /**
@@ -14,20 +14,20 @@ import type { Model } from './slots.ts'
  * nothing.
  */
 export class Flown {
-  readonly composite   : Composite
-  readonly random      : () => number
-  readonly #draw       : Draw
-  readonly #draws      : Float64Array
-  readonly #increments : Float64Array
-  readonly #normal     : () => number
-  #steps               = 0
+  readonly composite: Composite
+  readonly random: () => number
+  readonly #draw: Draw
+  readonly #draws: Float64Array
+  readonly #increments: Float64Array
+  readonly #normal: () => number
+  #steps = 0
 
   constructor(count: number, seed: number, model: Model = source) {
-    this.composite   = new Composite(count, model)
-    this.random      = common.mulberry(seed)
-    this.#normal     = common.gaussian(this.random)
-    this.#draw       = (step, receiver, sender) => common.hashed(seed, step, receiver, sender)
-    this.#draws      = new Float64Array(count)
+    this.composite = new Composite(count, model)
+    this.random = common.mulberry(seed)
+    this.#normal = common.gaussian(this.random)
+    this.#draw = (step, receiver, sender) => common.hashed(seed, step, receiver, sender)
+    this.#draws = new Float64Array(count)
     this.#increments = new Float64Array(count * 3)
   }
 

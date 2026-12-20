@@ -1,5 +1,5 @@
 import { createMarkdownRenderer, disposeMdItInstance } from 'vitepress'
-import { afterAll, beforeAll, describe, expect, it }   from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { widgetRules } from '../../../docs/.vitepress/lib/widgets.ts'
 
@@ -21,7 +21,9 @@ afterAll(() => {
 describe('widgetRules', () => {
   it('sets the widget a region names over its table, folded shut', async () => {
     const html = await rendered('<!-- threat -->\n\n| a |\n|---|\n| b |\n\n<!-- /threat -->\n')
-    expect(html).toMatch(/^<ThreatFront \/>\n<details class="every-value"><summary>Every value as a table<\/summary>\n/u)
+    expect(html).toMatch(
+      /^<ThreatFront \/>\n<details class="every-value"><summary>Every value as a table<\/summary>\n/u
+    )
     expect(html).toContain('<table')
     expect(html.indexOf('<table')).toBeLessThan(html.indexOf('</details>'))
   })

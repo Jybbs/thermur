@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mount }                from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import { Slider, stepped } from '../../../docs/kit/src/controls/slider.tsx'
@@ -14,8 +14,8 @@ const STOPS = [0, 15, 30, 45, 60, 75, 90, 105, 120]
  */
 function slider(value: number, stops: readonly number[] = []) {
   const widget = mount(Slider, {
-    attachTo : document.body,
-    props    : { label: 'Time', max: 120, min: 0, spoken: (at: number) => `${at} seconds`, stops, value }
+    attachTo: document.body,
+    props: { label: 'Time', max: 120, min: 0, spoken: (at: number) => `${at} seconds`, stops, value }
   })
   ;(widget.get('[role=slider]').element as HTMLElement).focus()
   return widget
@@ -39,11 +39,11 @@ describe('a step between stops', () => {
 describe('Slider', () => {
   it('names its thumb for a screen reader, beside its range and the words for its value', () => {
     expect(slider(30).get('[role=slider]').attributes()).toMatchObject({
-      'aria-label'     : 'Time',
-      'aria-valuemax'  : '120',
-      'aria-valuemin'  : '0',
-      'aria-valuenow'  : '30',
-      'aria-valuetext' : '30 seconds'
+      'aria-label': 'Time',
+      'aria-valuemax': '120',
+      'aria-valuemin': '0',
+      'aria-valuenow': '30',
+      'aria-valuetext': '30 seconds'
     })
   })
 
@@ -87,7 +87,7 @@ describe('Slider’s keys', () => {
     { key: 'ArrowLeft', to: 45 },
     { key: 'ArrowDown', to: 45 }
   ])('takes $key to the stop at $to, through its end alone', ({ key, to }) => {
-    const widget  = slider(52, STOPS)
+    const widget = slider(52, STOPS)
     const pressed = new KeyboardEvent('keydown', { cancelable: true, key })
     widget.get('[role=slider]').element.dispatchEvent(pressed)
     expect(pressed.defaultPrevented).toBe(true)

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 
-import type { Geometry }             from '../../../../docs/.vitepress/lib/canvas/part.ts'
-import { FIRE }                      from '../../../../docs/.vitepress/lib/front/drawing.ts'
-import { Lines }                     from '../../../../docs/.vitepress/lib/front/lines.ts'
+import type { Geometry } from '../../../../docs/.vitepress/lib/canvas/part.ts'
+import { FIRE } from '../../../../docs/.vitepress/lib/front/drawing.ts'
+import { Lines } from '../../../../docs/.vitepress/lib/front/lines.ts'
 import { LAYOUT, geometry, skyOver } from '../../common/front.ts'
 
 /**
@@ -12,8 +12,8 @@ import { LAYOUT, geometry, skyOver } from '../../common/front.ts'
  */
 function lines(page: Geometry = geometry()) {
   const { marks, sky, stand, tones } = skyOver()
-  const drawn                        = new Lines(sky, marks, tones, FIRE)
-  const birds                        = vi.spyOn(marks, 'bird')
+  const drawn = new Lines(sky, marks, tones, FIRE)
+  const birds = vi.spyOn(marks, 'bird')
   sky.fit(page)
   drawn.fit(page)
   return { birds, context: stand.pen, drawn, stand, tones }
@@ -27,14 +27,14 @@ const turns = (birds: { mock: { calls: unknown[][] } }): unknown[] => birds.mock
 describe('Lines', () => {
   it('draws and steps nothing before its first fit', () => {
     const { marks, sky, stand, tones } = skyOver([])
-    const drawn                        = new Lines(sky, marks, tones, FIRE)
+    const drawn = new Lines(sky, marks, tones, FIRE)
     drawn.step(1 / 60, geometry())
     drawn.paint(stand.pen, geometry(), 1)
     expect(stand.context.stroke).toBeUndefined()
   })
 
   it('moves the pen on a spring until it settles where a still page draws it', () => {
-    const page                      = geometry({ dy: 1200 })
+    const page = geometry({ dy: 1200 })
     const { birds, context, drawn } = lines()
     for (let k = 0; k < 600; k++) drawn.step(1 / 60, page)
     drawn.paint(context, page, 1)
@@ -45,7 +45,7 @@ describe('Lines', () => {
   })
 
   it('lands the eight level on the ridge at the page’s foot once the page is read to its end', () => {
-    const page                      = geometry({ dy: 2200, still: true })
+    const page = geometry({ dy: 2200, still: true })
     const { birds, context, drawn } = lines(page)
     drawn.paint(context, page, 1)
     expect(birds).toHaveBeenCalledTimes(8)
@@ -62,7 +62,7 @@ describe('Lines', () => {
   })
 
   it('draws the lines over the reading column at less than half their opacity elsewhere', () => {
-    const page                             = geometry({ doc: LAYOUT.column, dy: 1200, still: true })
+    const page = geometry({ doc: LAYOUT.column, dy: 1200, still: true })
     const { context, drawn, stand, tones } = lines(page)
     drawn.paint(context, page, 1)
     const styles = stand.wrote('strokeStyle')

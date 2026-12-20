@@ -43,7 +43,7 @@ function backOf(place: number, count: number): string {
   if (count < 2) return 'back'
   let letters = ''
   for (let left = place + 1; left > 0; left = Math.floor((left - 1) / 26)) {
-    letters = String.fromCodePoint(97 + (left - 1) % 26) + letters
+    letters = String.fromCodePoint(97 + ((left - 1) % 26)) + letters
   }
   return letters
 }
@@ -53,7 +53,7 @@ function backOf(place: number, count: number): string {
  * after it, inside a span that never wraps.
  */
 function held(state: State, inline: Token): void {
-  const children     = inline.children ?? []
+  const children = inline.children ?? []
   const out: Token[] = []
   for (let start = 0; start < children.length;) {
     if (children[start]!.type !== 'footnote_ref') {
@@ -63,9 +63,9 @@ function held(state: State, inline: Token): void {
     let end = start
     while (children[end]?.type === 'footnote_ref') end++
     const before = out.at(-1)
-    const after  = children[end]
-    const word   = before?.type === 'text' ? /\S+$/u.exec(before.content)?.[0] ?? '' : ''
-    const stop   = after?.type === 'text' ? /^\S+/u.exec(after.content)?.[0] ?? '' : ''
+    const after = children[end]
+    const word = before?.type === 'text' ? (/\S+$/u.exec(before.content)?.[0] ?? '') : ''
+    const stop = after?.type === 'text' ? (/^\S+/u.exec(after.content)?.[0] ?? '') : ''
     if (word) before!.content = before!.content.slice(0, -word.length)
     if (stop) after!.content = after!.content.slice(stop.length)
     out.push(
@@ -85,7 +85,7 @@ function held(state: State, inline: Token): void {
  * slug reads.
  */
 function plain(state: State, content: string): Token {
-  const token   = new state.Token('text', '', 0)
+  const token = new state.Token('text', '', 0)
   token.content = content
   return token
 }
@@ -94,7 +94,7 @@ function plain(state: State, content: string): Token {
  * Builds an inline token of raw markup `content`.
  */
 function raw(state: State, content: string): Token {
-  const token   = new state.Token('html_inline', '', 0)
+  const token = new state.Token('html_inline', '', 0)
   token.content = content
   return token
 }
@@ -105,9 +105,9 @@ function raw(state: State, content: string): Token {
  * their own, and each study's definition set as its parts.
  */
 function rewritten(state: State): void {
-  let source           = false
+  let source = false
   const backs: Token[] = []
-  const kept: Token[]  = []
+  const kept: Token[] = []
   for (const token of state.tokens) {
     if (token.type === 'inline') {
       held(state, token)
@@ -136,7 +136,7 @@ function rewritten(state: State): void {
  * form keeps its tokens whole.
  */
 function sectioned(state: State, inline: Token): void {
-  const children            = inline.children ?? []
+  const children = inline.children ?? []
   const [open, text, close] = children.slice(-3)
   if (open?.type !== 'link_open' || text?.type !== 'text' || close?.type !== 'link_close') return
   if (!open.attrGet('href')?.startsWith(RESOLVER)) return
@@ -146,9 +146,12 @@ function sectioned(state: State, inline: Token): void {
   const runs = [RESOLVER, ...text.content.slice(RESOLVER.length).split(/(?<=\/)/u)]
   open.attrJoin('class', 'source-address')
   inline.children = [
-    raw(state, `<span class="source-names">${parts.names}</span> `
-             + `<span class="source-title">${parts.title}</span> `
-             + `<span class="source-venue">${parts.venue}</span> `),
+    raw(
+      state,
+      `<span class="source-names">${parts.names}</span> ` +
+        `<span class="source-title">${parts.title}</span> ` +
+        `<span class="source-venue">${parts.venue}</span> `
+    ),
     open,
     raw(state, runs.map(run => `<span>${state.md.utils.escapeHtml(run)}</span>`).join('<wbr>')),
     close
@@ -170,36 +173,42 @@ function sectioned(state: State, inline: Token): void {
  */
 export function footnoteRules(md: MarkdownRenderer): void {
   const { escapeHtml } = md.utils
-  const rules          = md.renderer.rules
-  const keyOf          = ({ meta }: Token): string => escapeHtml(String(meta.label ?? meta.id + 1))
+  const rules = md.renderer.rules
+  const keyOf = ({ meta }: Token): string => escapeHtml(String(meta.label ?? meta.id + 1))
   md.core.ruler.after('footnoteTail', 'thermur_sources', rewritten)
 
   rules.footnote_ref = (tokens, index) => {
-    const token    = tokens[index]!
-    const [key, n] = [keyOf(token), token.meta.id + 1]
-    return `<a class="cite" href="#source-${key}" id="cite-${key}-${(token.meta.subId ?? 0) + 1}" `
-         + `aria-label="Source ${n}"><span class="cite-art"></span><span class="cite-number">${n}</span></a>`
-  }
-  rules.footnote_block_open = () => '<section class="sources" aria-labelledby="sources">\n'
-                                  + '<h2 id="sources" class="sources-title">Sources</h2>\n'
-                                  + '<ol class="sources-list">\n'
-  rules.footnote_block_close = () => '</ol>\n<SourcesFlock />\n</section>\n'
-  rules.footnote_open        = (tokens, index) => {
     const token = tokens[index]!
-    return `<li id="source-${keyOf(token)}" class="source"><span class="source-number">`
-         + `<span class="source-numeral">${token.meta.id + 1}</span></span><div class="source-body">\n`
+    const [key, n] = [keyOf(token), token.meta.id + 1]
+    return (
+      `<a class="cite" href="#source-${key}" id="cite-${key}-${(token.meta.subId ?? 0) + 1}" ` +
+      `aria-label="Source ${n}"><span class="cite-art"></span><span class="cite-number">${n}</span></a>`
+    )
   }
-  rules.footnote_close  = () => '</div></li>\n'
+  rules.footnote_block_open = () =>
+    '<section class="sources" aria-labelledby="sources">\n' +
+    '<h2 id="sources" class="sources-title">Sources</h2>\n' +
+    '<ol class="sources-list">\n'
+  rules.footnote_block_close = () => '</ol>\n<SourcesFlock />\n</section>\n'
+  rules.footnote_open = (tokens, index) => {
+    const token = tokens[index]!
+    return (
+      `<li id="source-${keyOf(token)}" class="source"><span class="source-number">` +
+      `<span class="source-numeral">${token.meta.id + 1}</span></span><div class="source-body">\n`
+    )
+  }
+  rules.footnote_close = () => '</div></li>\n'
   rules.footnote_anchor = (tokens, index, _, env: Footnotes) => {
-    const token    = tokens[index]!
+    const token = tokens[index]!
     const { meta } = token
-    const count    = env.footnotes?.list?.[meta.id]?.count ?? 1
-    const key      = keyOf(token)
-    const back     = `<a class="back" href="#cite-${key}-${meta.subId + 1}" `
-                   + `aria-label="Back to citation ${meta.subId + 1} of source ${meta.id + 1}">`
-                   + `${backOf(meta.subId, count)}</a>`
-    const opening  = meta.subId === 0 ? '<span class="source-backs">' : ''
-    const closing  = meta.subId === count - 1 ? '</span>\n' : ''
+    const count = env.footnotes?.list?.[meta.id]?.count ?? 1
+    const key = keyOf(token)
+    const back =
+      `<a class="back" href="#cite-${key}-${meta.subId + 1}" ` +
+      `aria-label="Back to citation ${meta.subId + 1} of source ${meta.id + 1}">` +
+      `${backOf(meta.subId, count)}</a>`
+    const opening = meta.subId === 0 ? '<span class="source-backs">' : ''
+    const closing = meta.subId === count - 1 ? '</span>\n' : ''
     return `${opening}${back}${closing}`
   }
 }

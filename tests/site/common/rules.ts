@@ -1,5 +1,5 @@
 import { type VueWrapper, mount } from '@vue/test-utils'
-import type { Component }         from 'vue'
+import type { Component } from 'vue'
 
 import { type Browser, browser } from './browser.ts'
 
@@ -8,10 +8,10 @@ import { type Browser, browser } from './browser.ts'
  * stand-ins, the box it draws into, and what sets the box's width.
  */
 export interface Charted {
-  host   : HTMLElement
-  stand  : Browser
-  widen  : (width: number) => void
-  widget : VueWrapper
+  host: HTMLElement
+  stand: Browser
+  widen: (width: number) => void
+  widget: VueWrapper
 }
 
 /**
@@ -21,10 +21,10 @@ export interface Charted {
  * on the next frame.
  */
 export function charted(component: Component, width: number, reduced = false): Charted {
-  const stand  = browser(reduced)
+  const stand = browser(reduced)
   const widget = mount(component, { attachTo: document.body })
-  const host   = widget.element as HTMLElement
-  const widen  = (next: number): void => {
+  const host = widget.element as HTMLElement
+  const widen = (next: number): void => {
     stand.reflow(undefined, next)
     stand.frames.run(1)
   }

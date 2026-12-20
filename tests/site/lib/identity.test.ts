@@ -1,8 +1,8 @@
-import { wcagContrast }          from 'culori'
+import { wcagContrast } from 'culori'
 import { describe, expect, it } from 'vitest'
 
-import * as identity             from '../../../docs/.vitepress/lib/identity.ts'
-import source                    from '../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
+import * as identity from '../../../docs/.vitepress/lib/identity.ts'
+import source from '../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
 import { FLOORS, laid, painted } from '../common/contrast.ts'
 
 /**
@@ -45,8 +45,7 @@ const heated = ({ share = 1, step }: identity.Heat, scheme: identity.Scheme): st
  * Pairs each of `entries` with each ground it is laid over.
  */
 const overGrounds = <T>(entries: [string, T][]): (readonly [string, string, T, identity.Mix])[] =>
-  entries.flatMap(([name, entry]) =>
-    kinded('ground').map(([ground, under]) => [name, ground, entry, under] as const))
+  entries.flatMap(([name, entry]) => kinded('ground').map(([ground, under]) => [name, ground, entry, under] as const))
 
 /**
  * Pairs each property holding a floor with each ground it is laid over.
@@ -82,21 +81,14 @@ describe.for(SCHEMES)('under the %s scheme', scheme => {
 })
 
 describe.for(SCHEMES)('the fill under the %s scheme', scheme => {
-  it.for(ofKind(identity.FILL, 'fill'))(
-    'the ink holds a text’s contrast against its %s',
-    ([, fill]) => {
-      expect(wcagContrast(painted(ink, scheme), heated(fill[scheme], scheme))).toBeGreaterThanOrEqual(
-        FLOORS.text
-      )
-    }
-  )
+  it.for(ofKind(identity.FILL, 'fill'))('the ink holds a text’s contrast against its %s', ([, fill]) => {
+    expect(wcagContrast(painted(ink, scheme), heated(fill[scheme], scheme))).toBeGreaterThanOrEqual(FLOORS.text)
+  })
 
   it.for(overGrounds(ofKind(identity.FILL, 'mark')))(
     'its %s holds a mark’s contrast against %s',
     ([, , fill, ground]) => {
-      expect(wcagContrast(heated(fill[scheme], scheme), painted(ground, scheme))).toBeGreaterThanOrEqual(
-        FLOORS.mark
-      )
+      expect(wcagContrast(heated(fill[scheme], scheme), painted(ground, scheme))).toBeGreaterThanOrEqual(FLOORS.mark)
     }
   )
 
@@ -122,10 +114,10 @@ describe('colorOf', () => {
 describe('fontsHref', () => {
   it('loads every face at its weights, roman and italic where a face takes both', () => {
     expect(identity.fontsHref()).toBe(
-        'https://fonts.googleapis.com/css2'
-      + '?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700'
-      + '&family=Bellefair'
-      + '&family=JetBrains+Mono:wght@400;500&display=swap'
+      'https://fonts.googleapis.com/css2' +
+        '?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700' +
+        '&family=Bellefair' +
+        '&family=JetBrains+Mono:wght@400;500&display=swap'
     )
   })
 
@@ -136,12 +128,13 @@ describe('fontsHref', () => {
 })
 
 describe('identityCss', () => {
-  it.each([['pressed', 'active-'], ['hovered', 'hover-'], ['at rest', '']])(
-    'sets the label of a button filled in the lead in the ground %s',
-    (_, state) => {
-      expect(identity.identityCss()).toContain(`--vp-button-brand-${state}text: var(--th-ground);`)
-    }
-  )
+  it.each([
+    ['pressed', 'active-'],
+    ['hovered', 'hover-'],
+    ['at rest', '']
+  ])('sets the label of a button filled in the lead in the ground %s', (_, state) => {
+    expect(identity.identityCss()).toContain(`--vp-button-brand-${state}text: var(--th-ground);`)
+  })
 
   it('sets a role through light-dark only where its two colors differ', () => {
     const css = identity.identityCss()
@@ -162,14 +155,13 @@ describe('identityCss', () => {
     expect(css).toContain('--th-fill-edge: light-dark(var(--th-heat-4), var(--th-heat-1));')
     expect(css).toContain('--th-fill-hot: light-dark(var(--th-heat-2), var(--th-heat-4));')
     expect(css).toContain(
-        '--th-fill-ember: light-dark(color-mix(in srgb, var(--th-heat-1) 50%, var(--th-ground)), '
-      + 'var(--th-heat-6));'
+      '--th-fill-ember: light-dark(color-mix(in srgb, var(--th-heat-1) 50%, var(--th-ground)), ' + 'var(--th-heat-6));'
     )
   })
 
   it('carries no hex outside the identity’s own colors', () => {
     const declared = new Set(Object.values(source.palette.colors))
-    const written  = [...identity.identityCss().matchAll(/#[\da-f]{6}/gu)].map(([hex]) => hex)
+    const written = [...identity.identityCss().matchAll(/#[\da-f]{6}/gu)].map(([hex]) => hex)
     expect(written.filter(hex => !declared.has(hex))).toEqual([])
   })
 })

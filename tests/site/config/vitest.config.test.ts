@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import path             from 'node:path'
+import path from 'node:path'
 
 import { expect, it } from 'vitest'
 
-import vitest       from '../../../docs/.vitepress/config/vitest.config.ts'
+import vitest from '../../../docs/.vitepress/config/vitest.config.ts'
 import { repoRoot } from '../../../docs/.vitepress/lib/paths.ts'
 
 const root = repoRoot(import.meta.url)
@@ -17,9 +17,17 @@ it('shares one environment across the suite’s test files', () => {
 })
 
 it('runs every test file git tracks under tests/', () => {
-  const tracked = execFileSync('git', ['ls-files', '--', 'tests/*.test.ts', 'tests/*.test.tsx'], { cwd: root, encoding: 'utf8' })
-  const missed  = tracked.split('\n').filter(Boolean).filter(file =>
-    !vitest.test!.include!.some(glob => path.matchesGlob(path.join(root, file), path.join(root, 'docs', glob))))
+  const tracked = execFileSync('git', ['ls-files', '--', 'tests/*.test.ts', 'tests/*.test.tsx'], {
+    cwd: root,
+    encoding: 'utf8'
+  })
+  const missed = tracked
+    .split('\n')
+    .filter(Boolean)
+    .filter(
+      file =>
+        !vitest.test!.include!.some(glob => path.matchesGlob(path.join(root, file), path.join(root, 'docs', glob)))
+    )
 
   expect(missed).toEqual([])
 })

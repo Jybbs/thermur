@@ -8,6 +8,6 @@ import { identityModule } from './identity.ts'
  * stylesheet.
  */
 export const shared = (): Pick<UserConfig, 'oxc' | 'plugins'> => ({
-  oxc     : { jsx: { importSource: 'vue', runtime: 'automatic' } },
-  plugins : [identityModule()]
+  oxc: { jsx: { importSource: 'vue', runtime: 'automatic' } },
+  plugins: [identityModule()]
 })

@@ -8,8 +8,8 @@ import CreditsSeal from './seal.ts'
  */
 export default defineComponent({
   name: 'CreditsSection',
-  setup: (_, { slots }) => () => h('div', { class: 'credits-section' }, [
-    h(CreditsSeal),
-    h('div', { class: 'credits-lines' }, slots.default?.())
-  ])
+  setup:
+    (_, { slots }) =>
+    () =>
+      h('div', { class: 'credits-section' }, [h(CreditsSeal), h('div', { class: 'credits-lines' }, slots.default?.())])
 })

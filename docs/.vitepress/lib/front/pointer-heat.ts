@@ -12,11 +12,11 @@ const RADIUS = 80
  */
 export class PointerHeat implements Heat {
   on = false
-  x  = 0
-  y  = 0
+  x = 0
+  y = 0
 
   heat(x: number, y: number): number {
     if (!this.on) return 0
-    return 0.9 * Math.exp(-((x - this.x) ** 2 + (y - this.y) ** 2) * 2 / RADIUS ** 2)
+    return 0.9 * Math.exp((-((x - this.x) ** 2 + (y - this.y) ** 2) * 2) / RADIUS ** 2)
   }
 }

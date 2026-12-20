@@ -1,10 +1,24 @@
-import { Chip, Radios, Select, Slider, Toggle, idle, markup, onMotion, pause, paused, still, tween, useLoop } from '@thermur/kit'
-import { type Component, type Ref, defineComponent, h, onBeforeUnmount, onMounted, ref, watchEffect }         from 'vue'
+import {
+  Chip,
+  Radios,
+  Select,
+  Slider,
+  Toggle,
+  idle,
+  markup,
+  onMotion,
+  pause,
+  paused,
+  still,
+  tween,
+  useLoop
+} from '@thermur/kit'
+import { type Component, type Ref, defineComponent, h, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 
-import { lerp }                                                 from '../../lib/common.ts'
+import { lerp } from '../../lib/common.ts'
 import { FUELS, Front, GROUND, SNAPSHOT, SPAN, WINDS, reachOf } from '../../lib/kit/front.ts'
-import { Flight }                                               from '../../lib/kit/flight.ts'
-import { STEPS, part, playing, turn, useSteps }                 from './parts.ts'
+import { Flight } from '../../lib/kit/flight.ts'
+import { STEPS, part, playing, turn, useSteps } from './parts.ts'
 
 /**
  * The stops the front's time takes, one at each snapshot of its run.
@@ -52,53 +66,64 @@ function useFront(host: Ref<HTMLElement | undefined>, reach: () => number): void
 const Controls = defineComponent({
   name: 'KitControlsScene',
   setup() {
-    const fuel    = ref(0)
-    const wind    = ref(1)
+    const fuel = ref(0)
+    const wind = ref(1)
     const seconds = ref(45)
-    const moved   = (value: number): void => {
+    const moved = (value: number): void => {
       seconds.value = value
     }
-    const host    = ref<HTMLElement>()
+    const host = ref<HTMLElement>()
     useFront(host, () => reachOf(fuel.value, wind.value, seconds.value))
-    const loop    = useLoop((step) => {
+    const loop = useLoop(step => {
       seconds.value = Math.min(SPAN, seconds.value + step * PACE)
       if (seconds.value === SPAN) loop.run(false)
     })
-    const play    = (on: boolean): void => {
+    const play = (on: boolean): void => {
       if (on && seconds.value === SPAN) seconds.value = 0
       if (on && loop.standing.value) seconds.value = SPAN
       loop.run(on)
     }
-    return () => h('div', { class: 'kit-catalog-scene' }, [
-      h('div', { class: 'kit-catalog-plate', ref: host }),
-      part('select', h('p', { class: 'kit-catalog-sentence' }, [
-        'Burn ',
-        h(Select, {
-          choices  : FUELS.map(one => one.words),
-          label    : 'Fuel',
-          picked   : fuel.value,
-          onChange : (place: number) => fuel.value = place
-        }),
-        '.'
-      ])),
-      part('radios', h(Radios, {
-        label    : 'Wind',
-        options  : WINDS,
-        value    : WINDS[wind.value]!.value,
-        onChange : (value: string) => wind.value = WINDS.findIndex(one => one.value === value)
-      })),
-      part('toggle', playing('Play the front', loop.running.value, play)),
-      part('slider', h(Slider, {
-        label    : 'Seconds since ignition',
-        max      : SPAN,
-        min      : 0,
-        spoken   : (at: number) => `${Math.round(at)} seconds`,
-        stops    : STOPS,
-        value    : seconds.value,
-        onChange : moved,
-        onCommit : moved
-      }), true)
-    ])
+    return () =>
+      h('div', { class: 'kit-catalog-scene' }, [
+        h('div', { class: 'kit-catalog-plate', ref: host }),
+        part(
+          'select',
+          h('p', { class: 'kit-catalog-sentence' }, [
+            'Burn ',
+            h(Select, {
+              choices: FUELS.map(one => one.words),
+              label: 'Fuel',
+              picked: fuel.value,
+              onChange: (place: number) => (fuel.value = place)
+            }),
+            '.'
+          ])
+        ),
+        part(
+          'radios',
+          h(Radios, {
+            label: 'Wind',
+            options: WINDS,
+            value: WINDS[wind.value]!.value,
+            onChange: (value: string) => (wind.value = WINDS.findIndex(one => one.value === value))
+          })
+        ),
+        part('toggle', playing('Play the front', loop.running.value, play)),
+        part(
+          'slider',
+          h(Slider, {
+            label: 'Seconds since ignition',
+            max: SPAN,
+            min: 0,
+            spoken: (at: number) => `${Math.round(at)} seconds`,
+            stops: STOPS,
+            value: seconds.value,
+            onChange: moved,
+            onCommit: moved
+          }),
+          true
+        )
+      ])
   }
 })
 
@@ -112,25 +137,32 @@ const Chrome = defineComponent({
   name: 'KitChromeScene',
   setup() {
     const seconds = ref(30)
-    const host    = ref<HTMLElement>()
-    const time    = ref<HTMLElement>()
-    const reach   = ref<HTMLElement>()
-    const meters  = (): number => reachOf(0, 1, seconds.value)
-    const steps   = useSteps()
+    const host = ref<HTMLElement>()
+    const time = ref<HTMLElement>()
+    const reach = ref<HTMLElement>()
+    const meters = (): number => reachOf(0, 1, seconds.value)
+    const steps = useSteps()
     useFront(host, meters)
-    onMounted(() => watchEffect(() => {
-      time.value!.textContent  = `${seconds.value} s`
-      reach.value!.textContent = `${Math.round(meters())} m`
-    }))
-    return () => h('div', { class: 'kit-catalog-scene' }, [
-      part('chip', [
-        h(Chip, { name: 'Time', shape: `${SPAN} s`, value: time }),
-        h(Chip, { name: 'Reach', shape: `${GROUND} m`, value: reach }),
-        turn('Next snapshot', () => seconds.value = (seconds.value + SNAPSHOT) % (SPAN + SNAPSHOT))
-      ], true),
-      h('div', { class: 'kit-catalog-plate', ref: host }),
-      part('copy', steps(), true)
-    ])
+    onMounted(() =>
+      watchEffect(() => {
+        time.value!.textContent = `${seconds.value} s`
+        reach.value!.textContent = `${Math.round(meters())} m`
+      })
+    )
+    return () =>
+      h('div', { class: 'kit-catalog-scene' }, [
+        part(
+          'chip',
+          [
+            h(Chip, { name: 'Time', shape: `${SPAN} s`, value: time }),
+            h(Chip, { name: 'Reach', shape: `${GROUND} m`, value: reach }),
+            turn('Next snapshot', () => (seconds.value = (seconds.value + SNAPSHOT) % (SPAN + SNAPSHOT)))
+          ],
+          true
+        ),
+        h('div', { class: 'kit-catalog-plate', ref: host }),
+        part('copy', steps(), true)
+      ])
   }
 })
 
@@ -142,11 +174,11 @@ const Chrome = defineComponent({
 export const Gate = defineComponent({
   name: 'KitGate',
   setup() {
-    const on       = ref(false)
+    const on = ref(false)
     const standing = ref(false)
-    let release    = idle
-    const read     = (): void => {
-      on.value       = paused()
+    let release = idle
+    const read = (): void => {
+      on.value = paused()
       standing.value = still()
     }
     onMounted(() => {
@@ -154,15 +186,20 @@ export const Gate = defineComponent({
       release = onMotion(read)
     })
     onBeforeUnmount(() => release())
-    return () => h('div', { class: 'kit-catalog-row' }, [
-      h(Toggle, {
-        class    : 'kit-catalog-turn',
-        label    : 'Pause the motion on this page',
-        pressed  : on.value,
-        onChange : pause
-      }, { default: ({ pressed }: { pressed: boolean }) => (pressed ? 'Resume' : 'Pause the page') }),
-      h('span', { class: 'kit-catalog-said' }, standing.value ? 'Motion stands still' : 'Motion runs')
-    ])
+    return () =>
+      h('div', { class: 'kit-catalog-row' }, [
+        h(
+          Toggle,
+          {
+            class: 'kit-catalog-turn',
+            label: 'Pause the motion on this page',
+            pressed: on.value,
+            onChange: pause
+          },
+          { default: ({ pressed }: { pressed: boolean }) => (pressed ? 'Resume' : 'Pause the page') }
+        ),
+        h('span', { class: 'kit-catalog-said' }, standing.value ? 'Motion stands still' : 'Motion runs')
+      ])
   }
 })
 
@@ -175,21 +212,21 @@ export const Gate = defineComponent({
 const Motion = defineComponent({
   name: 'KitMotionScene',
   setup() {
-    const host     = ref<HTMLElement>()
+    const host = ref<HTMLElement>()
     let flight!: Flight
     const gathered = ref(false)
-    let seconds    = 0
-    let stop       = idle
-    const loop     = useLoop((step) => {
+    let seconds = 0
+    let stop = idle
+    const loop = useLoop(step => {
       seconds += step
       flight.draw(seconds)
     })
-    const gather   = (): void => {
+    const gather = (): void => {
       stop()
       gathered.value = !gathered.value
-      const from     = flight.gathered
-      const to       = Number(gathered.value)
-      stop           = tween((share) => {
+      const from = flight.gathered
+      const to = Number(gathered.value)
+      stop = tween(share => {
         flight.gathered = lerp(from, to, share)
         flight.draw(seconds)
       }, 3)
@@ -199,14 +236,17 @@ const Motion = defineComponent({
       host.value!.append(flight.node)
     })
     onBeforeUnmount(() => stop())
-    return () => h('div', { class: 'kit-catalog-scene' }, [
-      h('div', { class: 'kit-catalog-plate', ref: host }),
-      part('loop', playing('Fly the flock', loop.running.value, loop.run)),
-      part('gate', h(Gate)),
-      part('timing', h('div', { class: 'kit-catalog-row' }, [
-        turn(gathered.value ? 'Let it loose' : 'Gather the flock', gather)
-      ]), true)
-    ])
+    return () =>
+      h('div', { class: 'kit-catalog-scene' }, [
+        h('div', { class: 'kit-catalog-plate', ref: host }),
+        part('loop', playing('Fly the flock', loop.running.value, loop.run)),
+        part('gate', h(Gate)),
+        part(
+          'timing',
+          h('div', { class: 'kit-catalog-row' }, [turn(gathered.value ? 'Let it loose' : 'Gather the flock', gather)]),
+          true
+        )
+      ])
   }
 })
 
@@ -219,18 +259,25 @@ export const Width = defineComponent({
   name: 'KitWidth',
   setup() {
     const host = ref<HTMLElement>()
-    useWidth(host, (width) => {
+    useWidth(host, width => {
       const bar = (width - 8 * (STEPS.length - 1)) / STEPS.length
-      host.value!.replaceChildren(markup.svg('svg', { 'aria-hidden': 'true', 'height': 56, 'viewBox': `0 0 ${width} 56`, 'width': width },
-        ...STEPS.map((_, place) => markup.svg('rect', {
-          fill   : `var(--th-heat-${place + 1})`,
-          height : 22,
-          rx     : 3,
-          width  : bar,
-          x      : place * (bar + 8),
-          y      : 4
-        })),
-        markup.text(markup.FACE.mono, 11, `DRAWN AT ${width} PX`, 0, 48, markup.CAPTION)))
+      host.value!.replaceChildren(
+        markup.svg(
+          'svg',
+          { 'aria-hidden': 'true', height: 56, viewBox: `0 0 ${width} 56`, width: width },
+          ...STEPS.map((_, place) =>
+            markup.svg('rect', {
+              fill: `var(--th-heat-${place + 1})`,
+              height: 22,
+              rx: 3,
+              width: bar,
+              x: place * (bar + 8),
+              y: 4
+            })
+          ),
+          markup.text(markup.FACE.mono, 11, `DRAWN AT ${width} PX`, 0, 48, markup.CAPTION)
+        )
+      )
     })
     return () => h('div', { class: 'kit-catalog-width', ref: host })
   }
@@ -247,4 +294,9 @@ const Drawing = defineComponent(
 /**
  * The scene the stage sets out for each part of the kit, by the part's folder.
  */
-export const SCENES: Readonly<Record<string, Component>> = { chrome: Chrome, controls: Controls, drawing: Drawing, motion: Motion }
+export const SCENES: Readonly<Record<string, Component>> = {
+  chrome: Chrome,
+  controls: Controls,
+  drawing: Drawing,
+  motion: Motion
+}

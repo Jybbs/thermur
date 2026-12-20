@@ -2,11 +2,11 @@
 import { type Mock, describe, expect, it, vi } from 'vitest'
 
 import { type Browser, RELEASED, box, browser } from '../../site/common/browser.ts'
-import * as markup                             from '../../../docs/kit/src/drawing/markup.ts'
+import * as markup from '../../../docs/kit/src/drawing/markup.ts'
 
 describe('the helpers that write a drawing’s markup', () => {
   it('sets a color, a face, and an opacity as style properties and every other attribute as one', () => {
-    const node = markup.svg('circle', { 'cx': 4, 'fill': markup.TONE.ink, 'opacity': 0.5, 'r': undefined })
+    const node = markup.svg('circle', { cx: 4, fill: markup.TONE.ink, opacity: 0.5, r: undefined })
     expect(node.namespaceURI).toBe('http://www.w3.org/2000/svg')
     expect(node.getAttribute('cx')).toBe('4')
     expect(node.hasAttribute('r')).toBe(false)
@@ -39,8 +39,16 @@ describe('the helpers that write a drawing’s markup', () => {
   })
 
   it('places a control over a drawing in pixels, leaving an unset size to its stylesheet', () => {
-    expect(markup.placed({ left: 12, top: 3.5 })).toEqual({ height: undefined, left: '12px', top: '3.5px', width: undefined })
-    expect(markup.placed({ height: 28, left: 0, top: 10, width: 200 })).toMatchObject({ height: '28px', width: '200px' })
+    expect(markup.placed({ left: 12, top: 3.5 })).toEqual({
+      height: undefined,
+      left: '12px',
+      top: '3.5px',
+      width: undefined
+    })
+    expect(markup.placed({ height: 28, left: 0, top: 10, width: 200 })).toMatchObject({
+      height: '28px',
+      width: '200px'
+    })
   })
 })
 
@@ -48,9 +56,9 @@ describe('the helpers that write a drawing’s markup', () => {
  * Watches the width of a fresh box over the stand-ins, returning the stand-ins,
  * the box, the callback the width reaches, and what releases the watch.
  */
-function watched(): { changed: Mock<(width: number) => void>, host: HTMLElement, release: () => void, stand: Browser } {
-  const stand   = browser()
-  const host    = box('rules-host')
+function watched(): { changed: Mock<(width: number) => void>; host: HTMLElement; release: () => void; stand: Browser } {
+  const stand = browser()
+  const host = box('rules-host')
   const changed = vi.fn<(width: number) => void>()
   return { changed, host, release: markup.widthOf(host, changed), stand }
 }
@@ -68,7 +76,7 @@ describe('the width a drawing is drawn at', () => {
   })
 
   it('draws at a new width on the next frame, measuring nothing inside the observer’s callback', () => {
-    const measured                 = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect')
     const { changed, host, stand } = watched()
     stand.reflow(host, 640)
     expect(changed).not.toHaveBeenCalled()

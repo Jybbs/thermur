@@ -32,15 +32,15 @@ const REST = 1.6
  * once.
  */
 export class Playback {
-  fading           = 0
-  grip             = 0
-  seconds          = 0
-  readonly #front  : Front
-  #held            = 0
-  #moved           = false
-  #pressed         = false
-  #resting         = 0
-  #target          = 0
+  fading = 0
+  grip = 0
+  seconds = 0
+  readonly #front: Front
+  #held = 0
+  #moved = false
+  #pressed = false
+  #resting = 0
+  #target = 0
 
   constructor(front: Front) {
     this.#front = front
@@ -66,7 +66,7 @@ export class Playback {
    */
   release(): void {
     this.#pressed = false
-    this.#held    = HOLD
+    this.#held = HOLD
   }
 
   /**
@@ -74,11 +74,11 @@ export class Playback {
    * the run.
    */
   seek(seconds: number): void {
-    this.#target  = Math.min(this.#front.span, Math.max(0, seconds))
-    this.#held    = HOLD
-    this.#moved   = true
+    this.#target = Math.min(this.#front.span, Math.max(0, seconds))
+    this.#held = HOLD
+    this.#moved = true
     this.#resting = 0
-    this.fading   = 0
+    this.fading = 0
   }
 
   /**
@@ -88,21 +88,21 @@ export class Playback {
    */
   settle(): void {
     if (!this.#moved) this.#target = this.#front.span / 2
-    this.#moved  = true
+    this.#moved = true
     this.seconds = this.#target
-    this.grip    = this.#pressed ? 1 : 0
+    this.grip = this.#pressed ? 1 : 0
   }
 
   /**
    * Runs the clock on by `dt` of the reader's seconds.
    */
   step(dt: number): void {
-    const glide  = 1 - Math.exp(-GLIDE * dt)
-    this.#moved  = true
-    this.fading  = Math.max(0, this.fading - dt / FADE)
-    this.grip   += ((this.#pressed ? 1 : 0) - this.grip) * glide
+    const glide = 1 - Math.exp(-GLIDE * dt)
+    this.#moved = true
+    this.fading = Math.max(0, this.fading - dt / FADE)
+    this.grip += ((this.#pressed ? 1 : 0) - this.grip) * glide
     if (this.#pressed || this.#held > 0) {
-      this.#held    = this.#pressed ? this.#held : Math.max(0, this.#held - dt)
+      this.#held = this.#pressed ? this.#held : Math.max(0, this.#held - dt)
       this.seconds += (this.#target - this.seconds) * glide
       return
     }
@@ -114,8 +114,8 @@ export class Playback {
     this.#resting += dt
     if (this.#resting < REST) return
     this.#resting = 0
-    this.#target  = 0
-    this.fading   = 1
-    this.seconds  = 0
+    this.#target = 0
+    this.fading = 1
+    this.seconds = 0
   }
 }

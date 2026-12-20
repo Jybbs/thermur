@@ -1,23 +1,23 @@
 // @vitest-environment happy-dom
-import { Slider }                              from '@thermur/kit'
+import { Slider } from '@thermur/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { Marks }                 from '../../../../docs/.vitepress/lib/canvas/marks.ts'
-import { FLIGHT, Flock }         from '../../../../docs/.vitepress/lib/front/flock.ts'
-import { seriesOf }              from '../../../../docs/.vitepress/lib/identity.ts'
-import { RANGED }                from '../../../../docs/.vitepress/lib/rules/falcon.ts'
-import RulesNeighbors            from '../../../../docs/.vitepress/theme/rules/neighbors.ts'
-import { RELEASED, point }       from '../../common/browser.ts'
+import { Marks } from '../../../../docs/.vitepress/lib/canvas/marks.ts'
+import { FLIGHT, Flock } from '../../../../docs/.vitepress/lib/front/flock.ts'
+import { seriesOf } from '../../../../docs/.vitepress/lib/identity.ts'
+import { RANGED } from '../../../../docs/.vitepress/lib/rules/falcon.ts'
+import RulesNeighbors from '../../../../docs/.vitepress/theme/rules/neighbors.ts'
+import { RELEASED, point } from '../../common/browser.ts'
 import { type Charted, charted } from '../../common/rules.ts'
 
 /**
  * Where one bird stood in a frame: its middle, its length, and its color.
  */
 interface Drawn {
-  color  : string
-  length : number
-  x      : number
-  y      : number
+  color: string
+  length: number
+  x: number
+  y: number
 }
 
 /**
@@ -28,7 +28,7 @@ interface Drawn {
 function drawn(reduced = true): Charted & { birds: Drawn[] } {
   const birds: Drawn[] = []
   vi.spyOn(Marks.prototype, 'bird').mockImplementation((_ctx, _dpr, _glyph, x, y, angle, length, color) => {
-    birds.push({ color, length, x: x - Math.cos(angle) * length / 2, y: y - Math.sin(angle) * length / 2 })
+    birds.push({ color, length, x: x - (Math.cos(angle) * length) / 2, y: y - (Math.sin(angle) * length) / 2 })
   })
   const chart = charted(RulesNeighbors, 672, reduced)
   chart.stand.see(true)
@@ -64,8 +64,11 @@ function picked({ host }: Charted, value: string): void {
  * Reads each radio's words, whether it is on, and its title.
  */
 const radios = ({ host }: Charted): [string, boolean, string][] =>
-  [...host.querySelectorAll<HTMLElement>('.kit-radios-item')].map(item =>
-    [item.textContent, item.querySelector('input')!.checked, item.title])
+  [...host.querySelectorAll<HTMLElement>('.kit-radios-item')].map(item => [
+    item.textContent,
+    item.querySelector('input')!.checked,
+    item.title
+  ])
 
 /**
  * Cuts the senders `Flock.heard` writes to the first `count` each bird ranked,
@@ -86,20 +89,20 @@ function short(count: number): void {
  * drawn at over the zoom, and the zoom, which the least scaled bird's length
  * over its flock size gives.
  */
-function lengths(): { marked: number, others: number[], scales: number[], zoom: number } {
-  const seen  = { chosen: -1, flock: undefined as Flock | undefined }
+function lengths(): { marked: number; others: number[]; scales: number[]; zoom: number } {
+  const seen = { chosen: -1, flock: undefined as Flock | undefined }
   const heard = Flock.prototype.heard
   vi.spyOn(Flock.prototype, 'heard').mockImplementation(function heardBy(this: Flock, index, into) {
     seen.chosen = index
-    seen.flock  = this
+    seen.flock = this
     return heard.call(this, index, into)
   })
-  const last              = frame(drawn().birds)
+  const last = frame(drawn().birds)
   const { chosen, flock } = seen
-  const order             = [...last.keys()].filter(index => index !== chosen)
-  const others            = last.slice(0, -1).map(bird => bird.length)
-  const scales            = order.map((index, at) => others[at]! / flock!.size[index]!)
-  const zoom              = Math.min(...scales)
+  const order = [...last.keys()].filter(index => index !== chosen)
+  const others = last.slice(0, -1).map(bird => bird.length)
+  const scales = order.map((index, at) => others[at]! / flock!.size[index]!)
+  const zoom = Math.min(...scales)
   return { marked: last.at(-1)!.length, others, scales: scales.map(scale => scale / zoom), zoom }
 }
 
@@ -109,7 +112,7 @@ afterEach(() => {
 
 describe('the header', () => {
   it('names the strips, the switch, the slider, and the chip above a canvas named for what it shows', () => {
-    const chart    = drawn()
+    const chart = drawn()
     const { host } = chart
     expect(host.querySelector('.rules-title')!.textContent).toBe('Birds around the marked bird, last 12 s')
     expect(radios(chart)).toEqual([
@@ -132,8 +135,8 @@ describe('the header', () => {
   })
 
   it('widens the ring at the fixed range as the slider moves', () => {
-    const chart  = drawn()
-    const radii  = (): number[] => chart.stand.context.arc!.mock.calls.map(([, , radius]) => radius as number)
+    const chart = drawn()
+    const radii = (): number[] => chart.stand.context.arc!.mock.calls.map(([, , radius]) => radius as number)
     const before = Math.max(...radii())
     chart.widget.getComponent(Slider).vm.$emit('change', 6)
     expect(Math.max(...radii())).toBeCloseTo(before * 2, 6)
@@ -149,23 +152,28 @@ describe('the marked bird', () => {
   })
 
   it('moves to a bird pressed in select mode, ringing the bird under the pointer first', () => {
-    const chart  = drawn()
+    const chart = drawn()
     picked(chart, 'select')
     const before = frame(chart.birds)
     const target = before[0]!
     point(canvas(chart), { offsetX: target.x, offsetY: target.y })
     expect(chart.stand.context.arc).toHaveBeenLastCalledWith(
-      expect.closeTo(target.x, 6), expect.closeTo(target.y, 6), 9, 0, Math.PI * 2)
+      expect.closeTo(target.x, 6),
+      expect.closeTo(target.y, 6),
+      9,
+      0,
+      Math.PI * 2
+    )
     canvas(chart).dispatchEvent(new Event('click'))
     const marked = frame(chart.birds).at(-1)!
     expect([marked.x, marked.y]).toEqual([expect.closeTo(target.x, 6), expect.closeTo(target.y, 6)])
   })
 
   it('keeps its mark under a press in predator mode or away from any bird', () => {
-    const chart  = drawn()
+    const chart = drawn()
     const marked = (): Drawn => frame(chart.birds).at(-1)!
-    const first  = marked()
-    const other  = frame(chart.birds)[0]!
+    const first = marked()
+    const other = frame(chart.birds)[0]!
     point(canvas(chart), { offsetX: other.x, offsetY: other.y })
     canvas(chart).dispatchEvent(new Event('click'))
     expect(marked()).toEqual(first)
@@ -177,7 +185,7 @@ describe('the marked bird', () => {
 
   it('grows the lines to a newly marked bird’s seven over the theme’s settling time', () => {
     document.documentElement.style.setProperty('--th-settle', '240ms')
-    const chart  = drawn()
+    const chart = drawn()
     picked(chart, 'select')
     const target = frame(chart.birds)[0]!
     point(canvas(chart), { offsetX: target.x, offsetY: target.y })
@@ -190,35 +198,38 @@ describe('the marked bird', () => {
 
 describe('the lines and the chip', () => {
   it('draw to the senders the marked bird’s last step ranked, the chip reading the last one’s distance', () => {
-    const heard           = vi.spyOn(Flock.prototype, 'heard')
-    const chart           = drawn()
-    const flock           = heard.mock.contexts.at(-1)! as Flock
+    const heard = vi.spyOn(Flock.prototype, 'heard')
+    const chart = drawn()
+    const flock = heard.mock.contexts.at(-1)! as Flock
     const [chosen, ranks] = heard.mock.lastCall!
-    const marked          = frame(chart.birds).at(-1)!
-    const senders         = [...ranks].filter(index => index >= 0)
-    const zoom            = marked.x / flock.x[chosen]!
-    const length          = (FLIGHT.size[0] + FLIGHT.size[1]) / 2
+    const marked = frame(chart.birds).at(-1)!
+    const senders = [...ranks].filter(index => index >= 0)
+    const zoom = marked.x / flock.x[chosen]!
+    const length = (FLIGHT.size[0] + FLIGHT.size[1]) / 2
     expect(flock.y[chosen]! * zoom).toBeCloseTo(marked.y, 6)
-    expect(chart.stand.context.lineTo!.mock.calls.slice(-senders.length)).toEqual(senders.map(index =>
-      [expect.closeTo(flock.x[index]! * zoom, 6), expect.closeTo(flock.y[index]! * zoom, 6)]))
-    expect(chart.host.querySelector('.kit-chip-value')!.textContent)
-      .toBe(`${(flock.apart(senders.at(-1)!, chosen) / length).toFixed(1)} lengths`)
+    expect(chart.stand.context.lineTo!.mock.calls.slice(-senders.length)).toEqual(
+      senders.map(index => [expect.closeTo(flock.x[index]! * zoom, 6), expect.closeTo(flock.y[index]! * zoom, 6)])
+    )
+    expect(chart.host.querySelector('.kit-chip-value')!.textContent).toBe(
+      `${(flock.apart(senders.at(-1)!, chosen) / length).toFixed(1)} lengths`
+    )
   })
 })
 
 describe('a marked bird ranking fewer than seven', () => {
   it('draws a line to each sender it ranks, the chip reading the last one’s distance', () => {
     short(3)
-    const chart           = drawn()
-    const heard           = vi.mocked(Flock.prototype.heard)
-    const flock           = heard.mock.contexts.at(-1)! as Flock
+    const chart = drawn()
+    const heard = vi.mocked(Flock.prototype.heard)
+    const flock = heard.mock.contexts.at(-1)! as Flock
     const [chosen, ranks] = heard.mock.lastCall!
-    const length          = (FLIGHT.size[0] + FLIGHT.size[1]) / 2
+    const length = (FLIGHT.size[0] + FLIGHT.size[1]) / 2
     chart.stand.context.lineTo!.mockClear()
     chart.stand.reflow(canvas(chart))
     expect(chart.stand.context.lineTo).toHaveBeenCalledTimes(3)
-    expect(chart.host.querySelector('.kit-chip-value')!.textContent)
-      .toBe(`${(flock.apart(ranks[2]!, chosen) / length).toFixed(1)} lengths`)
+    expect(chart.host.querySelector('.kit-chip-value')!.textContent).toBe(
+      `${(flock.apart(ranks[2]!, chosen) / length).toFixed(1)} lengths`
+    )
   })
 
   it('reads 0 on the chip where it ranks no one', () => {
@@ -228,10 +239,11 @@ describe('a marked bird ranking fewer than seven', () => {
 
   it('counts by rank the senders it ranks, held and flying, until it ranks seven again', () => {
     short(3)
-    const chart  = drawn(false)
-    const labels = (): string[] => chart.stand.context.fillText!.mock.calls
-      .map(([words]) => String(words))
-      .filter(words => words.startsWith('BY RANK'))
+    const chart = drawn(false)
+    const labels = (): string[] =>
+      chart.stand.context
+        .fillText!.mock.calls.map(([words]) => String(words))
+        .filter(words => words.startsWith('BY RANK'))
     expect(labels().at(-1)).toBe('BY RANK, 3')
     chart.stand.frames.run(20, 50)
     expect(labels().at(-1)).toBe('BY RANK, 3')
@@ -243,11 +255,11 @@ describe('a marked bird ranking fewer than seven', () => {
 
 describe('the strips', () => {
   it('label each strip at its end on a wide canvas and above it on a narrow one, by the count ranked', () => {
-    const heard  = vi.spyOn(Flock.prototype, 'heard')
-    const chart  = drawn()
+    const heard = vi.spyOn(Flock.prototype, 'heard')
+    const chart = drawn()
     const ranked = (): string => `BY RANK, ${heard.mock.results.at(-1)!.value}`
-    const labels = (): unknown[][] => chart.stand.context.fillText!.mock.calls
-      .filter(([words]) => String(words).startsWith('BY RANK'))
+    const labels = (): unknown[][] =>
+      chart.stand.context.fillText!.mock.calls.filter(([words]) => String(words).startsWith('BY RANK'))
     chart.stand.context.measureText!.mockReturnValue({ width: 200 })
     chart.stand.reflow(canvas(chart))
     expect(labels().at(-1)).toEqual([ranked(), 982 + 8, expect.any(Number)])
@@ -257,14 +269,14 @@ describe('the strips', () => {
   })
 
   it('counts every bird it draws in the range’s color, each inside the ring, the marked one left out', () => {
-    const chart  = drawn()
-    const last   = frame(chart.birds)
+    const chart = drawn()
+    const last = frame(chart.birds)
     const marked = last.at(-1)!
-    const reach  = Math.max(...chart.stand.context.arc!.mock.calls.map(([, , radius]) => radius as number))
+    const reach = Math.max(...chart.stand.context.arc!.mock.calls.map(([, , radius]) => radius as number))
     const ranged = new Set((['dark', 'light'] as const).map(scheme => seriesOf(RANGED, scheme)))
     const inside = last.slice(0, -1).filter(bird => ranged.has(bird.color))
-    const counts = chart.stand.context.fillText!.mock.calls
-      .map(([words]) => String(words))
+    const counts = chart.stand.context
+      .fillText!.mock.calls.map(([words]) => String(words))
       .filter(words => words.startsWith('WITHIN RANGE'))
     expect(inside.length).toBeGreaterThan(0)
     for (const bird of inside) {
@@ -274,7 +286,7 @@ describe('the strips', () => {
   })
 
   it('counts the birds inside the range as the flock flies under the falcon, leaving nothing behind', () => {
-    const chart  = drawn(false)
+    const chart = drawn(false)
     const before = frame(chart.birds)
     point(canvas(chart), { offsetX: 600, offsetY: 300 })
     chart.stand.frames.run(40, 50)
@@ -282,7 +294,10 @@ describe('the strips', () => {
     chart.stand.frames.run(5, 50)
     expect(frame(chart.birds)).not.toEqual(before)
     expect(chart.stand.context.fillText).toHaveBeenCalledWith(
-      expect.stringMatching(/^WITHIN RANGE, \d+$/u), expect.any(Number), expect.any(Number))
+      expect.stringMatching(/^WITHIN RANGE, \d+$/u),
+      expect.any(Number),
+      expect.any(Number)
+    )
     chart.widget.unmount()
     expect(chart.stand.held()).toEqual(RELEASED)
   })

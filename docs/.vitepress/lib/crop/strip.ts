@@ -1,13 +1,13 @@
-import type { Marks }          from '../canvas/marks.ts'
+import type { Marks } from '../canvas/marks.ts'
 import type { Geometry, Part } from '../canvas/part.ts'
-import type { Tones }          from '../canvas/tones.ts'
-import { type Box, clamp }     from '../common.ts'
-import * as flock              from '../front/flock.ts'
-import { type Heat, joined }   from '../front/heat.ts'
-import { Plume, RISE }         from '../front/plume.ts'
-import { PointerHeat }         from '../front/pointer-heat.ts'
-import type { Murmur }         from '../front/sky.ts'
-import { type Kept, MOST_M }   from './kept.ts'
+import type { Tones } from '../canvas/tones.ts'
+import { type Box, clamp } from '../common.ts'
+import * as flock from '../front/flock.ts'
+import { type Heat, joined } from '../front/heat.ts'
+import { Plume, RISE } from '../front/plume.ts'
+import { PointerHeat } from '../front/pointer-heat.ts'
+import type { Murmur } from '../front/sky.ts'
+import { type Kept, MOST_M } from './kept.ts'
 
 /**
  * How far along the flock's gradient its birds are drawn, from its foot at 0 to
@@ -100,31 +100,31 @@ export const stripY = (floor: number, height: number, tall: number): number =>
  * and compares the next against it.
  */
 export class FlightStrip implements Part {
-  readonly #drawn  = { tight: 1, x: 0, y: 0 }
+  readonly #drawn = { tight: 1, x: 0, y: 0 }
   readonly #falcon = new PointerHeat()
-  readonly #field  : Heat
-  readonly #flock  : flock.Flock
-  readonly #kept   : Kept
-  readonly #marks  : Marks
-  readonly #plume  = new Plume(shrunk)
-  #settle          : number
-  #sky             : Box = { x0: 0, x1: 0, y0: 0, y1: SKY_TALL }
-  #spare           : Box = { x0: 0, x1: 0, y0: 0, y1: SKY_TALL }
-  readonly #tones  : Tones
+  readonly #field: Heat
+  readonly #flock: flock.Flock
+  readonly #kept: Kept
+  readonly #marks: Marks
+  readonly #plume = new Plume(shrunk)
+  #settle: number
+  #sky: Box = { x0: 0, x1: 0, y0: 0, y1: SKY_TALL }
+  #spare: Box = { x0: 0, x1: 0, y0: 0, y1: SKY_TALL }
+  readonly #tones: Tones
 
   constructor(kept: Kept, marks: Marks, tones: Tones, fire: number, murmur: Murmur) {
-    this.#kept       = kept
-    this.#marks      = marks
-    this.#tones      = tones
-    this.#field      = joined(this.#plume, this.#falcon)
-    this.#flock      = new flock.Flock({
+    this.#kept = kept
+    this.#marks = marks
+    this.#tones = tones
+    this.#field = joined(this.#plume, this.#falcon)
+    this.#flock = new flock.Flock({
       ...flock.FLIGHT,
-      count  : murmur.count,
-      glyphs : marks.count
+      count: murmur.count,
+      glyphs: marks.count
     })
     this.#plume.fire = fire
-    this.#plume.y    = SKY_TALL + PLUME.below * shrink
-    this.#settle     = murmur.settle
+    this.#plume.y = SKY_TALL + PLUME.below * shrink
+    this.#settle = murmur.settle
   }
 
   /**
@@ -134,17 +134,19 @@ export class FlightStrip implements Part {
   #gather(showing: number): void {
     const birds = this.#flock
     const drawn = this.#drawn
-    let weight  = 0, x = 0, y = 0
+    let weight = 0,
+      x = 0,
+      y = 0
     for (let bird = 0; bird < birds.x.length; bird++) {
       const shown = shownOf(bird, showing)
       if (shown <= 0) break
       weight += shown
-      x      += birds.x[bird]! * shown
-      y      += birds.y[bird]! * shown
+      x += birds.x[bird]! * shown
+      y += birds.y[bird]! * shown
     }
     drawn.tight = Math.min(1, Math.sqrt(showing / SPREAD))
-    drawn.x     = x / weight
-    drawn.y     = y / weight
+    drawn.x = x / weight
+    drawn.y = y / weight
   }
 
   /**
@@ -152,12 +154,12 @@ export class FlightStrip implements Part {
    */
   #reach(g: Geometry): void {
     const { east, west } = this.#kept
-    const wide           = (east.value - west.value) * g.w / this.#scale(g)
+    const wide = ((east.value - west.value) * g.w) / this.#scale(g)
     if (Math.abs(wide - this.#sky.x1) < 0.01) return
-    const next    = this.#spare
-    next.x1       = wide
-    this.#spare   = this.#sky
-    this.#sky     = next
+    const next = this.#spare
+    next.x1 = wide
+    this.#spare = this.#sky
+    this.#sky = next
     this.#plume.x = wide * PLUME.across
     this.#flock.region(next)
   }
@@ -197,17 +199,17 @@ export class FlightStrip implements Part {
       kept.settle()
       this.#reach(g)
     }
-    const birds   = this.#flock
-    const drawn   = this.#drawn
-    const west    = kept.west.value * g.w
-    const east    = kept.east.value * g.w
-    const top     = this.#y(kept.top.value, g)
-    const foot    = this.#y(kept.model.floor_m, g)
-    const scale   = this.#scale(g)
-    const fade    = Math.min(FADE.most, (foot - top) * FADE.share)
-    const length  = LENGTH * Math.sqrt(scale)
+    const birds = this.#flock
+    const drawn = this.#drawn
+    const west = kept.west.value * g.w
+    const east = kept.east.value * g.w
+    const top = this.#y(kept.top.value, g)
+    const foot = this.#y(kept.model.floor_m, g)
+    const scale = this.#scale(g)
+    const fade = Math.min(FADE.most, (foot - top) * FADE.share)
+    const length = LENGTH * Math.sqrt(scale)
     const showing = kept.share * birds.x.length
-    const tone    = this.#tones.flock(g.scheme, EMBER, 1)
+    const tone = this.#tones.flock(g.scheme, EMBER, 1)
     ctx.fillStyle = this.#tones.flock(g.scheme, 1, TINT[g.scheme])
     ctx.fillRect(west, top, east - west, foot - top)
     ctx.fillStyle = this.#tones.ink(g.scheme, GROUND)
@@ -216,12 +218,12 @@ export class FlightStrip implements Part {
     for (let bird = 0; bird < birds.x.length; bird++) {
       const shown = shownOf(bird, showing)
       if (shown <= 0) break
-      const x    = west + gathered(drawn.x, birds.x[bird]!, drawn.tight) * scale
-      const y    = top + gathered(drawn.y, birds.y[bird]!, drawn.tight) * scale
+      const x = west + gathered(drawn.x, birds.x[bird]!, drawn.tight) * scale
+      const y = top + gathered(drawn.y, birds.y[bird]!, drawn.tight) * scale
       const room = Math.min(x - west, east - x, y - top, foot - y)
       if (room <= 0) continue
-      const angle     = Math.atan2(birds.vy[bird]!, birds.vx[bird]!)
-      const long      = Math.max(birds.size[bird]! * length, SHORTEST)
+      const angle = Math.atan2(birds.vy[bird]!, birds.vx[bird]!)
+      const long = Math.max(birds.size[bird]! * length, SHORTEST)
       ctx.globalAlpha = shown * OPACITY * clamp(room / fade)
       this.#marks.bird(ctx, dpr, birds.glyph[bird]!, x, y, angle, long, tone)
     }
@@ -237,14 +239,14 @@ export class FlightStrip implements Part {
     const kept = this.#kept
     kept.step(dt)
     this.#reach(g)
-    const drawn     = this.#drawn
-    const scale     = this.#scale(g)
-    const across    = ((g.pointer?.[0] ?? 0) - kept.west.value * g.w) / scale
-    const down      = ((g.pointer?.[1] ?? 0) - this.#y(kept.top.value, g)) / scale
+    const drawn = this.#drawn
+    const scale = this.#scale(g)
+    const across = ((g.pointer?.[0] ?? 0) - kept.west.value * g.w) / scale
+    const down = ((g.pointer?.[1] ?? 0) - this.#y(kept.top.value, g)) / scale
     this.#falcon.on = g.pointer !== null
-    this.#falcon.x  = gathered(drawn.x, across, 1 / drawn.tight)
-    this.#falcon.y  = gathered(drawn.y, down, 1 / drawn.tight)
-    this.#plume.t  += dt
+    this.#falcon.x = gathered(drawn.x, across, 1 / drawn.tight)
+    this.#falcon.y = gathered(drawn.y, down, 1 / drawn.tight)
+    this.#plume.t += dt
     this.#flock.step(dt, this.#field)
   }
 }

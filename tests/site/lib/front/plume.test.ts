@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { Plume }  from '../../../../docs/.vitepress/lib/front/plume.ts'
+import { Plume } from '../../../../docs/.vitepress/lib/front/plume.ts'
 import { pushed } from '../../common/front.ts'
 
 describe('Plume', () => {
-  const rise  = { core: 22, gain: 1.7, lean: 0.42, reach: 300, spread: 0.24 }
+  const rise = { core: 22, gain: 1.7, lean: 0.42, reach: 300, spread: 0.24 }
   const plume = Object.assign(new Plume(rise), { fire: 0.62, x: 400, y: 600 })
 
   it('gives off heat above its fire, leaning downwind as it rises, and none below the ground', () => {

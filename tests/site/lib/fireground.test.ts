@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { contours, fireground } from '../../../docs/.vitepress/lib/fireground.ts'
-import source                   from '../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
+import source from '../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
 
 /**
  * A fire at the middle of a card, at its full scale, with one puff of smoke.

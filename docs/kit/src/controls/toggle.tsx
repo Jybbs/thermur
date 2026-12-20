@@ -1,5 +1,5 @@
-import * as toggle                                   from '@zag-js/toggle'
-import { normalizeProps, useMachine }                from '@zag-js/vue'
+import * as toggle from '@zag-js/toggle'
+import { normalizeProps, useMachine } from '@zag-js/vue'
 import { type SlotsType, computed, defineComponent } from 'vue'
 
 /**
@@ -10,19 +10,22 @@ import { type SlotsType, computed, defineComponent } from 'vue'
  * shows.
  */
 export const Toggle = defineComponent({
-  name  : 'Toggle',
-  props : {
-    label   : { required: true, type: String },
-    pressed : { required: true, type: Boolean }
+  name: 'Toggle',
+  props: {
+    label: { required: true, type: String },
+    pressed: { required: true, type: Boolean }
   },
-  emits : { change: (pressed: boolean) => typeof pressed === 'boolean' },
-  slots : Object as SlotsType<{ default: { pressed: boolean } }>,
+  emits: { change: (pressed: boolean) => typeof pressed === 'boolean' },
+  slots: Object as SlotsType<{ default: { pressed: boolean } }>,
   setup(props, { emit, slots }) {
-    const service = useMachine(toggle.machine, computed(() => ({
-      onPressedChange : (pressed: boolean) => emit('change', pressed),
-      pressed         : props.pressed
-    })))
-    const api     = computed(() => toggle.connect(service, normalizeProps))
+    const service = useMachine(
+      toggle.machine,
+      computed(() => ({
+        onPressedChange: (pressed: boolean) => emit('change', pressed),
+        pressed: props.pressed
+      }))
+    )
+    const api = computed(() => toggle.connect(service, normalizeProps))
     return () => (
       <button {...api.value.getRootProps()} aria-label={props.label} class="kit-toggle">
         {slots.default({ pressed: api.value.pressed })}
