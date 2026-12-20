@@ -19,12 +19,17 @@ selection=--testmon-forceselect
 [[ -z "$changed" ]] || selection=--testmon-noselect
 
 # Each run works on a private SQLite file and publishes it only after pytest closes it.
-mkdir -p .cache/testmon
-work=$(mktemp -d .cache/testmon/run.XXXXXX)
-trap 'rm -rf "$work"' EXIT
+mkdir -p .cache/testmon || exec pytest "$@"
+work=$(mktemp -d .cache/testmon/run.XXXXXX) || exec pytest "$@"
+archive_run() {
+  local archive
+  archive=$(mktemp -d /tmp/thermur-testmon.XXXXXX) || return
+  mv "$work" "$archive/run.junk"
+}
+trap archive_run EXIT
 baseline=.cache/testmon/data
 if [[ -f "$baseline" ]]; then
-  cp "$baseline" "$work/data" || selection=--testmon-noselect
+  cp "$baseline" "$work/data" || { pytest "$@"; exit; }
 fi
 if TESTMON_DATAFILE="$work/data" pytest "$selection" "$@"; then
   if [[ -s "$work/data" && ! -s "$work/data-wal" ]]; then

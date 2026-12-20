@@ -335,6 +335,29 @@ def test_the_affected_tests_are_those_opening_a_changed_file(
     assert sorted(affected(pytestconfig, suite, tmp_path_factory)) == passed
 
 
+def test_an_unavailable_baseline_directory_runs_the_whole_suite(
+    branch       : Checkout,
+    pytestconfig : Config,
+    stand_in     : Callable[[str, str], StandIn]
+):
+    """
+    Asserts that a file blocking the baseline directory leaves pytest
+    running without selection and preserves the caller's arguments.
+    """
+    (branch.root / ".cache").mkdir()
+    (branch.root / ".cache/testmon").write_text("occupied")
+    stand_in("pytest", 'echo "$*"')
+    result = run(
+        [pytestconfig.rootpath / ".mise/tasks/py/affected", "--marker"],
+        capture_output = True,
+        check          = True,
+        cwd            = branch.root,
+        text           = True
+    )
+
+    assert result.stdout.strip() == "--marker"
+
+
 @mark.parametrize(("status", "expected"), [(1, 1), (3, 0)])
 def test_selection_errors_retry_but_test_failures_stand(
     branch       : Checkout,
