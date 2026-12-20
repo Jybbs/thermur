@@ -106,13 +106,16 @@ align-docstring-entries = false
 addopts                  = [
     "--allow-unix-socket",
     "--disable-socket",
-    "--dist=worksteal",
+    "--dist=loadgroup",
     "--import-mode=importlib",
+    "--no-loadscope-reorder",
     "--numprocesses=auto",
     "-m",
     "not network",
     "-p",
     "common.isolation",
+    "-p",
+    "common.scheduling",
     "-p",
     "common.shares",
     "-ra",
@@ -124,13 +127,13 @@ filterwarnings           = ["error"]
 markers                  = [
     "network: reaches a service over the network",
     "reads: the patterns of the tracked files a case's checkout copies",
-    "slow: runs longer than a few seconds"
+    "slow: runs longer than a few seconds, optionally taking a relative weight"
 ]
 norecursedirs            = ["common", "fixtures"]
 python_files             = ["*.py"]
-pythonpath               = ["tests"]
+pythonpath               = ["tests/py"]
 strict                   = true
-testpaths                = ["tests"]
+testpaths                = ["tests/py"]
 
 [tool.uv]
 build-constraint-dependencies = [
