@@ -7,12 +7,13 @@ concurrency:
 jobs:
   kit:
     name    : ${{ matrix.name }}
+    if      : ${{ github.repository == 'Jybbs/thermur' && github.ref == 'refs/heads/main' }}
     runs-on : &image ubuntu-26.04
 
     steps:
       - name : Install the subset and save its archive
         uses : $/.github/actions/provision
-        with : { save: 'true', tools: "${{ matrix.tools }}" }
+        with : { jax: "${{ matrix.tools == 'python uv' }}", save: 'true', tools: "${{ matrix.tools }}" }
 
     strategy:
       fail-fast: false
@@ -24,9 +25,9 @@ jobs:
           - name  : 🎒 Kit · Package
             tools : &package python uv
           - name  : 🎒 Kit · Site
-            tools : bun lychee node
+            tools : bun hk lychee node
           - name  : 🎒 Kit · Workflows
-            tools : zizmor
+            tools : actionlint hk taplo zizmor
 
     timeout-minutes : &timeout 15
 
@@ -67,7 +68,7 @@ jobs:
 on:
   push:
     branches : [main]
-    paths    : [.github/actions/provision/**, .github/workflows/warm.yml, .mise/config.toml, .mise/mise.lock]
+    paths    : [.github/actions/provision/**, .github/workflows/warm.yml, .mise/lib/**, .mise/tasks/**, docs/bun.lock, docs/bunfig.toml, docs/kit/package.json, docs/package.json, pyproject.toml, src/**, tests/py/**, uv.lock, .mise/config.toml, .mise/mise.lock]
 
   workflow_dispatch:
 

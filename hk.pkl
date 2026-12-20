@@ -1,0 +1,17 @@
+amends "hk:/Config.pkl"
+
+steps {
+  ["actionlint"] {
+    glob = ".github/workflows/*.{yml,yaml}"
+    check = "actionlint {{files}}"
+  }
+  ["oxfmt"] {
+    glob = "**/*.{ts,tsx}"
+    check = "docs/node_modules/.bin/oxfmt --config docs/.vitepress/config/.oxfmtrc.json --check {{files}}"
+    fix = "docs/node_modules/.bin/oxfmt --config docs/.vitepress/config/.oxfmtrc.json --write {{files}}"
+  }
+  ["taplo"] {
+    glob = "**/*.toml"
+    check = "taplo check {{files}}"
+  }
+}

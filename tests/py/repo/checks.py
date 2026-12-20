@@ -1109,18 +1109,19 @@ def test_a_region_missing_its_pair_of_markers_is_named(checkout: Checkout):
     ("old", "new", "finding"),
     [
         param(
-            "          - name  : 🎒 Kit · Workflows\n            tools : zizmor\n",
+            "          - name  : 🎒 Kit · Workflows\n"
+            "            tools : actionlint hk taplo zizmor\n",
             "",
             Finding(
                 file    = Path(CI),
-                message = f"`{CI}` installs the `zizmor` subset, whose archive no job "
-                "saves"
+                message = f"`{CI}` installs the `actionlint hk taplo zizmor` subset, "
+                "whose archive no job saves"
             ),
             id = "unsaved"
         ),
         param(
-            "            tools : zizmor\n",
-            "            tools : zizmor\n"
+            "            tools : actionlint hk taplo zizmor\n",
+            "            tools : actionlint hk taplo zizmor\n"
             "          - name  : 🎒 Kit · Site\n"
             "            tools : bun\n",
             Finding(
@@ -1131,12 +1132,12 @@ def test_a_region_missing_its_pair_of_markers_is_named(checkout: Checkout):
             id = "unread"
         ),
         param(
-            "            tools : zizmor\n",
-            "            tool  : zizmor\n",
+            "            tools : actionlint hk taplo zizmor\n",
+            "            tool  : actionlint hk taplo zizmor\n",
             Finding(
                 file    = Path(CI),
-                message = f"`{CI}` installs the `zizmor` subset, whose archive no job "
-                "saves"
+                message = f"`{CI}` installs the `actionlint hk taplo zizmor` subset, "
+                "whose archive no job saves"
             ),
             id = "undeclared"
         )
@@ -1191,7 +1192,10 @@ def test_a_renamed_label_is_named_in_every_file_naming_the_old_one(checkout: Che
         param(
             "  push:\n    branches",
             "  pull_request:\n    branches",
-            [".mise/config.toml", ".mise/mise.lock"],
+            [
+                ".mise/config.toml", ".mise/mise.lock", "docs/bun.lock", "uv.lock",
+                ".mise/tasks/**/*.py.lock", "src/**", "tests/py/**"
+            ],
             id = "no-push"
         )
     ]

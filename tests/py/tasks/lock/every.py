@@ -12,29 +12,38 @@ from pytest           import mark, param
 from thermur.repo.checkout import Checkout
 
 
-@mark.usefixtures("mise")
+@mark.parametrize(
+    "mise",
+    ["""case "$1" in
+    ls) echo '{"uv":[{"version":"1"}]}' ;;
+    ls-remote) echo 1 ;;
+    audit) echo '{"vulnerabilities":[],"unchecked":[]}' ;;
+    esac"""],
+    indirect = True
+)
 @mark.parametrize(
     ("task", "ran", "bun_command"),
     [
         param(
             "check",
             ["lock --check", "lock --check --script {script}"],
-            "install --cwd docs --dry-run --frozen-lockfile",
+            "install --no-orphans --cwd docs --dry-run --frozen-lockfile",
             id = "check"
         ),
         param(
             "scan",
             [
-                "audit --preview-features audit-command",
-                "audit --preview-features audit-command --script {script}"
+                "audit --locked --preview-features audit-command",
+                "audit --locked --preview-features audit-command --script {script}"
             ],
-            "audit --cwd docs",
+            "audit --no-orphans --cwd docs",
             id = "scan"
         ),
         param(
             "sync",
             ["lock --no-locked", "lock --no-locked --script {script}"],
-            "install --cwd docs --lockfile-only --minimum-release-age={age}",
+            "install --no-orphans --cwd docs --lockfile-only "
+            "--minimum-release-age={age}",
             id = "sync"
         )
     ]
@@ -42,6 +51,7 @@ from thermur.repo.checkout import Checkout
 def test_each_lock_task_reaches_every_lockfile(
     bun_command : str,
     lock_copy   : Path,
+    mise        : StandIn,
     ran         : list[str],
     stand_in    : Callable[[str, str], StandIn],
     task        : str

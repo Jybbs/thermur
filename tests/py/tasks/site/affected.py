@@ -89,3 +89,17 @@ def test_the_affected_site_tests_diff_from_the_upstream_of_main(
         "vitest", "run", "--changed", "origin/main",
         "--config", ".vitepress/config/vitest.config.ts", "--marker"
     ]
+
+
+def test_the_site_runs_whole_where_main_is_missing(pytestconfig: Config, site: Path):
+    """
+    Asserts that a checkout without main still runs the whole site suite.
+    """
+    git(Checkout(root=site.parent), "branch", "--move", "main", "trunk")
+
+    result = run_site(site, pytestconfig, "affected")
+
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == [
+        "vitest", "run", "--config", ".vitepress/config/vitest.config.ts", "--marker"
+    ]

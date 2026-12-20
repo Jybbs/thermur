@@ -16,6 +16,10 @@ it('shares one environment across the suite’s test files', () => {
   expect(vitest.test?.isolate).toBe(false)
 })
 
+it('keeps the module cache in the current worktree', () => {
+  expect(vitest.test?.fsModuleCachePath).toBe(path.join(root, '.cache/vitest/modules'))
+})
+
 it('runs every test file git tracks under tests/', () => {
   const tracked = execFileSync('git', ['ls-files', '--', 'tests/*.test.ts', 'tests/*.test.tsx'], {
     cwd: root,

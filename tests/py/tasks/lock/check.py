@@ -24,7 +24,7 @@ FROZEN  = "error: lockfile had changes, but lockfile is frozen"
 LOCK    = ".mise/mise.lock"
 LYCHEE  = '[tools.lychee."platforms.macos-x64"]'
 MISSING = "No lockfile URL found for uv@0.12.22 on platform macos-arm64 (--locked mode)"
-PIN     = "uv  0.13.8 (missing)  .mise/config.toml  0.13.8"
+PIN     = quote('{"uv":[{"installed":false,"version":"0.13.8"}]}')
 STALE   = "zizmor@0.0.1 is not in the lockfile"
 UNLISTED = (
     "which mise ls-remote does not list as a release older than the"
@@ -62,7 +62,7 @@ def test_a_current_lock_passes(
     mise = stand_in(
         "mise",
         '[ "$1" = install ] && echo "$MISE_LOCKED_SCOPES" > scopes\n'
-        f'[ "$1" = ls ] && echo "{PIN}"\n'
+        f'[ "$1" = ls ] && echo {PIN}\n'
         '[ "$1" = ls-remote ] && printf "0.13.7\\n0.13.8\\n"\n'
         "exit 0"
     )
@@ -75,7 +75,7 @@ def test_a_current_lock_passes(
         "project\n",
         [
             "mise lock --check", "mise install --dry-run --force --locked",
-            "mise ls --no-header --project",
+            "mise ls --project --json",
             "mise ls-remote -q --minimum-release-age 432000s uv"
         ]
     )
@@ -119,7 +119,7 @@ def test_a_failing_uv_check_stops_before_mise_runs(
         ),
         param(
             "mise",
-            f'[ "$1" = ls ] && echo "{PIN}"\n'
+            f'[ "$1" = ls ] && echo {PIN}\n'
             f'[ "$1" = ls-remote ] && echo "{UNREACHABLE}" >&2 && exit 1\n'
             "exit 0",
             UNREACHABLE,
@@ -127,7 +127,7 @@ def test_a_failing_uv_check_stops_before_mise_runs(
         ),
         param(
             "mise",
-            f'[ "$1" = ls ] && echo "{PIN}"\nexit 0',
+            f'[ "$1" = ls ] && echo {PIN}\nexit 0',
             "mise ls-remote lists no version of uv older than the exclude-newer window,"
             " as when mise runs offline or the tool has no release that old",
             id = "no-version-list"
@@ -169,8 +169,8 @@ def test_each_pin_mise_ls_remote_does_not_list_fails_naming_it(
     """
     mise = stand_in(
         "mise",
-        '[ "$1" = ls ] && printf "%s\\n" "lychee  0.99.9"'
-        ' "bun  1.4.4" "zizmor  1.32"\n'
+        """[ "$1" = ls ] && echo '{"lychee":[{"version":"0.99.9"}],"""
+        """"bun":[{"version":"1.4.4"}],"zizmor":[{"version":"1.32"}]}'\n"""
         '[ "$1" = ls-remote ] && printf "0.99.90\\n1.4.4\\n1.32.0\\n"\n'
         "exit 0"
     )

@@ -8,14 +8,24 @@ stand-in `gh`.
 from collections.abc  import Callable
 from common.stand_ins import StandIn
 from common.tasks     import run_lock
+from json             import dumps
 from pathlib          import Path
-from pytest           import MonkeyPatch, mark, param
+from pytest           import MonkeyPatch, fixture, mark, param
 from syrupy.assertion import SnapshotAssertion
 
 MICROMATCH = "GHSA-952p-6rrq-rcjv"
 PICOMATCH  = "GHSA-fc5q-39xc-vjpf"
 
 
+@fixture
+def mise(stand_in: Callable[[str, str], StandIn]) -> StandIn:
+    """
+    Reports a complete, clean scan of the project tools.
+    """
+    return stand_in("mise", """echo '{"vulnerabilities":[],"unchecked":[]}'""")
+
+
+@mark.usefixtures("mise")
 @mark.parametrize(
     "ignored",
     [
@@ -43,12 +53,13 @@ def test_the_scan_sets_aside_each_advisory_no_release_fixes(
     assert run_lock(lock_copy, "scan").returncode == 0
     assert "\n".join(programs["gh"].commands) == snapshot
     assert programs["bun"].commands == [
-        "bun audit --cwd docs" + "".join(
+        "bun audit --no-orphans --cwd docs" + "".join(
             f" --ignore={advisory}" for advisory in ignored
         )
     ]
 
 
+@mark.usefixtures("mise")
 @mark.parametrize(
     ("gh", "reported"),
     [
@@ -94,3 +105,66 @@ def test_the_scan_fails_before_auditing_on_an_entry_it_cannot_set_aside(
         1, reported,
         []
     )
+
+
+@mark.parametrize(
+    ("response", "status"),
+    [
+        param("", 0, id="empty"),
+        param("{}", 0, id="missing-fields"),
+        param('{"unchecked":null,"vulnerabilities":[]}', 0, id="malformed"),
+        param('{"unchecked":[{"tool":"uv"}],"vulnerabilities":[]}', 0, id="unchecked"),
+        param('{"unchecked":[],"vulnerabilities":[]}', 1, id="unresolved"),
+        param('{"unchecked":[],"vulnerabilities":[]}', 2, id="service")
+    ]
+)
+def test_an_incomplete_tool_scan_fails(
+    lock_copy : Path,
+    response  : str,
+    stand_in  : Callable[[str, str], StandIn],
+    status    : int
+):
+    """
+    Asserts that a failed command or an incomplete response cannot pass.
+    """
+    tool = stand_in("mise", f"echo '{response}'\nexit {status}")
+
+    assert run_lock(lock_copy, "scan").returncode != 0
+    assert tool.commands == ["mise audit --no-global --json"]
+
+
+@mark.parametrize(
+    ("change", "status"),
+    [
+        param({}, 0, id="pending"),
+        param({"fixed": ["3.15.4"]}, 1, id="fixed"),
+        param({"id": "CVE-2026-0000"}, 1, id="new-advisory"),
+        param({"version": "3.15.4"}, 1, id="new-version"),
+        param({"tool": "bun"}, 1, id="other-tool")
+    ]
+)
+def test_the_scan_reports_each_tool_finding_and_limits_the_exception(
+    change    : dict,
+    lock_copy : Path,
+    stand_in  : Callable[[str, str], StandIn],
+    status    : int
+):
+    """
+    Asserts that a fixed release, another tool, another pin or another
+    advisory fails the scan even when the other finding has no fix.
+    """
+    pending = {
+        "id"      : "CVE-2026-147483",
+        "tool"    : "python",
+        "url"     : "https://osv.dev/",
+        "version" : "3.15.3",
+        "fixed"   : []
+    }
+    findings = [pending, pending | {"id": "CVE-2026-19552"} | change]
+    response = dumps({"vulnerabilities": findings, "unchecked": []})
+    stand_in("mise", f"echo '{response}'\nexit 1")
+
+    result = run_lock(lock_copy, "scan")
+
+    assert result.returncode == status
+    assert all(item["id"] in result.stderr for item in findings)

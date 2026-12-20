@@ -12,6 +12,7 @@ export default defineConfig({
     css: { include: [/\.css\?raw$/u] },
     expect: { requireAssertions: true },
     forceRerunTriggers: [...configDefaults.forceRerunTriggers, '**/*.lock', '**/.mise/**'],
+    fsModuleCachePath: cacheDir(import.meta.url, 'vitest/modules'),
     include: ['../tests/{kit,site}/**/*.test.{ts,tsx}'],
     isolate: false,
     pool: 'threads',

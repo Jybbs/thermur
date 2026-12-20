@@ -1,0 +1,8 @@
+# actionlint 1.7.12 predates this hosted image and GitHub's self-repository syntax.
+self-hosted-runner:
+  labels: [ubuntu-26.04]
+
+paths:
+  .github/workflows/*.{yml,yaml}:
+    ignore:
+      - '^specifying action "\$/\.github/actions/provision" in invalid format because ref is missing\.'

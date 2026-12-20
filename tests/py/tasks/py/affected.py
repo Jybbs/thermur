@@ -1,6 +1,6 @@
 """
 Pins the selection `py:affected` makes for each change since the upstream of
-`main`, and how it fails where no `main` resolves.
+`main`, and how it runs the suite where no `main` resolves.
 """
 
 from collections.abc  import Callable
@@ -139,7 +139,10 @@ def test_the_affected_tests_select_unless_a_shared_input_changed(
         text           = True
     ).stdout.splitlines()
 
-    assert printed == [".cache/testmon/data", selection, "--marker"]
+    baseline, *arguments = printed
+    assert Path(baseline).match(".cache/testmon/run.*/data")
+    assert arguments == [selection, "--marker"]
+    assert not (branch.root / baseline).parent.exists()
     assert (branch.root / ".cache/testmon").is_dir()
 
 
@@ -249,16 +252,16 @@ def suite(
     return branch
 
 
-def test_the_affected_tests_fail_where_no_main_resolves(
+def test_the_affected_tests_run_whole_where_no_main_resolves(
     branch       : Checkout,
     pytestconfig : Config,
     stand_in     : Callable[[str, str], StandIn]
 ):
     """
-    Asserts that `py:affected` exits nonzero without running pytest where
-    the repository holds no `main` to take the merge base with.
+    Asserts that `py:affected` runs pytest without testmon where the
+    repository holds no `main` to take the merge base with.
     """
-    stand_in("pytest", "echo ran")
+    stand_in("pytest", 'echo "ran $*"')
     git(branch, "branch", "--move", "main", "trunk")
     ran = run(
         [pytestconfig.rootpath / ".mise/tasks/py/affected"],
@@ -267,7 +270,7 @@ def test_the_affected_tests_fail_where_no_main_resolves(
         text           = True
     )
 
-    assert (ran.returncode != 0, ran.stdout) == (True, "")
+    assert (ran.returncode, ran.stdout) == (0, "ran \n")
 
 
 @mark.parametrize(
@@ -330,3 +333,36 @@ def test_the_affected_tests_are_those_opening_a_changed_file(
     (suite.root / path).write_text("Changed.\n", encoding="utf-8")
 
     assert sorted(affected(pytestconfig, suite, tmp_path_factory)) == passed
+
+
+@mark.parametrize(("status", "expected"), [(1, 1), (3, 0)])
+def test_selection_errors_retry_but_test_failures_stand(
+    branch       : Checkout,
+    expected     : int,
+    pytestconfig : Config,
+    stand_in     : Callable[[str, str], StandIn],
+    status       : int
+):
+    """
+    Asserts that a selector error runs the full suite without testmon and
+    that a failed run never publishes a partly written baseline.
+    """
+    baseline = branch.root / ".cache/testmon/data"
+    baseline.parent.mkdir(parents=True)
+    baseline.write_text("good")
+    stand_in(
+        "pytest",
+        'if [ -n "${TESTMON_DATAFILE:-}" ]; then\n'
+        '  echo broken > "$TESTMON_DATAFILE"\n'
+        f'  exit {status}\nfi\necho "$*"'
+    )
+    result = run(
+        [pytestconfig.rootpath / ".mise/tasks/py/affected", "--marker"],
+        capture_output = True,
+        cwd            = branch.root,
+        text           = True
+    )
+
+    assert result.returncode == expected
+    assert result.stdout.strip() == ("" if expected else "--marker")
+    assert baseline.read_text() == "good"

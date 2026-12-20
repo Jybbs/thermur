@@ -7,6 +7,7 @@
 #MISE   ".mise/mise.lock",
 #MISE   ".mise/tasks/**",
 #MISE   "docs/bun.lock",
+#MISE   "docs/bunfig.toml",
 #MISE   "docs/kit/package.json",
 #MISE   "docs/package.json",
 #MISE   "pyproject.toml",
@@ -21,9 +22,18 @@ report=$(MISE_LOCKED_SCOPES=project mise install --dry-run --force --locked 2>&1
   echo "$report" >&2
   exit 1
 }
-bun install --cwd docs --dry-run --frozen-lockfile >/dev/null
+bun install --no-orphans --cwd docs --dry-run --frozen-lockfile >/dev/null
 age=$(release_age)
-pins=$(COLUMNS= mise ls --no-header --project | awk '{ print $1 "@" $2 }')
+listing=$(mise ls --project --json)
+pins=$(python -c '
+import json, sys
+tools = json.load(sys.stdin)
+if not tools or not all(tools.values()):
+    sys.exit("mise listed no project tools")
+for name, versions in tools.items():
+    for tool in versions:
+        print(name + "@" + tool["version"])
+' <<< "$listing")
 unlisted=0
 for pin in $pins; do
   tool=${pin%@*}

@@ -5,10 +5,12 @@ annotations the lint and the cruft report print under GitHub Actions, and
 the environment every `bun` command in the clone runs under.
 """
 
-from common.tasks import run_site
-from pathlib      import Path
-from pytest       import Config, MonkeyPatch, mark, param
-from subprocess   import run
+from collections.abc  import Callable
+from common.stand_ins import StandIn
+from common.tasks     import run_site
+from pathlib          import Path
+from pytest           import Config, MonkeyPatch, mark, param
+from subprocess       import run
 
 
 @mark.parametrize(
@@ -99,7 +101,8 @@ def test_the_lint_runs_oxlint_from_the_root_over_the_site_and_its_suites(
     format       : str,
     monkeypatch  : MonkeyPatch,
     pytestconfig : Config,
-    site         : Path
+    site         : Path,
+    stand_in     : Callable[[str, str], StandIn]
 ):
     """
     Asserts that the lint runs the copy of Oxlint under
@@ -110,38 +113,60 @@ def test_the_lint_runs_oxlint_from_the_root_over_the_site_and_its_suites(
     if actions is not None:
         monkeypatch.setenv("GITHUB_ACTIONS", actions)
 
+    hook = stand_in("hk", "exit 0")
+    assert not hook.commands
     assert run_site(site.parent, pytestconfig, "lint").stdout.splitlines() == [
         "oxlint", "--config", "docs/.vitepress/config/.oxlintrc.json", "--format",
         format, "--marker", "docs/.vitepress",
         "docs/kit", "tests/kit", "tests/site"
     ]
+    assert hook.commands == ["hk check --all --step oxfmt"]
 
 
-def test_a_bun_command_runs_no_install_script_and_caches_under_the_clone(
+@mark.parametrize("shared", [True, False])
+def test_a_worktree_shares_downloads_only_where_the_store_exists(
     monkeypatch  : MonkeyPatch,
-    pytestconfig : Config
+    pytestconfig : Config,
+    shared       : bool,
+    tmp_path     : Path
 ):
     """
     Asserts that the environment mise sets for every command in the clone,
-    a `bun` typed by hand included, skips each package's install scripts
-    and puts Bun's install cache under `.cache/bun`, clearing both variables
-    first so neither reaches the command from the shell running the suite.
+    a `bun` typed by hand included, skips each package's install scripts and
+    shares the two download caches through the project store only where it
+    exists, leaving each installation in its own worktree.
     """
-    for name in ("BUN_INSTALL_CACHE_DIR", "NPM_CONFIG_IGNORE_SCRIPTS"):
+    root = tmp_path / "worktrees/branch"
+    (root / ".mise").mkdir(parents=True)
+    (root / "docs").mkdir()
+    (pytestconfig.rootpath / ".mise/config.toml").copy(root / ".mise/config.toml")
+    monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(root))
+    store = tmp_path / ".store"
+    if shared:
+        store.mkdir()
+    for name in ("BUN_INSTALL_CACHE_DIR", "NPM_CONFIG_IGNORE_SCRIPTS", "UV_CACHE_DIR"):
         monkeypatch.delenv(name, raising=False)
     printed = run(
         [
-            "mise", "x",
-            "--", "sh",
-            "-c", 'printf "%s\\n" "$NPM_CONFIG_IGNORE_SCRIPTS" "$BUN_INSTALL_CACHE_DIR"'
+            "mise",
+            "x",
+            "--",
+            "sh",
+            "-c",
+            'printf "%s\\n" "$NPM_CONFIG_IGNORE_SCRIPTS" "$BUN_INSTALL_CACHE_DIR" '
+            '"$UV_CACHE_DIR"'
         ],
         capture_output = True,
         check          = True,
-        cwd            = pytestconfig.rootpath / "docs",
+        cwd            = root / "docs",
         text           = True
     )
 
-    assert printed.stdout.splitlines() == [
+    ignore, bun, uv = printed.stdout.splitlines()
+    cache           = (store if shared else root) / ".cache"
+
+    assert (ignore, Path(bun).resolve(), Path(uv).resolve()) == (
         "true",
-        str(pytestconfig.rootpath / ".cache/bun")
-    ]
+        cache / "bun",
+        cache / "uv"
+    )
