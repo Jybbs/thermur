@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { type VueWrapper, enableAutoUnmount, mount } from '@vue/test-utils'
-import { wcagContrast }                              from 'culori'
-import { afterEach, describe, expect, it }           from 'vitest'
+import { type VueWrapper, mount }            from '@vue/test-utils'
+import { wcagContrast }                      from 'culori'
+import { afterEach, describe, expect, it }   from 'vitest'
 
 import escapeCss                           from '../../../docs/.vitepress/theme/styles/escape.css?raw'
 import ResultsEscape                       from '../../../docs/.vitepress/theme/escape.ts'
@@ -26,8 +26,6 @@ function mounted(reduced = false): Mounted {
   stand.see(true)
   return { stand, widget }
 }
-
-enableAutoUnmount(afterEach)
 
 afterEach(() => {
   delete document.documentElement.dataset.paused

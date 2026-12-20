@@ -55,7 +55,7 @@
 .escape-title {
   color          : var(--vp-c-text-1);
   font           : 500 0.78rem / 1.2 var(--vp-font-family-mono);
-  letter-spacing : 0.12em;
+  letter-spacing : 0.1em;
   margin         : 0;
   text-transform : uppercase;
 }
@@ -89,7 +89,7 @@
   cursor               : pointer;
   font                 : 500 0.62rem / 1.2 var(--vp-font-family-mono);
   font-variant-numeric : tabular-nums;
-  letter-spacing       : 0.08em;
+  letter-spacing       : 0.1em;
   padding              : 5px 8px;
   text-transform       : uppercase;
   transition           : background-color var(--th-settle) var(--th-settle-curve), color var(--th-settle) var(--th-settle-curve);
@@ -255,7 +255,7 @@
   color                : var(--vp-c-text-2);
   font                 : 400 0.58rem / 1.2 var(--vp-font-family-mono);
   font-variant-numeric : tabular-nums;
-  letter-spacing       : 0.08em;
+  letter-spacing       : 0.1em;
   text-transform       : uppercase;
 }
 
@@ -363,7 +363,7 @@
   color                : var(--vp-c-text-1);
   font                 : 500 1.04rem / 1.1 var(--vp-font-family-mono);
   font-variant-numeric : tabular-nums;
-  letter-spacing       : 0.04em;
+  letter-spacing       : 0.1em;
   text-transform       : uppercase;
 }
 
@@ -371,7 +371,7 @@
   color                : var(--vp-c-text-2);
   font                 : 400 0.64rem / 1.2 var(--vp-font-family-mono);
   font-variant-numeric : tabular-nums;
-  letter-spacing       : 0.09em;
+  letter-spacing       : 0.1em;
   text-transform       : uppercase;
 }
 
@@ -379,7 +379,7 @@
   color                : var(--escape-vir-ink);
   font                 : 500 0.72rem / 1.1 var(--vp-font-family-mono);
   font-variant-numeric : tabular-nums;
-  letter-spacing       : 0.08em;
+  letter-spacing       : 0.1em;
   text-transform       : uppercase;
 }
 
