@@ -75,10 +75,10 @@ export function excited(
 /**
  * Writes the roost's acceleration on the drone at `at` of `positions` and
  * `commands` into `into` at the same place: the pull toward the band about the
- * height `place` sets, damped against its climb, and the turn away from the
- * rim of the disk `place` sets, less the distance its speed takes to turn at
- * the bound, that its course would reach, and by the bound outside the disk,
- * as the package's `Home` gives.
+ * height `place` sets, damped against its climb, and outside the inner free
+ * disk of `free_share` of the turning radius, the smooth chiral orbital return
+ * ramping quadratically up to the bound at the turning radius and beyond, as
+ * the package's `Home` gives.
  */
 export function home(
   at        : number,
@@ -93,28 +93,33 @@ export function home(
   const away    = positions[at + 2]! - height_m
   const gx      = commands[at]!, gy = commands[at + 1]!
   const ox      = positions[at]! - center_m[0], oy = positions[at + 1]! - center_m[1]
-  const along   = ox * gx + oy * gy
+  const radius  = Math.hypot(ox, oy)
   const squared = gx * gx + gy * gy
-  const pace    = Math.sqrt(squared)
-  const outside = ox * ox + oy * oy - radius_m ** 2
   const turning = Math.max(radius_m - 2 * squared / roost.bound_m_s2, 0)
-  const inner   = ox * ox + oy * oy - turning ** 2
-  const reach   = (Math.sqrt(Math.max(along * along - squared * inner, 0)) - along)
-                / Math.max(squared, TINY)
-  const rate    = outside < 0 ? roost.turn * pace / Math.max(reach, TINY) : Infinity
-  const ground  = Math.max(pace, TINY)
-  const hx      = gx / ground, hy = gy / ground
-  const share   = ox * hx + oy * hy
-  const sx      = ox - share * hx, sy = oy - share * hy
-  const left    = ox * gy, right = oy * gx
-  const radial  = Math.abs(left - right) <= Number.EPSILON * (Math.abs(left) + Math.abs(right))
-  const project = !radial && sx * ox + sy * oy > 0
-  const px      = project ? sx : ox, py = project ? sy : oy
-  const lateral = -Math.min(rate, roost.bound_m_s2) / Math.max(Math.hypot(px, py), TINY)
-  into[at]      = lateral * px
-  into[at + 1]  = lateral * py
-  into[at + 2]  = -roost.stiffness_per_s2 * (away - Math.min(Math.max(away, -half), half))
-                - 2 * Math.sqrt(roost.stiffness_per_s2) * commands[at + 2]!
+  const free    = roost.free_share * turning
+  if (radius > free) {
+    const span        = Math.max(turning - free, TINY)
+    const progress    = Math.min(Math.max((radius - free) / span, 0), 1)
+    const strength    = roost.bound_m_s2 * progress * progress
+    const invRadius   = 1 / Math.max(radius, TINY)
+    const rx          = ox * invRadius, ry = oy * invRadius
+    const invGround   = 1 / Math.max(Math.sqrt(squared), TINY)
+    const hx          = gx * invGround, hy = gy * invGround
+    const outwardness = 0.5 * (1 + rx * hx + ry * hy)
+    const swirl       = roost.orbit * outwardness
+    const dx          = -rx - swirl * ry
+    const dy          = -ry + swirl * rx
+    const invDir      = 1 / Math.max(Math.hypot(dx, dy), TINY)
+    const ux          = dx * invDir, uy = dy * invDir
+    const along       = ux * hx + uy * hy
+    into[at]          = strength * (ux - along * hx)
+    into[at + 1]      = strength * (uy - along * hy)
+  } else {
+    into[at]     = 0
+    into[at + 1] = 0
+  }
+  into[at + 2] = -roost.stiffness_per_s2 * (away - Math.min(Math.max(away, -half), half))
+               - 2 * Math.sqrt(roost.stiffness_per_s2) * commands[at + 2]!
 }
 
 /**

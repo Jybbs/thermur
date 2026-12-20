@@ -714,7 +714,8 @@ def test_the_rules_page_tables_each_slot_s_default_beside_its_candidates(
         *["centered"] * 3,
         "centroid",
         *["elastic"] * 2,
-        *["fitted"] * 4
+        *["fitted"] * 4,
+        *["projection"] * 5
     ]
     assert [
         row.split("`")[1].partition(".")[0]

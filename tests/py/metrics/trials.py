@@ -13,7 +13,7 @@ from pytest        import MonkeyPatch, mark, param, raises
 from types         import SimpleNamespace
 from xarray        import Dataset, concat
 
-from thermur.controller.components import Constant, Cruise, Elastic, InertialSpin, Weighted
+from thermur.controller.components import Constant, Cruise, Elastic, InertialSpin, Projection, Weighted
 from thermur.controller.schemas    import Composite
 from thermur.environment.air       import Air
 from thermur.metrics.flight        import Flight
@@ -317,6 +317,19 @@ def test_every_listed_trial_replays_each_composite_for_ten_seconds():
     for the models to rank.
     """
     assert {trial.replay_s for trial in Trial.listed()} == {10.0}
+
+
+def test_the_cohesion_trial_lists_projection_and_scores_opacity_and_giant_fraction():
+    """
+    Asserts that the cohesion trial includes `Projection` among
+    its candidates and scores both `giant_fraction` nearest one and
+    `sky_visibility` nearest marginal opacity.
+    """
+    (cohesion,) = (held for held in Trial.listed() if held.slot == "cohesion")
+
+    assert isinstance(cohesion.candidates["projection"], Projection)
+    assert measure_of("cohesion", "giant_fraction").goal == 1.0
+    assert 0.20 <= measure_of("cohesion", "sky_visibility").goal <= 0.42
 
 
 def test_the_coupling_trial_favors_a_flat_polarization_only_near_a_starling_flock():
