@@ -42,15 +42,15 @@
 }
 
 .roost-stage {
-  background   : var(--vp-c-bg-soft);
-  border       : 0;
-  border-radius: 0;
-  cursor       : grab;
-  height       : clamp(360px, 96vw, 460px);
-  overflow     : hidden;
-  position     : relative;
-  touch-action : none;
-  width        : 100%;
+  background    : var(--vp-c-bg-soft);
+  border        : 0;
+  border-radius : 0;
+  cursor        : grab;
+  height        : clamp(360px, 96vw, 460px);
+  overflow      : hidden;
+  position      : relative;
+  touch-action  : none;
+  width         : 100%;
 }
 
 .roost-stage:active {

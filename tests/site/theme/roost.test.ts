@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { type VueWrapper, enableAutoUnmount, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { type VueWrapper, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 
 import RoostView                           from '../../../docs/.vitepress/theme/roost.ts'
 import { type Browser, RELEASED, browser } from '../common/browser.ts'
@@ -13,8 +13,6 @@ function mounted(reduced = false): { stand: Browser, view: VueWrapper } {
 }
 
 const chips = (view: VueWrapper): string[] => view.findAll('.kit-chip').map(chip => chip.text())
-
-enableAutoUnmount(afterEach)
 
 describe('RoostView layout and telemetry', () => {
   it('renders the 3D stage, camera presets, altitude slice column, and three telemetry gauges', () => {
