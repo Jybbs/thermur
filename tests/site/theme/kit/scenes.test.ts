@@ -60,6 +60,7 @@ describe('the controls scene', () => {
     widget.getComponent(Toggle).vm.$emit('change', true)
     await widget.vm.$nextTick()
     expect(widget.getComponent(Slider).props('value')).toBe(SPAN)
+    stand.frames.run(1)
     expect(stand.held().frames).toBe(0)
   })
 
