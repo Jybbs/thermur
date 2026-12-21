@@ -34,10 +34,14 @@ def test_the_type_check_refuses_a_single_file_component(
 
 def test_the_type_check_skips_ignored_components(pytestconfig: Config, site: Path):
     """
-    Asserts that packaged and generated single-file components leave the
-    site's TypeScript check free to run.
+    Asserts that the type check skips files ignored by name and whole
+    directories of packaged or generated components.
     """
-    (pytestconfig.rootpath / ".gitignore").copy(site.parent / ".gitignore")
+    ignore = (pytestconfig.rootpath / ".gitignore").copy(site.parent / ".gitignore")
+    with ignore.open("a", encoding="utf-8") as rules:
+        rules.write("\n/docs/kit/Local.vue\n/tests/site/Local.vue\n")
+    (site / "kit/Local.vue").touch()
+    (site.parent / "tests/site/Local.vue").touch()
     (site / "kit/node_modules").mkdir()
     (site / "kit/node_modules/Packaged.vue").touch()
     (site / ".vitepress/dist").mkdir()
@@ -57,6 +61,6 @@ def test_the_type_check_stops_if_a_source_is_missing(pytestconfig: Config, site:
     (site / "kit").rename(site / "moved")
     checked = run_site(site, pytestconfig, "typecheck")
 
-    assert checked.returncode != 0
+    assert checked.returncode == 2
     assert checked.stdout == ""
     assert "kit" in checked.stderr

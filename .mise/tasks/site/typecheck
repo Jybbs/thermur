@@ -16,13 +16,23 @@
 #MISE   "!.vitepress/dist/**"
 #MISE ]
 
-components=$(
-  rg --files --hidden --no-ignore-global --no-require-git -g '*.vue' \
-    .vitepress kit ../tests/kit ../tests/site
-) || [[ $? == 1 ]]
-[[ -z "$components" ]] || {
-  echo "tsc reads no single-file component, so each is a .ts module returning h(): $components" >&2
+if components=$(
+  rg \
+    --files \
+    --hidden \
+    --no-ignore-global \
+    --no-require-git \
+    --type vue \
+    .vitepress \
+    kit \
+    ../tests/kit \
+    ../tests/site
+); then
+  printf 'tsc cannot read these single-file components\n%s\n' "$components" >&2
   exit 1
-}
+else
+  status=$?
+  [[ $status == 1 ]] || exit "$status"
+fi
 
 node_modules/.bin/tsc --project .vitepress/tsconfig.json "$@"
