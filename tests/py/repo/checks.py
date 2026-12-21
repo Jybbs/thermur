@@ -132,8 +132,8 @@ def stamped(checkout: Checkout, *, leaving: str = ""):
         ),
         param(
             ".mise/config.toml",
-            'python = "{python}"',
-            'python = "3.99.0"',
+            '"{python}"',
+            '"3.99.0"',
             "The minor of the `python` pin in `.mise/config.toml` reads `3.99`, "
             f"where {FLOOR}",
             id = "mise-python"
@@ -670,8 +670,8 @@ def test_a_guide_without_its_label_table_describes_no_label(checkout: Checkout):
         ),
         param(
             ".mise/config.toml",
-            'python = "{python}"',
-            'python = "3"',
+            '"{python}"',
+            '"3"',
             [
                 "`tools.python` in `.mise/config.toml`: Value error, names no major "
                 "and minor version"
@@ -961,7 +961,7 @@ def test_a_gate_that_cannot_carry_every_verdict_is_named(
         param(
             CI,
             "    paths : ['**', '!docs/.vitepress/**', '!tests/kit/**', "
-            "'!tests/site/**', docs/.vitepress/lib/rendered/**]\n"
+            "'!tests/site/**', docs/.vitepress/lib/rendered/**, '**/*.toml']\n"
             "    types : [opened, synchronize, reopened, ready_for_review]\n",
             "",
             f"`{CI}` runs on no `ready_for_review` pull request",
@@ -1112,18 +1112,19 @@ def test_a_region_missing_its_pair_of_markers_is_named(checkout: Checkout):
     ("old", "new", "finding"),
     [
         param(
-            "          - name  : 🎒 Kit · Workflows\n            tools : zizmor\n",
+            "          - name  : 🎒 Kit · Workflows\n"
+            "            tools : actionlint hk taplo zizmor\n",
             "",
             Finding(
                 file    = Path(CI),
-                message = f"`{CI}` installs the `zizmor` subset, whose archive no job "
-                "saves"
+                message = f"`{CI}` installs the `actionlint hk taplo zizmor` subset, "
+                "whose archive no job saves"
             ),
             id = "unsaved"
         ),
         param(
-            "            tools : zizmor\n",
-            "            tools : zizmor\n"
+            "            tools : actionlint hk taplo zizmor\n",
+            "            tools : actionlint hk taplo zizmor\n"
             "          - name  : 🎒 Kit · Site\n"
             "            tools : bun\n",
             Finding(
@@ -1134,12 +1135,12 @@ def test_a_region_missing_its_pair_of_markers_is_named(checkout: Checkout):
             id = "unread"
         ),
         param(
-            "            tools : zizmor\n",
-            "            tool  : zizmor\n",
+            "            tools : actionlint hk taplo zizmor\n",
+            "            tool  : actionlint hk taplo zizmor\n",
             Finding(
                 file    = Path(CI),
-                message = f"`{CI}` installs the `zizmor` subset, whose archive no job "
-                "saves"
+                message = f"`{CI}` installs the `actionlint hk taplo zizmor` subset, "
+                "whose archive no job saves"
             ),
             id = "undeclared"
         )
@@ -1196,7 +1197,10 @@ def test_a_python_task_is_read_by_its_shebang_alone(checkout: Checkout):
         param(
             "  push:\n    branches",
             "  pull_request:\n    branches",
-            [".mise/config.toml", ".mise/mise.lock"],
+            [
+                ".mise/config.toml", ".mise/mise.lock", "docs/bun.lock", "uv.lock",
+                ".mise/tasks/**/*.py.lock", "src/**", "tests/py/**"
+            ],
             id = "no-push"
         )
     ]

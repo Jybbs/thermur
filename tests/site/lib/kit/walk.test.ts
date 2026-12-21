@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import { type markup }                                                  from '@thermur/kit'
-import { type VueWrapper, mount }                                       from '@vue/test-utils'
-import { describe, expect, it, vi }                                     from 'vitest'
+import { type markup } from '@thermur/kit'
+import { type VueWrapper, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 import { type Ref, type ShallowRef, defineComponent, h, nextTick, ref } from 'vue'
 
 import { Walk, pieceAt, useGuide } from '../../../../docs/.vitepress/lib/kit/walk.ts'
-import { RELEASED, browser }       from '../../common/browser.ts'
+import { RELEASED, browser } from '../../common/browser.ts'
 
 describe('Walk', () => {
   it('steps on and back from the first piece, wrapping at either end', () => {
@@ -33,7 +33,8 @@ describe('Walk', () => {
 /**
  * Reads the piece an event targeting the element `selector` finds lands on.
  */
-const at = (selector: string): string | undefined => pieceAt({ target: document.querySelector(selector) } as unknown as Event)
+const at = (selector: string): string | undefined =>
+  pieceAt({ target: document.querySelector(selector) } as unknown as Event)
 
 describe('pieceAt', () => {
   it('reads the piece named nearest above the target, or nothing', () => {
@@ -49,19 +50,23 @@ describe('pieceAt', () => {
  * `key` holds, each element carrying how far it stands from the page's
  * corner in `data-offset`.
  */
-function guided(): { guide: ShallowRef<markup.Spot | undefined>, key: Ref<string>, stage: VueWrapper } {
-  const key   = ref('one')
+function guided(): { guide: ShallowRef<markup.Spot | undefined>; key: Ref<string>; stage: VueWrapper } {
+  const key = ref('one')
   let guide!: ShallowRef<markup.Spot | undefined>
-  const stage = mount(defineComponent({
-    setup() {
-      const held = ref<HTMLElement>()
-      guide      = useGuide(held, () => key.value)
-      return () => h('div', { 'data-offset': 0, 'ref': held }, [
-        h('i', { 'data-offset': 10, 'data-piece': 'one' }),
-        h('i', { 'data-offset': 40, 'data-piece': 'two' })
-      ])
-    }
-  }), { attachTo: document.body })
+  const stage = mount(
+    defineComponent({
+      setup() {
+        const held = ref<HTMLElement>()
+        guide = useGuide(held, () => key.value)
+        return () =>
+          h('div', { 'data-offset': 0, ref: held }, [
+            h('i', { 'data-offset': 10, 'data-piece': 'one' }),
+            h('i', { 'data-offset': 40, 'data-piece': 'two' })
+          ])
+      }
+    }),
+    { attachTo: document.body }
+  )
   return { guide, key, stage }
 }
 
@@ -83,7 +88,7 @@ describe('useGuide', () => {
   })
 
   it('releases its observer once the stage unmounts', () => {
-    const stand     = browser()
+    const stand = browser()
     const { stage } = guided()
     expect(stand.held().observed).toBe(1)
     stage.unmount()

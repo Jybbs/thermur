@@ -1,8 +1,8 @@
-import { type ChildProcess, spawn }                          from 'node:child_process'
-import { createHash }                                        from 'node:crypto'
+import { type ChildProcess, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { globSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir }                                            from 'node:os'
-import { join, relative, resolve }                           from 'node:path'
+import { tmpdir } from 'node:os'
+import { join, relative, resolve } from 'node:path'
 
 import { animate, sizeOf } from '../lib/record/webp.ts'
 
@@ -10,9 +10,9 @@ import { animate, sizeOf } from '../lib/record/webp.ts'
  * The frames a second the recording keeps, the width its screenshots keep of
  * the view's own, and the quality they are encoded at.
  */
-const FPS     = 10
+const FPS = 10
 const QUALITY = 60
-const SCALE   = 0.75
+const SCALE = 0.75
 
 /**
  * The frames one recording keeps: twelve seconds at `FPS` frames a second.
@@ -78,10 +78,10 @@ const CLOCK = `(() => {
  * A box on the page, in pixels.
  */
 interface Rect {
-  height : number
-  width  : number
-  x      : number
-  y      : number
+  height: number
+  width: number
+  x: number
+  y: number
 }
 
 /**
@@ -90,7 +90,7 @@ interface Rect {
 class Page {
   #id = 0
   readonly #pending = new Map<number, (result: any) => void>()
-  readonly #socket  : WebSocket
+  readonly #socket: WebSocket
 
   constructor(socket: WebSocket) {
     this.#socket = socket
@@ -117,9 +117,10 @@ class Page {
 /**
  * Waits `milliseconds`.
  */
-const pause = (milliseconds: number): Promise<void> => new Promise<void>(done => {
-  setTimeout(done, milliseconds)
-})
+const pause = (milliseconds: number): Promise<void> =>
+  new Promise<void>(done => {
+    setTimeout(done, milliseconds)
+  })
 
 /**
  * Calls `task` until it returns a value, trying again every quarter second and
@@ -128,7 +129,7 @@ const pause = (milliseconds: number): Promise<void> => new Promise<void>(done =>
 async function until<T>(task: () => Promise<T | null>, tries: number): Promise<T> {
   const value = await task().catch(() => null)
   if (value !== null) return value
-  if (tries <= 1) throw new Error('Timed out waiting on the recording\'s page')
+  if (tries <= 1) throw new Error("Timed out waiting on the recording's page")
   await pause(250)
   return until(task, tries - 1)
 }
@@ -137,10 +138,14 @@ async function until<T>(task: () => Promise<T | null>, tries: number): Promise<T
  * Starts a process and resolves with the first line of its output that
  * matches `ready`, along with the process.
  */
-function started(command: string, args: string[], ready: RegExp): Promise<{ child: ChildProcess, line: RegExpMatchArray }> {
+function started(
+  command: string,
+  args: string[],
+  ready: RegExp
+): Promise<{ child: ChildProcess; line: RegExpMatchArray }> {
   return new Promise((done, fail) => {
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] })
-    const read  = (chunk: Buffer): void => {
+    const read = (chunk: Buffer): void => {
       const line = String(chunk).match(ready)
       if (line) done({ child, line })
     }
@@ -158,7 +163,11 @@ function started(command: string, args: string[], ready: RegExp): Promise<{ chil
  */
 async function capture(page: Page, rect: Rect, frames: Uint8Array[] = []): Promise<Uint8Array[]> {
   if (frames.length >= FRAMES) return frames
-  const { data } = await page.send('Page.captureScreenshot', { clip: { ...rect, scale: SCALE }, format: 'webp', quality: QUALITY })
+  const { data } = await page.send('Page.captureScreenshot', {
+    clip: { ...rect, scale: SCALE },
+    format: 'webp',
+    quality: QUALITY
+  })
   frames.push(Buffer.from(data, 'base64'))
   await page.value(`for (let k = 0; k < ${STEPS}; k++) window.__advance(${1000 / FPS / STEPS})`)
   return capture(page, rect, frames)
@@ -168,10 +177,19 @@ async function capture(page: Page, rect: Rect, frames: Uint8Array[] = []): Promi
  * Records one scheme's flight as an animated WebP.
  */
 async function record(browser: string, origin: string, scheme: 'dark' | 'light'): Promise<Uint8Array> {
-  const { child, line } = await started(browser, [
-    '--headless=new', '--mute-audio', '--no-sandbox', '--hide-scrollbars', '--remote-debugging-port=0',
-    `--user-data-dir=${mkdtempSync(join(tmpdir(), 'thermur-68-chrome-'))}`, 'about:blank'
-  ], /ws:\/\/127\.0\.0\.1:(\d+)\//u)
+  const { child, line } = await started(
+    browser,
+    [
+      '--headless=new',
+      '--mute-audio',
+      '--no-sandbox',
+      '--hide-scrollbars',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${mkdtempSync(join(tmpdir(), 'thermur-68-chrome-'))}`,
+      'about:blank'
+    ],
+    /ws:\/\/127\.0\.0\.1:(\d+)\//u
+  )
   try {
     const target = await (await fetch(`http://127.0.0.1:${line[1]}/json/new?about:blank`, { method: 'PUT' })).json()
     const socket = new WebSocket(target.webSocketDebuggerUrl)
@@ -180,15 +198,24 @@ async function record(browser: string, origin: string, scheme: 'dark' | 'light')
         open()
       })
     })
-    const page   = new Page(socket)
-    await page.send('Emulation.setDeviceMetricsOverride', { deviceScaleFactor: 1, height: 900, mobile: false, width: 1280 })
+    const page = new Page(socket)
+    await page.send('Emulation.setDeviceMetricsOverride', {
+      deviceScaleFactor: 1,
+      height: 900,
+      mobile: false,
+      width: 1280
+    })
     await page.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `localStorage.setItem('vitepress-theme-appearance', '${scheme}');${CLOCK}`
     })
     await page.send('Page.navigate', { url: `${origin}/roost` })
-    const rect   = await until(() => page.value<Rect | null>(
-      '(() => { const box = document.querySelector(\'.roost-stage canvas\')?.getBoundingClientRect(); return box && box.width ? { height: box.height, width: box.width, x: box.x, y: box.y } : null })()'
-    ), 120)
+    const rect = await until(
+      () =>
+        page.value<Rect | null>(
+          "(() => { const box = document.querySelector('.roost-stage canvas')?.getBoundingClientRect(); return box && box.width ? { height: box.height, width: box.width, x: box.x, y: box.y } : null })()"
+        ),
+      120
+    )
     const frames = await capture(page, rect)
     return animate(frames, sizeOf(frames[0]!), 1000 / FPS)
   } finally {
@@ -201,18 +228,32 @@ async function record(browser: string, origin: string, scheme: 'dark' | 'light')
  * from the repository's root.
  */
 function stamp(docs: string): string {
-  return SOURCES.flatMap(pattern => globSync(pattern, { cwd: docs }).toSorted()).map(file =>
-    `${createHash('sha256').update(readFileSync(join(docs, file))).digest('hex')}  docs/${file}\n`).join('')
+  return SOURCES.flatMap(pattern => globSync(pattern, { cwd: docs }).toSorted())
+    .map(
+      file =>
+        `${createHash('sha256')
+          .update(readFileSync(join(docs, file)))
+          .digest('hex')}  docs/${file}\n`
+    )
+    .join('')
 }
 
-const docs   = resolve(import.meta.dirname, '../..')
-const out    = join(docs, 'pages/public/readme')
-const port   = 4173
-const browser = process.env.CHROMIUM ?? globSync(`${process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/ms-playwright'}/chromium-*/chrome-linux*/chrome`)[0]
+const docs = resolve(import.meta.dirname, '../..')
+const out = join(docs, 'pages/public/readme')
+const port = 4173
+const browser =
+  process.env.CHROMIUM ??
+  globSync(`${process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/ms-playwright'}/chromium-*/chrome-linux*/chrome`)[0]
 if (!browser) throw new Error('No Chromium found: set CHROMIUM to its path')
-const { child: server } = await started(join(docs, 'node_modules/.bin/vitepress'), ['preview', '--port', String(port)], /localhost:\d+/u)
+const { child: server } = await started(
+  join(docs, 'node_modules/.bin/vitepress'),
+  ['preview', '--port', String(port)],
+  /localhost:\d+/u
+)
 try {
-  const [light, dark] = await Promise.all((['light', 'dark'] as const).map(scheme => record(browser, `http://localhost:${port}`, scheme)))
+  const [light, dark] = await Promise.all(
+    (['light', 'dark'] as const).map(scheme => record(browser, `http://localhost:${port}`, scheme))
+  )
   writeFileSync(join(out, 'flight-light.webp'), light!)
   writeFileSync(join(out, 'flight-dark.webp'), dark!)
   writeFileSync(join(out, 'flight.stamp'), stamp(docs))

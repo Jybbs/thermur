@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 
-import { drawLost }                          from '../../../../docs/.vitepress/lib/not-found/drawing.ts'
-import { Opening }                           from '../../../../docs/.vitepress/lib/not-found/opening.ts'
-import { rimOf }                             from '../../../../docs/.vitepress/lib/not-found/passing.ts'
+import { drawLost } from '../../../../docs/.vitepress/lib/not-found/drawing.ts'
+import { Opening } from '../../../../docs/.vitepress/lib/not-found/opening.ts'
+import { rimOf } from '../../../../docs/.vitepress/lib/not-found/passing.ts'
 import { type Browser, box, browser, point } from '../../common/browser.ts'
 
 /**
@@ -32,8 +32,7 @@ const placed = (stand: Browser): unknown[][] =>
 /**
  * Moves the pointer to `x` and `y` over the drawing's canvas.
  */
-const rest = (x: number, y: number): void =>
-  point(document.querySelector('canvas')!, { offsetX: x, offsetY: y })
+const rest = (x: number, y: number): void => point(document.querySelector('canvas')!, { offsetX: x, offsetY: y })
 
 /**
  * Measures how far outside the oval around the numerals at rest a bird the
@@ -78,7 +77,7 @@ describe('the drawing of the page met at a missing address', () => {
 
   it('fits again once the display face has loaded', async () => {
     const stand = browser()
-    const fit   = vi.spyOn(Opening.prototype, 'fit')
+    const fit = vi.spyOn(Opening.prototype, 'fit')
     const stage = drawLost(box('not-found-stage'))
     expect(stand.fonts.load).toHaveBeenCalledWith("400 1em 'Bellefair'")
     await stand.fonts.load.mock.results[0]!.value

@@ -20,8 +20,8 @@ type Kind = 'fill' | 'ground' | 'mark' | 'rule' | 'text'
  * at `share` where one is set.
  */
 export interface Heat {
-  step   : number
-  share? : number
+  step: number
+  share?: number
 }
 
 /**
@@ -30,9 +30,9 @@ export interface Heat {
  * paints.
  */
 interface Fill {
-  dark  : Heat
-  kind  : Extract<Kind, 'fill' | 'mark'>
-  light : Heat
+  dark: Heat
+  kind: Extract<Kind, 'fill' | 'mark'>
+  light: Heat
 }
 
 /**
@@ -41,17 +41,17 @@ interface Fill {
  * thing it paints.
  */
 export interface Mix {
-  kind  : Kind
-  role  : Role
-  share : number
-  over? : Role
+  kind: Kind
+  role: Role
+  share: number
+  over?: Role
 }
 
 /**
  * A palette entry holding one color per scheme rather than a list.
  */
 export type Role = {
-  [K in keyof Identity['palette']]: Identity['palette'][K] extends { dark: string, light: string } ? K : never
+  [K in keyof Identity['palette']]: Identity['palette'][K] extends { dark: string; light: string } ? K : never
 }[keyof Identity['palette']]
 
 /**
@@ -64,9 +64,9 @@ export type Scheme = keyof Identity['palette']['ground']
  * own for the words and the code, and the site's for its headings.
  */
 const FACES = {
-  '--th-font-display'     : 'display',
-  '--vp-font-family-base' : 'body',
-  '--vp-font-family-mono' : 'mono'
+  '--th-font-display': 'display',
+  '--vp-font-family-base': 'body',
+  '--vp-font-family-mono': 'mono'
 } as const satisfies Record<string, keyof Identity['faces']>
 /**
  * The colors of the fill a link, and a chip inside one, take under the pointer,
@@ -77,9 +77,9 @@ const FACES = {
  * `--th-fill-edge` for the line along their foot.
  */
 export const FILL: Readonly<Record<string, Fill>> = {
-  '--th-fill-edge'  : { dark: { step: 1 }, kind: 'mark', light: { step: 4 } },
-  '--th-fill-ember' : { dark: { step: 6 }, kind: 'fill', light: { share: 0.5, step: 1 } },
-  '--th-fill-hot'   : { dark: { step: 4 }, kind: 'fill', light: { step: 2 } }
+  '--th-fill-edge': { dark: { step: 1 }, kind: 'mark', light: { step: 4 } },
+  '--th-fill-ember': { dark: { step: 6 }, kind: 'fill', light: { share: 0.5, step: 1 } },
+  '--th-fill-hot': { dark: { step: 4 }, kind: 'fill', light: { step: 2 } }
 }
 /**
  * The default theme's custom properties the site sets, each to a share of a
@@ -88,25 +88,25 @@ export const FILL: Readonly<Record<string, Fill>> = {
  * between the schemes.
  */
 export const MIXES: Readonly<Record<string, Mix>> = {
-  '--vp-c-bg'           : { kind: 'ground', role: 'ground', share: 1 },
-  '--vp-c-bg-alt'       : { kind: 'ground', role: 'ink', share: 0.03 },
-  '--vp-c-bg-elv'       : { kind: 'ground', role: 'ground', share: 1 },
-  '--vp-c-bg-soft'      : { kind: 'ground', role: 'ink', share: 0.05 },
-  '--vp-c-border'       : { kind: 'rule', role: 'ink', share: 0.24 },
-  '--vp-c-brand-1'      : { kind: 'text', role: 'lead', share: 1 },
-  '--vp-c-brand-2'      : { kind: 'text', over: 'ink', role: 'lead', share: 0.8 },
-  '--vp-c-brand-3'      : { kind: 'mark', role: 'lead', share: 1 },
-  '--vp-c-brand-soft'   : { kind: 'fill', role: 'lead', share: 0.14 },
-  '--vp-c-default-1'    : { kind: 'fill', role: 'ink', share: 0.16 },
-  '--vp-c-default-2'    : { kind: 'fill', role: 'ink', share: 0.12 },
-  '--vp-c-default-3'    : { kind: 'fill', role: 'ink', share: 0.08 },
-  '--vp-c-default-soft' : { kind: 'ground', role: 'ink', share: 0.05 },
-  '--vp-c-divider'      : { kind: 'rule', role: 'ink', share: 0.12 },
-  '--vp-c-gutter'       : { kind: 'rule', role: 'ink', share: 0.12 },
-  '--vp-c-text-1'       : { kind: 'text', role: 'ink', share: 1 },
-  '--vp-c-text-2'       : { kind: 'text', role: 'ink', share: 0.78 },
-  '--vp-c-text-3'       : { kind: 'text', role: 'ink', share: source.tagline.alpha },
-  '--th-tagline-front'  : { kind: 'text', role: 'ink', share: source.tagline.front }
+  '--vp-c-bg': { kind: 'ground', role: 'ground', share: 1 },
+  '--vp-c-bg-alt': { kind: 'ground', role: 'ink', share: 0.03 },
+  '--vp-c-bg-elv': { kind: 'ground', role: 'ground', share: 1 },
+  '--vp-c-bg-soft': { kind: 'ground', role: 'ink', share: 0.05 },
+  '--vp-c-border': { kind: 'rule', role: 'ink', share: 0.24 },
+  '--vp-c-brand-1': { kind: 'text', role: 'lead', share: 1 },
+  '--vp-c-brand-2': { kind: 'text', over: 'ink', role: 'lead', share: 0.8 },
+  '--vp-c-brand-3': { kind: 'mark', role: 'lead', share: 1 },
+  '--vp-c-brand-soft': { kind: 'fill', role: 'lead', share: 0.14 },
+  '--vp-c-default-1': { kind: 'fill', role: 'ink', share: 0.16 },
+  '--vp-c-default-2': { kind: 'fill', role: 'ink', share: 0.12 },
+  '--vp-c-default-3': { kind: 'fill', role: 'ink', share: 0.08 },
+  '--vp-c-default-soft': { kind: 'ground', role: 'ink', share: 0.05 },
+  '--vp-c-divider': { kind: 'rule', role: 'ink', share: 0.12 },
+  '--vp-c-gutter': { kind: 'rule', role: 'ink', share: 0.12 },
+  '--vp-c-text-1': { kind: 'text', role: 'ink', share: 1 },
+  '--vp-c-text-2': { kind: 'text', role: 'ink', share: 0.78 },
+  '--vp-c-text-3': { kind: 'text', role: 'ink', share: source.tagline.alpha },
+  '--th-tagline-front': { kind: 'text', role: 'ink', share: source.tagline.front }
 }
 /**
  * The id the theme imports the identity's stylesheet by.
@@ -119,9 +119,9 @@ const MODULE = 'virtual:identity.css'
  * a text's contrast against its fill in both schemes.
  */
 export const ON_LEAD = {
-  '--vp-button-brand-active-text' : '--vp-c-brand-1',
-  '--vp-button-brand-hover-text'  : '--vp-c-brand-2',
-  '--vp-button-brand-text'        : '--vp-c-brand-3'
+  '--vp-button-brand-active-text': '--vp-c-brand-1',
+  '--vp-button-brand-hover-text': '--vp-c-brand-2',
+  '--vp-button-brand-text': '--vp-c-brand-3'
 } as const
 
 /**
@@ -147,7 +147,7 @@ const heated = ({ share = 1, step }: Heat): string => laid(`--th-heat-${step}`, 
  * Writes the color of a role holding one per scheme, as its hex where the two
  * schemes share it and through `light-dark()` where they differ.
  */
-const schemed = (role: { dark: string, light: string }): string =>
+const schemed = (role: { dark: string; light: string }): string =>
   role.dark === role.light ? colorOf(role.light) : `light-dark(${colorOf(role.light)}, ${colorOf(role.dark)})`
 
 /**
@@ -176,8 +176,8 @@ export const fontStack = (face: Pick<Identity['faces']['body'], 'fallbacks' | 'f
 export function fontsHref(identity: Identity = source): string {
   const families = Object.values(identity.faces).map(face => {
     const styles = face.italic ? [0, 1] : [0]
-    const pairs  = styles.flatMap(style => face.weights.map(weight => `${style},${weight}`))
-    const axes   = styles.length > 1 ? `:ital,wght@${pairs.join(';')}` : `:wght@${face.weights.join(';')}`
+    const pairs = styles.flatMap(style => face.weights.map(weight => `${style},${weight}`))
+    const axes = styles.length > 1 ? `:ital,wght@${pairs.join(';')}` : `:wght@${face.weights.join(';')}`
     return `family=${face.family.replaceAll(' ', '+')}${pairs.join() === '0,400' ? '' : axes}`
   })
   return `https://fonts.googleapis.com/css2?${families.join('&')}&display=swap`
@@ -186,8 +186,7 @@ export function fontsHref(identity: Identity = source): string {
 /**
  * Reads the hex of each step of the heat ramp, from light to dark.
  */
-export const heatRamp = (identity: Identity): string[] =>
-  identity.palette.heat.map(name => colorOf(name, identity))
+export const heatRamp = (identity: Identity): string[] => identity.palette.heat.map(name => colorOf(name, identity))
 
 /**
  * Writes the identity's stylesheet, declaring each palette role, each chart
@@ -197,16 +196,17 @@ export const heatRamp = (identity: Identity): string[] =>
  */
 export function identityCss(): string {
   const { palette } = source
-  const tones       = roles.map(role => `  --th-${role}: ${schemed(palette[role])};`)
-  const series      = palette.series.map((role, index) => `  ${seriesProperty(index)}: ${schemed(role)};`)
-  const heat        = heatRamp(source).map((hex, index) => `  --th-heat-${index + 1}: ${hex};`)
-  const mixes       = Object.entries(MIXES).map(([property, { over = 'ground', role, share }]) =>
-    `  ${property}: ${laid(`--th-${role}`, share, `--th-${over}`)};`)
-  const fills       = Object.entries(FILL).map(([property, { dark, light }]) =>
-    `  ${property}: light-dark(${heated(light)}, ${heated(dark)});`)
-  const labels      = Object.keys(ON_LEAD).map(property => `  ${property}: var(--th-ground);`)
-  const faces       = Object.entries(FACES).map(([property, kind]) =>
-    `  ${property}: ${fontStack(source.faces[kind])};`)
+  const tones = roles.map(role => `  --th-${role}: ${schemed(palette[role])};`)
+  const series = palette.series.map((role, index) => `  ${seriesProperty(index)}: ${schemed(role)};`)
+  const heat = heatRamp(source).map((hex, index) => `  --th-heat-${index + 1}: ${hex};`)
+  const mixes = Object.entries(MIXES).map(
+    ([property, { over = 'ground', role, share }]) => `  ${property}: ${laid(`--th-${role}`, share, `--th-${over}`)};`
+  )
+  const fills = Object.entries(FILL).map(
+    ([property, { dark, light }]) => `  ${property}: light-dark(${heated(light)}, ${heated(dark)});`
+  )
+  const labels = Object.keys(ON_LEAD).map(property => `  ${property}: var(--th-ground);`)
+  const faces = Object.entries(FACES).map(([property, kind]) => `  ${property}: ${fontStack(source.faces[kind])};`)
 
   return `:root {\n${[...tones, ...series, ...heat, ...mixes, ...fills, ...labels, ...faces].join('\n')}\n}\n`
 }
@@ -219,9 +219,9 @@ export function identityCss(): string {
  */
 export function identityModule(): Plugin {
   return {
-    load      : id => id === `\0${MODULE}` ? identityCss() : undefined,
-    name      : 'thermur:identity',
-    resolveId : id => id === MODULE ? `\0${MODULE}` : undefined
+    load: id => (id === `\0${MODULE}` ? identityCss() : undefined),
+    name: 'thermur:identity',
+    resolveId: id => (id === MODULE ? `\0${MODULE}` : undefined)
   }
 }
 

@@ -7,6 +7,7 @@
 #MISE   ".mise/mise.lock",
 #MISE   ".mise/tasks/**",
 #MISE   "docs/bun.lock",
+#MISE   "docs/bunfig.toml",
 #MISE   "docs/kit/package.json",
 #MISE   "docs/package.json",
 #MISE   "pyproject.toml",
@@ -16,14 +17,17 @@
 source "$MISE_PROJECT_ROOT/.mise/lib/lockfiles.sh"
 
 each_lockfile uv lock --check
-mise lock --check >/dev/null
+report=$(mise lock --check --json) || {
+  [[ -z "$report" ]] || echo "$report" >&2
+  exit 1
+}
 report=$(MISE_LOCKED_SCOPES=project mise install --dry-run --force --locked 2>&1) || {
   echo "$report" >&2
   exit 1
 }
-bun install --cwd docs --dry-run --frozen-lockfile >/dev/null
+bun install --no-orphans --cwd docs --dry-run --frozen-lockfile >/dev/null
 age=$(release_age)
-pins=$(COLUMNS= mise ls --no-header --project | awk '{ print $1 "@" $2 }')
+pins=$(python "$MISE_PROJECT_ROOT/.mise/lib/pins.py")
 unlisted=0
 for pin in $pins; do
   tool=${pin%@*}

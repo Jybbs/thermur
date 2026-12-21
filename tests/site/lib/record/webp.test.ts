@@ -6,8 +6,13 @@ import { animate, chunks, sizeOf } from '../../../../docs/.vitepress/lib/record/
  * Writes a still WebP file holding `held`, each as its name and payload.
  */
 function still(...held: [string, number[]][]): Uint8Array {
-  const body = held.flatMap(([name, payload]) => Array.from(name, letter => letter.codePointAt(0)!)
-    .concat([payload.length & 0xff, 0, 0, 0], payload, payload.length & 1 ? [0] : []))
+  const body = held.flatMap(([name, payload]) =>
+    Array.from(name, letter => letter.codePointAt(0)!).concat(
+      [payload.length & 0xff, 0, 0, 0],
+      payload,
+      payload.length & 1 ? [0] : []
+    )
+  )
   const size = body.length + 4
   return Uint8Array.from([0x52, 0x49, 0x46, 0x46, size & 0xff, size >> 8, 0, 0, 0x57, 0x45, 0x42, 0x50, ...body])
 }
@@ -15,7 +20,10 @@ function still(...held: [string, number[]][]): Uint8Array {
 describe('chunks', () => {
   it('lists each chunk with its payload, past a pad byte', () => {
     const listed = chunks(still(['VP8 ', [1, 2, 3]], ['EXIF', [9, 9]]))
-    expect(listed.map(([name, payload]) => [name, [...payload]])).toEqual([['VP8 ', [1, 2, 3]], ['EXIF', [9, 9]]])
+    expect(listed.map(([name, payload]) => [name, [...payload]])).toEqual([
+      ['VP8 ', [1, 2, 3]],
+      ['EXIF', [9, 9]]
+    ])
   })
 
   it('fails on a file that is no WebP', () => {
@@ -35,7 +43,7 @@ describe('sizeOf', () => {
 
 describe('animate', () => {
   const frames = [still(['VP8X', [0, 0, 0, 0, 1, 0, 0, 1, 0, 0]], ['VP8 ', [1, 2, 3]]), still(['VP8 ', [4, 5]])]
-  const made   = animate(frames, { height: 2, width: 3 }, 100)
+  const made = animate(frames, { height: 2, width: 3 }, 100)
   const listed = chunks(made)
 
   it('opens on a header naming the animation and the canvas', () => {

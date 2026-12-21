@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import manifest                                    from '../../../../docs/kit/package.json' with { type: 'json' }
-import kit                                         from '../../../../docs/pages/reference/kit.md?raw'
+import manifest from '../../../../docs/kit/package.json' with { type: 'json' }
+import kit from '../../../../docs/pages/reference/kit.md?raw'
 import { PARTS, PIECES, SOURCES, lineOf, pieceOf } from '../../../../docs/.vitepress/lib/kit/pieces.ts'
 
 /**
@@ -15,8 +15,12 @@ function tabled(): string[] {
 describe('the kit’s pieces', () => {
   it('reads every declaration beside the kit’s code, in the order The Kit’s table lists them', () => {
     expect(PIECES.map(piece => piece.name)).toEqual(tabled())
-    expect(PIECES.filter(piece => piece.machine !== null).map(piece => piece.machine))
-      .toEqual(['radio-group', 'select', 'slider', 'toggle'])
+    expect(PIECES.filter(piece => piece.machine !== null).map(piece => piece.machine)).toEqual([
+      'radio-group',
+      'select',
+      'slider',
+      'toggle'
+    ])
   })
 
   it('files each piece under the part its folder names, the parts in path order', () => {

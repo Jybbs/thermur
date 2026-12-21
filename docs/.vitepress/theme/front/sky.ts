@@ -1,6 +1,6 @@
 import { defineComponent, h } from 'vue'
 
-import { useStage }  from '../../lib/canvas/mount.ts'
+import { useStage } from '../../lib/canvas/mount.ts'
 import { drawFront } from '../../lib/front/drawing.ts'
 
 /**
@@ -11,6 +11,6 @@ export default defineComponent({
   name: 'FrontSky',
   setup() {
     const host = useStage(drawFront)
-    return () => h('div', { 'aria-hidden': 'true', 'class': 'front-sky', 'ref': host })
+    return () => h('div', { 'aria-hidden': 'true', class: 'front-sky', ref: host })
   }
 })

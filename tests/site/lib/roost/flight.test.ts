@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { MEASURES, ROOST, type Reading, headings, height, said, spacing } from '../../../../docs/.vitepress/lib/roost/flight.ts'
+import {
+  MEASURES,
+  ROOST,
+  type Reading,
+  headings,
+  height,
+  said,
+  spacing
+} from '../../../../docs/.vitepress/lib/roost/flight.ts'
 
 describe('spacing', () => {
   it('returns zero with fewer than two drones', () => {
@@ -9,11 +17,7 @@ describe('spacing', () => {
   })
 
   it('reads the mean distance to each drone’s nearest neighbor', () => {
-    const positions = new Float64Array([
-      0, 0, 0,
-      3, 4, 0,
-      3, 4, 12
-    ])
+    const positions = new Float64Array([0, 0, 0, 3, 4, 0, 3, 4, 12])
     expect(spacing(positions)).toBeCloseTo((5 + 5 + 12) / 3, 6)
   })
 })
@@ -30,7 +34,7 @@ describe('headings', () => {
 
   it('measures unit polarization for parallel motion and ignores stationary drones', () => {
     const before = new Float64Array([0, 0, 0, 10, 0, 0, 20, 0, 0])
-    const now    = new Float64Array([5, 0, 0, 10, 0, 0, 25, 0, 0])
+    const now = new Float64Array([5, 0, 0, 10, 0, 0, 25, 0, 0])
     const result = headings(now, before)
     expect(result.polarization).toBeCloseTo(1, 6)
     expect(result.spread).toBeCloseTo(0, 6)
@@ -38,7 +42,7 @@ describe('headings', () => {
 
   it('measures spread in degrees for diverging headings', () => {
     const before = new Float64Array([0, 0, 0, 0, 0, 0])
-    const now    = new Float64Array([1, 0, 0, 0, 1, 0])
+    const now = new Float64Array([1, 0, 0, 0, 1, 0])
     const result = headings(now, before)
     expect(result.polarization).toBeCloseTo(Math.SQRT1_2, 6)
     expect(result.spread).toBeCloseTo(45, 6)
@@ -48,11 +52,7 @@ describe('headings', () => {
 describe('height', () => {
   it('returns zeroes for an empty flock and mean, low, and high otherwise', () => {
     expect(height(new Float64Array(0))).toEqual({ height: 0, high: 0, low: 0 })
-    const positions = new Float64Array([
-      0, 0, 120,
-      10, 20, 150,
-      30, 40, 180
-    ])
+    const positions = new Float64Array([0, 0, 120, 10, 20, 150, 30, 40, 180])
     expect(height(positions)).toEqual({ height: 150, high: 180, low: 120 })
   })
 })
@@ -60,13 +60,13 @@ describe('height', () => {
 describe('said', () => {
   it('writes a dash before the first measured reading and formatted units after', () => {
     const unmeasured: Reading = {
-      height       : ROOST.height,
-      high         : ROOST.height,
-      low          : ROOST.height,
-      polarization : null,
-      seconds      : 0,
-      spacing      : 16,
-      spread       : null
+      height: ROOST.height,
+      high: ROOST.height,
+      low: ROOST.height,
+      polarization: null,
+      seconds: 0,
+      spacing: 16,
+      spread: null
     }
     expect(MEASURES.map(measure => said(measure, unmeasured))).toEqual(['–', '–', '–'])
 

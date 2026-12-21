@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 
-import type { Tones }                from '../../../../docs/.vitepress/lib/canvas/tones.ts'
-import type { Pair }                 from '../../../../docs/.vitepress/lib/common.ts'
-import { type Sky, quietAt }         from '../../../../docs/.vitepress/lib/front/sky.ts'
-import type { Browser }              from '../../common/browser.ts'
+import type { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
+import type { Pair } from '../../../../docs/.vitepress/lib/common.ts'
+import { type Sky, quietAt } from '../../../../docs/.vitepress/lib/front/sky.ts'
+import type { Browser } from '../../common/browser.ts'
 import { LAYOUT, geometry, skyOver } from '../../common/front.ts'
 
 /**
@@ -22,7 +22,7 @@ function flown(pointer: Pair | null): unknown[][] {
  * Builds a sky fitted to the page `geometry` builds, painting onto the stand-in
  * context, beside the stand-ins themselves.
  */
-function sky(): { context: CanvasRenderingContext2D, stand: Browser, sky: Sky, tones: Tones } {
+function sky(): { context: CanvasRenderingContext2D; stand: Browser; sky: Sky; tones: Tones } {
   const { sky: drawn, stand, tones } = skyOver()
   drawn.fit(geometry())
   return { context: stand.pen, sky: drawn, stand, tones }
@@ -73,12 +73,14 @@ describe('Sky', () => {
 describe('Sky in flight', () => {
   it('starts its flock about the middle of the sky and keeps every bird across it a minute in', () => {
     const { context, sky: drawn, stand } = sky()
-    const placed                         = (): number[] => {
+    const placed = (): number[] => {
       vi.clearAllMocks()
       drawn.paint(context, geometry(), 1)
-      return transforms(stand).filter(([scale]) => scale !== 1).map(([, , , , x]) => Number(x))
+      return transforms(stand)
+        .filter(([scale]) => scale !== 1)
+        .map(([, , , , x]) => Number(x))
     }
-    const { w }  = geometry()
+    const { w } = geometry()
     const before = placed()
     expect(Math.abs(before.reduce((sum, x) => sum + x, 0) / before.length - w / 2)).toBeLessThan(w / 10)
     for (let frame = 0; frame < 3600; frame++) drawn.step(1 / 60, geometry())

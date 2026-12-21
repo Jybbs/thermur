@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import type { VNode }                         from 'vue'
+import type { VNode } from 'vue'
 
 import theme from '../../../docs/.vitepress/theme/index.ts'
 
@@ -90,13 +90,13 @@ describe('the theme', () => {
 
   it('fills the layout’s slots with the front page’s pieces, the pause, and the lost page', () => {
     const layout = theme.Layout() as VNode
-    const slots  = layout.children as Record<string, () => VNode>
+    const slots = layout.children as Record<string, () => VNode>
     expect(layout.type).toBe('Layout')
     expect(Object.fromEntries(Object.entries(slots).map(([name, slot]) => [name, slot().type]))).toEqual({
-      'home-hero-before'      : 'FrontSky',
-      'home-hero-info'        : 'FrontHero',
-      'nav-bar-content-after' : 'MotionPause',
-      'not-found'             : 'NotFoundPage'
+      'home-hero-before': 'FrontSky',
+      'home-hero-info': 'FrontHero',
+      'nav-bar-content-after': 'MotionPause',
+      'not-found': 'NotFoundPage'
     })
   })
 })

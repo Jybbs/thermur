@@ -1,15 +1,17 @@
 // @vitest-environment happy-dom
-import { mount }                from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
-import credit           from '../../../../docs/.vitepress/lib/rendered/credit.json' with { type: 'json' }
+import credit from '../../../../docs/.vitepress/lib/rendered/credit.json' with { type: 'json' }
 import CreditsSnapshots from '../../../../docs/.vitepress/theme/credits/snapshots.ts'
-import section          from '../../../../docs/.vitepress/theme/styles/credits/section.css?raw'
+import section from '../../../../docs/.vitepress/theme/styles/credits/section.css?raw'
 
 describe('CreditsSnapshots', () => {
   it('draws a dot for each snapshot the record’s sample holds, evenly along one line', () => {
-    const centers = mount(CreditsSnapshots).findAll('circle').map(dot => Number(dot.attributes('cx')))
-    const steps   = centers.slice(1).map((center, index) => center - centers[index]!)
+    const centers = mount(CreditsSnapshots)
+      .findAll('circle')
+      .map(dot => Number(dot.attributes('cx')))
+    const steps = centers.slice(1).map((center, index) => center - centers[index]!)
     expect(centers).toHaveLength(credit.snapshots)
     expect(new Set(steps).size).toBe(1)
   })
@@ -19,11 +21,15 @@ describe('CreditsSnapshots', () => {
     const ramp = band.get('linearGradient')
     expect(ramp.attributes()).toMatchObject({ gradientUnits: 'userSpaceOnUse', x1: '0' })
     expect(band.attributes('viewBox')!.split(' ')[2]).toBe(ramp.attributes('x2'))
-    expect(ramp.findAll('stop').map(stop => stop.attributes('class')))
-      .toEqual(['credits-cool', 'credits-mid', 'credits-hot'])
+    expect(ramp.findAll('stop').map(stop => stop.attributes('class'))).toEqual([
+      'credits-cool',
+      'credits-mid',
+      'credits-hot'
+    ])
     expect(ramp.findAll('stop').map(stop => stop.attributes('offset'))).toEqual(['0', '0.5', '1'])
-    expect(new Set(band.findAll('circle').map(dot => dot.attributes('fill'))))
-      .toEqual(new Set([`url(#${ramp.attributes('id')!})`]))
+    expect(new Set(band.findAll('circle').map(dot => dot.attributes('fill')))).toEqual(
+      new Set([`url(#${ramp.attributes('id')!})`])
+    )
   })
 
   it('runs its ramp from the coolest heat step each scheme shows to the hottest', () => {

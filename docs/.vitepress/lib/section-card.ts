@@ -1,8 +1,8 @@
-import * as common                                    from './common.ts'
+import * as common from './common.ts'
 import { type Identity, heatRamp, seriesOf, shadeOf } from './identity.ts'
-import * as layout                                    from './layout.ts'
-import * as scene                                     from './scene.ts'
-import { type Placed, numeralOf }                     from './sections.ts'
+import * as layout from './layout.ts'
+import * as scene from './scene.ts'
+import { type Placed, numeralOf } from './sections.ts'
 
 /**
  * What a section card is drawn from: the page's title and the section it sits
@@ -11,9 +11,9 @@ import { type Placed, numeralOf }                     from './sections.ts'
  * reads, and the identity.
  */
 export interface SectionCard extends layout.Signed {
-  glyphs   : readonly string[]
-  section  : Placed
-  title    : string
+  glyphs: readonly string[]
+  section: Placed
+  title: string
 }
 
 /**
@@ -25,11 +25,11 @@ export interface SectionCard extends layout.Signed {
  * the night to the tone of the band beneath the stack.
  */
 const SKY = {
-  feather : { heights: [30, 23, 17, 12], shares: [0.62, 0.36, 0.17, 0.06] },
-  fire    : 800,
-  horizon : 470,
-  ridge   : { amplitude: 18, periods: [140, 61, 23], phases: [1.1, 2.2, 3.3] },
-  start   : 0.58
+  feather: { heights: [30, 23, 17, 12], shares: [0.62, 0.36, 0.17, 0.06] },
+  fire: 800,
+  horizon: 470,
+  ridge: { amplitude: 18, periods: [140, 61, 23], phases: [1.1, 2.2, 3.3] },
+  start: 0.58
 } as const
 /**
  * The words a section card sets, in pixels: the opacity its edition is set at,
@@ -37,11 +37,15 @@ const SKY = {
  * title, the first whose `chars` the title's length does not pass.
  */
 const WORDS = {
-  edition : 0.75,
-  label   : 20,
-  titles  : [{ chars: 14, size: 88 }, { chars: 26, size: 74 }, { chars: Infinity, size: 60 }],
-  top     : 70,
-  width   : 520
+  edition: 0.75,
+  label: 20,
+  titles: [
+    { chars: 14, size: 88 },
+    { chars: 26, size: 74 },
+    { chars: Infinity, size: 60 }
+  ],
+  top: 70,
+  width: 520
 } as const
 /**
  * The filter a glow is drawn through, a Gaussian blur with a standard deviation
@@ -70,9 +74,9 @@ function plumeHeat(x: number, y: number): number {
  * at the plume's center and less toward its sides and its foot.
  */
 function plumeRise(x: number, y: number): number {
-  const rise   = SKY.horizon - y
+  const rise = SKY.horizon - y
   const spread = 34 + 0.25 * rise
-  const fade   = 0.25 + 0.75 * Math.sin(Math.PI * Math.min(1, rise / SKY.horizon + 0.1))
+  const fade = 0.25 + 0.75 * Math.sin(Math.PI * Math.min(1, rise / SKY.horizon + 0.1))
   return 18 * Math.exp(-((x - plumeAt(y)) ** 2) / (2 * spread ** 2)) * fade
 }
 
@@ -84,33 +88,30 @@ function plumeRise(x: number, y: number): number {
 function sky({ glyphs, identity, section }: SectionCard): string {
   const { height, width } = layout.CANVAS
   const { fire, horizon } = SKY
-  const heat              = heatRamp(identity)
-  const night             = layout.nightOf(identity)
-  const ridge             = common.ridgeline({ ...SKY.ridge, base: horizon + 8 })
-  const rim               = (x: number): number => scene.tenths(ridge(x))
-  const crest             = scene.tenths(ridge(fire) - 6)
-  const front             = `M${fire - 46} ${rim(fire - 46)}Q${fire} ${crest} ${fire + 46} ${rim(fire + 46)}`
-  const flock             = scene.murmuration({
-    color  : () => night.silhouette,
-    count  : 900,
-    gap    : plumeHeat,
-    glyphs : glyphs.length,
-    seed   : 41 + section.place,
-    size   : (_, draw) => 4.5 + 4 * draw ** 1.6,
-    width  : along => 22 + 30 * Math.sin(along * Math.PI),
+  const heat = heatRamp(identity)
+  const night = layout.nightOf(identity)
+  const ridge = common.ridgeline({ ...SKY.ridge, base: horizon + 8 })
+  const rim = (x: number): number => scene.tenths(ridge(x))
+  const crest = scene.tenths(ridge(fire) - 6)
+  const front = `M${fire - 46} ${rim(fire - 46)}Q${fire} ${crest} ${fire + 46} ${rim(fire + 46)}`
+  const flock = scene.murmuration({
+    color: () => night.silhouette,
+    count: 900,
+    gap: plumeHeat,
+    glyphs: glyphs.length,
+    seed: 41 + section.place,
+    size: (_, draw) => 4.5 + 4 * draw ** 1.6,
+    width: along => 22 + 30 * Math.sin(along * Math.PI),
 
-    spine: along => [
-      520 + along * 700,
-      360 - 50 * Math.sin(along * Math.PI * 1.1) + 22 * Math.sin(along * 6.5)
-    ]
+    spine: along => [520 + along * 700, 360 - 50 * Math.sin(along * Math.PI * 1.1) + 22 * Math.sin(along * 6.5)]
   })
 
   return [
     `<defs>${scene.glyphDefs(glyphs)}${glow}</defs>`,
     `<rect width="${width}" height="${height}" fill="${night.sky}"/>`,
     scene.skyBands({ edges: skyEdges(), rise: plumeRise, tones: skyTones(identity, section.place), width }),
-    `<ellipse cx="${fire}" cy="${rim(fire)}" rx="120" ry="40" fill="${heat[1]}" fill-opacity="0.55" `
-  + 'filter="url(#glow)"/>',
+    `<ellipse cx="${fire}" cy="${rim(fire)}" rx="120" ry="40" fill="${heat[1]}" fill-opacity="0.55" ` +
+      'filter="url(#glow)"/>',
     `<path d="${scene.trace(width, ridge)}L${width} ${height}L0 ${height}Z" fill="${night.ridge}"/>`,
     `<path d="${front}" fill="none" stroke="${heat[0]}" stroke-width="2.4"/>`,
     `<g opacity="0.94">${flock}</g>`
@@ -124,8 +125,8 @@ function sky({ glyphs, identity, section }: SectionCard): string {
  */
 function skyEdges(): number[] {
   const { feather, horizon, start } = SKY
-  const top                         = horizon * start
-  const edges                       = [0, 1, 2, 3, 4].map(k => top + k / 4 * (horizon - top))
+  const top = horizon * start
+  const edges = [0, 1, 2, 3, 4].map(k => top + (k / 4) * (horizon - top))
   for (const height of feather.heights) edges.unshift(edges[0]! - height)
   return edges
 }
@@ -137,11 +138,11 @@ function skyEdges(): number[] {
  * brightening toward the horizon.
  */
 function skyTones(identity: Identity, place: number): string[] {
-  const ground        = shadeOf('ground', 'dark', identity)
-  const night         = layout.nightOf(identity)
-  const hue           = common.mix(seriesOf(place, 'dark', identity), night.gray, 0.3)
+  const ground = shadeOf('ground', 'dark', identity)
+  const night = layout.nightOf(identity)
+  const hue = common.mix(seriesOf(place, 'dark', identity), night.gray, 0.3)
   const [dim, bright] = [common.mix(hue, ground, 0.82), common.mix(hue, ground, 0.2)]
-  const above         = SKY.feather.shares.map(share => common.mix(night.sky, dim, share)).toReversed()
+  const above = SKY.feather.shares.map(share => common.mix(night.sky, dim, share)).toReversed()
   return [...above, ...[0, 1, 2, 3].map(k => common.mix(dim, bright, (k / 3) ** 1.1))]
 }
 
@@ -152,16 +153,16 @@ function skyTones(identity: Identity, place: number): string[] {
  */
 export function sectionCard(card: SectionCard): layout.Element {
   const { identity, section, title } = card
-  const { faces }                    = identity
-  const ink                          = shadeOf('ink', 'dark', identity)
-  const tint                         = common.mix(seriesOf(section.place, 'dark', identity), ink, 0.4)
-  const { size }                     = WORDS.titles.find(({ chars }) => title.length <= chars)!
-  const label                        = `${section.label} · ${numeralOf(section.place)}`
+  const { faces } = identity
+  const ink = shadeOf('ink', 'dark', identity)
+  const tint = common.mix(seriesOf(section.place, 'dark', identity), ink, 0.4)
+  const { size } = WORDS.titles.find(({ chars }) => title.length <= chars)!
+  const label = `${section.label} · ${numeralOf(section.place)}`
 
   return layout.card({
-    backdrop : sky(card),
-    column   : { gap: 20, top: WORDS.top, width: WORDS.width },
-    edition  : { ...card, opacity: WORDS.edition },
+    backdrop: sky(card),
+    column: { gap: 20, top: WORDS.top, width: WORDS.width },
+    edition: { ...card, opacity: WORDS.edition },
 
     words: [
       layout.element('div', { alignItems: 'center', display: 'flex', gap: 14 }, [

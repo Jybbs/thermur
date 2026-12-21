@@ -33,11 +33,13 @@ class Entry:
     @property
     def generation(self) -> tuple[str, str]:
         """
-        Pairs the branch that saved the entry with its key once the hash
-        ending it is dropped, which every newer entry of the same archive
-        shares, since each save ends the key on a hash of the files that
-        decide what the archive holds.
+        Keeps the newest downloads per platform, tools per subset and
+        compilations per backend and hardware as locks and source change.
         """
+        if self.key.startswith(("uv-", "bun-")):
+            return self.ref, "-".join(self.key.split("-")[:3])
+        if self.key.startswith("jax-"):
+            return self.ref, self.key.rsplit("-", 2)[0]
         return self.ref, self.key.rpartition("-")[0]
 
     def delete(self) -> bool:
@@ -76,11 +78,14 @@ class Caches:
     @property
     def replaced(self) -> list[Entry]:
         """
-        Sets aside every entry a newer entry of its generation replaced,
-        leaving out an entry whose key holds no `-`, since no hash ends it.
+        Sets aside only the entries the warm workflow on main replaced.
         """
         ordered = sorted(
-            (entry for entry in self.entries if "-" in entry.key),
+            (
+                entry for entry in self.entries
+                if entry.ref == "refs/heads/main"
+                and entry.key.startswith(("mise-", "uv-", "bun-", "jax-"))
+            ),
             key = attrgetter("generation", "created_at")
         )
         return [

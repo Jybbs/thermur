@@ -1,13 +1,13 @@
-import fs   from 'node:fs'
+import fs from 'node:fs'
 import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { navOf, sidebarOf }    from '../../../docs/.vitepress/lib/navigation.ts'
+import { navOf, sidebarOf } from '../../../docs/.vitepress/lib/navigation.ts'
 import { pagesDir, publicDir } from '../../../docs/.vitepress/lib/paths.ts'
-import source                  from '../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
-import { themeConfig }         from '../../../docs/.vitepress/lib/site.ts'
-import { FACTS }               from '../common/facts.ts'
+import source from '../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
+import { themeConfig } from '../../../docs/.vitepress/lib/site.ts'
+import { FACTS } from '../common/facts.ts'
 
 const config = themeConfig(FACTS, pagesDir(import.meta.url))
 
@@ -39,9 +39,12 @@ describe('themeConfig', () => {
   it('lists each section in the navigation bar and gives each a sidebar of its pages', () => {
     expect(config.nav).toEqual(navOf())
     expect(config.sidebar).toEqual(sidebarOf(pagesDir(import.meta.url)))
-    expect(config.sidebar).toHaveProperty(['/reference/', 0, 'items'], [
-      { link: '/reference/kit', text: 'The Kit' },
-      { link: '/reference/identity', text: 'The Visual Identity' }
-    ])
+    expect(config.sidebar).toHaveProperty(
+      ['/reference/', 0, 'items'],
+      [
+        { link: '/reference/kit', text: 'The Kit' },
+        { link: '/reference/identity', text: 'The Visual Identity' }
+      ]
+    )
   })
 })

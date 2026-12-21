@@ -1,8 +1,8 @@
 import { Frames, idle, markup, tween } from '@thermur/kit'
 
-import * as common   from '../common.ts'
+import * as common from '../common.ts'
 import * as measured from './measured.ts'
-import * as spacing  from './spacing.ts'
+import * as spacing from './spacing.ts'
 
 /**
  * What a sweep tells the controls standing over its track: where the knob that
@@ -10,16 +10,15 @@ import * as spacing  from './spacing.ts'
  * spacing it shows, and whether it plays.
  */
 export interface View {
-  moved  : (value: number) => void
-  placed : (rail: Pick<spacing.Rail, 'player' | 'track'>) => void
-  played : (on: boolean) => void
+  moved: (value: number) => void
+  placed: (rail: Pick<spacing.Rail, 'player' | 'track'>) => void
+  played: (on: boolean) => void
 }
 
 /**
  * Finds whether `value` stands on one of the measured spacings `stops`.
  */
-const onStop = (stops: readonly number[], value: number): boolean =>
-  stops.some(each => Math.abs(each - value) < 0.05)
+const onStop = (stops: readonly number[], value: number): boolean => stops.some(each => Math.abs(each - value) < 0.05)
 
 /**
  * Words the spacing `value` for a screen reader, beside whether it stands
@@ -27,7 +26,7 @@ const onStop = (stops: readonly number[], value: number): boolean =>
  */
 export function spoken(stops: readonly number[], value: number): string {
   const stopped = onStop(stops, value)
-  const words   = `${value.toFixed(stopped ? 0 : 1)} m`
+  const words = `${value.toFixed(stopped ? 0 : 1)} m`
   return stopped ? words : `${words}, between measured spacings`
 }
 
@@ -43,39 +42,37 @@ export function spoken(stops: readonly number[], value: number): string {
  * releases every listener, observer, and frame it holds.
  */
 export class Sweep {
-  #gap               : SVGElement | undefined
-  #guide             : SVGElement | undefined
-  readonly #host     : HTMLElement
-  #layout            : spacing.Layout | undefined
-  #lifted            = -1
-  readonly #loop     : Frames
-  #phase             = 0
-  #rail              : spacing.Rail | undefined
-  readonly #released : () => void
-  #rows              : spacing.Row[] = []
-  readonly #rules    : readonly measured.Rule[]
-  #spacing           : number
-  #stop              = idle
-  readonly #stops    : readonly number[]
-  readonly #tuning   : spacing.Tuning
-  readonly #view     : View
+  #gap: SVGElement | undefined
+  #guide: SVGElement | undefined
+  readonly #host: HTMLElement
+  #layout: spacing.Layout | undefined
+  #lifted = -1
+  readonly #loop: Frames
+  #phase = 0
+  #rail: spacing.Rail | undefined
+  readonly #released: () => void
+  #rows: spacing.Row[] = []
+  readonly #rules: readonly measured.Rule[]
+  #spacing: number
+  #stop = idle
+  readonly #stops: readonly number[]
+  readonly #tuning: spacing.Tuning
+  readonly #view: View
 
-  constructor(
-    host   : HTMLElement,
-    rules  : readonly measured.Rule[],
-    view   : View,
-    tuning : spacing.Tuning = spacing.TRACK
-  ) {
-    this.#host     = host
-    this.#view     = view
-    this.#rules    = rules
-    this.#tuning   = tuning
-    this.#stops    = rules[0]!.points.map(point => point.given)
-    this.#spacing  = this.#stops[0]!
+  constructor(host: HTMLElement, rules: readonly measured.Rule[], view: View, tuning: spacing.Tuning = spacing.TRACK) {
+    this.#host = host
+    this.#view = view
+    this.#rules = rules
+    this.#tuning = tuning
+    this.#stops = rules[0]!.points.map(point => point.given)
+    this.#spacing = this.#stops[0]!
     this.#released = markup.widthOf(host, width => this.#draw(width))
-    this.#loop     = new Frames(seconds => this.#advance(seconds), (standing) => {
-      if (standing && this.#loop.running) this.settle(this.#spacing)
-    })
+    this.#loop = new Frames(
+      seconds => this.#advance(seconds),
+      standing => {
+        if (standing && this.#loop.running) this.settle(this.#spacing)
+      }
+    )
   }
 
   /**
@@ -84,20 +81,20 @@ export class Sweep {
    */
   #draw(width: number): void {
     const [lo, hi] = [this.#stops[0]!, this.#stops.at(-1)!]
-    const layout   = spacing.layoutOf(this.#rules.length, hi, lo, this.#tuning, width)
-    const plot     = markup.svg('svg', {
-      'aria-label' : 'Polarization of each coupling rule against the launch spacing set on the track',
-      'class'      : 'rules-chart',
-      'height'     : layout.height,
-      'role'       : 'group',
-      'viewBox'    : `0 0 ${width} ${layout.height}`,
-      'width'      : width
+    const layout = spacing.layoutOf(this.#rules.length, hi, lo, this.#tuning, width)
+    const plot = markup.svg('svg', {
+      'aria-label': 'Polarization of each coupling rule against the launch spacing set on the track',
+      class: 'rules-chart',
+      height: layout.height,
+      role: 'group',
+      viewBox: `0 0 ${width} ${layout.height}`,
+      width: width
     })
-    this.#layout   = layout
-    this.#rail     = spacing.drawRail(layout, this.#loop.running, plot, this.#spacing, this.#stops)
-    this.#guide    = spacing.drawAxis(layout, plot)
-    this.#rows     = this.#rules.map((rule, place) => spacing.drawRow(layout, place, plot, rule))
-    this.#gap      = markup.text(markup.FACE.mono, 10.5, '', 0, 0, { ...spacing.MUTED, ...spacing.MIDDLE })
+    this.#layout = layout
+    this.#rail = spacing.drawRail(layout, this.#loop.running, plot, this.#spacing, this.#stops)
+    this.#guide = spacing.drawAxis(layout, plot)
+    this.#rows = this.#rules.map((rule, place) => spacing.drawRow(layout, place, plot, rule))
+    this.#gap = markup.text(markup.FACE.mono, 10.5, '', 0, 0, { ...spacing.MUTED, ...spacing.MIDDLE })
     plot.append(this.#gap)
     this.#rows.forEach((row, place) => {
       row.group.addEventListener('pointerenter', () => this.#lift(place))
@@ -132,15 +129,14 @@ export class Sweep {
    */
   #lift(row: number): void {
     this.#lifted = row
-    this.#rows.forEach((each, place) =>
-      markup.set(each.group, { opacity: row < 0 || place === row ? 1 : 0.35 }))
+    this.#rows.forEach((each, place) => markup.set(each.group, { opacity: row < 0 || place === row ? 1 : 0.35 }))
   }
 
   /**
    * Finds the measured spacing nearest `value`.
    */
   #nearest(value: number): number {
-    return this.#stops.reduce((best, each) => Math.abs(each - value) < Math.abs(best - value) ? each : best)
+    return this.#stops.reduce((best, each) => (Math.abs(each - value) < Math.abs(best - value) ? each : best))
   }
 
   /**
@@ -154,7 +150,7 @@ export class Sweep {
       return
     }
     const [lo, hi] = [this.#stops[0]!, this.#stops.at(-1)!]
-    this.#phase    = Math.acos(1 - 2 * (this.#spacing - lo) / (hi - lo)) / (Math.PI * 2)
+    this.#phase = Math.acos(1 - (2 * (this.#spacing - lo)) / (hi - lo)) / (Math.PI * 2)
     if (!this.#loop.run(true)) return
     this.#stop()
     this.#rail?.glyph.setAttribute('d', spacing.GLYPH.pause)
@@ -167,7 +163,7 @@ export class Sweep {
    */
   #advance(seconds: number): void {
     const [lo, hi] = [this.#stops[0]!, this.#stops.at(-1)!]
-    this.#phase    = (this.#phase + Math.min(0.1, seconds) / this.#tuning.sweep) % 1
+    this.#phase = (this.#phase + Math.min(0.1, seconds) / this.#tuning.sweep) % 1
     this.#show(lo + (hi - lo) * (0.5 - 0.5 * Math.cos(this.#phase * Math.PI * 2)))
   }
 
@@ -196,17 +192,16 @@ export class Sweep {
    */
   #show(value: number): void {
     const { fromS, toX } = this.#layout!
-    const rail           = this.#rail!
-    const stopped        = onStop(this.#stops, value)
-    const points         = this.#rules.map(rule => measured.between(rule, value))
-    const base           = points[0]!.mean
-    const widest         = points.reduce((best, point, row) =>
-      row > 0 && point.mean < points[best]!.mean ? row : best, 1)
-    const words          = `${value.toFixed(stopped ? 0 : 1)} m`
-    this.#spacing        = value
+    const rail = this.#rail!
+    const stopped = onStop(this.#stops, value)
+    const points = this.#rules.map(rule => measured.between(rule, value))
+    const base = points[0]!.mean
+    const widest = points.reduce((best, point, row) => (row > 0 && point.mean < points[best]!.mean ? row : best), 1)
+    const words = `${value.toFixed(stopped ? 0 : 1)} m`
+    this.#spacing = value
     this.#rows.forEach((row, place) => {
       const point = points[place]!
-      const x     = toX(point.mean)
+      const x = toX(point.mean)
       markup.set(row.dot, { cx: x })
       markup.set(row.tie, { x1: Math.min(x, toX(base)), x2: Math.max(x, toX(base)) })
       markup.set(row.value, { opacity: stopped ? 1 : 0.6 })
@@ -217,11 +212,11 @@ export class Sweep {
     markup.set(rail.readout, { x: fromS(value) })
     markup.set(this.#guide!, { x1: toX(base), x2: toX(base) })
     markup.set(this.#gap!, {
-      x : (toX(base) + toX(points[widest]!.mean)) / 2,
-      y : Number(this.#rows[widest]!.tie.getAttribute('y1')) - 7
+      x: (toX(base) + toX(points[widest]!.mean)) / 2,
+      y: Number(this.#rows[widest]!.tie.getAttribute('y1')) - 7
     })
     rail.readout.textContent = words
-    this.#gap!.textContent   = `−${(base - points[widest]!.mean).toFixed(2)}`
+    this.#gap!.textContent = `−${(base - points[widest]!.mean).toFixed(2)}`
     this.#view.moved(value)
   }
 

@@ -1,7 +1,7 @@
 import { type Ref, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { onMotion, still } from './gate.ts'
-import { idle }            from './timing.ts'
+import { idle } from './timing.ts'
 
 /**
  * A loop of frames that passes the kit's gate, calling `frame` with the
@@ -14,15 +14,15 @@ import { idle }            from './timing.ts'
  * `destroy` releases its frame and its listeners.
  */
 export class Frames {
-  #handle            = 0
-  #last              = 0
-  readonly #frame    : (seconds: number) => void
-  readonly #gated    : () => void
-  readonly #released : () => void
+  #handle = 0
+  #last = 0
+  readonly #frame: (seconds: number) => void
+  readonly #gated: () => void
+  readonly #released: () => void
 
   constructor(frame: (seconds: number) => void, moved: (standing: boolean) => void = idle) {
-    this.#frame    = frame
-    this.#gated    = () => {
+    this.#frame = frame
+    this.#gated = () => {
       const standing = still()
       moved(standing)
       if (standing) this.run(false)
@@ -45,7 +45,7 @@ export class Frames {
     cancelAnimationFrame(this.#handle)
     this.#handle = 0
     if (!on || still()) return false
-    this.#last   = performance.now()
+    this.#last = performance.now()
     this.#handle = requestAnimationFrame(this.#tick)
     return true
   }
@@ -61,8 +61,8 @@ export class Frames {
       return
     }
     const seconds = Math.max(0, now - this.#last) / 1000
-    this.#last    = now
-    this.#handle  = requestAnimationFrame(this.#tick)
+    this.#last = now
+    this.#handle = requestAnimationFrame(this.#tick)
     this.#frame(seconds)
   }
 
@@ -78,9 +78,9 @@ export class Frames {
  * still.
  */
 export interface Loop {
-  running  : Ref<boolean>
-  standing : Ref<boolean>
-  run      : (on: boolean) => void
+  running: Ref<boolean>
+  standing: Ref<boolean>
+  run: (on: boolean) => void
 }
 
 /**
@@ -89,15 +89,15 @@ export interface Loop {
  * once the component mounts and are released once it unmounts.
  */
 export function useLoop(frame: (seconds: number) => void): Loop {
-  const running  = ref(false)
+  const running = ref(false)
   const standing = ref(false)
   let frames: Frames | undefined
-  const run      = (on: boolean): void => {
+  const run = (on: boolean): void => {
     running.value = frames?.run(on) ?? false
   }
   onMounted(() => {
     standing.value = still()
-    frames         = new Frames(frame, now => {
+    frames = new Frames(frame, now => {
       standing.value = now
       if (now) running.value = false
     })

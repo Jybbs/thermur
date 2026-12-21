@@ -1,29 +1,31 @@
 // @vitest-environment happy-dom
 import { createMarkdownRenderer, disposeMdItInstance } from 'vitepress'
-import { afterAll, describe, expect, it }              from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 
 import { footnoteRules } from '../../../docs/.vitepress/lib/footnotes.ts'
 
 /**
  * A study's definition as `mise render` writes it.
  */
-const BALLERINI = '[^ballerini2008b]: Ballerini et al. 2008. "Empirical investigation of starling flocks: a '
-                + 'benchmark study in collective animal behaviour." *Animal Behaviour* 76(1): 201–215. '
-                + '<https://doi.org/10.1016/j.anbehav.2008.02.004>'
+const BALLERINI =
+  '[^ballerini2008b]: Ballerini et al. 2008. "Empirical investigation of starling flocks: a ' +
+  'benchmark study in collective animal behaviour." *Animal Behaviour* 76(1): 201–215. ' +
+  '<https://doi.org/10.1016/j.anbehav.2008.02.004>'
 /**
  * A report's definition, whose venue sets no journal in italics.
  */
-const CLAUSEN = '[^clausen2003]: Clausen and Jacquet 2003. "Optimized Link State Routing Protocol (OLSR)." '
-              + 'RFC 3626. <https://doi.org/10.17487/RFC3626>'
+const CLAUSEN =
+  '[^clausen2003]: Clausen and Jacquet 2003. "Optimized Link State Routing Protocol (OLSR)." ' +
+  'RFC 3626. <https://doi.org/10.17487/RFC3626>'
 /**
  * A page citing the first study twice, the report once beside it, and a note
  * under a label the bibliography lacks.
  */
 const PAGE = [
-  'Its thin axis is vertical[^ballerini2008b]. Packets hold for 0.6 s[^clausen2003][^note], '
-  + 'as starlings show[^ballerini2008b].',
+  'Its thin axis is vertical[^ballerini2008b]. Packets hold for 0.6 s[^clausen2003][^note], ' +
+    'as starlings show[^ballerini2008b].',
   '',
-  '[^note]: A remark of the page\'s own, with no source.',
+  "[^note]: A remark of the page's own, with no source.",
   '',
   BALLERINI,
   '',
@@ -43,21 +45,27 @@ async function page(markdown: string): Promise<Document> {
 /**
  * Reads the text a reader copies out of `element`, its spaces closed up.
  */
-const spoken = (element?: Element | null): string =>
-  element?.textContent.replaceAll(/\s+/gu, ' ').trim() ?? ''
+const spoken = (element?: Element | null): string => element?.textContent.replaceAll(/\s+/gu, ' ').trim() ?? ''
 
 /**
  * Reads marker `cite` as its link, its id, its spoken name, and its text.
  */
-const markerOf = (cite: Element): unknown[] =>
-  [cite.getAttribute('href'), cite.id, cite.getAttribute('aria-label'), spoken(cite)]
+const markerOf = (cite: Element): unknown[] => [
+  cite.getAttribute('href'),
+  cite.id,
+  cite.getAttribute('aria-label'),
+  spoken(cite)
+]
 
 /**
  * Reads run `run` as the word it opens on, its count of markers, and the stop
  * it closes on.
  */
-const runOf = (run: Element): unknown[] =>
-  [run.firstChild?.textContent, run.querySelectorAll('a.cite').length, run.lastChild?.textContent]
+const runOf = (run: Element): unknown[] => [
+  run.firstChild?.textContent,
+  run.querySelectorAll('a.cite').length,
+  run.lastChild?.textContent
+]
 
 /**
  * `PAGE` as the site renders it.
@@ -80,8 +88,11 @@ describe('the markers', () => {
   })
 
   it('holds each run of markers on one line with the word before it and the stop after it', () => {
-    expect(Array.from(rendered.querySelectorAll('.cite-run'), runOf))
-      .toEqual([['vertical', 1, '.'], ['s', 2, ','], ['show', 1, '.']])
+    expect(Array.from(rendered.querySelectorAll('.cite-run'), runOf)).toEqual([
+      ['vertical', 1, '.'],
+      ['s', 2, ','],
+      ['show', 1, '.']
+    ])
   })
 
   it('holds a run of markers after an emphasis with the stop alone, the emphasis outside', async () => {
@@ -115,8 +126,11 @@ describe('the Sources list', () => {
     expect(rendered.querySelector('hr')).toBeNull()
     expect(spoken(rendered.querySelector('section.sources > h2#sources'))).toBe('Sources')
     const entries = [...rendered.querySelectorAll('li.source')]
-    expect(entries.map(each => [each.id, spoken(each.querySelector('.source-number'))]))
-      .toEqual([['source-ballerini2008b', '1'], ['source-clausen2003', '2'], ['source-note', '3']])
+    expect(entries.map(each => [each.id, spoken(each.querySelector('.source-number'))])).toEqual([
+      ['source-ballerini2008b', '1'],
+      ['source-clausen2003', '2'],
+      ['source-note', '3']
+    ])
     expect(rendered.querySelector('section.sources > sourcesflock')).not.toBeNull()
   })
 
@@ -137,54 +151,53 @@ describe('the Sources list', () => {
 
   it('links the DOI address on its own, breaking only after a slash', () => {
     const address = rendered.querySelector('#source-ballerini2008b a.source-address')
-    const runs    = rendered.querySelectorAll('#source-ballerini2008b a.source-address span')
+    const runs = rendered.querySelectorAll('#source-ballerini2008b a.source-address span')
     expect(address?.getAttribute('href')).toBe('https://doi.org/10.1016/j.anbehav.2008.02.004')
-    expect(Array.from(runs, run => run.textContent))
-      .toEqual(['https://doi.org/', '10.1016/', 'j.anbehav.2008.02.004'])
+    expect(Array.from(runs, run => run.textContent)).toEqual(['https://doi.org/', '10.1016/', 'j.anbehav.2008.02.004'])
     expect(address?.querySelectorAll('wbr')).toHaveLength(2)
   })
 
   it('keeps a definition closing on a DOI address in no study’s form whole, its link plain', async () => {
     const markdown = 'See[^x].\n\n[^x]: Read the note at <https://doi.org/10.1/x>\n'
-    const entry    = (await page(markdown)).querySelector('.source-entry')
+    const entry = (await page(markdown)).querySelector('.source-entry')
     expect(spoken(entry)).toBe('Read the note at https://doi.org/10.1/x')
-    expect([entry?.querySelector('.source-names'), entry?.querySelector('a')?.classList.length])
-      .toEqual([null, 0])
+    expect([entry?.querySelector('.source-names'), entry?.querySelector('a')?.classList.length]).toEqual([null, 0])
   })
 
   it('keeps the definition under a label the bibliography lacks whole', () => {
     const entry = rendered.querySelector('#source-note .source-entry')
-    expect(spoken(entry)).toBe('A remark of the page\'s own, with no source.')
+    expect(spoken(entry)).toBe("A remark of the page's own, with no source.")
     expect(entry?.querySelector('.source-names')).toBeNull()
   })
 })
 
 describe('the resolver', () => {
   it('keeps a study’s form whole where its closing link leads past the DOI resolver', async () => {
-    const markdown = 'See[^x].\n\n[^x]: Ballerini et al. 2008. "Flocks." *Animal Behaviour*. '
-                   + '<https://example.org/x>\n'
-    const entry    = (await page(markdown)).querySelector('.source-entry')
-    expect([entry?.querySelector('.source-names'), entry?.querySelector('a')?.classList.length])
-      .toEqual([null, 0])
+    const markdown = 'See[^x].\n\n[^x]: Ballerini et al. 2008. "Flocks." *Animal Behaviour*. <https://example.org/x>\n'
+    const entry = (await page(markdown)).querySelector('.source-entry')
+    expect([entry?.querySelector('.source-names'), entry?.querySelector('a')?.classList.length]).toEqual([null, 0])
   })
 })
 
 describe('the returns', () => {
   it('closes each entry on one return per citation, lettered where the page cites it more than once', () => {
-    const backs = (id: string): unknown[][] => [...rendered.querySelectorAll(`#${id} .source-backs a.back`)]
-      .map(each => [each.getAttribute('href'), each.getAttribute('aria-label'), spoken(each)])
+    const backs = (id: string): unknown[][] =>
+      [...rendered.querySelectorAll(`#${id} .source-backs a.back`)].map(each => [
+        each.getAttribute('href'),
+        each.getAttribute('aria-label'),
+        spoken(each)
+      ])
     expect(rendered.querySelectorAll('.source-entry a.back')).toHaveLength(0)
     expect(backs('source-ballerini2008b')).toEqual([
       ['#cite-ballerini2008b-1', 'Back to citation 1 of source 1', 'a'],
       ['#cite-ballerini2008b-2', 'Back to citation 2 of source 1', 'b']
     ])
-    expect(backs('source-clausen2003'))
-      .toEqual([['#cite-clausen2003-1', 'Back to citation 1 of source 2', 'back']])
+    expect(backs('source-clausen2003')).toEqual([['#cite-clausen2003-1', 'Back to citation 1 of source 2', 'back']])
   })
 
   it('letters a source cited past twenty-six times on, as a column of a sheet is lettered', async () => {
     const markdown = `${Array.from({ length: 28 }, () => 'Cited[^x].').join(' ')}\n\n[^x]: Noted.\n`
-    const letters  = [...(await page(markdown)).querySelectorAll('a.back')].map(each => each.textContent)
+    const letters = [...(await page(markdown)).querySelectorAll('a.back')].map(each => each.textContent)
     expect(letters.slice(24)).toEqual(['y', 'z', 'aa', 'ab'])
   })
 })

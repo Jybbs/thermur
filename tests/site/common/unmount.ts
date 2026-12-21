@@ -1,5 +1,5 @@
 import { disableAutoUnmount, enableAutoUnmount } from '@vue/test-utils'
-import { afterAll, afterEach }                 from 'vitest'
+import { afterAll, afterEach } from 'vitest'
 
 disableAutoUnmount()
 enableAutoUnmount(afterEach)

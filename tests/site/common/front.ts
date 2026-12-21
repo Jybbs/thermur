@@ -1,11 +1,11 @@
 import { vi } from 'vitest'
 
-import { Marks }                      from '../../../docs/.vitepress/lib/canvas/marks.ts'
-import type { Geometry }              from '../../../docs/.vitepress/lib/canvas/part.ts'
-import { Tones }                      from '../../../docs/.vitepress/lib/canvas/tones.ts'
-import { FIRE }                       from '../../../docs/.vitepress/lib/front/drawing.ts'
-import { type Heat, repel }           from '../../../docs/.vitepress/lib/front/heat.ts'
-import { Sky }                        from '../../../docs/.vitepress/lib/front/sky.ts'
+import { Marks } from '../../../docs/.vitepress/lib/canvas/marks.ts'
+import type { Geometry } from '../../../docs/.vitepress/lib/canvas/part.ts'
+import { Tones } from '../../../docs/.vitepress/lib/canvas/tones.ts'
+import { FIRE } from '../../../docs/.vitepress/lib/front/drawing.ts'
+import { type Heat, repel } from '../../../docs/.vitepress/lib/front/heat.ts'
+import { Sky } from '../../../docs/.vitepress/lib/front/sky.ts'
 import { type Browser, box, browser } from './browser.ts'
 
 /**
@@ -13,10 +13,10 @@ import { type Browser, box, browser } from './browser.ts'
  * it draws on.
  */
 interface Unfitted {
-  marks : Marks
-  sky   : Sky
-  stand : Browser
-  tones : Tones
+  marks: Marks
+  sky: Sky
+  stand: Browser
+  tones: Tones
 }
 
 /**
@@ -35,10 +35,10 @@ const GLYPHS = ['M0 0Z', 'M1 1Z', 'M2 2Z']
  * window, and the page's length, in pixels.
  */
 export const LAYOUT = {
-  column  : { bottom: 1500, left: 256, right: 944, top: 900 },
-  hero    : { height: 640, top: 0 },
-  page    : 2600,
-  tagline : { bottom: 300, left: 400, right: 800, top: 240 }
+  column: { bottom: 1500, left: 256, right: 944, top: 900 },
+  hero: { height: 640, top: 0 },
+  page: 2600,
+  tagline: { bottom: 300, left: 400, right: 800, top: 240 }
 } as const
 
 /**
@@ -55,7 +55,10 @@ function place(selector: string, rect: Partial<DOMRect>): void {
  */
 export function front(): HTMLElement {
   window.scrollTo(0, 0)
-  const host = box('front-sky', '<div class="VPHero"><p class="front-hero-tagline"></p></div><div class="VPHomeContent"></div>')
+  const host = box(
+    'front-sky',
+    '<div class="VPHero"><p class="front-hero-tagline"></p></div><div class="VPHomeContent"></div>'
+  )
   place('.VPHero', LAYOUT.hero)
   place('.VPHomeContent', LAYOUT.column)
   place('.front-hero-tagline', LAYOUT.tagline)
@@ -69,17 +72,17 @@ export function front(): HTMLElement {
  * column or tagline, with any of it replaced by `page`.
  */
 export const geometry = (page: Partial<Geometry> = {}): Geometry => ({
-  doc     : null,
-  dy      : 0,
-  h       : 800,
-  hero    : { bottom: 640, h: 640, top: 0 },
-  page    : 3000,
-  pointer : null,
-  scheme  : 'dark',
-  still   : false,
-  t       : 0,
-  tagline : null,
-  w       : 1200,
+  doc: null,
+  dy: 0,
+  h: 800,
+  hero: { bottom: 640, h: 640, top: 0 },
+  page: 3000,
+  pointer: null,
+  scheme: 'dark',
+  still: false,
+  t: 0,
+  tagline: null,
+  w: 1200,
   ...page
 })
 

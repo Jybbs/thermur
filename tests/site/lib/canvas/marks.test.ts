@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 
-import { Marks }   from '../../../../docs/.vitepress/lib/canvas/marks.ts'
-import { Tones }   from '../../../../docs/.vitepress/lib/canvas/tones.ts'
+import { Marks } from '../../../../docs/.vitepress/lib/canvas/marks.ts'
+import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
 import { browser } from '../../common/browser.ts'
 
 /**
@@ -10,11 +10,11 @@ import { browser } from '../../common/browser.ts'
  * middle of a window.
  */
 const fire = (scheme: 'dark' | 'light', strength = 1) => ({
-  fire   : strength,
-  half   : 26,
-  scheme : scheme,
-  x      : 600,
-  y      : 400
+  fire: strength,
+  half: 26,
+  scheme: scheme,
+  x: 600,
+  y: 400
 })
 
 describe('Marks', () => {

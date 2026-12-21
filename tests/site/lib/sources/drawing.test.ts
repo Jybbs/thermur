@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { body, crowds, fillOf, flock, spine, touches } from '../../../../docs/.vitepress/lib/sources/drawing.ts'
-import type { Bird, Scene }                            from '../../../../docs/.vitepress/lib/sources/drawing.ts'
+import type { Bird, Scene } from '../../../../docs/.vitepress/lib/sources/drawing.ts'
 
 /**
  * A bird of no source, at the foot of the flock.
@@ -12,13 +12,13 @@ const BIRD: Bird = { angle: 0, glyph: 0, length: 10, t: 0, x: 0, y: 0 }
  * under a heading whose text runs 100 px across, the second source current.
  */
 const SCENE: Scene = {
-  rail    : { x0: 0, x1: 72, y0: 112, y1: 660 },
-  row     : { x0: 0, x1: 640, y0: 0, y1: 72 },
-  title   : { x0: 0, x1: 100, y0: 30, y1: 60 },
-  width   : 640,
-  anchors : [0, 1, 2, 3, 4].map(place => ({
-    box     : { x0: 52, x1: 64, y0: 120 + place * 110, y1: 140 + place * 110 },
-    current : place === 1
+  rail: { x0: 0, x1: 72, y0: 112, y1: 660 },
+  row: { x0: 0, x1: 640, y0: 0, y1: 72 },
+  title: { x0: 0, x1: 100, y0: 30, y1: 60 },
+  width: 640,
+  anchors: [0, 1, 2, 3, 4].map(place => ({
+    box: { x0: 52, x1: 64, y0: 120 + place * 110, y1: 140 + place * 110 },
+    current: place === 1
   }))
 }
 /**
@@ -27,9 +27,8 @@ const SCENE: Scene = {
  */
 const CLOSE: Scene = {
   ...SCENE,
-  rail    : { ...SCENE.rail, y0: 80, y1: 628 },
-  anchors : SCENE.anchors.map(({ box, current }) =>
-    ({ box: { ...box, y0: box.y0 - 32, y1: box.y1 - 32 }, current }))
+  rail: { ...SCENE.rail, y0: 80, y1: 628 },
+  anchors: SCENE.anchors.map(({ box, current }) => ({ box: { ...box, y0: box.y0 - 32, y1: box.y1 - 32 }, current }))
 }
 /**
  * The flock laid out over `SCENE`, from the mark's 28 traced birds.
@@ -66,13 +65,18 @@ describe('flock', () => {
     expect(loose.some(bird => bird.x > SCENE.title.x1)).toBe(true)
   })
 
-  it.for([['well under its heading', SCENE], ['just under its heading', CLOSE]] as const)(
+  it.for([
+    ['well under its heading', SCENE],
+    ['just under its heading', CLOSE]
+  ] as const)(
     'keeps every bird in the column or the heading’s row, 4 px short of the entries, the list opening %s',
     ([, scene]) => {
-      const astray = flock(scene, 28).slice(scene.anchors.length).filter(bird => {
-        const { r, x, y } = body(bird)
-        return Math.max(Math.min(x + r - scene.rail.x1, y + r - scene.rail.y0 + 4), x + r - scene.width) > 0
-      })
+      const astray = flock(scene, 28)
+        .slice(scene.anchors.length)
+        .filter(bird => {
+          const { r, x, y } = body(bird)
+          return Math.max(Math.min(x + r - scene.rail.x1, y + r - scene.rail.y0 + 4), x + r - scene.width) > 0
+        })
       expect(astray).toEqual([])
     }
   )
@@ -80,8 +84,11 @@ describe('flock', () => {
   it('keeps every bird clear of the numbers, the heading’s text, and each other', () => {
     const boxes = [...SCENE.anchors.map(anchor => anchor.box), SCENE.title]
     expect(loose.filter(bird => boxes.some(box => touches(body(bird), box, 0)))).toEqual([])
-    expect(loose.filter((bird, place) =>
-      laid.toSpliced(place + SCENE.anchors.length, 1).some(other => crowds(bird, other, 0)))).toEqual([])
+    expect(
+      loose.filter((bird, place) =>
+        laid.toSpliced(place + SCENE.anchors.length, 1).some(other => crowds(bird, other, 0))
+      )
+    ).toEqual([])
   })
 })
 
@@ -90,12 +97,13 @@ describe('fillOf', () => {
     expect(fillOf({ ...BIRD, current: true })).toBe('var(--th-lead)')
   })
 
-  it.for([[0, '0.0'], [0.4, '50.0'], [0.9, '100.0']] as const)(
-    'lays Fire Lord over the ink at %s along the flock by %s%%',
-    ([t, share]) => {
-      expect(fillOf({ ...BIRD, t })).toBe(`color-mix(in srgb, var(--th-series-1) ${share}%, var(--th-ink))`)
-    }
-  )
+  it.for([
+    [0, '0.0'],
+    [0.4, '50.0'],
+    [0.9, '100.0']
+  ] as const)('lays Fire Lord over the ink at %s along the flock by %s%%', ([t, share]) => {
+    expect(fillOf({ ...BIRD, t })).toBe(`color-mix(in srgb, var(--th-series-1) ${share}%, var(--th-ink))`)
+  })
 })
 
 describe('spine', () => {

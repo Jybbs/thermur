@@ -1,7 +1,7 @@
 import type { PageData } from 'vitepress'
 
 import { FRONT_PAGE } from './head.ts'
-import { kitData }    from './kit/readers.ts'
+import { kitData } from './kit/readers.ts'
 
 /**
  * The page beneath the pages' folder that holds the roost view.
@@ -23,19 +23,20 @@ const ROOST_PAGE = 'roost.md'
  *   docs       : The folder holding the site.
  */
 export async function pageData(
-  page       : Pick<PageData, 'frontmatter' | 'relativePath'>,
-  repository : string,
-  docs       : string
+  page: Pick<PageData, 'frontmatter' | 'relativePath'>,
+  repository: string,
+  docs: string
 ): Promise<Partial<PageData> | undefined> {
-  if (page.relativePath === ROOST_PAGE) return { frontmatter: { ...page.frontmatter, layout: 'page', pageClass: 'roost-page' } }
+  if (page.relativePath === ROOST_PAGE)
+    return { frontmatter: { ...page.frontmatter, layout: 'page', pageClass: 'roost-page' } }
   if (page.relativePath !== FRONT_PAGE) return await kitData(page, docs)
   return {
-    titleTemplate : false,
-    frontmatter   : {
+    titleTemplate: false,
+    frontmatter: {
       ...page.frontmatter,
-      hero      : { actions: [{ link: repository, text: 'The Code on GitHub', theme: 'brand' }] },
-      layout    : 'home',
-      pageClass : 'front-page'
+      hero: { actions: [{ link: repository, text: 'The Code on GitHub', theme: 'brand' }] },
+      layout: 'home',
+      pageClass: 'front-page'
     }
   }
 }

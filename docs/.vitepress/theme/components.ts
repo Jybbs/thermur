@@ -1,12 +1,12 @@
-import CreditsSection   from './credits/section.ts'
+import CreditsSection from './credits/section.ts'
 import CreditsSnapshots from './credits/snapshots.ts'
-import CropKept         from './crop.ts'
+import CropKept from './crop.ts'
 import { IdentityFaces, IdentityHeat, IdentityMarks, IdentityPalette } from './identity/widgets.ts'
-import KitCatalog       from './kit/catalog.ts'
-import LookoutFlight    from './lookout.ts'
-import RoostView        from './roost.ts'
+import KitCatalog from './kit/catalog.ts'
+import LookoutFlight from './lookout.ts'
+import RoostView from './roost.ts'
 import { RulesNeighbors, RulesReach, RulesSpacing } from './rules/widgets.ts'
-import ThreatFront      from './threat.ts'
+import ThreatFront from './threat.ts'
 
 /**
  * The widgets a page's markers write, by the name each is registered under.

@@ -12,7 +12,7 @@ from pytest           import Config, MonkeyPatch, fixture, mark
 from subprocess       import CompletedProcess, run
 from tomllib          import loads as from_toml
 
-INSTALLED = ["bun install --frozen-lockfile", "bun prune"]
+INSTALLED = ["bun install --no-orphans --frozen-lockfile", "bun prune --no-orphans"]
 
 
 @fixture
@@ -140,15 +140,20 @@ def test_the_install_installs_from_the_lockfile_and_prunes(bun: StandIn, site: P
     )
 
 
-@mark.parametrize("name", ["bun.lock", "package.json"])
+@mark.parametrize(
+    "name",
+    [
+        "bun.lock", "bunfig.toml", "kit/package.json",
+        "package.json", "../.mise/mise.lock"
+    ]
+)
 def test_the_install_reruns_once_the_manifest_or_lockfile_changes(
     bun  : StandIn,
     name : str,
     site : Path
 ):
     """
-    Asserts that an install after `package.json` or `bun.lock` changes runs
-    Bun again.
+    Asserts that a changed workspace, configuration or lock reruns Bun.
     """
     install(site)
     (site / name).write_text('{"changed": true}\n', encoding="utf-8")

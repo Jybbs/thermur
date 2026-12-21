@@ -2,12 +2,12 @@
 import { type VueWrapper, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
-import RoostView                           from '../../../docs/.vitepress/theme/roost.ts'
+import RoostView from '../../../docs/.vitepress/theme/roost.ts'
 import { type Browser, RELEASED, browser } from '../common/browser.ts'
 
-function mounted(reduced = false): { stand: Browser, view: VueWrapper } {
+function mounted(reduced = false): { stand: Browser; view: VueWrapper } {
   const stand = browser(reduced)
-  const view  = mount(RoostView, { attachTo: document.body })
+  const view = mount(RoostView, { attachTo: document.body })
   stand.see(true)
   return { stand, view }
 }
@@ -59,21 +59,31 @@ describe('RoostView layout and telemetry', () => {
 describe('RoostView interactions and teardown', () => {
   it('drags to orbit on pointer capture and ignores clicks on camera buttons or uncaptured moves', () => {
     const { view } = mounted(true)
-    const card     = view.get('.roost-stage-card').element as HTMLElement
+    const card = view.get('.roost-stage-card').element as HTMLElement
     const captured = new Set<number>()
-    card.setPointerCapture = vi.fn<(id: number) => void>(id => { captured.add(id) })
+    card.setPointerCapture = vi.fn<(id: number) => void>(id => {
+      captured.add(id)
+    })
     card.hasPointerCapture = vi.fn<(id: number) => boolean>(id => captured.has(id))
 
     const camButton = view.findAll('[role=radio]')[1]!.element as HTMLElement
-    camButton.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true }), { clientX: 10, clientY: 10, pointerId: 1 }))
+    camButton.dispatchEvent(
+      Object.assign(new Event('pointerdown', { bubbles: true }), { clientX: 10, clientY: 10, pointerId: 1 })
+    )
     expect(card.setPointerCapture).not.toHaveBeenCalled()
 
-    card.dispatchEvent(Object.assign(new Event('pointermove', { bubbles: true }), { clientX: 20, clientY: 20, pointerId: 1 }))
+    card.dispatchEvent(
+      Object.assign(new Event('pointermove', { bubbles: true }), { clientX: 20, clientY: 20, pointerId: 1 })
+    )
     expect(card.hasPointerCapture).toHaveBeenCalledWith(1)
 
-    card.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true }), { clientX: 100, clientY: 100, pointerId: 2 }))
+    card.dispatchEvent(
+      Object.assign(new Event('pointerdown', { bubbles: true }), { clientX: 100, clientY: 100, pointerId: 2 })
+    )
     expect(card.setPointerCapture).toHaveBeenCalledWith(2)
-    card.dispatchEvent(Object.assign(new Event('pointermove', { bubbles: true }), { clientX: 140, clientY: 120, pointerId: 2 }))
+    card.dispatchEvent(
+      Object.assign(new Event('pointermove', { bubbles: true }), { clientX: 140, clientY: 120, pointerId: 2 })
+    )
     expect(card.hasPointerCapture).toHaveBeenCalledWith(2)
   })
 

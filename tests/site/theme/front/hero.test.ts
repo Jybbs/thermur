@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import { mount }                    from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { afterAll, expect, it, vi } from 'vitest'
-import { defineComponent, h }       from 'vue'
+import { defineComponent, h } from 'vue'
 
 import { MIXES } from '../../../../docs/.vitepress/lib/identity.ts'
-import source    from '../../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
-import sheet     from '../../../../docs/.vitepress/theme/styles/front/hero.css?raw'
+import source from '../../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
+import sheet from '../../../../docs/.vitepress/theme/styles/front/hero.css?raw'
 
 import { declared } from '../../common/sheets.ts'
 
@@ -13,8 +13,10 @@ vi.resetModules()
 vi.doMock('vitepress/theme-without-fonts', () => ({
   VPImage: defineComponent({
     props: { image: { required: true, type: Object } },
-    setup: ({ image }) => () =>
-      h('img', { 'alt': image.alt, 'data-dark': image.dark, 'data-light': image.light })
+    setup:
+      ({ image }) =>
+      () =>
+        h('img', { alt: image.alt, 'data-dark': image.dark, 'data-light': image.light })
   })
 }))
 
@@ -26,12 +28,12 @@ afterAll(() => {
 })
 
 it('sets the wordmark in each scheme as the page’s heading over the tagline', () => {
-  const hero  = mount(FrontHero)
+  const hero = mount(FrontHero)
   const image = hero.find('h1 img')
   expect(image.attributes()).toMatchObject({
-    'alt'        : 'Thermur',
-    'data-dark'  : `/${source.marks.wordmark.dark}`,
-    'data-light' : `/${source.marks.wordmark.light}`
+    alt: 'Thermur',
+    'data-dark': `/${source.marks.wordmark.dark}`,
+    'data-light': `/${source.marks.wordmark.light}`
   })
   expect(hero.find('p').text()).toBe(source.tagline.text)
 })

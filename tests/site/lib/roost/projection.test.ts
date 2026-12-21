@@ -1,22 +1,22 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 
-import { Marks }                            from '../../../../docs/.vitepress/lib/canvas/marks.ts'
-import { Tones }                            from '../../../../docs/.vitepress/lib/canvas/tones.ts'
-import type { CameraMode }                  from '../../../../docs/.vitepress/lib/roost/camera.ts'
+import { Marks } from '../../../../docs/.vitepress/lib/canvas/marks.ts'
+import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
+import type { CameraMode } from '../../../../docs/.vitepress/lib/roost/camera.ts'
 import { Roost3DPart, type Roost3DReading } from '../../../../docs/.vitepress/lib/roost/projection.ts'
-import { browser }                          from '../../common/browser.ts'
-import { geometry }                         from '../../common/front.ts'
+import { browser } from '../../common/browser.ts'
+import { geometry } from '../../common/front.ts'
 
 function part(): {
-  part     : Roost3DPart
-  readings : Roost3DReading[]
-  stand    : ReturnType<typeof browser>
+  part: Roost3DPart
+  readings: Roost3DReading[]
+  stand: ReturnType<typeof browser>
 } {
-  const stand    = browser()
-  const tones    = new Tones()
-  const marks    = new Marks(['M0 0Z', 'M1 1Z', 'M2 2Z'], tones)
-  const readings : Roost3DReading[] = []
+  const stand = browser()
+  const tones = new Tones()
+  const marks = new Marks(['M0 0Z', 'M1 1Z', 'M2 2Z'], tones)
+  const readings: Roost3DReading[] = []
   return {
     part: new Roost3DPart(reading => readings.push(reading), marks, tones),
     readings,
@@ -53,7 +53,7 @@ describe('Roost3DPart camera presets', () => {
     scene.setMode('horizon')
     scene.paint(stand.pen, g, 1)
     const baseFacing = scene.facing
-    const basePitch  = scene.pitch
+    const basePitch = scene.pitch
 
     scene.drag(0.35, 5)
     scene.paint(stand.pen, g, 1)

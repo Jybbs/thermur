@@ -1,4 +1,4 @@
-import type { Pair }   from '../common.ts'
+import type { Pair } from '../common.ts'
 import type { Scheme } from '../identity.ts'
 
 /**
@@ -6,10 +6,10 @@ import type { Scheme } from '../identity.ts'
  * page, as the reading column and the tagline are.
  */
 interface Column {
-  bottom : number
-  left   : number
-  right  : number
-  top    : number
+  bottom: number
+  left: number
+  right: number
+  top: number
 }
 
 /**
@@ -21,17 +21,17 @@ interface Column {
  * for the frame it is handed in.
  */
 export interface Geometry {
-  doc     : Column | null
-  dy      : number
-  h       : number
-  hero    : { bottom: number, h: number, top: number }
-  page    : number
-  pointer : Pair | null
-  scheme  : Scheme
-  still   : boolean
-  t       : number
-  tagline : Column | null
-  w       : number
+  doc: Column | null
+  dy: number
+  h: number
+  hero: { bottom: number; h: number; top: number }
+  page: number
+  pointer: Pair | null
+  scheme: Scheme
+  still: boolean
+  t: number
+  tagline: Column | null
+  w: number
 }
 
 /**
@@ -40,7 +40,7 @@ export interface Geometry {
  * reading the pointer over the canvas in its own.
  */
 export interface Mount {
-  pinned : boolean
+  pinned: boolean
 }
 
 /**
@@ -50,10 +50,10 @@ export interface Mount {
  * each click on the stage's canvas.
  */
 export interface Part {
-  paint  : (ctx: CanvasRenderingContext2D, g: Geometry, dpr: number) => void
-  fit?   : (g: Geometry) => void
-  press? : (g: Geometry) => void
-  step?  : (dt: number, g: Geometry) => void
+  paint: (ctx: CanvasRenderingContext2D, g: Geometry, dpr: number) => void
+  fit?: (g: Geometry) => void
+  press?: (g: Geometry) => void
+  step?: (dt: number, g: Geometry) => void
 }
 
 /**

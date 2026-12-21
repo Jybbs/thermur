@@ -1,10 +1,10 @@
-import path              from 'node:path'
+import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { expect } from 'vitest'
 
 import * as paths from '../../../docs/.vitepress/lib/paths.ts'
-import { test }   from '../common/repository.ts'
+import { test } from '../common/repository.ts'
 
 test('every folder joins onto the root of the repository holding the module', ({ repository }) => {
   const { metaUrl, root } = repository
