@@ -27,14 +27,21 @@ function staged(part: string, reduced = false): { stand: ReturnType<typeof brows
  */
 const burned = (widget: VueWrapper): number => Number(widget.get('.kit-catalog-front rect').attributes('width'))
 
+/**
+ * Sets the fuel, the wind, and the seconds of the controls scene in one go.
+ */
+function dial(widget: VueWrapper, fuel: number, wind: string, seconds: number): void {
+  widget.getComponent(Select).vm.$emit('change', fuel)
+  widget.getComponent(Radios).vm.$emit('change', wind)
+  widget.getComponent(Slider).vm.$emit('change', seconds)
+}
+
 describe('the controls scene', () => {
   it('moves one front as the fuel, the wind, and the seconds change', async () => {
     const { widget } = staged('controls')
     const scale = 568 / GROUND
     expect(burned(widget)).toBeCloseTo(reachOf(0, 1, 45) * scale)
-    widget.getComponent(Select).vm.$emit('change', 2)
-    widget.getComponent(Radios).vm.$emit('change', 'gale')
-    widget.getComponent(Slider).vm.$emit('change', 30)
+    dial(widget, 2, 'gale', 30)
     await widget.vm.$nextTick()
     expect(burned(widget)).toBeCloseTo(FUELS[2].rate * 2 * 30 * scale)
     widget.getComponent(Slider).vm.$emit('commit', 60)
