@@ -16,6 +16,7 @@ from decimal         import Decimal
 from equinox         import Module
 from functools       import cached_property, wraps
 from hamilton        import registry
+from hamilton.caching.adapter import HamiltonCacheAdapter
 from hamilton.caching.fingerprinting import (
     UNHASHABLE,
     hash_bytes,
@@ -25,24 +26,84 @@ from hamilton.caching.fingerprinting import (
     hash_set,
     hash_value
 )
+from hamilton.caching.stores.base   import ResultRetrievalError, StoredResult
+from hamilton.caching.stores.file   import FileResultStore
 from hamilton.caching.stores.sqlite import SQLiteMetadataStore
 from hamilton.driver                import Builder, Driver
 from hamilton.io.data_adapters      import DataLoader, DataSaver
 from hamilton.io.materialization    import to
-from hamilton.plugins.h_experiments import ExperimentTracker
+from hamilton.node import Node
+from hamilton.plugins.h_experiments      import ExperimentTracker
+from hamilton.plugins.h_experiments.hook import NodeMaterializer
 from importlib import import_module
 from jax       import Array
 from numpy     import asarray, generic, ndarray
-from os        import chdir
-from pathlib   import PurePath
+from pathlib   import Path, PurePath
 from pydantic  import AnyUrl, BaseModel, Field
-from sqlite3   import Connection
+from sqlite3   import Connection, OperationalError
 from uuid      import UUID
 from xarray    import DataArray, DataTree, Dataset, open_dataset, open_datatree
 
+from thermur.pipeline.files    import staged
 from thermur.pipeline.schemas  import Run, Subpackage
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
+
+
+class Cache(HamiltonCacheAdapter):
+    """
+    Defers Hamilton's metadata writes until its post-node hook has saved the
+    result, including the file behind a NetCDF loader.
+    """
+
+    def __init__(self, path: Path):
+        super().__init__(
+            default_saver_behavior = "disable",
+            metadata_store         = SQLiteMetadataStore(
+                path,
+                connection_kwargs = {"factory": CacheConnection}
+            ),
+            result_store = Results(path),
+            path         = path
+        )
+        self.pending: dict[tuple[str, str, str | None], tuple[str, str]] = {}
+
+    def _set_stored_metadata(
+        self,
+        *,
+        cache_key    : str,
+        data_version : str,
+        node_name    : str,
+        run_id       : str,
+        task_id      : str | None = None
+    ):
+        """
+        Keeps only newly computed nodes pending. A hit needs no new row.
+        """
+        self.pending[run_id, node_name, task_id] = cache_key, data_version
+
+    def post_node_execute(
+        self,
+        *,
+        node_    : Node,
+        run_id   : str,
+        success  : bool       = True,
+        task_id  : str | None = None,
+        **kwargs : object
+    ):
+        """
+        Drops pending metadata on failure, including a failed result write.
+        """
+        pending = self.pending.pop((run_id, node_.name, task_id), None)
+        super().post_node_execute(
+            node_   = node_,
+            run_id  = run_id,
+            success = success,
+            task_id = task_id,
+            **kwargs
+        )
+        if success and pending is not None:
+            super()._set_stored_metadata(run_id, node_.name, *pending, task_id=task_id)
 
 
 class CacheConnection(Connection):
@@ -79,6 +140,93 @@ class CacheConnection(Connection):
         """
         super().__init__(*args, **kwargs | {"check_same_thread": False})
         self.opened = True
+        self.execute("PRAGMA busy_timeout = 30000")
+        mode, = self.execute("PRAGMA journal_mode = WAL").fetchone()
+        if mode != "wal":
+            self.close()
+            raise OperationalError(f"Hamilton requires WAL, SQLite selected {mode}")
+
+
+class Recorder(ExperimentTracker):
+    """
+    The experiment tracker Hamilton ships, recording a `Run` for each
+    execution of the graph in place of the configuration it records, in the
+    `thermur` experiment.
+
+    Each run has a folder of its own. Its savers resolve paths against that
+    folder without changing the process working directory.
+    """
+
+    def __init__(self, checkout: Checkout, settings: Settings):
+        """
+        Keeps the `checkout` whose `data/runs/` holds each record and the
+        `settings` each execution of the graph records, with no run open.
+        """
+        self.checkout = checkout
+        self.opened   = False
+        self.settings = settings
+
+    def run_after_graph_execution(self, **kwargs: object):
+        """
+        Writes the record of the run `run_before_graph_execution` opened,
+        and nothing for an execution that failed before its run opened.
+
+        Hamilton calls this after every execution, a failed one included,
+        where the tracker alone raises `AttributeError` before its first
+        run and afterward writes the previous run's record again under that
+        run's identifier.
+        """
+        if self.opened:
+            self.opened = False
+            super().run_after_graph_execution(**kwargs)
+
+    def run_after_node_execution(
+        self,
+        *,
+        node_kwargs : dict,
+        node_tags   : dict,
+        result      : dict | None,
+        success     : bool,
+        **kwargs    : object
+    ):
+        """
+        Records only successful saves, using the writer's absolute path.
+        """
+        if success and node_tags.get("hamilton.data_saver"):
+            self.materializers.append(
+                NodeMaterializer(
+                    source_nodes = list(node_kwargs),
+                    data_saver   = node_tags["hamilton.data_saver.classname"],
+                    path         = result["path"],
+                    sink         = node_tags["hamilton.data_saver.sink"]
+                )
+            )
+
+    def run_before_graph_execution(self, **kwargs: object):
+        """
+        Opens a run of its own under the clone's `data/runs/` for each
+        execution of the graph, since the tracker fixes its identifier and
+        its folder when built, and stores the `Run` read from the clone at
+        that moment as the configuration the tracker writes before recording
+        the execution's inputs.
+
+        The `Run` holds the settings in full, so the inputs leave out
+        `settings`, which the tracker would write as the text `str` gives.
+        """
+        super().__init__(
+            base_directory  = str(self.checkout.root / "data" / "runs"),
+            experiment_name = "thermur"
+        )
+        self.run    = Run.from_checkout(self.checkout, self.settings)
+        self.config = self.run.model_dump(mode="json")
+        super().run_before_graph_execution(**kwargs)
+        self.inputs = [entry for entry in self.inputs if entry.name != "settings"]
+        self.opened = True
+
+    def run_before_node_execution(self, **kwargs: object):
+        """
+        Leaves the working directory untouched. The writer knows its run.
+        """
 
 
 @dataclass(frozen=True)
@@ -90,8 +238,7 @@ class NetcdfFile:
 
     path: str
     """
-    The file, relative to the working directory, which the experiment
-    tracker moves into a run's folder around each saver.
+    The file, relative to the run's directory for a recorded save.
     """
 
     def __init_subclass__(cls, **kwargs: object):
@@ -120,75 +267,35 @@ class NetcdfFile:
         return "netcdf"
 
 
-class Recorder(ExperimentTracker):
+class Results(FileResultStore):
     """
-    The experiment tracker Hamilton ships, recording a `Run` for each
-    execution of the graph in place of the configuration it records, in the
-    `thermur` experiment.
-
-    The tracker names each run by a random identifier, gives it a folder of
-    its own under the experiment's folder, and moves into that folder around
-    each saver, so a saver writing a bare file name writes into it.
+    Publishes complete Hamilton results and rejects entries that cannot be
+    loaded or no longer match their content fingerprint.
     """
 
-    def __init__(self, checkout: Checkout, settings: Settings):
+    @staticmethod
+    def _write_result(file_path: Path, stored_result: StoredResult):
         """
-        Keeps the `checkout` whose `data/runs/` holds each record and the
-        `settings` each execution of the graph records, with no run open.
+        Saves any backing NetCDF file before publishing the loader.
         """
-        self.checkout = checkout
-        self.opened   = False
-        self.settings = settings
+        with staged(file_path) as path:
+            path.write_bytes(stored_result.save())
 
-    def run_after_graph_execution(self, **kwargs: object):
+    def get(self, data_version: str) -> object:
         """
-        Writes the record of the run `run_before_graph_execution` opened,
-        and nothing for an execution that failed before its run opened.
-
-        Hamilton calls this after every execution, a failed one included,
-        where the tracker alone raises `AttributeError` before its first
-        run and afterward writes the previous run's record again under that
-        run's identifier.
+        Signals a miss through Hamilton's retrieval error so the node runs
+        again and replaces the broken entry.
         """
-        if self.opened:
-            self.opened = False
-            super().run_after_graph_execution(**kwargs)
-
-    def run_after_node_execution(self, *, success: bool, **kwargs: object):
-        """
-        Records each saver's file as the tracker does, and after a failed
-        node moves back into the folder the run started in and records
-        nothing.
-
-        The tracker reads `path` out of a failed saver's result, which is
-        `None`, so it raises `TypeError` in place of the saver's own error
-        and never moves back out of the run's folder.
-        """
-        if success:
-            super().run_after_node_execution(success=success, **kwargs)
-        else:
-            chdir(self.init_directory)
-
-    def run_before_graph_execution(self, **kwargs: object):
-        """
-        Opens a run of its own under the clone's `data/runs/` for each
-        execution of the graph, since the tracker fixes its identifier and
-        its folder when built, and stores the `Run` read from the clone at
-        that moment as the configuration the tracker writes before recording
-        the execution's inputs.
-
-        The `Run` holds the settings in full, so the inputs leave out
-        `settings`, which the tracker would write as the text `str` gives.
-        """
-        super().__init__(
-            base_directory  = str(self.checkout.root / "data" / "runs"),
-            experiment_name = "thermur"
-        )
-        self.run    = Run.from_checkout(self.checkout, self.settings)
-        self.config = self.run.model_dump(mode="json")
-        super().run_before_graph_execution(**kwargs)
-        self.inputs = [entry for entry in self.inputs if entry.name != "settings"]
-        self.opened = True
+        value = None
+        try:
+            value = super().get(data_version)
+            if hash_value(value) != data_version:
+                raise ValueError("Cached result differs from its fingerprint")
+            return value
+        except Exception as error:
+            if isinstance(value, (Dataset, DataTree)):
+                value.close()
+            raise ResultRetrievalError(data_version) from error
 
 
 class Graph(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -249,20 +356,13 @@ class Graph(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         The cache runs every saver on every run and stores nothing of it, so
         a recorded run writes each table it saves into its own folder.
         """
-        path = self.checkout.root / ".cache" / "hamilton"
         return (
-            Builder()
-            .with_modules(*map(import_module, self.modules))
-            .with_cache(
-                default_saver_behavior = "disable",
-                metadata_store         = SQLiteMetadataStore(
-                    path,
-                    connection_kwargs = {"factory": CacheConnection}
-                ),
-                path = path
-            )
-            .with_adapters(*[self.recorder] if self.recorded else [])
-            .build()
+            Builder().with_modules(*map(import_module, self.modules))
+                     .with_adapters(
+                         Cache(self.checkout.root / ".cache" / "hamilton"),
+                         *[self.recorder] if self.recorded else []
+                     )
+                     .build()
         )
 
     @cached_property
@@ -309,7 +409,12 @@ class Graph(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             }
         }
         savers = [
-            to.netcdf(dependencies=[step], id=f"{step}_saved", path=f"{step}.nc")
+            to.netcdf(
+                dependencies = [step],
+                id           = f"{step}_saved",
+                path         = f"{step}.nc",
+                recorder     = self.recorder
+            )
             for step in steps
             if self.recorded and step in self.tables
         ]
@@ -371,10 +476,16 @@ class NetcdfTreeReader(NetcdfFile, DataLoader):
         return open_datatree(self.path, **self.options), {"path": self.path}
 
 
+@dataclass(frozen=True)
 class NetcdfWriter(NetcdfFile, DataSaver):
     """
     The saver writing a `Dataset` or a `DataTree` into the file at `path`
     through netCDF4.
+    """
+
+    recorder: Recorder | None = None
+    """
+    The run owning this save, absent for cache entries and standalone saves.
     """
 
     @classmethod
@@ -393,8 +504,14 @@ class NetcdfWriter(NetcdfFile, DataSaver):
             `get_file_metadata` result Hamilton's own savers return, which
             calls the deprecated `datetime.utcnow`.
         """
-        data.to_netcdf(self.path, **self.options)
-        return {"path": self.path}
+        path = (
+            Path(self.path)
+            if self.recorder is None
+            else self.recorder.run_directory / self.path
+        )
+        with staged(path) as temporary:
+            data.to_netcdf(temporary, **self.options)
+        return {"path": str(path)}
 
 
 def fingerprint(digest: str, value: object) -> str:

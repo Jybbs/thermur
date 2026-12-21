@@ -21,18 +21,20 @@ over HTTP, served here from the loopback address by `Served`:
 from collections.abc import Iterable, Iterator
 from common.served   import Served
 from contextlib      import closing, suppress
+from email.message   import Message
 from http.client     import HTTPException, RemoteDisconnected
 from io              import BytesIO
 from math            import prod
 from numpy           import arange, full, int16
 from pathlib         import Path
-from pytest          import CaptureFixture, FixtureRequest, fixture, mark, param, raises
+from pytest          import CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param, raises
 from socket          import SOL_SOCKET, SO_LINGER
 from struct          import pack
 from time            import sleep
 from xarray          import Dataset, open_dataset
 from xarray.testing  import assert_identical
 
+from thermur.environment         import ranged
 from thermur.environment.ranged  import Header, RangedBackend, Remote
 from thermur.environment.schemas import Grid, ParametricThreat
 
@@ -142,6 +144,19 @@ def written(request: FixtureRequest, tmp_path: Path) -> Path:
         unlimited_dims = ["Time"]
     )
     return path
+
+
+def test_a_coalesced_part_must_cover_the_end_of_every_piece(
+    remote : Remote,
+    served : Served
+):
+    """
+    A merged answer ending in the middle of the second requested range must
+    fail even where it includes the first byte of every range.
+    """
+    served.faults[:] = ["merged"]
+    with raises(ValueError, match="range from byte 4"):
+        remote.fetch([(0, 4), (4, 8), (6, 2)])
 
 
 def test_a_connection_the_client_resets_ends_with_nothing_printed(
@@ -352,6 +367,18 @@ def test_a_part_holding_several_ranges_is_read_for_each(
     assert remote.fetch([(0, 4), (8, 4)]) == data[:4] + data[8:12]
 
 
+def test_a_range_cannot_change_the_pinned_revision(remote: Remote, served: Served):
+    """
+    Checks that every GET conditions its range on the strong tag and rejects
+    a server answering with a new revision of the same size.
+    """
+    remote.fetch([(0, 4)])
+    served.etag = '"changed"'
+    with raises(ValueError, match="ETag"):
+        remote.fetch([(4, 4)])
+    assert served.validators == [remote.etag] * 2
+
+
 def test_a_range_is_recorded_before_its_answer_is_read(remote: Remote, served: Served):
     """
     Asserts that `Served.requests` and `Served.sent` hold a range once the
@@ -393,6 +420,44 @@ def test_a_stalled_read_is_requested_again_over_a_new_connection(threat: Path):
             assert remote.fetch([(0, 4)]) == b"CDF\x02"
 
 
+def test_a_truncated_array_is_refused_before_decoding(threat: Path):
+    """
+    Checks a short read even where it ends at a whole value.
+    """
+    with threat.open("rb") as file:
+        layout = Header.from_file(file).variables["T"]
+    with raises(ValueError, match="array bytes"):
+        layout.values((0, 0, 0, slice(2)), read=lambda ranges: bytes(4))
+
+
+@mark.parametrize("fault", ["short", "shifted", "wrong-total"])
+def test_incomplete_or_misplaced_ranges_are_refused(
+    remote : Remote,
+    served : Served,
+    fault  : str
+):
+    """
+    Checks a valid HTTP transfer whose body, endpoints or total cannot
+    describe the requested bytes.
+    """
+    served.faults[:] = [fault]
+    with raises(ValueError, match="Content-Range|no part"):
+        remote.fetch([(0, 4)])
+
+
+@mark.parametrize("span", ["bytes 0-2/20", "bytes 4-3/20", "bytes 0-3/3", "bad", None])
+def test_each_part_must_describe_its_payload(span: str | None):
+    """
+    Rejects a missing, malformed or inconsistent span even on an unused
+    part.
+    """
+    headers = Message()
+    if span is not None:
+        headers["Content-Range"] = span
+    with raises(ValueError, match="Content-Range"):
+        Remote(size=20, url="https://example.org").part(b"data", headers)
+
+
 def test_an_address_is_read_where_its_redirect_leads(threat: Path):
     """
     Asserts that the address a file is opened at is followed through its
@@ -400,6 +465,79 @@ def test_an_address_is_read_where_its_redirect_leads(threat: Path):
     """
     with Served(path=threat).serving() as address:
         assert Remote.from_url(address).url == address.replace("/moved/", "/files/")
+
+
+@mark.parametrize("tag", ['W/"weak"', "", "unquoted"])
+def test_only_a_strong_tag_can_pin_ranges(served: Served, tag: str):
+    """
+    Stops before reading any bytes on a weak or invalid validator.
+    """
+    served.etag = tag
+    with served.serving() as address, raises(ValueError, match="strong ETag"):
+        Remote.from_url(address)
+    assert served.sent == []
+
+
+def test_closing_twice_never_starts_a_pool(monkeypatch: MonkeyPatch):
+    """
+    Checks the early cleanup path before a variable has started any workers.
+    """
+    monkeypatch.setattr(ranged, "ThreadPoolExecutor", None)
+    remote = Remote(url="https://example.org")
+    remote.close()
+    remote.close()
+
+
+def test_failed_decoding_closes_the_remote(monkeypatch: MonkeyPatch, remote: Remote):
+    """
+    Checks a failure after the header has already been read.
+    """
+    def failed(*args: object, **kwargs: object):
+        """
+        Fails as a bad attribute would.
+        """
+        raise ValueError("decoding")
+
+    monkeypatch.setattr(Remote, "from_url", lambda address: remote)
+    monkeypatch.setattr(ranged, "decode_cf", failed)
+    with raises(ValueError, match="decoding"):
+        RangedBackend().open_dataset(remote.url)
+    assert remote.idle.empty()
+    with raises(ValueError, match="closed"):
+        remote.read([(0, 4)])
+
+
+def test_only_transient_responses_retry_with_backoff(
+    monkeypatch : MonkeyPatch,
+    remote      : Remote,
+    served      : Served
+):
+    """
+    Checks increasing waits for two retryable failures and no wait or repeat
+    for a missing object.
+    """
+    waits = []
+    monkeypatch.setattr(ranged, "sleep", waits.append)
+    served.faults[:] = ["throttled", "unavailable", "missing"]
+    with raises(HTTPException, match="404"):
+        remote.fetch([(0, 4)])
+    assert 0 < waits[0] < waits[1]
+    assert len(waits) == 2
+    served.faults[:] = ["missing", "whole"]
+    with raises(HTTPException, match="404"):
+        remote.fetch([(0, 4)])
+    assert served.faults == ["whole"]
+    assert len(waits) == 2
+
+
+def test_redirects_stop_at_the_limit(served: Served):
+    """
+    Checks the initial HEAD and five redirects on a loop.
+    """
+    served.loop = True
+    with served.serving() as address, raises(HTTPException, match="redirects"):
+        Remote.from_url(address)
+    assert served.opened == 6
 
 
 @mark.parametrize(

@@ -415,7 +415,7 @@ class Radio(Module):
         heard_m = linalg.norm(
             where(
                 fresh[..., newaxis],
-                broadcast.positions[ids],
+                broadcast.positions[where(ids < drones, ids, rows)],
                 inbox.positions[rows, slot]
             ) - flock.positions[:, newaxis],
             axis = -1
@@ -743,16 +743,16 @@ class Observation(Module):
             count     = count,
             distances = where(inbox.heard, linalg.norm(apart, axis=-1), inf)
         )
-        rows    = arange(drones)[:, newaxis]
-        found   = filled[..., newaxis]
-        senders = where(filled, indices, rows)
+        rows  = arange(drones)[:, newaxis]
+        found = filled[..., newaxis]
+        slots = where(filled, indices, 0)
 
         def told(held: Array, own: Array) -> Array:
             """
             Reads what each drone heard of each neighbor in `held`, or `own`
             where no heard sender fills the rank.
             """
-            return where(found, held[rows, senders], own[:, newaxis])
+            return where(found, held[rows, slots], own[:, newaxis])
 
         offsets       = told(inbox.positions, positions) - positions[:, newaxis]
         heard_offsets = where(inbox.heard[..., newaxis], apart, 0.0)

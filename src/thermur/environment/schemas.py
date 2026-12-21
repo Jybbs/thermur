@@ -18,11 +18,12 @@ from numpy              import arange, tanh, zeros
 from pathlib            import Path
 from pydantic           import BaseModel, Field, model_validator
 from shutil             import copyfileobj
-from tempfile           import NamedTemporaryFile
 from textwrap           import dedent
 from typing             import Annotated, Self
 from urllib.request     import Request, urlopen
 from xarray             import DataArray, Dataset
+
+from thermur.pipeline.files import staged
 
 # `BASE_K`, `DRY_AIR_J_KG_K`, `GRAVITY_M_S2`, `HEAT_CAPACITY_J_KG_K`, and
 # `REFERENCE_PA` hold the constants wrf-python's `wrf_constants` names `T_BASE`,
@@ -673,8 +674,7 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
                         behind.
         """
         target = root / self.path
-        target.parent.mkdir(exist_ok=True, parents=True)
-        with NamedTemporaryFile(dir=target.parent) as file:
+        with staged(target) as path, path.open("w+b") as file:
             with urlopen(self.request, timeout=self.timeout_s) as response:
                 copyfileobj(response, file)
 
@@ -684,8 +684,6 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
                     f"`{self.file}` hashes to `{digest}` rather than the "
                     f"pinned `{self.digest}`"
                 )
-
-            Path(file.name).replace(target)
 
         return target
 

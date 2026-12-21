@@ -29,22 +29,35 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
     The file served.
     """
 
+    etag: str = '"sample"'
+    """
+    The revision served for HEAD and GET.
+    """
+
     faults: list[
-        Literal["cut", "dropped", "merged", "stalled", "unavailable", "whole"]
+        Literal[
+            "cut", "dropped", "merged", "missing", "shifted", "short",
+            "stalled", "throttled", "unavailable", "whole", "wrong-total"
+        ]
     ] = []
     """
-    The answers the next requests take, one each in order, meaning a body
-    cut short, a multipart body leaving out the part of the first range, a
-    multipart body of one part running from the first range to the last, a
-    body whose first byte is followed by a pause of a second before the
-    connection closes, a status of 503, and the whole file with a status of
-    200.
+    Faults to serve in successive GET responses.
+    """
+
+    fragment: int = 0
+    """
+    The most bytes sent at once, zero for the whole body.
     """
 
     kept_alive: int = 100
     """
     The most requests one connection answers before the server closes it,
     100 by default, as Apache's `MaxKeepAliveRequests` sets it.
+    """
+
+    loop: bool = False
+    """
+    Whether the redirect sends the client to the same address.
     """
 
     opened: int = 0
@@ -62,6 +75,11 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
     """
     The offset and the length of each range sent whole, in the order sent,
     recorded before the body is written.
+    """
+
+    validators: list[str | None] = []
+    """
+    Each range request's precondition.
     """
 
     @property
@@ -122,8 +140,10 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 ]
                 fault          = served.faults.pop(0) if served.faults else None
                 self.answered += 1
-                if fault == "unavailable":
-                    self.send_error(503)
+                served.validators.append(self.headers.get("If-Match"))
+                statuses = {"missing": 404, "throttled": 429, "unavailable": 503}
+                if fault in statuses:
+                    self.send_error(statuses[fault])
                     return
 
                 (first, last), *rest = spans
@@ -147,13 +167,19 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                     )
                 )
 
+                if fault == "short":
+                    body = body[:-1]
+                if fault == "shifted":
+                    first += 1
+                    last  += 1
                 self.send_response(200 if fault == "whole" else 206)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Content-Type", kind)
+                self.send_header("ETag", served.etag)
                 if not rest:
                     self.send_header(
                         "Content-Range",
-                        f"bytes {first}-{last}/{len(data)}"
+                        f"bytes {first}-{last}/{len(data) + (fault == 'wrong-total')}"
                     )
                 if fault == "cut" or self.answered == served.kept_alive:
                     self.close_connection = True
@@ -173,7 +199,9 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 if fault is None:
                     served.requests.append(header)
                     served.sent.extend((start, end - start + 1) for start, end in spans)
-                self.wfile.write(body)
+                width = served.fragment or len(body)
+                for first in range(0, len(body), width):
+                    self.wfile.write(body[first:first + width])
 
             def do_HEAD(self):
                 """
@@ -183,6 +211,7 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                     return
 
                 self.send_response(200)
+                self.send_header("ETag", served.etag)
                 self.send_header("Content-Length", str(served.path.stat().st_size))
                 self.end_headers()
 
@@ -211,7 +240,13 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                     return False
 
                 self.send_response(302)
-                self.send_header("Location", self.path.replace("/moved/", "/files/"))
+                self.send_header(
+                    "Location",
+                    self.path if served.loop else self.path.replace(
+                        "/moved/",
+                        "/files/"
+                    )
+                )
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return True

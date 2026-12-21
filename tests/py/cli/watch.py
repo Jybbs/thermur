@@ -4,12 +4,14 @@ lays it out, the files and the flight its server answers with, the page it
 opens, and its exit where the clone holds no built site.
 """
 
-from json    import loads
-from numpy   import arange
-from pathlib import Path
-from pytest  import CaptureFixture, MonkeyPatch, fixture, mark, raises
-from socket  import socketpair
-from xarray  import Dataset
+from concurrent.futures import CancelledError, ThreadPoolExecutor
+from json               import loads
+from numpy              import arange
+from pathlib            import Path
+from pytest             import CaptureFixture, MonkeyPatch, fixture, mark, raises
+from socket             import socketpair
+from threading          import Event
+from xarray             import Dataset
 
 from thermur.cli               import app, watch
 from thermur.pipeline.graph    import Graph
@@ -101,6 +103,46 @@ def test_a_flight_is_flown_from_one_seed_and_laid_out_flat(graph: list[Graph]):
     ]
 
 
+def test_only_the_latest_waiting_flight_runs(monkeypatch: MonkeyPatch):
+    """
+    Holds the running flight while two sizes arrive, checking that only the
+    last can start and an obsolete size never runs the graph.
+    """
+    flights = watch.Flights()
+    graph   = Graph()
+    started = Event()
+    release = Event()
+    calls   = []
+
+    def held(drones: int, graph: Graph) -> bytes:
+        """
+        Keeps the first flight running until a later request supersedes
+        its successor.
+        """
+        calls.append(drones)
+        started.set()
+        assert release.wait(10)
+        return b"done"
+
+    monkeypatch.setattr(watch, "flown", held)
+    with ThreadPoolExecutor(3) as pool:
+        first = pool.submit(flights.run, 20, graph)
+        try:
+            assert started.wait(5)
+            second = pool.submit(flights.run, 30, graph)
+            with flights.changed:
+                assert flights.changed.wait_for(lambda: flights.latest == 2, timeout=5)
+            last = pool.submit(flights.run, 3000, graph)
+            with raises(CancelledError):
+                second.result(timeout=5)
+            assert not first.done()
+            assert calls == [20]
+        finally:
+            release.set()
+        assert first.result() == last.result() == b"done"
+    assert calls == [20, 3000]
+
+
 def test_the_server_answers_the_flight_a_file_and_a_clean_address(
     graph    : list[Graph],
     tmp_path : Path
@@ -113,7 +155,11 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
     """
     (tmp_path / "methods").mkdir()
     (tmp_path / "methods/lookout.html").write_text("<p>Lookout</p>")
-    keywords = {"directory": str(tmp_path), "graph": Graph(settings=Settings())}
+    keywords = {
+        "directory" : str(tmp_path),
+        "graph"     : Graph(settings=Settings()),
+        "flights"   : watch.Flights()
+    }
 
     def answer(path: str) -> tuple[bytes, bytes]:
         """
@@ -126,16 +172,18 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
         ).partition(b"\r\n\r\n")
         return head, body
 
-    flight = answer("/flight?drones=9")
+    flight = answer("/flight?drones=20")
     page   = answer("/methods/lookout.html")
 
     assert b"application/json" in flight[0]
-    assert loads(flight[1])["drones"] == 9
-    assert [graph_.settings.plan.drones for graph_ in graph] == [9]
+    assert loads(flight[1])["drones"] == 20
+    assert [graph_.settings.plan.drones for graph_ in graph] == [20]
     assert all(
         answer(f"/flight{query}")[0].startswith(b"HTTP/1.0 400")
         for query in (
-            "", "?drones=", "?drones=0", "?drones=many", "?drones=-3", "?drones=3"
+            "", "?drones=", "?drones=0", "?drones=many", "?drones=-3",
+            "?drones=3", "?drones=19", "?drones=3001", "?drones=20&drones=30",
+            "?drones=" + "9" * 5000
         )
     )
     assert len(graph) == 1

@@ -113,11 +113,14 @@ def test_a_fetch_downloads_into_a_temporary_file_beside_its_target(
     folder the file lands in.
     """
     spy = Mock(wraps=NamedTemporaryFile)
-    monkeypatch.setattr("thermur.environment.schemas.NamedTemporaryFile", spy)
+    monkeypatch.setattr("thermur.pipeline.files.NamedTemporaryFile", spy)
 
     served(b"CDF", tmp_path / "bucket").fetch(tmp_path / "clone")
 
-    spy.assert_called_once_with(dir=tmp_path / "clone/data/samples")
+    spy.assert_called_once_with(
+        delete_on_close = False,
+        dir             = tmp_path / "clone/data/samples"
+    )
 
 
 def test_a_fetch_moves_a_file_matching_its_digest_into_place(tmp_path: Path):

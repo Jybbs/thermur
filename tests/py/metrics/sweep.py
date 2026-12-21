@@ -5,7 +5,7 @@ each statistic against the size.
 """
 
 from common.drones import short
-from numpy         import array, nan
+from numpy         import array, isnan, nan
 from numpy.testing import assert_allclose
 from pytest        import MonkeyPatch, mark
 from types         import SimpleNamespace
@@ -179,3 +179,26 @@ def test_a_tree_reads_its_sizes_in_ascending_order_by_flight():
     }
     assert list(Sweep.sized(tree, CONTROL)) == [10, 100]
     assert Sweep.sized(tree, CONTROL)[10].read.item() == -10.0
+
+
+def test_undefined_pilot_times_do_not_set_the_run_length(monkeypatch: MonkeyPatch):
+    """
+    Checks a pilot whose only measured relaxation time is one seed's heading
+    autocorrelation, with all neighbors retained.
+    """
+    plan = short()
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        lambda air, composite, run: SimpleNamespace(
+            autocorrelation_s = array([nan, 4.0]),
+            rearrangement_s   = array([nan, nan]),
+            still_statistics  = Dataset()
+        )
+    )
+    tree = Sweep(pilot_s=3.0, sizes=(8,), spans=2.0).flown(
+        Composite.from_settings(Settings(plan=plan)),
+        plan
+    )
+    assert tree["8"].attrs["duration_s"] == plan.settled_s + 8.0
+    assert isnan(tree["8"].attrs["rearrangement_s"])

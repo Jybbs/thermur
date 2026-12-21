@@ -29,6 +29,7 @@ from jax            import Array, numpy
 from json           import loads
 from numpy          import float32, int32, int64, ones, zeros
 from pathlib        import Path
+from pickle         import dumps
 from pydantic       import BaseModel, HttpUrl, create_model
 from pytest         import Config, MonkeyPatch, fixture, mark, param, raises
 from sqlite3        import OperationalError, connect
@@ -379,6 +380,34 @@ def test_a_freed_cache_connection_releases_the_lock_it_held(
         probe.execute("begin exclusive")
 
 
+def test_a_failed_result_write_publishes_no_metadata(
+    graphed     : Callable[..., Graph],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Checks that even a failure after writing the pickled bytes leaves
+    neither a visible result nor a metadata row.
+    """
+    graph = graphed(modules=("common.cached",))
+    cache = graph.driver.cache
+    write = Path.write_bytes
+
+    def failed(self: Path, data: bytes) -> int:
+        """
+        Fails while writing a cache entry.
+        """
+        write(self, data)
+        raise OSError("full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "write_bytes", failed)
+        with raises(OSError, match="full"):
+            graph.compute("pair_list")
+    assert len(cache.metadata_store) == 0
+    assert not cache.result_store.exists(hash_value([1, 2]))
+    assert graph.compute("pair_list") == {"pair_list": [1, 2]}
+
+
 def test_a_failed_save_raises_its_own_error_where_the_run_began(
     clone       : Checkout,
     graphed     : Callable[..., Graph],
@@ -490,6 +519,20 @@ def test_a_recorded_run_keeps_its_record_beside_each_table_it_computes(
         assert_identical(saved, results["table"])
 
 
+def test_a_recorded_save_never_changes_the_process_directory(
+    graphed     : Callable[..., Graph],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Makes any change to the process working directory fail during a run.
+    """
+    graph = graphed(recorded=True)
+    with monkeypatch.context() as patch:
+        patch.setattr("os.chdir", Mock(side_effect=AssertionError("chdir")))
+        graph.compute("table")
+    assert (graph.recorder.run_directory / "table.nc").is_file()
+
+
 def test_a_run_leaves_no_connection_for_a_collection_on_another_thread(
     graphed: Callable[..., Graph]
 ):
@@ -595,6 +638,21 @@ def test_an_unrecorded_run_saves_nothing(
 
     assert not (clone.root / "data").exists()
     assert not list(clone.root.rglob("*.nc"))
+
+
+def test_cache_connections_require_wal_and_wait_for_writers(tmp_path: Path):
+    """
+    Checks the actual journal on disk and the timeout on each connection,
+    including a connection opened with a different SQLite default.
+    """
+    for _ in range(2):
+        with closing(
+            connect(tmp_path / "cache.db", factory=CacheConnection, timeout=0)
+        ) as connection:
+            assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+            assert connection.execute("PRAGMA busy_timeout").fetchone() == (30000,)
+    with raises(OperationalError, match="WAL"):
+        connect(":memory:", factory=CacheConnection)
 
 
 @mark.parametrize(
@@ -762,3 +820,29 @@ def test_the_recorder_writes_no_record_for_an_execution_it_never_opened(
         failed()
 
     assert graph.recorder.cache.read(graph.recorder.run_id) == record
+
+
+@mark.parametrize("damage", ["truncated", "wrong", "netcdf"])
+def test_a_corrupt_result_is_recomputed_and_repaired(
+    damage  : str,
+    graphed : Callable[..., Graph]
+):
+    """
+    Checks truncated pickles, a readable pickle of another value, and a
+    broken file behind a valid NetCDF loader.
+    """
+    step     = "netcdf_table" if damage == "netcdf" else "pair_list"
+    graph    = graphed(modules=("common.cached",))
+    original = graph.compute(step)[step]
+    path     = graph.driver.cache.result_store.path / hash_value(original)
+    if damage == "netcdf":
+        path = path.with_suffix(".netcdf")
+    path.write_bytes(dumps([3, 4]) if damage == "wrong" else b"cut")
+    for expected in ({step}, set()):
+        restored = graph.compute(step)[step]
+        assert computed(graph) == expected
+        if damage == "netcdf":
+            with restored:
+                assert_identical(restored, original)
+        else:
+            assert restored == original

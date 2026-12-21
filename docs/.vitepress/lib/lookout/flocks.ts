@@ -23,9 +23,13 @@ export const DRONES = {
  * watch` flies through the package's graph at the address `served`, rejecting
  * where that address answers with an error.
  */
-export async function played(count: number, served: string | null): Promise<Playing> {
+export async function played(count: number, served: string | null, signal?: AbortSignal): Promise<Playing> {
+  if (!Number.isInteger(count) || count < DRONES.min || count > DRONES.max) {
+    throw new RangeError(`Expected a flock of ${DRONES.min} to ${DRONES.max} drones`)
+  }
+  signal?.throwIfAborted()
   if (served === null) return new Flying(count, source.plan.seed)
-  const answer = await fetch(`${served}?${new URLSearchParams({ drones: String(count) })}`)
+  const answer = await fetch(`${served}?${new URLSearchParams({ drones: String(count) })}`, { signal })
   if (!answer.ok) throw new Error(`${served} answered ${answer.status} for ${count} drones`)
   return new Replayed(await answer.json() as Watched)
 }

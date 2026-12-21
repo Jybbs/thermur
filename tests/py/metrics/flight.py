@@ -24,6 +24,7 @@ from numpy         import (
     diff,
     exp,
     full,
+    histogram,
     isfinite,
     isnan,
     linalg,
@@ -40,11 +41,12 @@ from numpy         import (
     where,
     zeros
 )
-from numpy.random  import default_rng
-from numpy.testing import assert_allclose, assert_array_equal
-from pytest        import CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param
-from scipy.signal  import lfilter
-from scipy.spatial import ConvexHull, KDTree
+from numpy.random           import default_rng
+from numpy.testing          import assert_allclose, assert_array_equal
+from pytest                 import CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param
+from scipy.signal           import lfilter
+from scipy.spatial          import ConvexHull, KDTree
+from scipy.spatial.distance import pdist
 
 from thermur.controller.components import (
     Centered,
@@ -67,6 +69,8 @@ from thermur.environment.wrf    import WrfOutput
 from thermur.metrics            import flight as flights
 from thermur.metrics.flight     import (
     Flight,
+    State,
+    Turn,
     alpha_shape,
     alpha_simplices,
     clearance,
@@ -80,6 +84,7 @@ from thermur.metrics.flight     import (
     mean_sky_visibility,
     nearer,
     opened,
+    pair_counts,
     pooled,
     ranked_frame,
     ratio_on_border,
@@ -1207,6 +1212,15 @@ def test_a_uniform_draw_leaves_the_gap_between_two_groups_empty():
     assert (drawn[:, 0] < 2.).any() and (drawn[:, 0] > 20.).any()
 
 
+def test_an_all_neighbor_flock_has_no_rearrangement_time():
+    """
+    Checks that retaining every other drone leaves no excess over chance.
+    """
+    flight = laid(zeros((8, 3)), [1., 0., 0.], drones=8)
+    assert flight.plan.neighbors == 7
+    assert isnan(flight.rearrangement_s).all()
+
+
 def test_an_alpha_shape_leaves_out_the_gap_a_convex_hull_spans():
     """
     Asserts that two lattices of 64 cubic meters 10 m apart, each drone
@@ -1227,6 +1241,62 @@ def test_an_alpha_shape_leaves_out_the_gap_a_convex_hull_spans():
     assert_allclose(volume, 128.0, rtol=0.01)
     assert_array_equal(border, concat([faced, faced]))
     assert_array_equal(inside, ~border)
+
+
+def test_an_off_frame_turn_keeps_the_ranked_flank_across_chunks(
+    composite   : Composite,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Checks the simulated mask against the commands changed in each seed,
+    then checks both measurements use that mask and the last pre-turn frame.
+    A second seed batch must reuse the compiled scan.
+    """
+    plan = short(
+        drones      = 13,
+        turn_at_s   = 1.06,
+        turn_deg    = 90.0,
+        turn_ramp_s = 0.0
+    )
+    monkeypatch.setattr(flights, "CHUNK_S", 0.5)
+    traces = []
+
+    def launched(*args: object) -> State:
+        """
+        Counts traces at launch.
+        """
+        traces.append("launch")
+        return opened(*args)
+
+    def scanned(**kwargs: object) -> tuple[State, Flock]:
+        """
+        Counts traces of the scan across all equal-sized chunks.
+        """
+        traces.append("scan")
+        return kept(**kwargs)
+
+    monkeypatch.setattr(flights, "opened", launched)
+    monkeypatch.setattr(flights, "kept", scanned)
+    flight = Flight.flown(AIR, composite, plan)
+    assert traces == ["launch", "scan"]
+    repeat = Flight.flown(AIR, composite, plan.changed(seed=plan.seed + 1))
+    assert traces == ["launch", "scan"]
+    assert not allclose(flight.frames.positions, repeat.frames.positions)
+    assert_array_equal(flight.turn.step, [53, 53])
+    changed = linalg.norm(
+        flight.frames.commands[:, 10] - flight.unturned.commands[:, 10],
+        axis = -1
+    ) > 1
+    assert_array_equal(flight.turn.initiators, changed)
+    for seed, (mask, cloud, rotation, velocities) in enumerate(flight.turns()):
+        assert_array_equal(mask, changed[seed])
+        assert_array_equal(cloud, flight.turn.positions[seed])
+        assert not allclose(cloud, flight.frames.positions[seed, 9])
+        assert len(rotation) == 11
+        assert_array_equal(velocities, flight.frames.velocities[seed, 10:])
+    monkeypatch.setattr(flights, "flank_initiators", None)
+    assert isfinite(flight.turn_response).all()
+    assert flight.equal_radius_cv.shape == (plan.seeds,)
 
 
 def test_both_groups_share_one_border_search(monkeypatch: MonkeyPatch):
@@ -1287,6 +1357,16 @@ def test_drones_holding_their_places_keep_every_neighbor_through_the_flight():
         flight.rearrangement_s,
         (2 * (plan.frames - plan.framed(plan.settled_s)) - 1) * plan.frame_s
     )
+
+
+@mark.parametrize("bins", [linspace(0.0, 60.0, 33), arange(61)])
+def test_each_frame_counts_unordered_pairs_on_both_edges(bins: ndarray):
+    """
+    Checks the shells against all pairs, including coincident drones,
+    fractional distances, bin edges, and a drone beyond the last edge.
+    """
+    cloud = gridded(concat([bins, [0.0, 0.75, 61.0]]), [0.0], [0.0])
+    assert_array_equal(pair_counts(bins, cloud), histogram(pdist(cloud), bins)[0])
 
 
 def test_each_seed_of_the_batch_flies_as_it_does_alone(
@@ -1372,8 +1452,14 @@ def test_a_flock_rotating_as_a_whole_reads_only_the_rotation_its_turn_adds(
         for angles in (whole, whole + where(arange(20) >= 10, added, 0.0)[:, None])
     )
 
+    turn = Turn(
+        initiators = broadcast_to(arange(12) == 0, (2, 12)),
+        positions  = turned.frames.positions[:, 9],
+        reference  = turned.frames.headings[:, 9, 0],
+        step       = full(2, 10 * turned.plan.frame_every)
+    )
     assert_allclose(
-        replace(turned, unturned=unturned.frames).turn_response,
+        replace(turned, turn=turn, unturned=unturned.frames).turn_response,
         [[0.0, 0.0], [reach, reach]],
         atol = 1e-6
     )
@@ -1421,6 +1507,18 @@ def test_equal_radius_turns_read_low_cv_while_parallel_path_turns_read_high_cv()
 
     assert turning_radius_cv(initiators, plan, equal_rot, equal_vel) < 0.01
     assert turning_radius_cv(initiators, plan, spread_rot, spread_vel) > 0.30
+
+
+def test_flat_and_collapsed_flocks_keep_their_extent():
+    """
+    Checks speed correlations on a rod and a point where no hull encloses
+    any volume and no speed varies.
+    """
+    for length in (0.0, 1.0):
+        cloud               = gridded(arange(8) * length, [0.0], [0.0])
+        curve, extent, zero = correlated(cloud, linspace(0.0, 1.0, 33), ones(8))
+        assert extent == 7 * length
+        assert isnan(zero) and isnan(curve).all()
 
 
 def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
@@ -1638,6 +1736,14 @@ def test_rearrangement_uses_each_seed_s_first_frame_across_batches(
     assert_array_equal(flight.rearrangement_s, expected)
     assert sum(shape[0] for shape in calls) == plan.seeds * settled.shape[1]
     assert all(len(shape) == 3 and shape[0] <= 2 for shape in calls)
+
+
+def test_response_uses_the_last_populated_shell():
+    """
+    Checks a turn with only two followers. Its farthest follower turns
+    through the whole angle but two shells cannot fit a speed.
+    """
+    assert_allclose(response(arange(3), short(turn_deg=90), full((6, 3), 1j)), (0, 1))
 
 
 def test_speeds_alternating_along_a_rod_cross_zero_in_the_first_bin():
@@ -2110,6 +2216,21 @@ def test_uniform_draws_repeat_with_a_negative_seed():
     second = next(flight.ranked_frames(groups, (True,), 1))[0]
     assert (second != next(wide.ranked_frames(groups, (True,), 1))[0]).any()
     assert (second != negative).any()
+
+
+def test_visibility_sums_each_silhouette_across_partial_blocks(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Checks a partial final block of both observers and silhouettes against
+    the full cloud, including a coincident pair.
+    """
+    cloud    = default_rng(2).normal(size=(13, 3))
+    cloud[0] = cloud[-1]
+    expected = mean_sky_visibility(cloud)
+    assert 0 < expected < 1
+    monkeypatch.setattr(flights, "SKY_BLOCK", 4)
+    assert_allclose(mean_sky_visibility(cloud), expected, rtol=1e-12)
 
 
 def threatened(composite: Composite, drones: int, duration_s: float) -> Flight:

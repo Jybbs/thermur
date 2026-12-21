@@ -20,9 +20,11 @@ from numpy          import arange, array, inf, isfinite, isnan, nan, sqrt, zeros
 from numpy.testing  import assert_allclose
 from pathlib        import Path
 from pytest         import MonkeyPatch, fixture, mark, param, raises
-from xarray         import DataArray, Dataset, full_like, open_dataset, zeros_like
+from threading      import get_ident
+from xarray         import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
 from xarray.testing import assert_identical
 
+from thermur.environment import wrf
 from thermur.environment.schemas import (
     BASE_K,
     Crop,
@@ -340,24 +342,45 @@ def test_a_cut_writes_its_snapshots_at_a_fixed_size(
         assert not written.encoding["unlimited_dims"]
 
 
-def test_a_sample_is_cut_over_its_window_and_checked(
-    crop       : Crop,
-    developing : Path,
-    sample     : Sample
+def test_a_failed_close_keeps_the_previous_sample(
+    crop        : Crop,
+    monkeypatch : MonkeyPatch,
+    threat      : ParametricThreat,
+    tmp_path    : Path
 ):
     """
-    Asserts that a sample is cut from the full output over the window its
-    times bound, under the settings' crop, and taken where the window holds
-    its figures over a two-minute flight.
+    Checks that a writer failing after its final bytes leaves no partial
+    file and preserves the sample already published.
     """
-    cut = WrfOutput.from_sample(
-        str(developing),
-        sample   = sample,
-        settings = Settings(crop=crop)
-    )
+    target = tmp_path / "cut.nc"
+    target.write_bytes(b"previous")
+    output = WrfOutput.from_threat(threat, crop=crop)
 
-    assert cut.dataset.Time.values.tolist() == list(sample.times_s)
-    assert cut.dataset.sizes["west_east"] == 20
+    def failed(self: Dataset, path: Path, **kwargs: object):
+        """
+        Writes bytes before failing at close.
+        """
+        path.write_bytes(b"incomplete")
+        raise OSError("close")
+
+    monkeypatch.setattr(Dataset, "to_netcdf", failed)
+    with raises(OSError, match="close"):
+        output.write(target, sample=Sample())
+    assert target.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_a_failed_crop_closes_the_local_handle(crop: Crop, monkeypatch: MonkeyPatch):
+    """
+    Checks cleanup before a cropped dataset can take ownership.
+    """
+    closed = []
+    full   = Dataset()
+    full.set_close(lambda: closed.append(True))
+    monkeypatch.setattr(wrf, "open_dataset", lambda path, engine: full)
+    with raises(KeyError):
+        WrfOutput.from_path(Path("missing"), crop=crop)
+    assert closed == [True]
 
 
 @mark.enable_socket
@@ -374,7 +397,7 @@ def test_a_sample_cut_over_http_writes_the_file_a_cut_from_disk_writes(
     the output on disk writes, requesting no range twice and less of the
     output than it holds.
     """
-    served   = Served(path=developing)
+    served   = Served(fragment=97, path=developing)
     settings = Settings(crop=crop)
     with served.serving() as address:
         ranged = WrfOutput.from_sample(address, sample=sample, settings=settings).write(
@@ -394,6 +417,52 @@ def test_a_sample_cut_over_http_writes_the_file_a_cut_from_disk_writes(
     assert ranged.read_bytes() == local.read_bytes()
     assert len(set(served.sent)) == len(served.sent)
     assert served.bytes_sent < developing.stat().st_size
+
+
+def test_a_local_crop_reads_on_the_calling_thread(
+    crop        : Crop,
+    developing  : Path,
+    monkeypatch : MonkeyPatch,
+    sample      : Sample
+):
+    """
+    Checks that loading the selected variables never shares the netCDF4
+    handle across threads.
+    """
+    calls = []
+    load  = Variable.load
+
+    def tracked(self: Variable, **kwargs: object) -> Variable:
+        """
+        Records which thread loads the variable.
+        """
+        calls.append(get_ident())
+        return load(self, **kwargs)
+
+    monkeypatch.setattr(Variable, "load", tracked)
+    WrfOutput.from_sample(str(developing), sample=sample, settings=Settings(crop=crop))
+    assert len(calls) >= len(WrfOutput.variables) - 1
+    assert set(calls) == {get_ident()}
+
+
+def test_a_sample_is_cut_over_its_window_and_checked(
+    crop       : Crop,
+    developing : Path,
+    sample     : Sample
+):
+    """
+    Asserts that a sample is cut from the full output over the window its
+    times bound, under the settings' crop, and taken where the window holds
+    its figures over a two-minute flight.
+    """
+    cut = WrfOutput.from_sample(
+        str(developing),
+        sample   = sample,
+        settings = Settings(crop=crop)
+    )
+
+    assert cut.dataset.Time.values.tolist() == list(sample.times_s)
+    assert cut.dataset.sizes["west_east"] == 20
 
 
 def test_a_sample_s_run_record_reloads_to_the_rectangle_it_was_cut_to(

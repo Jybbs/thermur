@@ -20,6 +20,14 @@ describe('DRONES', () => {
 })
 
 describe('played', () => {
+  it.each([19, 3001, 21.5, Number.NaN])('rejects %s before starting a flight', async count => {
+    const fetched = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetched)
+    await expect(played(count, '/flight')).rejects.toThrow(RangeError)
+    await expect(played(count, null)).rejects.toThrow(RangeError)
+    expect(fetched).not.toHaveBeenCalled()
+  })
+
   it('flies the flock in the page where no flight is served', async () => {
     const flight = await played(30, null)
     expect(flight).toBeInstanceOf(Flying)
@@ -39,15 +47,15 @@ describe('played', () => {
       Promise.resolve(Response.json({ drones: 1, frame_s: 0.5, positions: [1, 2, 3], velocities: [0, 0, 0] }))
     )
     vi.stubGlobal('fetch', fetched)
-    const flight = await played(1, '/flight')
-    expect(fetched).toHaveBeenCalledWith('/flight?drones=1')
+    const flight = await played(20, '/flight')
+    expect(fetched).toHaveBeenCalledWith('/flight?drones=20', { signal: undefined })
     expect(flight).toBeInstanceOf(Replayed)
     expect(Array.from(flight.positions)).toEqual([1, 2, 3])
   })
 
   it('rejects where the served address answers with an error', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('no', { status: 400 })))
-    await expect(played(1, '/flight')).rejects.toThrow('/flight answered 400 for 1 drones')
+    await expect(played(20, '/flight')).rejects.toThrow('/flight answered 400 for 20 drones')
   })
 })
 

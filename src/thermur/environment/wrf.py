@@ -32,6 +32,7 @@ from thermur.environment.schemas import (
     Sample,
     Span
 )
+from thermur.pipeline.files    import staged
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
 
@@ -344,7 +345,14 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         geopotential, leaving every other value unread until a caller reads
         it.
         """
-        return cls.from_dataset(open_dataset(path, engine="netcdf4"), crop=crop)
+        full = open_dataset(path, engine="netcdf4")
+        try:
+            output = cls.from_dataset(full, crop=crop)
+            output.dataset.set_close(full.close)
+            return output
+        except BaseException:
+            full.close()
+            raise
 
     @classmethod
     def from_sample(cls, source: str, *, sample: Sample, settings: Settings) -> Self:
@@ -354,7 +362,7 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         only the bytes the crop covers, and through netCDF4 otherwise, crops
         it as `from_dataset` does to `settings.crop` over the window and
         the rectangle `sample` holds, loads the window whole, reading the
-        variables at once on a pool of threads, closes `source`, and checks
+        variables in parallel only over HTTP, closes `source`, and checks
         the figures it measures there through `Sample.check` against a
         flight lasting `settings.plan.duration_s`.
 
@@ -371,10 +379,10 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                 f"`{name}` is not `{sample.simulation}`, the output the sample is cut "
                 "from"
             )
-        with (
-            open_dataset(source, engine=RangedBackend if remote else "netcdf4") as full,
-            ThreadPoolExecutor() as pool
-        ):
+        with open_dataset(
+            source,
+            engine = RangedBackend if remote else "netcdf4"
+        ) as full:
             output = cls.from_dataset(
                 full,
                 crop = settings.crop.model_copy(
@@ -382,7 +390,13 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                     | {"window_s": sample.window_s}
                 )
             )
-            list(pool.map(Variable.load, output.dataset.variables.values()))
+            variables = output.dataset.variables.values()
+            if remote:
+                with ThreadPoolExecutor() as pool:
+                    list(pool.map(Variable.load, variables))
+            else:
+                for variable in variables:
+                    variable.load()
 
         sample.check(output.plume, duration_s=settings.plan.duration_s)
         return output
@@ -421,7 +435,6 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         Returns:
             `path`, once written.
         """
-        path.parent.mkdir(exist_ok=True, parents=True)
         written = self.dataset.drop_encoding().assign(
             XTIME = (self.dataset.Time / 60).astype("float32").assign_attrs(
                 description = "minutes since simulation start"
@@ -439,11 +452,12 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                 )
             } | sample.attributes
         )
-        written.to_netcdf(
-            path,
-            encoding = {name: {"zlib": True} for name in written.data_vars},
-            engine   = "netcdf4"
-        )
+        with staged(path) as temporary:
+            written.to_netcdf(
+                temporary,
+                encoding = {name: {"zlib": True} for name in written.data_vars},
+                engine   = "netcdf4"
+            )
         return path
 
 

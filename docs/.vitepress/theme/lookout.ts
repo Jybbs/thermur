@@ -81,37 +81,38 @@ export default defineComponent({
   setup() {
     const size  = ref<number>(DRONES.value)
     const boxes = { drones: ref<HTMLElement>(), groups: ref<HTMLElement>(), polarization: ref<HTMLElement>(), time: ref<HTMLElement>() }
-    let asked   = 0
+    let request: AbortController | undefined
     let flown   = DRONES.value
     let drawing: LookoutStage | undefined
     let served: string | null = null
     let show: ((playing: Playing) => void) | null = null
     const host  = useStage(box => {
-      let gone = false
       served   = new URLSearchParams(window.location.search).get('flight')
       show     = playing => {
-        if (gone) return
         if (drawing) drawing.play(playing)
         else drawing = new LookoutStage(box, playing, readout(boxes))
       }
       void fly(size.value)
       return {
         destroy: () => {
-          gone = true
+          request?.abort()
+          show = null
           drawing?.destroy()
         }
       }
     })
     const fly   = async (count: number): Promise<void> => {
-      const flight  = ++asked
-      size.value    = count
+      request?.abort()
+      request = new AbortController()
+      const { signal } = request
+      size.value = count
       try {
-        const playing = await played(count, served)
-        if (flight !== asked) return
+        const playing = await played(count, served, signal)
+        if (signal.aborted) return
         flown = count
         show?.(playing)
       } catch {
-        if (flight === asked) size.value = flown
+        if (!signal.aborted) size.value = flown
       }
     }
     return () => h('figure', { class: 'lookout' }, [
