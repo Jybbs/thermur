@@ -79,23 +79,25 @@ def site(tmp_path: Path) -> Path:
     tool a `site` task runs, each printing its own name and every argument
     it receives, beside an empty `tests/kit` and `tests/site` and a module
     under `src`, and commits the folders and the module to `main` in a git
-    repository of their own.
+    repository of their own under a `repository` folder, so a file beside
+    that folder lies outside the repository.
 
     Returns:
         The `docs/` folder, which every `site` task runs from.
     """
+    root = tmp_path / "repository"
     for folder in (
         "docs/.vitepress", "docs/kit", "docs/pages", "tests/kit", "tests/site"
     ):
-        (tmp_path / folder).mkdir(parents=True)
+        (root / folder).mkdir(parents=True)
     for tool in ("knip", "oxlint", "tsc", "vitepress", "vitest"):
         executable(
-            tmp_path / "docs/node_modules/.bin" / tool,
+            root / "docs/node_modules/.bin" / tool,
             '#!/bin/sh\nprintf "%s\\n" "$(basename "$0")" "$@"\n'
         )
-    (tmp_path / "docs/pages/index.md").write_text("# Thermur\n", encoding="utf-8")
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src/flock.py").write_text("", encoding="utf-8")
-    committed(Checkout(root=tmp_path))
+    (root / "docs/pages/index.md").write_text("# Thermur\n", encoding="utf-8")
+    (root / "src").mkdir()
+    (root / "src/flock.py").write_text("", encoding="utf-8")
+    committed(Checkout(root=root))
 
-    return tmp_path / "docs"
+    return root / "docs"

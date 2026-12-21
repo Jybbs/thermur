@@ -13,7 +13,7 @@ jobs:
     steps:
       - name : Install the subset and save its archive
         uses : $/.github/actions/provision
-        with : { jax: "${{ matrix.tools == 'python uv' }}", save: 'true', tools: "${{ matrix.tools }}" }
+        with : { jax: "${{ matrix.tools == 'python ripgrep uv' }}", save: 'true', tools: "${{ matrix.tools }}" }
 
     strategy:
       fail-fast: false
@@ -23,9 +23,9 @@ jobs:
           - name  : 🎒 Kit · Lockfiles
             tools : bun python uv
           - name  : 🎒 Kit · Package
-            tools : &package python uv
+            tools : &package python ripgrep uv
           - name  : 🎒 Kit · Site
-            tools : &site bun hk lychee node
+            tools : &site bun hk lychee node ripgrep
           - name  : 🎒 Kit · Workflows
             tools : actionlint hk taplo zizmor
 

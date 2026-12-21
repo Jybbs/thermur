@@ -159,6 +159,7 @@ describe('the widget in motion', () => {
 
   it('stands still for a reader who prefers reduced motion, having painted one frame', () => {
     const { stand } = mounted(true)
+    stand.frames.run(1)
     expect(stand.held().frames).toBe(0)
     expect(stand.context.fillRect).toHaveBeenCalled()
   })

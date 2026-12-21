@@ -39,7 +39,7 @@ jobs:
             tools : *lockfiles
           - name  : 🪻 Prose
             task  : py:check
-            tools : &package python uv
+            tools : &package python ripgrep uv
           - name   : ☂️ Coverage
             report : coverage
             task   : py:coverage
