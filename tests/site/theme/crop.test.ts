@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
-import { type VueWrapper, mount }                        from '@vue/test-utils'
+import { type VueWrapper, mount } from '@vue/test-utils'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { createSSRApp }                                  from 'vue'
-import { renderToString }                                from 'vue/server-renderer'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 
 import { type Browser, RELEASED, browser } from '../common/browser.ts'
 
 vi.resetModules()
 vi.doMock('vitepress', () => ({ withBase: (path: string) => path }))
 
-const { Flock }             = await import('../../../docs/.vitepress/lib/front/flock.ts')
+const { Flock } = await import('../../../docs/.vitepress/lib/front/flock.ts')
 const { default: CropKept } = await import('../../../docs/.vitepress/theme/crop.ts')
 
 afterAll(() => {
@@ -21,8 +21,8 @@ afterAll(() => {
  * A mounted widget over the stand-in browser, beside the stand-ins.
  */
 interface Mounted {
-  stand  : Browser
-  widget : VueWrapper
+  stand: Browser
+  widget: VueWrapper
 }
 
 /**
@@ -36,7 +36,10 @@ const DEFAULTS = 'These are the defaults, so there is nothing to set.'
 async function pick(widget: VueWrapper, index: number, name: string): Promise<void> {
   const menu = widget.findAll('.kit-select')[index]!
   await menu.get('[role=combobox]').trigger('click')
-  await menu.findAll('[role=option]').find(option => option.text() === name)!.trigger('click')
+  await menu
+    .findAll('[role=option]')
+    .find(option => option.text() === name)!
+    .trigger('click')
 }
 
 /**
@@ -50,7 +53,7 @@ const shown = (widget: VueWrapper): string[] =>
  * still for a reader who prefers reduced motion, its flock left unsettled.
  */
 function mounted(reduced = false): Mounted {
-  const stand  = browser(reduced)
+  const stand = browser(reduced)
   vi.spyOn(Flock.prototype, 'settle').mockImplementation(() => {})
   const widget = mount(CropKept, { attachTo: document.body })
   stand.see(true)
@@ -64,8 +67,9 @@ afterEach(() => {
 describe('the widget’s markup', () => {
   it('reads as one sentence of three named menus over the record’s floor', () => {
     const { widget } = mounted(true)
-    const labels     = widget.findAll('[role=combobox]').map(menu =>
-      document.querySelector(`[id="${menu.attributes('aria-labelledby')!}"]`)?.textContent)
+    const labels = widget
+      .findAll('[role=combobox]')
+      .map(menu => document.querySelector(`[id="${menu.attributes('aria-labelledby')!}"]`)?.textContent)
     expect(labels).toEqual(['Where along the ground', 'When', 'How high'])
     expect(shown(widget)).toEqual(['the whole sample', 'every snapshot', '500 m'])
     expect(widget.get('.crop-sentence').element.childNodes[4]?.textContent).toBe(', from 20 m up to ')
@@ -80,7 +84,7 @@ describe('the widget’s markup', () => {
 
   it('announces its lines as they change, opening on the defaults', () => {
     const { widget } = mounted(true)
-    const lines      = widget.get('.crop-lines')
+    const lines = widget.get('.crop-lines')
     expect(lines.attributes('aria-live')).toBe('polite')
     expect(lines.attributes('data-empty')).toBe('')
     expect(lines.text()).toBe(DEFAULTS)
@@ -111,12 +115,9 @@ describe('a pick', () => {
     await pick(widget, 0, 'the eastern half')
     await pick(widget, 1, 'the last two snapshots')
     await pick(widget, 2, '1,000 m')
-    expect(widget.get('.crop-lines').element.textContent).toBe([
-      '[tool.thermur.crop]',
-      'x_m = [2500.0, 5000.0]',
-      'window_s = [4785.0, 4800.0]',
-      'levels = 50'
-    ].join('\n'))
+    expect(widget.get('.crop-lines').element.textContent).toBe(
+      ['[tool.thermur.crop]', 'x_m = [2500.0, 5000.0]', 'window_s = [4785.0, 4800.0]', 'levels = 50'].join('\n')
+    )
   })
 
   it('repaints a drawing standing still at once', async () => {

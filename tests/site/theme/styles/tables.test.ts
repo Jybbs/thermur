@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import tables                         from '../../../../docs/.vitepress/theme/styles/tables.css?raw'
+import tables from '../../../../docs/.vitepress/theme/styles/tables.css?raw'
 import { computed, declared, styled } from '../../common/sheets.ts'
 
 /**
@@ -13,10 +13,13 @@ const SEPARATOR = '.vp-doc td:not(:first-child, :last-child, :empty) + td:not(:l
  * selector list is `selector` inside its query for a phone's width.
  */
 function narrow(property: string, selector: string): string {
-  return styled(tables).find(rule =>
-    (rule.parentRule as CSSMediaRule | null)?.conditionText === '(width < 40rem)'
-    && rule.selectorText.replaceAll(/\s+/gu, ' ') === selector
-  )!.style.getPropertyValue(property)
+  return styled(tables)
+    .find(
+      rule =>
+        (rule.parentRule as CSSMediaRule | null)?.conditionText === '(width < 40rem)' &&
+        rule.selectorText.replaceAll(/\s+/gu, ' ') === selector
+    )!
+    .style.getPropertyValue(property)
 }
 
 describe('a chip in a table', () => {

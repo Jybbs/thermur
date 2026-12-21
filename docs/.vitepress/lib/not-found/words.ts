@@ -1,4 +1,4 @@
-import { seriesProperty }                             from '../identity.ts'
+import { seriesProperty } from '../identity.ts'
 import { SECTIONS, type Section, labelOf, numeralOf } from '../sections.ts'
 
 /**
@@ -8,11 +8,11 @@ import { SECTIONS, type Section, labelOf, numeralOf } from '../sections.ts'
  * the custom property its ring's hue is read from.
  */
 export interface Stop {
-  href     : string
-  label    : string
-  note     : string
-  hue?     : string
-  numeral? : string
+  href: string
+  label: string
+  note: string
+  hue?: string
+  numeral?: string
 }
 
 /**
@@ -21,9 +21,9 @@ export interface Stop {
  * through the site starts.
  */
 export const WORDS = {
-  lead  : 'No page sits at this address. It may have moved, or the link that led here may be mistyped.',
-  start : { href: '/', label: 'The front page', note: 'Where the reading starts.' },
-  title : 'Page Not Found'
+  lead: 'No page sits at this address. It may have moved, or the link that led here may be mistyped.',
+  start: { href: '/', label: 'The front page', note: 'Where the reading starts.' },
+  title: 'Page Not Found'
 } as const
 
 /**
@@ -33,11 +33,14 @@ export const WORDS = {
  * section's cards take.
  */
 export function trackOf(sections: readonly Section[] = SECTIONS): Stop[] {
-  return [WORDS.start, ...sections.map((section, index) => ({
-    href    : `/${section.name}/`,
-    hue     : `var(${seriesProperty(index + 1)})`,
-    label   : labelOf(section),
-    note    : section.question,
-    numeral : numeralOf(index + 1)
-  }))]
+  return [
+    WORDS.start,
+    ...sections.map((section, index) => ({
+      href: `/${section.name}/`,
+      hue: `var(${seriesProperty(index + 1)})`,
+      label: labelOf(section),
+      note: section.question,
+      numeral: numeralOf(index + 1)
+    }))
+  ]
 }

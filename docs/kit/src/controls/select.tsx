@@ -1,5 +1,5 @@
-import * as select                                         from '@zag-js/select'
-import { normalizeProps, useMachine }                      from '@zag-js/vue'
+import * as select from '@zag-js/select'
+import { normalizeProps, useMachine } from '@zag-js/vue'
 import { type PropType, computed, defineComponent, useId } from 'vue'
 
 /**
@@ -14,30 +14,37 @@ import { type PropType, computed, defineComponent, useId } from 'vue'
  * place through `change`.
  */
 export const Select = defineComponent({
-  name  : 'Select',
-  props : {
-    choices : { required: true, type: Array as PropType<readonly string[]> },
-    label   : { required: true, type: String },
-    picked  : { required: true, type: Number }
+  name: 'Select',
+  props: {
+    choices: { required: true, type: Array as PropType<readonly string[]> },
+    label: { required: true, type: String },
+    picked: { required: true, type: Number }
   },
-  emits : { change: (place: number) => Number.isInteger(place) },
+  emits: { change: (place: number) => Number.isInteger(place) },
   setup(props, { emit }) {
-    const id         = useId()
+    const id = useId()
     const collection = computed(() => select.collection({ items: props.choices }))
-    const service    = useMachine(select.machine, computed(() => ({
-      'collection'    : collection.value,
-      'id'            : id,
-      'onValueChange' : ({ value }: select.ValueChangeDetails) => emit('change', props.choices.indexOf(value[0]!)),
-      'positioning'   : { placement: 'bottom-start' as const, sameWidth: false },
-      'value'         : [props.choices[props.picked]!]
-    })))
-    const api        = computed(() => select.connect(service, normalizeProps))
+    const service = useMachine(
+      select.machine,
+      computed(() => ({
+        collection: collection.value,
+        id: id,
+        onValueChange: ({ value }: select.ValueChangeDetails) => emit('change', props.choices.indexOf(value[0]!)),
+        positioning: { placement: 'bottom-start' as const, sameWidth: false },
+        value: [props.choices[props.picked]!]
+      }))
+    )
+    const api = computed(() => select.connect(service, normalizeProps))
     return () => (
       <span {...api.value.getRootProps()} class="kit-select">
-        <span {...api.value.getLabelProps()} class="visually-hidden">{props.label}</span>
+        <span {...api.value.getLabelProps()} class="visually-hidden">
+          {props.label}
+        </span>
         <button {...api.value.getTriggerProps()} class="kit-select-trigger">
           <span class="kit-select-words">
-            {props.choices.map((choice, place) => <span data-picked={place === props.picked || undefined}>{choice}</span>)}
+            {props.choices.map((choice, place) => (
+              <span data-picked={place === props.picked || undefined}>{choice}</span>
+            ))}
           </span>
         </button>
         <span {...api.value.getPositionerProps()} class="kit-select-positioner">

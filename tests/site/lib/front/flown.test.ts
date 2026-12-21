@@ -27,9 +27,9 @@ describe('Flown', () => {
   })
 
   it('moves the flock under the push it is given', () => {
-    const still  = flown(3, 0)
+    const still = flown(3, 0)
     const pushed = flown(3, 0)
-    const push   = new Float64Array(120).fill(50)
+    const push = new Float64Array(120).fill(50)
     for (let step = 0; step < 10; step++) {
       still.advance(new Float64Array(120))
       pushed.advance(push)

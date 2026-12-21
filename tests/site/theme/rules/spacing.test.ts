@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { Slider }                          from '@thermur/kit'
+import { Slider } from '@thermur/kit'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import RulesSpacing                     from '../../../../docs/.vitepress/theme/rules/spacing.ts'
-import { RELEASED }                     from '../../common/browser.ts'
+import RulesSpacing from '../../../../docs/.vitepress/theme/rules/spacing.ts'
+import { RELEASED } from '../../common/browser.ts'
 import { type Charted, charted, press } from '../../common/rules.ts'
 
 /**
@@ -12,12 +12,12 @@ import { type Charted, charted, press } from '../../common/rules.ts'
  * spacing read above the handle drawn, each rule's row, and each row's reading.
  */
 interface Parts {
-  caption : SVGElement
-  player  : HTMLElement
-  readout : string
-  rows    : SVGElement[]
-  thumb   : HTMLElement
-  values  : string[]
+  caption: SVGElement
+  player: HTMLElement
+  readout: string
+  rows: SVGElement[]
+  thumb: HTMLElement
+  values: string[]
 }
 
 /**
@@ -26,12 +26,12 @@ interface Parts {
 function parts({ host }: Charted): Parts {
   const rows = [...host.querySelectorAll<SVGElement>('g.rules-fade')]
   return {
-    caption : [...host.querySelectorAll('text')].find(text => text.textContent === 'LAUNCH SPACING')!,
-    player  : host.querySelector<HTMLElement>('.rules-play')!,
-    readout : host.querySelector('.rules-handle')!.previousElementSibling!.textContent,
+    caption: [...host.querySelectorAll('text')].find(text => text.textContent === 'LAUNCH SPACING')!,
+    player: host.querySelector<HTMLElement>('.rules-play')!,
+    readout: host.querySelector('.rules-handle')!.previousElementSibling!.textContent,
     rows,
-    thumb   : host.querySelector<HTMLElement>('[role=slider]')!,
-    values  : rows.map(row => row.lastElementChild!.textContent)
+    thumb: host.querySelector<HTMLElement>('[role=slider]')!,
+    values: rows.map(row => row.lastElementChild!.textContent)
   }
 }
 
@@ -76,9 +76,13 @@ afterEach(() => {
 describe('the coupling chart', () => {
   it('draws a row per rule at the densest launch, each read as its mean beside its standard error', () => {
     const chart = charted(RulesSpacing, 672)
-    const read  = parts(chart)
+    const read = parts(chart)
     expect(read.rows.map(row => row.querySelector('text')!.textContent)).toEqual([
-      'Constant, the default', 'Anisotropic', 'Distance-weighted', 'Metric', 'Salience-weighted'
+      'Constant, the default',
+      'Anisotropic',
+      'Distance-weighted',
+      'Metric',
+      'Salience-weighted'
     ])
     expect(read.values).toEqual(['0.98 ± 0.00', '1.00 ± 0.00', '1.00 ± 0.00', '0.99 ± 0.00', '0.98 ± 0.00'])
     expect(read.readout).toBe('10 m')
@@ -98,7 +102,7 @@ describe('the coupling chart', () => {
   })
 
   it('lifts the row under the pointer over the others, keeping it lifted across a redraw', () => {
-    const chart   = charted(RulesSpacing, 672)
+    const chart = charted(RulesSpacing, 672)
     const opacity = (): string[] => parts(chart).rows.map(row => row.style.getPropertyValue('opacity'))
     parts(chart).rows[2]!.dispatchEvent(new Event('pointerenter'))
     expect(opacity()).toEqual(['0.35', '0.35', '1', '0.35', '0.35'])

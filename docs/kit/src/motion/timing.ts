@@ -10,7 +10,7 @@ const eased = (share: number): number => 1 - (1 - share) ** 3
  * preference.
  */
 function settle(): number {
-  const value  = getComputedStyle(document.documentElement).getPropertyValue('--th-settle').trim()
+  const value = getComputedStyle(document.documentElement).getPropertyValue('--th-settle').trim()
   const length = Number(value.replace(/m?s$/u, ''))
   if (!Number.isFinite(length)) return 0
   return value.endsWith('ms') ? length : length * 1000
@@ -34,12 +34,12 @@ export function tween(step: (share: number) => void, scale = 1): () => void {
     return idle
   }
   const start = performance.now()
-  let handle  = 0
+  let handle = 0
   const frame = (now: number): void => {
     const share = Math.min(1, Math.max(0, now - start) / length)
     step(eased(share))
-    handle      = share < 1 ? requestAnimationFrame(frame) : 0
+    handle = share < 1 ? requestAnimationFrame(frame) : 0
   }
-  handle      = requestAnimationFrame(frame)
+  handle = requestAnimationFrame(frame)
   return () => cancelAnimationFrame(handle)
 }

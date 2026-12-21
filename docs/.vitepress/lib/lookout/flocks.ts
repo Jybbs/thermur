@@ -1,7 +1,7 @@
-import source                   from '../rendered/composite.json' with { type: 'json' }
+import source from '../rendered/composite.json' with { type: 'json' }
 import type { Playing, Watched } from './flight.ts'
-import { Flying }                from './flying.ts'
-import { Replayed }              from './replayed.ts'
+import { Flying } from './flying.ts'
+import { Replayed } from './replayed.ts'
 
 /**
  * The flock sizes the Lookout's slider sets: from a few tens of drones to
@@ -10,11 +10,11 @@ import { Replayed }              from './replayed.ts'
  * arrow key steps between.
  */
 export const DRONES = {
-  max   : 3000,
-  min   : 20,
-  step  : 10,
-  stops : [20, 50, 100, 200, 500, 1000, 2000, 3000],
-  value : source.plan.drones
+  max: 3000,
+  min: 20,
+  step: 10,
+  stops: [20, 50, 100, 200, 500, 1000, 2000, 3000],
+  value: source.plan.drones
 } as const
 
 /**
@@ -27,7 +27,7 @@ export async function played(count: number, served: string | null): Promise<Play
   if (served === null) return new Flying(count, source.plan.seed)
   const answer = await fetch(`${served}?${new URLSearchParams({ drones: String(count) })}`)
   if (!answer.ok) throw new Error(`${served} answered ${answer.status} for ${count} drones`)
-  return new Replayed(await answer.json() as Watched)
+  return new Replayed((await answer.json()) as Watched)
 }
 
 /**

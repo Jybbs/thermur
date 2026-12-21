@@ -13,13 +13,13 @@ import source from '../rendered/credit.json' with { type: 'json' }
  *   radius `dot` stand at between them.
  */
 export const SEAL = {
-  center : 60,
-  core   : 32,
-  edge   : 58,
-  flame  : { glow: 29, half: 15, rise: 4, y: 72 },
-  hair   : 54.5,
-  rim    : { dot: 1.1, foot: 46.6, side: 43.25, top: 39.9 },
-  size   : 120
+  center: 60,
+  core: 32,
+  edge: 58,
+  flame: { glow: 29, half: 15, rise: 4, y: 72 },
+  hair: 54.5,
+  rim: { dot: 1.1, foot: 46.6, side: 43.25, top: 39.9 },
+  size: 120
 } as const
 
 /**
@@ -35,9 +35,9 @@ export const GROUND = Math.sqrt(SEAL.core ** 2 - (SEAL.flame.y - SEAL.center) **
  * head.
  */
 export function rimPath(radius: number, up: boolean): string {
-  const { center }      = SEAL
+  const { center } = SEAL
   const [start, across] = up ? [center + radius, -2 * radius] : [center - radius, 2 * radius]
-  const arc             = (down: number): string => `a${radius} ${radius} 0 0 ${up ? 1 : 0} 0 ${down}`
+  const arc = (down: number): string => `a${radius} ${radius} 0 0 ${up ? 1 : 0} 0 ${down}`
   return `M${center} ${start}${arc(across)}${arc(-across)}`
 }
 
@@ -46,7 +46,7 @@ export function rimPath(radius: number, up: boolean): string {
  * `docs:render` writes it: the creators' surnames along its top, and the year
  * and the license along its foot.
  */
-export const rimOf = ({ license, surnames, year } = source): { foot: string, top: string } => ({
-  foot : `${year} · ${license}`,
-  top  : surnames.join(' & ')
+export const rimOf = ({ license, surnames, year } = source): { foot: string; top: string } => ({
+  foot: `${year} · ${license}`,
+  top: surnames.join(' & ')
 })

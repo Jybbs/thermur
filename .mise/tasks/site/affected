@@ -4,11 +4,12 @@
 #MISE dir         = "{{config_root}}/docs"
 
 base=$(git rev-parse --abbrev-ref main@{upstream} 2>/dev/null || echo main)
-deleted=$(
+set -- --config .vitepress/config/vitest.config.ts "$@"
+if deleted=$(
   git diff --diff-filter=D --merge-base --name-only --no-renames "$base" \
     -- ':/' ':(top,exclude)*.py'
-)
-set -- --config .vitepress/config/vitest.config.ts "$@"
-[[ -n "$deleted" ]] || set -- --changed "$base" "$@"
+) && [[ -z "$deleted" ]]; then
+  exec node_modules/.bin/vitest run --changed "$base" "$@"
+fi
 
 node_modules/.bin/vitest run "$@"

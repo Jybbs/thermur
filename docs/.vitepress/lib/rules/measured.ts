@@ -1,6 +1,6 @@
 import { markup } from '@thermur/kit'
 
-import trials     from '../measured/trials.json' with { type: 'json' }
+import trials from '../measured/trials.json' with { type: 'json' }
 import conditions from '../rendered/trials.json' with { type: 'json' }
 import { series } from './chart.ts'
 
@@ -14,19 +14,19 @@ export type Names = Readonly<Record<string, readonly [string, string]>>
  * the statistic's mean across seeds beside its standard error.
  */
 export interface Point {
-  error : number
-  given : number
-  mean  : number
+  error: number
+  given: number
+  mean: number
 }
 /**
  * One rule as a chart draws it: its color, its name in full and short, and
  * its points in order of what each condition sets.
  */
 export interface Rule {
-  color  : string
-  label  : string
-  points : Point[]
-  short  : string
+  color: string
+  label: string
+  points: Point[]
+  short: string
 }
 /**
  * What one trial measured: what each condition sets, as `mise render` writes
@@ -34,8 +34,8 @@ export interface Rule {
  * `mise measure` writes it from a run.
  */
 export interface Trial {
-  given    : Readonly<Record<string, number>>
-  measured : Readonly<Record<string, Readonly<Record<string, { error: number, mean: number }>>>>
+  given: Readonly<Record<string, number>>
+  measured: Readonly<Record<string, Readonly<Record<string, { error: number; mean: number }>>>>
 }
 
 /**
@@ -43,13 +43,11 @@ export interface Trial {
  * changes each condition makes to the plan.
  */
 export const setting = (
-  changes : Readonly<Record<string, Readonly<Record<string, number>>>>,
-  field   : string
+  changes: Readonly<Record<string, Readonly<Record<string, number>>>>,
+  field: string
 ): Record<string, number> =>
   Object.fromEntries(
-    Object.entries(changes).flatMap(([condition, set]) =>
-      field in set ? [[condition, set[field]!]] : []
-    )
+    Object.entries(changes).flatMap(([condition, set]) => (field in set ? [[condition, set[field]!]] : []))
   )
 
 /**
@@ -58,8 +56,8 @@ export const setting = (
  * read from the run `mise measure` last wrote out.
  */
 export const TRIALS: Readonly<Record<'coupling' | 'heading', Trial>> = {
-  coupling : { given: setting(conditions.coupling, 'spacing_m'), measured: trials.coupling },
-  heading  : { given: setting(conditions.heading, 'turn_deg'), measured: trials.heading }
+  coupling: { given: setting(conditions.coupling, 'spacing_m'), measured: trials.coupling },
+  heading: { given: setting(conditions.heading, 'turn_deg'), measured: trials.heading }
 }
 
 /**
@@ -68,14 +66,14 @@ export const TRIALS: Readonly<Record<'coupling' | 'heading', Trial>> = {
  */
 export function between(rule: Rule, spacing: number): Point {
   const { points } = rule
-  const found      = points.findIndex(point => point.given >= spacing)
-  const upper      = found < 0 ? points.length - 1 : Math.max(1, found)
-  const [a, b]     = [points[upper - 1]!, points[upper]!]
-  const share      = Math.min(1, Math.max(0, (spacing - a.given) / (b.given - a.given)))
+  const found = points.findIndex(point => point.given >= spacing)
+  const upper = found < 0 ? points.length - 1 : Math.max(1, found)
+  const [a, b] = [points[upper - 1]!, points[upper]!]
+  const share = Math.min(1, Math.max(0, (spacing - a.given) / (b.given - a.given)))
   return {
-    error : a.error + (b.error - a.error) * share,
-    given : spacing,
-    mean  : a.mean + (b.mean - a.mean) * share
+    error: a.error + (b.error - a.error) * share,
+    given: spacing,
+    mean: a.mean + (b.mean - a.mean) * share
   }
 }
 
@@ -92,9 +90,9 @@ export const reading = (point: Point): string => `${point.mean.toFixed(2)} ± ${
 export const rulesOf = (names: Names, trial: Trial, inked = ''): Rule[] => {
   let place = 0
   return Object.entries(names).map(([name, [label, short]]) => ({
-    color  : name === inked ? markup.TONE.ink : series(place++),
+    color: name === inked ? markup.TONE.ink : series(place++),
     label,
-    points : Object.entries(trial.measured[name]!)
+    points: Object.entries(trial.measured[name]!)
       .map(([condition, { error, mean }]) => ({ error, given: trial.given[condition]!, mean }))
       .toSorted((a, b) => a.given - b.given),
     short

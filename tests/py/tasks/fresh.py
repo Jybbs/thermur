@@ -30,11 +30,12 @@ LINT = (
     "docs/kit/src/index.ts", "tests/kit/motion/gate.test.ts", "docs/package.json"
 )
 LOCK = (
-    ".mise/config.toml", ".mise/lib/lockfiles.sh", ".mise/mise.lock",
-    ".mise/tasks/lock/check", "docs/bun.lock", "docs/kit/package.json",
-    "docs/package.json", "pyproject.toml", "uv.lock"
+    ".mise/config.toml", ".mise/lib/lockfiles.sh", ".mise/lib/pins.py",
+    ".mise/mise.lock", ".mise/tasks/lock/check", "docs/bun.lock",
+    "docs/bunfig.toml", "docs/kit/package.json", "docs/package.json",
+    "pyproject.toml", "uv.lock"
 )
-PROGRAMS = ("coverage", "lychee", "node", "prose", "pytest", "zizmor")
+PROGRAMS = ("coverage", "hk", "lychee", "node", "prose", "pytest", "zizmor")
 SKIPPED  = "sources up-to-date, skipping"
 TOOLS    = ("knip", "oxlint", "tsc", "vitepress", "vitest")
 VET      = (
@@ -167,10 +168,15 @@ def test_a_task_skips_while_unchanged_and_reruns_on_a_change_or_an_argument(
 
 
 @mark.parametrize("edited", LOCK)
-@mark.usefixtures("mise")
+@mark.parametrize(
+    "mise",
+    ['case "$1" in ls) echo "$PINS";; ls-remote) echo 1;; esac'],
+    indirect = True
+)
 def test_the_lock_check_skips_while_its_files_are_unchanged_and_reruns_on_a_change(
     edited      : str,
     lock_copy   : Path,
+    mise        : StandIn,
     monkeypatch : MonkeyPatch
 ):
     """
@@ -178,11 +184,14 @@ def test_the_lock_check_skips_while_its_files_are_unchanged_and_reruns_on_a_chan
     skips, and a run after one file it reads changes, or with an argument a
     reader adds, runs it again.
     """
+    config = lock_copy / ".mise/config.toml"
+    config.write_text(config.read_text().split("[tools]")[0] + '[tools]\nuv = "1"\n')
+    monkeypatch.setenv("PINS", '{"uv": [{"version": "1"}]}')
     trusted(monkeypatch, lock_copy)
     skipped = f"[lock:check] {SKIPPED}"
     (lock_copy / "uv.lock").write_text("\n", encoding="utf-8")
     (lock_copy / "docs/kit").mkdir(parents=True)
-    for name in ("bun.lock", "kit/package.json", "package.json"):
+    for name in ("bun.lock", "bunfig.toml", "kit/package.json", "package.json"):
         (lock_copy / "docs" / name).write_text("{}\n", encoding="utf-8")
 
     assert skipped not in mise_run(lock_copy, "lock:check")

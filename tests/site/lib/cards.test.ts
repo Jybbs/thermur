@@ -1,15 +1,15 @@
-import fs   from 'node:fs'
+import fs from 'node:fs'
 import path from 'node:path'
 
 import { describe, expect, it, vi } from 'vitest'
 
 import { type Card, Cards } from '../../../docs/.vitepress/lib/cards.ts'
-import { mix }              from '../../../docs/.vitepress/lib/common.ts'
-import { colorOf }          from '../../../docs/.vitepress/lib/identity.ts'
-import * as paths           from '../../../docs/.vitepress/lib/paths.ts'
-import source               from '../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
-import { FACTS }            from '../common/facts.ts'
-import { test }             from '../common/repository.ts'
+import { mix } from '../../../docs/.vitepress/lib/common.ts'
+import { colorOf } from '../../../docs/.vitepress/lib/identity.ts'
+import * as paths from '../../../docs/.vitepress/lib/paths.ts'
+import source from '../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
+import { FACTS } from '../common/facts.ts'
+import { test } from '../common/repository.ts'
 
 /**
  * One element of a card as the cards lay it out.
@@ -34,7 +34,10 @@ const places = source.palette.series.slice(1).map((_, index) => index + 1)
  * Each kind of card by name, beside the card that draws it, the main card where
  * none is given.
  */
-const KINDS = [['a section card', SECTION], ['the main card', undefined]] as const
+const KINDS = [
+  ['a section card', SECTION],
+  ['the main card', undefined]
+] as const
 
 /**
  * Declares to `vitest --changed` each face and mark `Cards.under` reads, so a
@@ -49,7 +52,7 @@ function holding(node: Element, text: string): Element | undefined {
   const { children } = node.props
   if (children === text) return node
   return Array.isArray(children)
-    ? children.flatMap(child => typeof child === 'string' ? [] : [holding(child, text)]).find(Boolean)
+    ? children.flatMap(child => (typeof child === 'string' ? [] : [holding(child, text)])).find(Boolean)
     : undefined
 }
 
@@ -63,8 +66,10 @@ const inTagline = ([x, y]: [number, number]): boolean => x > 64 && x < 544 && y 
  * Reads the places of the traced birds an SVG scene draws.
  */
 const placed = (svg: string): [number, number][] =>
-  [...svg.matchAll(/<use href="#g\d+"[^>]*translate\(([\d.-]+) ([\d.-]+)\)/gu)]
-    .map(([, x, y]) => [Number(x), Number(y)])
+  [...svg.matchAll(/<use href="#g\d+"[^>]*translate\(([\d.-]+) ([\d.-]+)\)/gu)].map(([, x, y]) => [
+    Number(x),
+    Number(y)
+  ])
 
 /**
  * Reads the width and the height a PNG's header declares.
@@ -100,9 +105,7 @@ describe('the main card', () => {
 
   test('writes the main card and each section card under the path it is named by', async ({ repository }) => {
     const outDir = repository.root
-    vi.spyOn(cards, 'drawn')
-      .mockResolvedValueOnce(Buffer.from('main'))
-      .mockResolvedValueOnce(Buffer.from('section'))
+    vi.spyOn(cards, 'drawn').mockResolvedValueOnce(Buffer.from('main')).mockResolvedValueOnce(Buffer.from('section'))
     await cards.write(outDir, 'cards/index.png', new Map([['cards/methods/alarm.png', SECTION]]))
     expect(fs.readFileSync(path.join(outDir, 'cards', 'index.png'), 'utf8')).toBe('main')
     expect(fs.readFileSync(path.join(outDir, 'cards', 'methods', 'alarm.png'), 'utf8')).toBe('section')
@@ -115,9 +118,9 @@ describe('a section card', () => {
   })
 
   it.for(places)('tints the label of the section at place %i with the series color at that place', place => {
-    const card  = cards.tree({ ...SECTION, section: { label: 'Methods', place } })
+    const card = cards.tree({ ...SECTION, section: { label: 'Methods', place } })
     const label = holding(card, `Methods · 0${place}`)
-    const hue   = colorOf(source.palette.series[place]!.dark)
+    const hue = colorOf(source.palette.series[place]!.dark)
     expect(label?.props.style.color).toBe(mix(hue, colorOf(source.palette.ink.dark), 0.4))
   })
 
@@ -143,7 +146,7 @@ describe('a section card', () => {
 })
 
 it.for(KINDS)('draws %s as a PNG a link preview reads, alike on every run', async ([, card]) => {
-  const again           = Cards.under(import.meta.url, FACTS)
+  const again = Cards.under(import.meta.url, FACTS)
   const [first, second] = await Promise.all([cards.drawn(card), again.drawn(card)])
   expect(first.subarray(1, 4).toString()).toBe('PNG')
   expect(size(first)).toEqual([1200, 630])
@@ -152,16 +155,13 @@ it.for(KINDS)('draws %s as a PNG a link preview reads, alike on every run', asyn
 
 it.for(KINDS)('lays %s on the dark scheme’s ground in its ink and the body face', ([, card]) => {
   expect(cards.tree(card).props.style).toMatchObject({
-    backgroundColor : colorOf(source.palette.ground.dark),
-    color           : colorOf(source.palette.ink.dark),
-    fontFamily      : source.faces.body.family
+    backgroundColor: colorOf(source.palette.ground.dark),
+    color: colorOf(source.palette.ink.dark),
+    fontFamily: source.faces.body.family
   })
 })
 
-it.for(KINDS)(
-  'defines each traced bird of the dark scheme’s mark in %s',
-  ([, card]) => {
-    const mark = fs.readFileSync(path.join(paths.publicDir(import.meta.url), source.marks.mark.dark), 'utf8')
-    expect(sky(card).match(/<path id="g\d+"/gu)).toHaveLength(mark.match(/<path\b/gu)!.length)
-  }
-)
+it.for(KINDS)('defines each traced bird of the dark scheme’s mark in %s', ([, card]) => {
+  const mark = fs.readFileSync(path.join(paths.publicDir(import.meta.url), source.marks.mark.dark), 'utf8')
+  expect(sky(card).match(/<path id="g\d+"/gu)).toHaveLength(mark.match(/<path\b/gu)!.length)
+})

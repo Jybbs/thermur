@@ -40,84 +40,84 @@ export const SENT = 8
  * step allocates nothing.
  */
 export class Radio {
-  readonly inbox     : Float64Array
-  readonly senders   : Int32Array
-  readonly #count    : number
-  readonly #curve    : Curve
+  readonly inbox: Float64Array
+  readonly senders: Int32Array
+  readonly #count: number
+  readonly #curve: Curve
   /**
    * The steps the link's delay spans.
    */
-  readonly #delay    : number
+  readonly #delay: number
   /**
    * The distances, drones, and slots of the nearest senders a receiver has
    * found so far, nearest first, the slot being the one of the receiver's table
    * a sender heard through the hold alone sat in, and `-1` for a sender whose
    * packet reaches it.
    */
-  readonly #distance : Float64Array
-  #filled            = 0
-  readonly #found    : Int32Array
-  readonly #from     : Int32Array
+  readonly #distance: Float64Array
+  #filled = 0
+  readonly #found: Int32Array
+  readonly #from: Int32Array
   /**
    * The broadcasts the receiver's table held as its choice began, laid out as
    * one row of `inbox`.
    */
-  readonly #heard    : Float64Array
+  readonly #heard: Float64Array
   /**
    * The table each drone held at each of the last steps the link keeps, its
    * neighbor list, laid out as `senders` is under the step's place.
    */
-  readonly #lists    : Int32Array
-  readonly #model    : Model
+  readonly #lists: Int32Array
+  readonly #model: Model
   /**
    * The steps between two packets, at least one.
    */
-  readonly #period   : number
+  readonly #period: number
   /**
    * Whether the packet from each member of the receiver's table reaches it at
    * the packet being delivered, by slot.
    */
-  readonly #reached  : Uint8Array
+  readonly #reached: Uint8Array
   /**
    * The step at which each drone last took a packet from the sender in each
    * slot, laid out as `senders` is.
    */
-  readonly #received : Int32Array
+  readonly #received: Int32Array
   /**
    * The receiver each sender was last weighed for, so a sender two routes find
    * is weighed once.
    */
-  readonly #seen     : Int32Array
-  readonly #sent     : Float64Array
-  readonly #slots    : number
-  #step              = 0
+  readonly #seen: Int32Array
+  readonly #sent: Float64Array
+  readonly #slots: number
+  #step = 0
   /**
    * The steps the receiver's table took each broadcast at as its choice began,
    * by slot.
    */
-  readonly #taken    : Int32Array
+  readonly #taken: Int32Array
 
   constructor(count: number, model: Model) {
     const { plan, radio } = model
-    const kept     = Math.round(radio.delay_s / plan.step_s) + 1
-    this.#count    = count
-    this.#model    = model
-    this.#slots    = radio.slots
-    this.#delay    = kept - 1
-    this.#period   = Math.max(Math.round(1 / (radio.rate_hz * plan.step_s)), 1)
-    this.inbox     = new Float64Array(count * radio.slots * SENT)
-    this.senders   = new Int32Array(count * radio.slots).fill(-1)
+    const kept = Math.round(radio.delay_s / plan.step_s) + 1
+    this.#count = count
+    this.#model = model
+    this.#slots = radio.slots
+    this.#delay = kept - 1
+    this.#period = Math.max(Math.round(1 / (radio.rate_hz * plan.step_s)), 1)
+    this.inbox = new Float64Array(count * radio.slots * SENT)
+    this.senders = new Int32Array(count * radio.slots).fill(-1)
     this.#received = new Int32Array(count * radio.slots)
-    this.#sent     = new Float64Array(kept * count * SENT)
-    this.#lists    = new Int32Array(kept * count * radio.slots).fill(-1)
-    this.#curve    = new Curve(count)
-    this.#seen     = new Int32Array(count).fill(-1)
+    this.#sent = new Float64Array(kept * count * SENT)
+    this.#lists = new Int32Array(kept * count * radio.slots).fill(-1)
+    this.#curve = new Curve(count)
+    this.#seen = new Int32Array(count).fill(-1)
     this.#distance = new Float64Array(radio.slots)
-    this.#found    = new Int32Array(radio.slots)
-    this.#from     = new Int32Array(radio.slots)
-    this.#heard    = new Float64Array(radio.slots * SENT)
-    this.#taken    = new Int32Array(radio.slots)
-    this.#reached  = new Uint8Array(radio.slots)
+    this.#found = new Int32Array(radio.slots)
+    this.#from = new Int32Array(radio.slots)
+    this.#heard = new Float64Array(radio.slots * SENT)
+    this.#taken = new Int32Array(radio.slots)
+    this.#reached = new Uint8Array(radio.slots)
   }
 
   /**
@@ -127,8 +127,10 @@ export class Radio {
    */
   #arrives(base: number, draw: Draw, receiver: number, sender: number): boolean {
     const { loss, range_m } = this.#model.radio
-    return draw(this.#step, receiver, sender) < 1 - loss
-        && apart(base + sender * SENT, this.#sent, this.#sent, base + receiver * SENT) <= range_m
+    return (
+      draw(this.#step, receiver, sender) < 1 - loss &&
+      apart(base + sender * SENT, this.#sent, this.#sent, base + receiver * SENT) <= range_m
+    )
   }
 
   /**
@@ -140,14 +142,14 @@ export class Radio {
    */
   #choose(base: number, draw: Draw, lists: number, now: number, receiver: number): void {
     const slots = this.#slots
-    const row   = receiver * slots
-    const hold  = this.#model.radio.hold_periods * this.#period
+    const row = receiver * slots
+    const hold = this.#model.radio.hold_periods * this.#period
     this.#filled = 0
     for (let slot = 0; slot < slots; slot++) {
-      const member        = this.senders[row + slot]!
+      const member = this.senders[row + slot]!
       this.#reached[slot] = 0
       if (member < 0) continue
-      this.#seen[member]  = receiver
+      this.#seen[member] = receiver
       this.#reached[slot] = Number(this.#arrives(base, draw, receiver, member))
       if (this.#reached[slot]) this.#weigh(base, -1, member, now, receiver)
       else if (this.#step - this.#received[row + slot]! < hold) this.#weigh(base, slot, member, now, receiver)
@@ -171,7 +173,7 @@ export class Radio {
    */
   #farther(distance: number, rank: number, sender: number): boolean {
     const held = this.#distance[rank]!
-    return held > distance || held === distance && this.#found[rank]! > sender
+    return held > distance || (held === distance && this.#found[rank]! > sender)
   }
 
   /**
@@ -181,18 +183,18 @@ export class Radio {
    */
   #keep(base: number, receiver: number): void {
     const slots = this.#slots
-    const row   = receiver * slots
+    const row = receiver * slots
     for (let k = 0; k < slots * SENT; k++) this.#heard[k] = this.inbox[row * SENT + k]!
     for (let slot = 0; slot < slots; slot++) this.#taken[slot] = this.#received[row + slot]!
     this.senders.fill(-1, row, row + slots)
     for (let rank = 0; rank < this.#filled; rank++) {
-      const from   = this.#from[rank]!
+      const from = this.#from[rank]!
       const sender = this.#found[rank]!
-      const at     = from < 0 ? base + sender * SENT : from * SENT
-      const held   = from < 0 ? this.#sent : this.#heard
+      const at = from < 0 ? base + sender * SENT : from * SENT
+      const held = from < 0 ? this.#sent : this.#heard
       for (let k = 0; k < SENT; k++) this.inbox[(row + rank) * SENT + k] = held[at + k]!
       this.#received[row + rank] = from < 0 ? this.#step : this.#taken[from]!
-      this.senders[row + rank]   = sender
+      this.senders[row + rank] = sender
     }
   }
 
@@ -213,18 +215,18 @@ export class Radio {
    */
   #rank(distance: number, from: number, sender: number): void {
     const distances = this.#distance
-    const found     = this.#found
+    const found = this.#found
     if (this.#filled === this.#slots && !this.#farther(distance, this.#filled - 1, sender)) return
     let rank = Math.min(this.#filled, this.#slots - 1)
     for (; rank > 0 && this.#farther(distance, rank - 1, sender); rank--) {
-      distances[rank]  = distances[rank - 1]!
-      found[rank]      = found[rank - 1]!
+      distances[rank] = distances[rank - 1]!
+      found[rank] = found[rank - 1]!
       this.#from[rank] = this.#from[rank - 1]!
     }
-    distances[rank]  = distance
-    found[rank]      = sender
+    distances[rank] = distance
+    found[rank] = sender
     this.#from[rank] = from
-    this.#filled     = Math.min(this.#filled + 1, this.#slots)
+    this.#filled = Math.min(this.#filled + 1, this.#slots)
   }
 
   /**
@@ -234,7 +236,7 @@ export class Radio {
    * receiver broadcasts at `now`.
    */
   #weigh(base: number, from: number, sender: number, now: number, receiver: number): void {
-    const at   = from < 0 ? base + sender * SENT : (receiver * this.#slots + from) * SENT
+    const at = from < 0 ? base + sender * SENT : (receiver * this.#slots + from) * SENT
     const held = from < 0 ? this.#sent : this.inbox
     this.#rank(apart(at, held, this.#sent, now + receiver * SENT), from, sender)
   }
@@ -254,9 +256,9 @@ export class Radio {
    */
   hear(broadcast: Broadcast, draw: Draw): void {
     const count = this.#count
-    const kept  = this.#delay + 1
-    const now   = this.#step % kept
-    const late  = (((this.#step - this.#delay) % kept) + kept) % kept
+    const kept = this.#delay + 1
+    const now = this.#step % kept
+    const late = (((this.#step - this.#delay) % kept) + kept) % kept
     for (let index = 0; index < count; index++) broadcast(index, this.#sent, (now * count + index) * SENT)
     this.#lists.set(this.senders, now * this.senders.length)
     if (this.#step % this.#period === 0) {
@@ -277,7 +279,7 @@ export class Radio {
     const count = this.#count
     const block = count * SENT
     const range = this.#model.radio.range_m
-    const sent  = this.#sent
+    const sent = this.#sent
     for (let index = 0; index < count; index++) broadcast(index, sent, index * SENT)
     for (let at = block; at < sent.length; at += block) sent.copyWithin(at, 0, block)
     this.#step = 0

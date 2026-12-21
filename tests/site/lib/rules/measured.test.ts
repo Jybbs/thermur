@@ -6,14 +6,14 @@ import * as measured from '../../../../docs/.vitepress/lib/rules/measured.ts'
  * A rule measured at three spacings, each with its mean and standard error.
  */
 const RULE: measured.Rule = {
-  color  : 'var(--th-series-1)',
-  label  : 'Constant, the default',
-  points : [
+  color: 'var(--th-series-1)',
+  label: 'Constant, the default',
+  points: [
     { error: 0.02, given: 10, mean: 0.9 },
     { error: 0.04, given: 15, mean: 0.8 },
     { error: 0.06, given: 25, mean: 0.6 }
   ],
-  short  : 'Constant'
+  short: 'Constant'
 }
 
 describe('a rule between its measured points', () => {
@@ -40,10 +40,10 @@ describe('a rule between its measured points', () => {
 
 describe('the rules out of a trial', () => {
   const trial: measured.Trial = {
-    given    : { dense: 10, sparse: 25 },
-    measured : {
-      metric    : { dense: { error: 0.1, mean: 0.7 }, sparse: { error: 0.2, mean: 0.5 } },
-      reference : { sparse: { error: 0.01, mean: 0.94 }, dense: { error: 0.02, mean: 0.93 } }
+    given: { dense: 10, sparse: 25 },
+    measured: {
+      metric: { dense: { error: 0.1, mean: 0.7 }, sparse: { error: 0.2, mean: 0.5 } },
+      reference: { sparse: { error: 0.01, mean: 0.94 }, dense: { error: 0.02, mean: 0.93 } }
     }
   }
 
@@ -87,11 +87,13 @@ describe('the rules out of a trial', () => {
 describe('the rule drawn in the ink', () => {
   it('colors the inked rule with the ink and leaves the series places to the others', () => {
     const trial: measured.Trial = {
-      given    : { dense: 10 },
-      measured : { metric: { dense: { error: 0.1, mean: 0.7 } }, reference: { dense: { error: 0.02, mean: 0.93 } } }
+      given: { dense: 10 },
+      measured: { metric: { dense: { error: 0.1, mean: 0.7 } }, reference: { dense: { error: 0.02, mean: 0.93 } } }
     }
     const names = { reference: ['Constant', 'Constant'], metric: ['Metric', 'M'] } as const
-    expect(measured.rulesOf(names, trial, 'reference').map(rule => rule.color))
-      .toEqual(['var(--vp-c-text-1)', 'var(--th-series-1)'])
+    expect(measured.rulesOf(names, trial, 'reference').map(rule => rule.color)).toEqual([
+      'var(--vp-c-text-1)',
+      'var(--th-series-1)'
+    ])
   })
 })

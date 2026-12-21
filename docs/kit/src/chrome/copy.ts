@@ -5,8 +5,8 @@ import { type Ref, type VNode, h, nextTick, onBeforeUnmount, ref } from 'vue'
  * hears once a copy lands.
  */
 export interface Copier {
-  copy : (text: string, event: Event) => Promise<void>
-  said : Ref<string>
+  copy: (text: string, event: Event) => Promise<void>
+  said: Ref<string>
 }
 
 /**
@@ -23,7 +23,7 @@ export const COPY_HOLD = 1400
  * sight.
  */
 export const heard = (said: Ref<string>): VNode =>
-  h('span', { 'aria-live': 'polite', 'class': 'visually-hidden' }, said.value)
+  h('span', { 'aria-live': 'polite', class: 'visually-hidden' }, said.value)
 
 /**
  * Copies a value from a widget's control and marks the control as copied for
@@ -35,17 +35,17 @@ export const heard = (said: Ref<string>): VNode =>
  * ends as the widget unmounts.
  */
 export function useCopy(): Copier {
-  const said   = ref('')
+  const said = ref('')
   const timers = new Map<HTMLElement, number>()
   onBeforeUnmount(() => {
     for (const timer of timers.values()) clearTimeout(timer)
   })
-  const say    = async (words: string): Promise<void> => {
+  const say = async (words: string): Promise<void> => {
     said.value = ''
     await nextTick()
     said.value = words
   }
-  const copy   = async (text: string, event: Event): Promise<void> => {
+  const copy = async (text: string, event: Event): Promise<void> => {
     const node = event.currentTarget as HTMLElement
     try {
       await navigator.clipboard.writeText(text)
@@ -61,10 +61,13 @@ export function useCopy(): Copier {
     // its confirmation over.
     void node.offsetWidth
     node.dataset.copied = ''
-    timers.set(node, window.setTimeout(() => {
-      delete node.dataset.copied
-      timers.delete(node)
-    }, COPY_HOLD))
+    timers.set(
+      node,
+      window.setTimeout(() => {
+        delete node.dataset.copied
+        timers.delete(node)
+      }, COPY_HOLD)
+    )
     await say(`Copied ${text}`)
   }
   return { copy, said }

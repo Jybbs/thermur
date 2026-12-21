@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { FIRE }             from '../../../../docs/.vitepress/lib/front/drawing.ts'
+import { FIRE } from '../../../../docs/.vitepress/lib/front/drawing.ts'
 import { plan, smoothPath } from '../../../../docs/.vitepress/lib/front/flight.ts'
-import { geometry }         from '../../common/front.ts'
+import { geometry } from '../../common/front.ts'
 
 const page = geometry()
 

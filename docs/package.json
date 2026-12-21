@@ -15,6 +15,7 @@
         "happy-dom"           : "21.0.4",
         "katex"               : "0.19.1",
         "knip"                : "6.45.1",
+        "oxfmt"               : "0.83.0",
         "oxlint"              : "1.93.0",
         "satori"              : "0.63.2",
         "smol-toml"           : "1.9.1",
@@ -28,7 +29,7 @@
         "rules"      : { "cycles": "error" },
         "workspaces" : {
             "."             : {
-                "ignoreDependencies" : ["oxlint"],
+                "ignoreDependencies" : ["oxfmt", "oxlint"],
                 "typescript"         : { "config": [".vitepress/tsconfig.json"] },
                 "vitest"             : { "config": [".vitepress/config/vitest.config.ts"] }
             },

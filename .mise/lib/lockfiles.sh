@@ -1,8 +1,11 @@
 each_lockfile() {
+  local scripts
+  scripts=$(grep -lr '^# /// script$' .mise/tasks || [[ $? == 1 ]])
   "$@"
+  [[ -n "$scripts" ]] || return 0
   while IFS= read -r script; do
     "$@" --script "$script"
-  done < <(grep -lr '^# /// script$' .mise/tasks)
+  done <<< "$scripts"
 }
 
 release_age() {

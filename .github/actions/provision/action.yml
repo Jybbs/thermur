@@ -2,6 +2,10 @@ name        : Provision
 description : Check the repository out and, where `tools` names any, install mise at the `min_version` floor `.mise/config.toml` sets and then those tools, restoring their archive and saving it again only where `save` is `'true'`.
 
 inputs:
+  jax:
+    default     : 'false'
+    description : Restore CPU compilations for a job that runs the Python suite.
+
   save:
     default     : 'false'
     description : Whether the archive of `tools` is saved once installed, which only the Kit jobs of `🐦‍⬛ Warm` pass as `'true'`, so a pull request restores an archive and never writes one.
@@ -9,6 +13,10 @@ inputs:
   tools:
     default     : ''
     description : A space-separated subset of the tools `.mise/config.toml` pins, or nothing for a job that only checks the repository out. The mise action hashes the names into the archive's key, so each subset is an archive of its own.
+
+  verify:
+    default     : ''
+    description : Start with empty caches and either skip restoration (cold) or require the saved archives (restore).
 
 runs:
   using: composite
@@ -24,12 +32,122 @@ runs:
       run   : echo "version=$(python3 -c 'import tomllib; print(tomllib.load(open(".mise/config.toml", "rb"))["min_version"])')" >> "$GITHUB_OUTPUT"
       shell : bash
 
+    - name  : Allow writes only from the warm workflow on main
+      id    : writer
+      if    : ${{ inputs.save == 'true' && github.ref == 'refs/heads/main' && github.workflow_ref == 'Jybbs/thermur/.github/workflows/warm.yml@refs/heads/main' }}
+      run   : echo 'save=true' >> "$GITHUB_OUTPUT"
+      shell : bash
+
     - name : Install mise and the tools
       if   : ${{ inputs.tools != '' }}
       uses : jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d
 
       with:
         cache_key    : mise-{{platform}}-{{install_args_hash}}-${{ hashFiles('.mise/config.toml', '.mise/mise.lock') }}
-        cache_save   : ${{ inputs.save }}
+        cache_save   : ${{ steps.writer.outputs.save == 'true' }}
         install_args : ${{ inputs.tools }}
         version      : ${{ steps.floor.outputs.version }}
+
+    - name  : Group downloads by platform and resolved runtimes
+      id    : downloads
+      if    : ${{ inputs.tools == 'python uv' || contains(inputs.tools, 'node') }}
+      shell : bash
+      env:
+        BUN_LOCK : ${{ hashFiles('docs/bun.lock') }}
+        SITE     : ${{ contains(inputs.tools, 'node') }}
+        UV_LOCK  : ${{ hashFiles('uv.lock', '.mise/tasks/**/*.py.lock') }}
+        VERIFY   : ${{ inputs.verify }}
+      run: |
+        versions=$(mise ls --project --json)
+        if [[ "$SITE" == true ]]; then
+          cache=bun
+          path="$HOME/.bun/install/cache"
+          runtime=$(jq -er '.bun[0].version + "-node" + .node[0].version' <<< "$versions")
+          lock=${BUN_LOCK:?}
+        else
+          cache=uv
+          path=$(mise x -- uv cache dir)
+          runtime=$(jq -er '.uv[0].version + "-python" + .python[0].version' <<< "$versions")
+          lock=${UV_LOCK:?}
+        fi
+        if [[ -n "$VERIFY" && -d "${path:?}" ]]; then
+          mv "$path" "$RUNNER_TEMP/preinstalled-$cache"
+        fi
+        echo "cache=$cache" >> "$GITHUB_OUTPUT"
+        echo "paths<<END" >> "$GITHUB_OUTPUT"
+        if [[ "$cache" == uv ]]; then
+          printf '%s\n' "${path:?}"/{archive,wheels,sdists,simple}-v'*' >> "$GITHUB_OUTPUT"
+        else
+          echo "${path:?}" >> "$GITHUB_OUTPUT"
+        fi
+        echo "END" >> "$GITHUB_OUTPUT"
+        echo "prefix=$cache-$RUNNER_OS-$RUNNER_ARCH-$runtime-" >> "$GITHUB_OUTPUT"
+        echo "lock=$lock" >> "$GITHUB_OUTPUT"
+
+    - name : Restore package downloads, including matching wheels from the previous lock
+      id   : packages
+      if   : ${{ steps.downloads.outputs.cache && inputs.verify != 'cold' }}
+      uses : actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        key          : ${{ steps.downloads.outputs.prefix }}${{ steps.downloads.outputs.lock }}
+        path         : ${{ steps.downloads.outputs.paths }}
+        restore-keys : ${{ steps.downloads.outputs.prefix }}
+
+    - name  : Require the exact download archive for offline verification
+      if    : ${{ inputs.verify == 'restore' && steps.packages.outputs.cache-hit != 'true' }}
+      shell : bash
+      run   : |
+        echo 'No download archive matched the current lockfile.' >&2
+        exit 1
+
+    - name  : Identify the JAX backend, XLA build, and CPU features
+      id    : compiler
+      if    : ${{ inputs.jax == 'true' }}
+      shell : bash
+      run: |
+        echo 'JAX_PLATFORMS=cpu' >> "$GITHUB_ENV"
+        hardware=$(grep -m1 -E '^(model name|CPU part)' /proc/cpuinfo)
+        features=$(grep -m1 -E '^(flags|Features)' /proc/cpuinfo)
+        digest=$(printf '%s\n' "$hardware" "$features" "$(nproc)" "${XLA_FLAGS:-}" | sha256sum)
+        echo "prefix=jax-$RUNNER_OS-$RUNNER_ARCH-cpu-${digest%% *}-" >> "$GITHUB_OUTPUT"
+
+    - name : Restore CPU compilations only for this hardware and locked jaxlib
+      id   : jax
+      if   : ${{ inputs.jax == 'true' && inputs.verify != 'cold' }}
+      uses : actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        fail-on-cache-miss : ${{ inputs.verify == 'restore' }}
+        key                : ${{ steps.compiler.outputs.prefix }}${{ steps.downloads.outputs.lock }}-${{ hashFiles('src/**', 'tests/py/**') }}
+        path               : .cache/jax
+        restore-keys       : ${{ steps.compiler.outputs.prefix }}${{ steps.downloads.outputs.lock }}-
+
+    - name  : Populate the project and script downloads
+      if    : ${{ steps.writer.outputs.save && steps.downloads.outputs.cache == 'uv' && steps.packages.outputs.cache-hit != 'true' }}
+      shell : bash
+      run: |
+        source .mise/lib/lockfiles.sh
+        each_lockfile mise x -- uv sync --locked
+
+    - name  : Populate the site downloads
+      if    : ${{ steps.writer.outputs.save && steps.downloads.outputs.cache == 'bun' && steps.packages.outputs.cache-hit != 'true' }}
+      run   : mise run site:install
+      shell : bash
+
+    - name : Save the downloads
+      if   : ${{ steps.writer.outputs.save && steps.downloads.outputs.cache && steps.packages.outputs.cache-hit != 'true' }}
+      uses : actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        key  : ${{ steps.packages.outputs.cache-primary-key }}
+        path : ${{ steps.downloads.outputs.paths }}
+
+    - name  : Compile the kernels the package suite runs
+      if    : ${{ steps.writer.outputs.save && inputs.jax == 'true' && steps.jax.outputs.cache-hit != 'true' }}
+      run   : mise run py:test
+      shell : bash
+
+    - name : Save the compilations
+      if   : ${{ steps.writer.outputs.save && inputs.jax == 'true' && steps.jax.outputs.cache-hit != 'true' }}
+      uses : actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        key  : ${{ steps.jax.outputs.cache-primary-key }}
+        path : .cache/jax

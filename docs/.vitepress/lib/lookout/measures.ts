@@ -1,5 +1,5 @@
 import { apart } from '../common.ts'
-import { TINY }  from '../front/slots.ts'
+import { TINY } from '../front/slots.ts'
 
 /**
  * The measures the composite reports for a flock, as the package's `Flock` and
@@ -12,17 +12,17 @@ import { TINY }  from '../front/slots.ts'
  * is built once for the flock's size.
  */
 export class Measures {
-  readonly #byEast  : (a: number, b: number) => number
-  #east             : ArrayLike<number> = []
-  readonly #order   : Int32Array
-  readonly #parents : Int32Array
-  readonly #reach   : number
+  readonly #byEast: (a: number, b: number) => number
+  #east: ArrayLike<number> = []
+  readonly #order: Int32Array
+  readonly #parents: Int32Array
+  readonly #reach: number
 
   constructor(count: number, reach: number) {
-    this.#order   = new Int32Array(count)
+    this.#order = new Int32Array(count)
     this.#parents = new Int32Array(count)
-    this.#reach   = reach
-    this.#byEast  = (a, b) => this.#east[a * 3]! - this.#east[b * 3]! || a - b
+    this.#reach = reach
+    this.#byEast = (a, b) => this.#east[a * 3]! - this.#east[b * 3]! || a - b
   }
 
   /**
@@ -31,10 +31,10 @@ export class Measures {
    */
   #root(drone: number): number {
     const parents = this.#parents
-    let at        = drone
+    let at = drone
     while (parents[at] !== at) {
       parents[at] = parents[parents[at]!]!
-      at          = parents[at]!
+      at = parents[at]!
     }
     return at
   }
@@ -45,12 +45,12 @@ export class Measures {
    * reach, so only drones within the reach east of each other are compared.
    */
   groups(positions: ArrayLike<number>): number {
-    const order   = this.#order
+    const order = this.#order
     const parents = this.#parents
-    const reach   = this.#reach
-    let groups    = order.length
+    const reach = this.#reach
+    let groups = order.length
     for (let drone = 0; drone < order.length; drone++) {
-      order[drone]   = drone
+      order[drone] = drone
       parents[drone] = drone
     }
     this.#east = positions
@@ -63,7 +63,8 @@ export class Measures {
         const b = j * 3
         if (positions[b]! - positions[a]! > reach) break
         if (apart(a, positions, positions, b) > reach) continue
-        const one = this.#root(i), other = this.#root(j)
+        const one = this.#root(i),
+          other = this.#root(j)
         if (one === other) continue
         parents[Math.max(one, other)] = Math.min(one, other)
         groups--
@@ -76,12 +77,14 @@ export class Measures {
    * Measures the polarization of the drones flying at `velocities`.
    */
   polarization(velocities: ArrayLike<number>): number {
-    let x = 0, y = 0, z = 0
+    let x = 0,
+      y = 0,
+      z = 0
     for (let at = 0; at < velocities.length; at += 3) {
       const speed = Math.max(Math.hypot(velocities[at]!, velocities[at + 1]!, velocities[at + 2]!), TINY)
-      x          += velocities[at]! / speed
-      y          += velocities[at + 1]! / speed
-      z          += velocities[at + 2]! / speed
+      x += velocities[at]! / speed
+      y += velocities[at + 1]! / speed
+      z += velocities[at + 2]! / speed
     }
     return Math.hypot(x, y, z) / Math.max(velocities.length / 3, 1)
   }

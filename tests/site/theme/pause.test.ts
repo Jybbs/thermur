@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { mount }                                         from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
-import { ref }                                           from 'vue'
+import { ref } from 'vue'
 
-const page = ref<{ isNotFound?: boolean, relativePath: string }>({ relativePath: 'index.md' })
+const page = ref<{ isNotFound?: boolean; relativePath: string }>({ relativePath: 'index.md' })
 
 vi.resetModules()
 vi.doMock('vitepress', () => ({ useData: () => ({ page }) }))
@@ -22,8 +22,8 @@ afterEach(() => {
 
 describe('MotionPause', () => {
   it('pauses and resumes the page’s motion through the root element', async () => {
-    const root   = document.documentElement
-    const pause  = mount(MotionPause)
+    const root = document.documentElement
+    const pause = mount(MotionPause)
     const button = pause.get('button')
     expect(button.attributes('aria-pressed')).toBe('false')
     await button.trigger('click')
@@ -34,7 +34,7 @@ describe('MotionPause', () => {
 
   it('shows as paused once mounted on a page whose motion is already paused', async () => {
     document.documentElement.dataset.paused = 'true'
-    const pause                             = mount(MotionPause)
+    const pause = mount(MotionPause)
     await pause.vm.$nextTick()
     expect(pause.get('button').attributes('aria-pressed')).toBe('true')
     expect(pause.find('.motion-pause-play').exists()).toBe(true)

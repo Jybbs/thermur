@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { RELEASED, browser } from '../../site/common/browser.ts'
-import * as gate             from '../../../docs/kit/src/motion/gate.ts'
+import * as gate from '../../../docs/kit/src/motion/gate.ts'
 
 afterEach(() => {
   delete document.documentElement.dataset.paused
@@ -20,7 +20,7 @@ describe('the gate a moving drawing passes', () => {
   })
 
   it('calls back on a change of the pause or the preference, until released', () => {
-    const stand   = browser()
+    const stand = browser()
     const changed = vi.fn<() => void>()
     const release = gate.onMotion(changed)
     stand.mutate()
@@ -29,7 +29,6 @@ describe('the gate a moving drawing passes', () => {
     release()
     expect(stand.held()).toEqual(RELEASED)
   })
-
 
   it('turns the page’s pause on and off on the root element', () => {
     gate.pause(true)

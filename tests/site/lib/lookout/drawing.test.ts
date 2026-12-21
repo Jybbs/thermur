@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 
-import { Tones }                       from '../../../../docs/.vitepress/lib/canvas/tones.ts'
+import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
 import { Lookout, type Readout, VIEW } from '../../../../docs/.vitepress/lib/lookout/drawing.ts'
-import type { Playing }                from '../../../../docs/.vitepress/lib/lookout/flight.ts'
-import { geometry }                    from '../../common/front.ts'
-import { readouts }                    from '../../common/lookout.ts'
+import type { Playing } from '../../../../docs/.vitepress/lib/lookout/flight.ts'
+import { geometry } from '../../common/front.ts'
+import { readouts } from '../../common/lookout.ts'
 
 /**
  * A flight of the drones standing still at `positions`, groups of them
@@ -13,14 +13,14 @@ import { readouts }                    from '../../common/lookout.ts'
  */
 function standing(positions: number[], reach = 45): Playing {
   const flight = {
-    count      : positions.length / 3,
-    play       : (dt: number) => {
+    count: positions.length / 3,
+    play: (dt: number) => {
       flight.seconds += dt
     },
     positions,
     reach,
-    seconds    : 0,
-    velocities : positions.map((_, at) => Number(at % 3 === 0))
+    seconds: 0,
+    velocities: positions.map((_, at) => Number(at % 3 === 0))
   }
   return flight
 }
@@ -60,7 +60,7 @@ function grouped(reach: number): string | null {
  * Fits a Lookout of `flight` to a drawing 400 by 200 pixels, with the readout
  * it writes into.
  */
-function fitted(flight: Playing): { lookout: Lookout, readout: Readout } {
+function fitted(flight: Playing): { lookout: Lookout; readout: Readout } {
   const readout = readouts()
   const lookout = new Lookout(flight, readout, new Tones())
   lookout.fit({ h: 200, w: 400 })
@@ -104,14 +104,14 @@ describe('Lookout', () => {
   })
 
   it('glides its view toward a flock that moved rather than jumping to it', () => {
-    const east    = [0, 0, 100, 10, 0, 100]
-    const flight  = standing(east)
+    const east = [0, 0, 100, 10, 0, 100]
+    const flight = standing(east)
     const { lookout } = fitted(flight)
-    const before  = painted(lookout)[0]![0]
+    const before = painted(lookout)[0]![0]
     east[0] = 100
     east[3] = 110
     lookout.step(0.1, geometry({ h: 200, w: 400 }))
-    const after   = painted(lookout)[0]![0]
+    const after = painted(lookout)[0]![0]
     expect(after).toBeGreaterThan(before)
     lookout.play(flight, { h: 200, w: 400 })
     expect(painted(lookout)[0]![0]).toBeCloseTo(before, 9)

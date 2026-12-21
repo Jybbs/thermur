@@ -2,17 +2,18 @@ name : 🐦‍⬛ Warm
 
 concurrency:
   cancel-in-progress : false
-  group              : ${{ github.workflow }}
+  group              : ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
   kit:
     name    : ${{ matrix.name }}
+    if      : ${{ github.repository == 'Jybbs/thermur' && github.ref == 'refs/heads/main' }}
     runs-on : &image ubuntu-26.04
 
     steps:
       - name : Install the subset and save its archive
         uses : $/.github/actions/provision
-        with : { save: 'true', tools: "${{ matrix.tools }}" }
+        with : { jax: "${{ matrix.tools == 'python uv' }}", save: 'true', tools: "${{ matrix.tools }}" }
 
     strategy:
       fail-fast: false
@@ -24,9 +25,9 @@ jobs:
           - name  : 🎒 Kit · Package
             tools : &package python uv
           - name  : 🎒 Kit · Site
-            tools : bun lychee node
+            tools : &site bun hk lychee node
           - name  : 🎒 Kit · Workflows
-            tools : zizmor
+            tools : actionlint hk taplo zizmor
 
     timeout-minutes : &timeout 15
 
@@ -47,10 +48,75 @@ jobs:
 
     timeout-minutes : *timeout
 
+  verify:
+    name    : ${{ matrix.name }}
+    if      : ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
+    runs-on : *image
+
+    steps:
+      - name : Install the tools and prepare the selected caches
+        uses : $/.github/actions/provision
+        with : { jax: "${{ matrix.task == 'py:test' }}", tools: "${{ matrix.tools }}", verify: "${{ matrix.mode }}" }
+
+      - name : Run the suite with cold caches
+        env  : { TASK: "${{ matrix.task }}" }
+        if   : ${{ matrix.mode == 'cold' }}
+        run  : mise run "$TASK"
+
+      - name : Rebuild every environment offline and check for a restored kernel hit
+        env  : { JAX_RAISE_PERSISTENT_CACHE_ERRORS: 'true' }
+        if   : ${{ matrix.mode == 'restore' && matrix.task == 'py:test' }}
+        run: |
+          source .mise/lib/lockfiles.sh
+          each_lockfile mise x -- uv sync --locked --offline
+          restored=(.cache/jax/*-cache)
+          test -s "${restored[0]}"
+          marker="$RUNNER_TEMP/jax-restored"
+          touch "$marker"
+          UV_OFFLINE=1 mise run --force py:test
+          for entry in "${restored[@]}"; do
+            if [[ -s "$entry" && ! "$entry" -nt "$marker" && "${entry%-cache}-atime" -nt "$marker" ]]; then
+              exit 0
+            fi
+          done
+          echo 'JAX did not read any restored compilation.' >&2
+          exit 1
+
+      - name : Install the workspace offline and run the site suite
+        if   : ${{ matrix.mode == 'restore' && matrix.task == 'site:test' }}
+        run: |
+          mise x -- bun install --no-orphans --cwd docs --frozen-lockfile --offline
+          ln -s ../docs/node_modules tests/node_modules
+          mise run --force --skip-deps site:test
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - name  : 🧊 Cold · Package
+            mode  : cold
+            task  : py:test
+            tools : *package
+          - name  : 🧊 Cold · Site
+            mode  : cold
+            task  : site:test
+            tools : *site
+          - name  : 📦 Restore · Package
+            mode  : restore
+            task  : py:test
+            tools : *package
+          - name  : 📦 Restore · Site
+            mode  : restore
+            task  : site:test
+            tools : *site
+
+    timeout-minutes : 35
+
   gate:
     name    : 📡 Readout
     if      : ${{ always() }}
-    needs   : [kit, prune]
+    needs   : [kit, prune, verify]
     runs-on : *image
 
     steps:
@@ -67,7 +133,7 @@ jobs:
 on:
   push:
     branches : [main]
-    paths    : [.github/actions/provision/**, .github/workflows/warm.yml, .mise/config.toml, .mise/mise.lock]
+    paths    : [.github/actions/provision/**, .github/workflows/warm.yml, .mise/lib/**, .mise/tasks/**, docs/bun.lock, docs/bunfig.toml, docs/kit/package.json, docs/package.json, pyproject.toml, src/**, tests/py/**, uv.lock, .mise/config.toml, .mise/mise.lock]
 
   workflow_dispatch:
 

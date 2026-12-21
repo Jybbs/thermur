@@ -21,8 +21,7 @@ export const laid = (under: string, top: string, share: number): string =>
 export const painted = (
   { over = 'ground', role, share }: Pick<identity.Mix, 'over' | 'role' | 'share'>,
   scheme: identity.Scheme
-): string =>
-  laid(identity.shadeOf(over, scheme), identity.shadeOf(role, scheme), share)
+): string => laid(identity.shadeOf(over, scheme), identity.shadeOf(role, scheme), share)
 
 /**
  * Reads the color the custom property set for `property` in the inline style

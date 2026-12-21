@@ -1,6 +1,6 @@
-import fs                from 'node:fs'
-import os                from 'node:os'
-import path              from 'node:path'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { test as base } from 'vitest'
@@ -11,9 +11,9 @@ import { test as base } from 'vitest'
  * that reads the disk resolves the repository from.
  */
 export interface Repository {
-  metaUrl : string
-  root    : string
-  write   : (file: string, text: string) => void
+  metaUrl: string
+  root: string
+  write: (file: string, text: string) => void
 }
 
 /**
@@ -36,7 +36,7 @@ export const MANIFEST = [
  * removed once that test ends.
  */
 export const test = base.extend('repository', ({ task }, { onCleanup }): Repository => {
-  const root  = fs.mkdtempSync(path.join(os.tmpdir(), `thermur-site-${task.id}-`))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), `thermur-site-${task.id}-`))
   const write = (file: string, text: string): void => {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
     fs.writeFileSync(path.join(root, file), text)
