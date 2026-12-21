@@ -13,6 +13,7 @@ DECLARED = (
     ".github/**", ".mise/**",
     "LICENSE", "docs/*",
     "docs/kit/package.json", "docs/pages/**",
+    "docs/.vitepress/config/record.ts", "docs/.vitepress/lib/record/webp.ts",
     "docs/.vitepress/lib/canvas/marks.ts", "docs/.vitepress/lib/canvas/part.ts",
     "docs/.vitepress/lib/canvas/stage.ts", "docs/.vitepress/lib/canvas/tones.ts",
     "docs/.vitepress/lib/common.ts", "docs/.vitepress/lib/front/composite.ts",

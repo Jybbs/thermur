@@ -6,9 +6,16 @@ import {
   type Reading,
   headings,
   height,
+  profile,
   said,
   spacing
 } from '../../../../docs/.vitepress/lib/roost/flight.ts'
+
+it('counts each drone in its altitude band and leaves empty bands at zero', () => {
+  const bins = profile(new Float64Array([0, 0, -1, 0, 0, 9, 0, 0, 10, 0, 0, 19, 0, 0, 300]))
+  expect(bins.slice(0, 3)).toEqual([1, 2, 0])
+  expect(bins.reduce((a, b) => a + b)).toBe(3)
+})
 
 describe('spacing', () => {
   it('returns zero with fewer than two drones', () => {

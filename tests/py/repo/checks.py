@@ -85,15 +85,9 @@ def test_a_bibliography_failing_validation_is_named_on_its_path(
 
 def stamped(checkout: Checkout, *, leaving: str = ""):
     """
-    Appends the flight recordings to the README and writes the stamp the
-    record task would, one line for each source, leaving out the source
-    whose path ends in `leaving`.
+    Writes the recording stamp, omitting any source whose path ends in
+    `leaving`.
     """
-    append(
-        checkout,
-        ".github/README.md",
-        "\n![Flight](https://thermur.fyi/readme/flight-light.webp)\n"
-    )
     sources = sorted(
         {path for pattern in RecordingCheck.SOURCES for path in checkout.glob(pattern)}
     )
@@ -111,14 +105,14 @@ def stamped(checkout: Checkout, *, leaving: str = ""):
     [
         param(
             ".github/README.md",
-            "python-{floor}+",
-            "python-3.13+",
+            "badge/{floor}+",
+            "badge/3.13+",
             f"The Python badge in `.github/README.md` reads `3.13`, where {FLOOR}",
             id = "python-badge"
         ),
         param(
             ".github/README.md",
-            "badge/python-{floor}+",
+            "badge/{floor}+",
             "badge/py-3.14+",
             f"The Python badge in `.github/README.md` is missing, where {FLOOR}",
             id = "python-badge-missing"
@@ -149,11 +143,11 @@ def stamped(checkout: Checkout, *, leaving: str = ""):
         ),
         param(
             ".github/README.md",
-            "License-MIT-",
-            "License-Apache--2.0-",
-            "The License badge in `.github/README.md` reads `Apache-2.0`, where the "
+            "[MIT License]",
+            "[Apache-2.0 License]",
+            "The license link in `.github/README.md` reads `Apache-2.0`, where the "
             "`license` in `pyproject.toml` reads `MIT`",
-            id = "license-badge"
+            id = "license-link"
         ),
         param(
             "LICENSE",
@@ -1442,6 +1436,9 @@ def test_a_readme_showing_no_recording_is_not_checked_for_a_stamp(checkout: Chec
     Asserts that a README with no flight recording leaves the stamp's
     absence unreported.
     """
+    (checkout.root / ".github/README.md").write_text("Thermur\n")
+    (checkout.root / RecordingCheck.STAMP).rename(checkout.root / "unused.stamp")
+
     assert RecordingCheck(checkout=checkout).findings == []
 
 
@@ -2423,11 +2420,7 @@ def test_recordings_without_a_stamp_are_named_on_the_readme(checkout: Checkout):
     Asserts that a README showing the recordings beside no stamp is reported
     on the README.
     """
-    append(
-        checkout,
-        ".github/README.md",
-        "\n![Flight](https://thermur.fyi/readme/flight-light.webp)\n"
-    )
+    (checkout.root / RecordingCheck.STAMP).rename(checkout.root / "unused.stamp")
 
     assert [finding.file for finding in RecordingCheck(checkout=checkout).findings] == [
         Path(".github/README.md")

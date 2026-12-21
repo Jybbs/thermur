@@ -564,11 +564,11 @@ class ParityCheck(Check):
     README's badge, the formatter's `target-version`, and the minor of
     the `python` mise pins each restate. The `uv` mise pins is the release
     `[tool.uv]` requires, and the manifest's license and authors are what
-    the README's badge and the title and the copyright line of `LICENSE`
-    restate. `CITATION.cff` restates the manifest's version, license,
-    repository, and authors. Vitest's coverage provider restates the release
-    of Vitest it ships beside, and the major of Node's types restates the
-    major of the `node` mise pins.
+    the README's license link and the title and the copyright line of
+    `LICENSE` restate. `CITATION.cff` restates the manifest's version,
+    license, repository, and authors. Vitest's coverage provider restates
+    the release of Vitest it ships beside, and the major of Node's types
+    restates the major of the `node` mise pins.
     """
 
     @property
@@ -583,12 +583,12 @@ class ParityCheck(Check):
         license_path = Path("LICENSE")
         readme       = self.checkout.read(manifest.readme)
         notice       = self.checkout.read(license_path)
-        badge        = self.extract(r"badge/License-((?:--|[^-])+)-", readme)
+        license_link = self.extract(r"\[([^\]]+) License\]\(\.\./LICENSE\)", readme)
         python       = f"the floor of `requires-python` in `{manifest.file}`"
 
         return [
             Parity(
-                copied   = self.extract(r"badge/python-(\d+\.\d+)\+", readme),
+                copied   = self.extract(r"badge/(\d+\.\d+)\+", readme),
                 file     = manifest.readme,
                 label    = f"The Python badge in `{manifest.readme}`",
                 origin   = python,
@@ -616,9 +616,9 @@ class ParityCheck(Check):
                 original = f"=={config.uv}"
             ),
             Parity(
-                copied   = badge.replace("--", "-") if badge else None,
+                copied   = license_link,
                 file     = manifest.readme,
-                label    = f"The License badge in `{manifest.readme}`",
+                label    = f"The license link in `{manifest.readme}`",
                 origin   = f"the `license` in `{manifest.file}`",
                 original = manifest.license
             ),
@@ -817,6 +817,8 @@ class RecordingCheck(Check):
     """
 
     SOURCES: ClassVar[tuple[str, ...]] = (
+        "docs/.vitepress/config/record.ts", "docs/.vitepress/lib/record/webp.ts",
+        "docs/pages/roost.md", "docs/pages/public/readme/flight-*.webp",
         "docs/.vitepress/lib/canvas/marks.ts", "docs/.vitepress/lib/canvas/part.ts",
         "docs/.vitepress/lib/canvas/stage.ts", "docs/.vitepress/lib/canvas/tones.ts",
         "docs/.vitepress/lib/common.ts", "docs/.vitepress/lib/front/composite.ts",

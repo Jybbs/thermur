@@ -20,6 +20,7 @@ export function useRoost3D(): {
 } {
   const host = ref<HTMLElement>()
   const reading = shallowRef<Roost3DReading>({
+    bins: [],
     facing: BASE_FACING,
     height: ROOST.height,
     high: ROOST.height + 20,

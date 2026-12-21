@@ -10,26 +10,30 @@ import { animate, sizeOf } from '../lib/record/webp.ts'
  * The frames a second the recording keeps, the width its screenshots keep of
  * the view's own, and the quality they are encoded at.
  */
-const FPS = 10
+const FPS = 8
 const QUALITY = 60
-const SCALE = 0.75
+const SCALE = 0.8
 
 /**
  * The frames one recording keeps: twelve seconds at `FPS` frames a second.
  */
-const FRAMES = 120
+const FRAMES = 96
 
 /**
  * The page frames each kept frame is stepped through, so no step runs past the
  * twentieth of a second the stage counts a frame as at most.
  */
-const STEPS = 2
+const STEPS = 3
 
 /**
  * The files the recording is made from, as globs under the docs folder, whose
  * hashes the stamp beside the recordings holds.
  */
 const SOURCES = [
+  '.vitepress/config/record.ts',
+  '.vitepress/lib/record/webp.ts',
+  'pages/roost.md',
+  'pages/public/readme/flight-*.webp',
   '.vitepress/lib/canvas/marks.ts',
   '.vitepress/lib/canvas/part.ts',
   '.vitepress/lib/canvas/stage.ts',
@@ -88,6 +92,7 @@ interface Rect {
  * Sends one command over the DevTools socket and waits for its answer.
  */
 class Page {
+  readonly loaded = Promise.withResolvers<void>()
   #id = 0
   readonly #pending = new Map<number, (result: any) => void>()
   readonly #socket: WebSocket
@@ -96,43 +101,51 @@ class Page {
     this.#socket = socket
     socket.addEventListener('message', ({ data }) => {
       const message = JSON.parse(String(data))
-      this.#pending.get(message.id)?.(message.result)
+      if (message.method === 'Page.loadEventFired') this.loaded.resolve()
+      this.#pending.get(message.id)?.(message)
       this.#pending.delete(message.id)
     })
   }
 
   send(method: string, params: object = {}): Promise<any> {
-    return new Promise(done => {
-      this.#pending.set(++this.#id, done)
+    return new Promise((done, fail) => {
+      this.#pending.set(++this.#id, message => {
+        if (message.error) fail(new Error(message.error.message))
+        else done(message.result)
+      })
       this.#socket.send(JSON.stringify({ id: this.#id, method, params }))
     })
   }
 
   async value<T>(expression: string): Promise<T> {
-    const { result } = await this.send('Runtime.evaluate', { expression, returnByValue: true })
+    const { result, exceptionDetails } = await this.send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true
+    })
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
     return result.value
   }
 }
 
-/**
- * Waits `milliseconds`.
- */
-const pause = (milliseconds: number): Promise<void> =>
-  new Promise<void>(done => {
-    setTimeout(done, milliseconds)
+/** Wait for the mounted canvas to come into view and for its labels to settle. */
+const VIEW = `(async () => {
+  const canvas = document.querySelector('.roost-stage canvas')
+  if (!canvas) throw new Error('The roost did not mount')
+  await document.fonts.ready
+  await new Promise(resolve => {
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect()
+        resolve()
+      }
+    })
+    observer.observe(canvas)
   })
-
-/**
- * Calls `task` until it returns a value, trying again every quarter second and
- * giving up after `tries` attempts.
- */
-async function until<T>(task: () => Promise<T | null>, tries: number): Promise<T> {
-  const value = await task().catch(() => null)
-  if (value !== null) return value
-  if (tries <= 1) throw new Error("Timed out waiting on the recording's page")
-  await pause(250)
-  return until(task, tries - 1)
-}
+  window.__advance(0)
+  const { height, width, x, y } = document.querySelector('.roost').getBoundingClientRect()
+  return { height, width, x, y }
+})()`
 
 /**
  * Starts a process and resolves with the first line of its output that
@@ -149,6 +162,7 @@ function started(
       const line = String(chunk).match(ready)
       if (line) done({ child, line })
     }
+    child.on('error', fail)
     child.stdout.on('data', read)
     child.stderr.on('data', read)
     child.on('exit', code => {
@@ -182,7 +196,7 @@ async function record(browser: string, origin: string, scheme: 'dark' | 'light')
     [
       '--headless=new',
       '--mute-audio',
-      '--no-sandbox',
+      '--force-color-profile=srgb',
       '--hide-scrollbars',
       '--remote-debugging-port=0',
       `--user-data-dir=${mkdtempSync(join(tmpdir(), 'thermur-68-chrome-'))}`,
@@ -203,20 +217,17 @@ async function record(browser: string, origin: string, scheme: 'dark' | 'light')
       deviceScaleFactor: 1,
       height: 900,
       mobile: false,
-      width: 1280
+      width: 1080
     })
     await page.send('Page.addScriptToEvaluateOnNewDocument', {
       source: `localStorage.setItem('vitepress-theme-appearance', '${scheme}');${CLOCK}`
     })
+    await page.send('Page.enable')
     await page.send('Page.navigate', { url: `${origin}/roost` })
-    const rect = await until(
-      () =>
-        page.value<Rect | null>(
-          "(() => { const box = document.querySelector('.roost-stage canvas')?.getBoundingClientRect(); return box && box.width ? { height: box.height, width: box.width, x: box.x, y: box.y } : null })()"
-        ),
-      120
-    )
+    await page.loaded.promise
+    const rect = await page.value<Rect>(VIEW)
     const frames = await capture(page, rect)
+    if (Buffer.from(frames[0]!).equals(frames.at(-1)!)) throw new Error('The roost did not move')
     return animate(frames, sizeOf(frames[0]!), 1000 / FPS)
   } finally {
     child.kill()
@@ -245,14 +256,14 @@ const browser =
   process.env.CHROMIUM ??
   globSync(`${process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/ms-playwright'}/chromium-*/chrome-linux*/chrome`)[0]
 if (!browser) throw new Error('No Chromium found: set CHROMIUM to its path')
-const { child: server } = await started(
+const { child: server, line } = await started(
   join(docs, 'node_modules/.bin/vitepress'),
   ['preview', '--port', String(port)],
   /localhost:\d+/u
 )
 try {
   const [light, dark] = await Promise.all(
-    (['light', 'dark'] as const).map(scheme => record(browser, `http://localhost:${port}`, scheme))
+    (['light', 'dark'] as const).map(scheme => record(browser, `http://${line[0]}`, scheme))
   )
   writeFileSync(join(out, 'flight-light.webp'), light!)
   writeFileSync(join(out, 'flight-dark.webp'), dark!)

@@ -42,7 +42,10 @@ describe('sizeOf', () => {
 })
 
 describe('animate', () => {
-  const frames = [still(['VP8X', [0, 0, 0, 0, 1, 0, 0, 1, 0, 0]], ['VP8 ', [1, 2, 3]]), still(['VP8 ', [4, 5]])]
+  const frames = [
+    still(['VP8X', [0, 0, 0, 0, 1, 0, 0, 1, 0, 0]], ['ICCP', [8, 9]], ['VP8 ', [1, 2, 3]]),
+    still(['VP8 ', [4, 5]])
+  ]
   const made = animate(frames, { height: 2, width: 3 }, 100)
   const listed = chunks(made)
 
@@ -58,7 +61,7 @@ describe('animate', () => {
     expect([...listed[1]![1]]).toEqual([0, 0, 0, 0, 0, 0])
   })
 
-  it('shows each frame for its duration, without its own header chunk', () => {
+  it('shows each frame for its duration, without its own header or color profile', () => {
     const [, payload] = listed[2]!
     expect([...payload.subarray(6, 15)]).toEqual([2, 0, 0, 1, 0, 0, 100, 0, 0])
     const inner = payload.subarray(16)

@@ -7,6 +7,10 @@ Every change to *Thermur* starts from an issue, lands on a branch named for that
 1. Build the locked environment through the commands under [Quick Start](README.md#quick-start) in the README, which install every tool `.mise/config.toml` pins and then the packages `uv.lock` resolves.
 2. Run `mise doctor project`, which names any condition the clone still lacks beside the command that supplies it.
 
+Each checkout keeps its own `.venv`, `docs/node_modules`, and Vitest modules. Worktrees share the uv and Bun download caches. Only the warm workflow on `main` saves download archives and JAX compilations. Its manual check compares fresh installs with offline installs from those archives and verifies that the package suite reads a cached compilation.
+
+To refresh the README flight after changing the roost or the composite, set `CHROMIUM` to your Chromium executable, run `mise run site:record`, and commit both WebP files and their stamp together. Run `mise run repo:audit` to check the recordings against their sources.
+
 ## From an Issue to a Pull Request
 
 1. Open an issue through the [spec or bug template](https://github.com/Jybbs/thermur/issues/new/choose), naming what is wrong and what has to change, and the issue takes its labels from the table under Labels below.

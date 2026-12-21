@@ -74,7 +74,7 @@ export function animate(frames: readonly Uint8Array[], { height, width }: Size, 
   const body = frames.map(frame => {
     const data = join(
       chunks(frame)
-        .filter(([name]) => name !== 'VP8X')
+        .filter(([name]) => name === 'VP8 ')
         .map(([name, payload]) => chunk(name, payload))
     )
     const meta = new Uint8Array(16)

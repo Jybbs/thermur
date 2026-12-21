@@ -1,3 +1,6 @@
+import type { Geometry } from '../canvas/part.ts'
+import type { Tones } from '../canvas/tones.ts'
+import { shadeOf } from '../identity.ts'
 import * as common from '../common.ts'
 import { ROOST } from './flight.ts'
 
@@ -127,7 +130,7 @@ export function projectPoint(c: Camera, x: number, y: number, z: number, out: Fl
  * Traces a horizontal circle of `radius` meters at altitude `z` around the
  * roost center into `ctx`'s current path.
  */
-export function traceCircle(
+function traceCircle(
   ctx: CanvasRenderingContext2D,
   camera: Camera,
   radius: number,
@@ -142,4 +145,64 @@ export function traceCircle(
     if (k === 0) ctx.moveTo(out[0]!, out[1]!)
     else ctx.lineTo(out[0]!, out[1]!)
   }
+}
+
+const mono = (): string =>
+  getComputedStyle(document.documentElement).getPropertyValue('--vp-font-family-mono').trim() || 'monospace'
+
+/** Draws the disk, altitude guide, and north marker in the current projection. */
+export function paintGround(
+  ctx: CanvasRenderingContext2D,
+  g: Geometry,
+  camera: Camera,
+  out: Float32Array,
+  tones: Tones
+): void {
+  const ink = tones.ink(g.scheme, 1)
+  const lead = shadeOf('lead', g.scheme)
+  traceCircle(ctx, camera, RADIUS, 0, out)
+  ctx.fillStyle = common.mix(shadeOf('ground', g.scheme), shadeOf('ink', g.scheme), g.scheme === 'dark' ? 0.055 : 0.045)
+  ctx.fill()
+  ctx.strokeStyle = lead
+  ctx.globalAlpha = 0.72
+  ctx.lineWidth = 1.6
+  ctx.stroke()
+
+  paintGrid(ctx, camera, out, ink)
+
+  ctx.save()
+  traceCircle(ctx, camera, RADIUS * 0.78, ROOST.height, out)
+  ctx.strokeStyle = lead
+  ctx.globalAlpha = 0.36
+  ctx.setLineDash([4, 5])
+  ctx.lineWidth = 1.1
+  ctx.stroke()
+  ctx.restore()
+
+  projectPoint(camera, ROOST.east, ROOST.north + RADIUS + 28, 0, out)
+  ctx.globalAlpha = 0.72
+  ctx.fillStyle = ink
+  ctx.font = `500 10px ${mono()}`
+  ctx.textAlign = 'center'
+  ctx.fillText('N', out[0]!, out[1]! + 3)
+  ctx.globalAlpha = 1
+}
+
+function paintGrid(ctx: CanvasRenderingContext2D, camera: Camera, out: Float32Array, ink: string): void {
+  ctx.strokeStyle = ink
+  ctx.globalAlpha = 0.12
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  for (let off = -RADIUS + 60; off < RADIUS; off += 60) {
+    const half = Math.sqrt(RADIUS * RADIUS - off * off)
+    projectPoint(camera, ROOST.east + off, ROOST.north - half, 0, out)
+    ctx.moveTo(out[0]!, out[1]!)
+    projectPoint(camera, ROOST.east + off, ROOST.north + half, 0, out)
+    ctx.lineTo(out[0]!, out[1]!)
+    projectPoint(camera, ROOST.east - half, ROOST.north + off, 0, out)
+    ctx.moveTo(out[0]!, out[1]!)
+    projectPoint(camera, ROOST.east + half, ROOST.north + off, 0, out)
+    ctx.lineTo(out[0]!, out[1]!)
+  }
+  ctx.stroke()
 }

@@ -4,7 +4,6 @@ import { Tones } from '../canvas/tones.ts'
 import * as common from '../common.ts'
 import { MURMUR } from '../front/drawing.ts'
 import { FLIGHT, Flock } from '../front/flock.ts'
-import { shadeOf } from '../identity.ts'
 import {
   BASE_FACING,
   type Camera,
@@ -14,9 +13,9 @@ import {
   RADIUS,
   aimCamera,
   projectPoint,
-  traceCircle
+  paintGround
 } from './camera.ts'
-import { EVERY, ROOST, type Reading, headings, height, spacing } from './flight.ts'
+import { EVERY, ROOST, type Reading, headings, height, profile, spacing } from './flight.ts'
 
 const COLD = { heat: () => 0 }
 const TRAIL_LEN = 36
@@ -28,13 +27,11 @@ const PRE_STEPS = 18
  * Live flight and camera telemetry emitted by `Roost3DPart`.
  */
 export interface Roost3DReading extends Reading {
+  bins: number[]
   facing: number
   ledHeight: number
   pitch: number
 }
-
-const mono = (): string =>
-  getComputedStyle(document.documentElement).getPropertyValue('--vp-font-family-mono').trim() || 'monospace'
 
 /**
  * 3D perspective roost canvas part: projects the composite's live 3D flock
@@ -149,6 +146,7 @@ export class Roost3DPart implements Part {
     const turned = measured ? headings(positions, this.#before) : { polarization: null, spread: null }
     this.#read({
       ...height(positions),
+      bins: profile(positions),
       ...turned,
       facing: this.#camera.facing,
       ledHeight: positions[LED * 3 + 2]!,
@@ -168,56 +166,6 @@ export class Roost3DPart implements Part {
       ctx.fillStyle = sky.bands[k]!
       ctx.fillRect(0, (g.h * (k - 1 + 0.65)) / count, g.w, g.h)
     }
-  }
-
-  #paintGround(ctx: CanvasRenderingContext2D, g: Geometry): void {
-    const ink = this.#tones.ink(g.scheme, 1)
-    const lead = shadeOf('lead', g.scheme)
-    traceCircle(ctx, this.#camera, RADIUS, 0, this.#out)
-    ctx.fillStyle = common.mix(
-      shadeOf('ground', g.scheme),
-      shadeOf('ink', g.scheme),
-      g.scheme === 'dark' ? 0.055 : 0.045
-    )
-    ctx.fill()
-    ctx.strokeStyle = lead
-    ctx.globalAlpha = 0.72
-    ctx.lineWidth = 1.6
-    ctx.stroke()
-
-    ctx.strokeStyle = ink
-    ctx.globalAlpha = 0.12
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    for (let off = -RADIUS + 60; off < RADIUS; off += 60) {
-      const half = Math.sqrt(RADIUS * RADIUS - off * off)
-      projectPoint(this.#camera, ROOST.east + off, ROOST.north - half, 0, this.#out)
-      ctx.moveTo(this.#out[0]!, this.#out[1]!)
-      projectPoint(this.#camera, ROOST.east + off, ROOST.north + half, 0, this.#out)
-      ctx.lineTo(this.#out[0]!, this.#out[1]!)
-      projectPoint(this.#camera, ROOST.east - half, ROOST.north + off, 0, this.#out)
-      ctx.moveTo(this.#out[0]!, this.#out[1]!)
-      projectPoint(this.#camera, ROOST.east + half, ROOST.north + off, 0, this.#out)
-      ctx.lineTo(this.#out[0]!, this.#out[1]!)
-    }
-    ctx.stroke()
-
-    ctx.save()
-    traceCircle(ctx, this.#camera, RADIUS * 0.78, ROOST.height, this.#out)
-    ctx.strokeStyle = lead
-    ctx.globalAlpha = 0.36
-    ctx.setLineDash([4, 5])
-    ctx.lineWidth = 1.1
-    ctx.stroke()
-    ctx.restore()
-
-    projectPoint(this.#camera, ROOST.east, ROOST.north + RADIUS + 28, 0, this.#out)
-    ctx.globalAlpha = 0.72
-    ctx.fillStyle = ink
-    ctx.font = `500 10px ${mono()}`
-    ctx.textAlign = 'center'
-    ctx.fillText('N', this.#out[0]!, this.#out[1]! + 3)
-    ctx.globalAlpha = 1
   }
 
   #paintDrops(ctx: CanvasRenderingContext2D, g: Geometry): void {
@@ -299,7 +247,7 @@ export class Roost3DPart implements Part {
   paint(ctx: CanvasRenderingContext2D, g: Geometry, dpr: number): void {
     aimCamera(this.#camera, this.#rig, g.w, g.h)
     this.#paintSky(ctx, g)
-    this.#paintGround(ctx, g)
+    paintGround(ctx, g, this.#camera, this.#out, this.#tones)
     this.#paintDrops(ctx, g)
     this.#paintTrails(ctx, g)
     this.#paintBirds(ctx, g, dpr)

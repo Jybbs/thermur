@@ -127,3 +127,16 @@ export function height(positions: Float64Array): { height: number; high: number;
   }
   return { height: total / count, high, low }
 }
+
+/** Upper limit of the altitude scale, in meters. */
+export const CEILING = 300
+
+/** Counts drones in ten-meter bands for the altitude profile. */
+export function profile(positions: Float64Array): number[] {
+  const bins = Array.from({ length: CEILING / 10 }, () => 0)
+  for (let i = 2; i < positions.length; i += 3) {
+    const band = Math.floor(positions[i]! / 10)
+    if (band >= 0 && band < bins.length) bins[band] = bins[band]! + 1
+  }
+  return bins
+}

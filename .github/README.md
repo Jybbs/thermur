@@ -4,13 +4,22 @@
 
 ### *Teaching Drone Flocks to See Fire Like Starlings See Hawks*
 
-[![Python 3.15+](https://img.shields.io/badge/python-3.15+-995500?style=for-the-badge)](https://www.python.org/downloads/)
-[![Docs: thermur.fyi](https://img.shields.io/badge/docs-thermur.fyi-995500?style=for-the-badge)](https://thermur.fyi/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-995500?style=for-the-badge)](../LICENSE)
+<a href="https://www.python.org/downloads/"><img alt="Python" src="../docs/pages/public/badges/python.svg"><img alt="3.15+" src="https://img.shields.io/badge/3.15+-995500?style=for-the-badge"></a>
+<a href="CONTRIBUTING.md#checks"><img alt="Package coverage" src="../docs/pages/public/badges/coverage.svg"><img alt="Coverage percentage" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fthermur.fyi%2Fcoverage.json&amp;query=%24.percent&amp;suffix=%25&amp;label=&amp;style=for-the-badge&amp;color=995500"></a>
+<a href="https://thermur.fyi/"><img alt="Docs" src="../docs/pages/public/badges/docs.svg"><img alt="thermur.fyi" src="https://img.shields.io/badge/thermur.fyi-995500?style=for-the-badge"></a>
 
 </div>
 
-*Thermur* flies a flock of drones the way a starling flock flies around a hawk, with fire as the hawk.
+*Thermur* simulates a flock of drones that steer by their [neighbors and the air around them](https://thermur.fyi/methods/rules). Heat plays the part of a hawk approaching a flock of starlings.
+
+<a href="https://thermur.fyi/roost"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/pages/public/readme/flight-dark.webp"><img src="../docs/pages/public/readme/flight-light.webp" alt="Drones circle the roost as their alignment, spacing, and height change." width="100%"></picture></a>
+
+[Orbit the flock](https://thermur.fyi/roost), follow the ringed drone, or watch from overhead.
+
+## 🐦‍⬛ In Still Air
+
+- Across all six flock sizes in the [still-air sweep](https://thermur.fyi/results/still-air#the-run), the drones flew less closely aligned than the starlings in the field study.
+- [Mean nearest-neighbor distance](https://thermur.fyi/results/still-air#what-the-flock-does) fell from 99 m in a flock of 10 drones to 9 m in a flock of 3,000.
 
 <a id="quick-start"></a>
 
@@ -26,7 +35,7 @@ thermur fly
 mise doctor project
 ```
 
-As the `cd` runs, mise puts the clone's `.mise/bin/` on the path, and `.mise/bin/thermur` builds `.venv` from `uv.lock` the first time it runs, so no install step follows. `thermur fetch sample` downloads the sample, `thermur fly` flies the flock through the parametric threat and prints what the flight measures, and `mise doctor project` reports any condition the clone still lacks beside the command that supplies it.
+When you `cd` into the clone, [mise](https://mise.jdx.dev/) adds `.mise/bin/` to your path, and on its first run, `.mise/bin/thermur` builds `.venv` from `uv.lock`, so there’s nothing else to install.
 
 ## 🐦‍⬛ Read the Site
 
@@ -36,12 +45,8 @@ As the `cd` runs, mise puts the clone's `.mise/bin/` on the path, and `.mise/bin
 <a href="https://thermur.fyi/methods/rules"><picture><source media="(prefers-color-scheme: dark)" srcset="https://thermur.fyi/readme/fly-dark.svg"><img alt="Fly: The Interaction Rules" src="https://thermur.fyi/readme/fly-light.svg" width="260" height="116"></picture></a>
 </p>
 
-**[Data](https://thermur.fyi/data/)** names the simulations the air comes from, **[Methods](https://thermur.fyi/methods/)** sets out the rules a drone steers by, and **[Reference](https://thermur.fyi/reference/)** holds the visual identity and the kit the site's widgets are built from.
+## ©️ Credit and License
 
-## 🙏 Credit
+The [plume data](https://thermur.fyi/data/) come from Moisseeva and Stull’s [WRF-SFIRE LES Synthetic Wildfire Plume Dataset](https://doi.org/10.20383/102.0314) (CC BY 4.0).
 
-The air the flock flies through comes from Moisseeva and Stull's [WRF-SFIRE LES Synthetic Wildfire Plume Dataset](https://doi.org/10.20383/102.0314), published under CC BY 4.0. To cite *Thermur*, use the *"Cite this repository"* link in the sidebar, built from [`CITATION.cff`](../CITATION.cff), and [`CONTRIBUTING.md`](CONTRIBUTING.md) covers contributing.
-
-## ©️ License
-
-*Thermur* is released under the MIT License, whose full text is in [`LICENSE`](../LICENSE).
+[Cite *Thermur*](../CITATION.cff) · [Contribute](CONTRIBUTING.md) · [MIT License](../LICENSE)

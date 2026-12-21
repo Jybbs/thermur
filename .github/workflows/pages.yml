@@ -5,9 +5,29 @@ concurrency:
   group              : ${{ github.workflow }}
 
 jobs:
+  coverage:
+    name    : ☂️ Package coverage
+    runs-on : &image ubuntu-26.04
+    outputs : { percent: "${{ steps.measure.outputs.percent }}" }
+
+    steps:
+      - name : Provision the package environment
+        uses : $/.github/actions/provision
+        with : { jax: 'true', tools: python uv }
+
+      - name : Measure package coverage
+        id   : measure
+        run  : |
+          mise run py:coverage
+          percent=$(mise x -- coverage report --format=total)
+          echo "percent=$percent" >> "$GITHUB_OUTPUT"
+
+    timeout-minutes : &timeout 15
+
   press:
     name    : 🪁 Press
-    runs-on : &image ubuntu-26.04
+    needs   : [coverage]
+    runs-on : *image
 
     steps:
       - name : Provision the tools the site is pressed with
@@ -17,11 +37,15 @@ jobs:
       - name : Press the site and check every link in it
         run  : mise run site:links
 
+      - name : Include the measured percentage in the site
+        env  : { PERCENT: "${{ needs.coverage.outputs.percent }}" }
+        run  : jq -n --argjson percent "$PERCENT" '{percent:$percent}' > docs/.vitepress/dist/coverage.json
+
       - name : Upload the pressed site
         uses : actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with : { if-no-files-found: error, name: site, path: docs/.vitepress/dist, retention-days: 1 }
 
-    timeout-minutes : &timeout 15
+    timeout-minutes : *timeout
 
   deploy:
     name    : 🪂 Deploy
@@ -50,7 +74,7 @@ jobs:
   gate:
     name    : 📡 Readout
     if      : ${{ always() }}
-    needs   : [press, deploy]
+    needs   : [coverage, press, deploy]
     runs-on : *image
 
     steps:
@@ -67,7 +91,7 @@ jobs:
 on:
   push:
     branches : [main]
-    paths    : [.github/actions/provision/**, .github/workflows/pages.yml, .mise/config.toml, .mise/mise.lock, .mise/tasks/site/**, docs/**, pyproject.toml, src/thermur/identity/fonts/**]
+    paths    : [.github/actions/provision/**, .github/workflows/pages.yml, .mise/config.toml, .mise/mise.lock, .mise/tasks/site/**, docs/**, pyproject.toml, src/thermur/**/*.py, tests/py/**, uv.lock, .mise/tasks/py/**, src/thermur/identity/fonts/**]
 
   workflow_dispatch:
 
