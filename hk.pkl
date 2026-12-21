@@ -37,6 +37,6 @@ steps {
   }
   ["taplo"] {
     glob = "**/*.toml"
-    check = "taplo check {{files}}"
+    check = "taplo check {{files}} && taplo fmt --check -o align_entries=true -o align_comments=false -o array_auto_expand=false -o array_auto_collapse=false -o array_trailing_comma=false -o 'indent_string=    ' {{files}}"
   }
 }
