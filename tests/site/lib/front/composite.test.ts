@@ -67,7 +67,7 @@ function inside(): Composite {
   return copy
 }
 
-describe('Composite.advance', () => {
+describe('Composite.advance parity', () => {
   it.for(
     (['late', 'rim', 'roost'] as const).flatMap(flock =>
       (['positions', 'velocities', 'commands', 'forces'] as const).map(name => [flock, name] as const)
@@ -77,6 +77,16 @@ describe('Composite.advance', () => {
     const copy = launched(held)
     copy.advance(held.increments.flat(), held.draws, STILL)
     expect(divergence(copy[name], held.stepped[name])).toBeLessThan(1e-3)
+  })
+})
+
+describe('Composite.advance', () => {
+  it('stops a descent at the ground', () => {
+    const copy = launched()
+    copy.positions[2] = model.plan.step_s / 2
+    copy.velocities[2] = -1
+    copy.advance(STILL, RIM.draws, STILL)
+    expect(copy.positions[2]).toBe(0)
   })
 
   it('holds every command inside the plant’s horizontal and vertical bounds', () => {

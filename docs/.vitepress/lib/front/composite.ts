@@ -247,6 +247,7 @@ export class Composite {
         this.#before[axis] = commands[axis]!
         commands[axis] = commands[axis]! + step * rates[axis]! + noise.amplitude * (increments[axis]! - along)
       }
+      positions[at + 2] = Math.max(0, positions[at + 2]!)
       const kept =
         (commands[at]! * cx + commands[at + 1]! * cy + commands[at + 2]! * cz) /
         length /
