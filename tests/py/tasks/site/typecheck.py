@@ -54,7 +54,9 @@ def test_the_type_check_skips_ignored_components(pytestconfig: Config, site: Pat
     ]
 
 
+@mark.parametrize("name", [".gitignore", ".ignore", ".rgignore"])
 def test_the_type_check_ignores_rules_above_the_repository(
+    name         : str,
     pytestconfig : Config,
     site         : Path
 ):
@@ -62,7 +64,7 @@ def test_the_type_check_ignores_rules_above_the_repository(
     Asserts that an ignore file in a folder above the repository cannot hide
     a single-file component.
     """
-    (site.parent.parent / ".gitignore").write_text("*.vue\n", encoding="utf-8")
+    (site.parent.parent / name).write_text("*.vue\n", encoding="utf-8")
     (site / "kit/Card.vue").touch()
     checked = run_site(site, pytestconfig, "typecheck")
 

@@ -20,6 +20,7 @@ if components=$(
   rg \
     --files \
     --hidden \
+    --no-ignore-dot \
     --no-ignore-global \
     --type vue \
     .vitepress \
