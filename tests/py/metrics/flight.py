@@ -1360,12 +1360,49 @@ def test_drones_holding_their_places_keep_every_neighbor_through_the_flight():
 
 
 @mark.parametrize("bins", [linspace(0.0, 60.0, 33), arange(61)])
-def test_each_frame_counts_unordered_pairs_on_both_edges(bins: ndarray):
+def test_each_frame_counts_unordered_pairs_on_both_edges(
+    bins        : ndarray,
+    monkeypatch : MonkeyPatch
+):
     """
     Checks the shells against all pairs, including coincident drones,
     fractional distances, bin edges, and a drone beyond the last edge.
     """
+    monkeypatch.setattr(flights, "CLOUD_BLOCK", 7)
     cloud = gridded(concat([bins, [0.0, 0.75, 61.0]]), [0.0], [0.0])
+    assert_array_equal(pair_counts(bins, cloud), histogram(pdist(cloud), bins)[0])
+
+
+def test_each_frame_without_bin_ties_needs_only_the_tree(monkeypatch: MonkeyPatch):
+    """
+    Checks that a frame without boundary ties needs no distance matrices.
+    """
+    cloud = default_rng(4).normal(size=(300, 3))
+    bins  = linspace(0.0, 5.0, 33)
+    monkeypatch.setattr(flights, "pdist", None)
+    monkeypatch.setattr(flights, "cdist", None)
+    assert_array_equal(pair_counts(bins, cloud), histogram(pdist(cloud), bins)[0])
+
+
+@mark.parametrize("dtype", ["float32", "float64"])
+@mark.parametrize(
+    ("extent", "point"),
+    [
+        param(20.0, (20.0, 2**-22, 0.0), id="last-edge"),
+        param(60.0, (1.8749999999999998, 2.1073424255447017e-08, 0.0), id="interior")
+    ]
+)
+def test_pairs_follow_the_rounded_distance_at_a_bin_edge(
+    dtype  : str,
+    extent : float,
+    point  : tuple[float, float, float]
+):
+    """
+    Checks a distance rounding onto the last edge and one rounding just
+    below an interior edge, where comparing squares gives another bin.
+    """
+    bins  = linspace(0.0, extent, 33)
+    cloud = asarray([(0.0, 0.0, 0.0), point], dtype=dtype)
     assert_array_equal(pair_counts(bins, cloud), histogram(pdist(cloud), bins)[0])
 
 
@@ -2229,7 +2266,7 @@ def test_visibility_sums_each_silhouette_across_partial_blocks(
     cloud[0] = cloud[-1]
     expected = mean_sky_visibility(cloud)
     assert 0 < expected < 1
-    monkeypatch.setattr(flights, "SKY_BLOCK", 4)
+    monkeypatch.setattr(flights, "CLOUD_BLOCK", 4)
     assert_allclose(mean_sky_visibility(cloud), expected, rtol=1e-12)
 
 

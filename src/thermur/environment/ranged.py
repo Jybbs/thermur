@@ -169,6 +169,14 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
                 part,
                 multipart = True
             ) for part in message.iter_parts()]
+            # A nested part must not hide a longer overlap farther on.
+            left, held = 0, b""
+            for start, data in sorted(parts):
+                shared = held[start - left:start - left + len(data)]
+                if not data.startswith(shared):
+                    raise ValueError("Conflicting bytes in overlapping ranges")
+                if len(shared) < len(data):
+                    left, held = start, data
         else:
             parts = [self.part(body, headers)]
 

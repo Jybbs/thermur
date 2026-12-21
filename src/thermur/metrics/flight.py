@@ -66,7 +66,7 @@ from scipy.ndimage          import uniform_filter1d
 from scipy.signal           import find_peaks, peak_widths
 from scipy.sparse.csgraph   import connected_components
 from scipy.spatial          import ConvexHull, Delaunay, KDTree, QhullError
-from scipy.spatial.distance import pdist
+from scipy.spatial.distance import cdist, pdist
 from scipy.stats            import linregress
 from typing                 import Self
 from xarray                 import Dataset
@@ -93,6 +93,12 @@ from a single pass only by float rounding.
 """
 
 
+CLOUD_BLOCK = 128
+"""
+The most drones in one block of distances or optical depths.
+"""
+
+
 EULER = Euler()
 """
 The stateless solver shared across flights. Loading Diffrax registers
@@ -112,12 +118,6 @@ RANK_BATCH = 25
 """
 The number of frames queried together for neighbor retention and the
 interval in frames between reports on long rank and speed measurements.
-"""
-
-
-SKY_BLOCK = 128
-"""
-The most observers and silhouettes in one block of optical depths.
 """
 
 
@@ -1510,11 +1510,11 @@ def mean_sky_visibility(
         return 1.0
 
     visible = 0.0
-    for start in range(0, len(cloud), SKY_BLOCK):
-        observers = cloud[start:start + SKY_BLOCK]
+    for start in range(0, len(cloud), CLOUD_BLOCK):
+        observers = cloud[start:start + CLOUD_BLOCK]
         depth     = zeros((len(observers), len(SKY_RAYS)))
-        for first in range(0, len(cloud), SKY_BLOCK):
-            offsets   = cloud[newaxis, first:first + SKY_BLOCK] - observers[:, newaxis]
+        for first in range(0, len(cloud), CLOUD_BLOCK):
+            offsets   = cloud[first:first + CLOUD_BLOCK] - observers[:, newaxis]
             distances = linalg.norm(offsets, axis=-1)
             others    = distances > 0
             bearings  = divide(
@@ -1611,16 +1611,27 @@ def opened(composite: Composite, key: Array, plan: Plan) -> State:
 
 def pair_counts(bins: ndarray, cloud: ndarray) -> ndarray:
     """
-    Counts unordered pairs in shells starting at zero. KDTree includes
-    right edges, so shift each interior edge down one float to match the
-    left-closed histogram and keep the final edge inclusive.
+    Counts unordered pairs in shells starting at zero. KDTree compares
+    squared distances, so bracket each boundary with consecutive floats.
+    Where any pair falls between those squares, bin the rounded distances in
+    blocks, counting each pair once within or across blocks.
     """
-    edges      = bins[1:].astype(float)
-    edges[:-1] = nextafter(edges[:-1], -inf)
-    tree       = KDTree(cloud)
-    counts     = tree.count_neighbors(tree, edges, cumulative=False)
+    edges     = bins[1:].astype(float)
+    edges[-1] = nextafter(edges[-1], inf)
+    bounds    = stack([nextafter(edges, -inf), edges], axis=1).ravel()
+    tree      = KDTree(cloud)
+    counts    = tree.count_neighbors(tree, bounds, cumulative=False)
+    if counts[1::2].any():
+        pairs = zeros(len(edges), dtype=int)
+        for start in range(0, len(cloud), CLOUD_BLOCK):
+            block  = cloud[start:start + CLOUD_BLOCK]
+            pairs += histogram(pdist(block), bins)[0]
+            if start:
+                pairs += histogram(cdist(block, cloud[:start]), bins)[0]
+        return pairs
+
     counts[0] -= len(cloud)
-    return counts // 2
+    return counts[::2] // 2
 
 
 def pooled(

@@ -352,6 +352,32 @@ def test_a_multipart_answer_leaving_out_a_range_is_refused(
         remote.fetch([(0, 4), (8, 4)])
 
 
+@mark.parametrize("shared", [b"DE", b"xy", b"xE"])
+def test_overlapping_parts_must_agree_even_across_a_nested_part(
+    monkeypatch : MonkeyPatch,
+    shared      : bytes
+):
+    """
+    Checks every shared byte even where a smaller part ends before the
+    overlap and the two requested pieces themselves are disjoint.
+    """
+    remote          = Remote(etag='"one"', size=8, url="https://example.org")
+    headers         = Message()
+    headers["ETag"] = remote.etag
+    headers["Content-Type"] = "multipart/byteranges; boundary=parts"
+    body = (
+        b"--parts\r\nContent-Range: bytes 3-7/8\r\n\r\n%sFGH\r\n"
+        b"--parts\r\nContent-Range: bytes 1-1/8\r\n\r\nB\r\n"
+        b"--parts\r\nContent-Range: bytes 0-4/8\r\n\r\nABCDE\r\n--parts--\r\n"
+    ) % shared
+    monkeypatch.setattr(Remote, "request", lambda self, ranges: (206, headers, body))
+    if shared == b"DE":
+        assert remote.fetch([(0, 4), (4, 4)]) == b"ABCDEFGH"
+    else:
+        with raises(ValueError, match="overlap"):
+            remote.fetch([(0, 4), (4, 4)])
+
+
 def test_a_part_holding_several_ranges_is_read_for_each(
     remote : Remote,
     served : Served,
