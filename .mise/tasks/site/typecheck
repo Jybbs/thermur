@@ -21,7 +21,6 @@ if components=$(
     --files \
     --hidden \
     --no-ignore-global \
-    --no-require-git \
     --type vue \
     .vitepress \
     kit \
