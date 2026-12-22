@@ -421,7 +421,7 @@ def test_a_flight_of_100_drones_keeps_a_starling_flock_s_shape(hundred: Flight):
     [
         param(448, 120.0, id="448-for-two-minutes", marks=mark.slow(448 * 120)),
         param(448, 300.0, id="448-for-five-minutes", marks=mark.slow(448 * 300)),
-        param(1000, 120.0, id="1000-for-two-minutes", marks=mark.slow(200_000))
+        param(1000, 120.0, id="1000-for-two-minutes", marks=mark.slow(1000 * 120))
     ]
 )
 def test_a_larger_flight_keeps_a_starling_flock_s_shape(
