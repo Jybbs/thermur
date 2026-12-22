@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { Tones, translucent } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
-import { mix }                from '../../../../docs/.vitepress/lib/common.ts'
-import { colorOf }            from '../../../../docs/.vitepress/lib/identity.ts'
-import source                 from '../../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
+import { mix } from '../../../../docs/.vitepress/lib/common.ts'
+import { colorOf } from '../../../../docs/.vitepress/lib/identity.ts'
+import source from '../../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
 
 /**
  * The palette the identity declares, which every case reads its colors from.
@@ -57,7 +57,7 @@ describe('the flock and the ink', () => {
   })
 
   it('writes the flock and the ink once per scheme and opacity, reading the palette no more after', () => {
-    let reads     = 0
+    let reads = 0
     const watched = new Tones({
       ...source,
       get palette() {

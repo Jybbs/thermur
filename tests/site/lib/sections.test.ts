@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import * as sections                  from '../../../docs/.vitepress/lib/sections.ts'
+import * as sections from '../../../docs/.vitepress/lib/sections.ts'
 import { REGISTRY, missingOverviews } from '../common/sections.ts'
 
 it.for([
@@ -18,7 +18,7 @@ it('labels each section by its folder’s name, capitalized', () => {
 
 it('keeps the registry in alphabetical order, each section opening on an overview', () => {
   const registry: readonly sections.Section[] = sections.SECTIONS
-  const names                                 = registry.map(section => section.name)
+  const names = registry.map(section => section.name)
   expect(names).toEqual(names.toSorted())
   expect(missingOverviews(names)).toEqual([])
 })

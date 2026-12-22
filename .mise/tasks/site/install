@@ -1,15 +1,24 @@
 #!/usr/bin/env -S bash -euo pipefail
-#MISE description = "Install and prune the site's packages, link them under `tests/`, and skip while the marker reached through that link is newer than the manifest and lockfile"
+#MISE description = "Install and prune the site's packages, link them under `tests/`, and skip while the marker reached through that link is newer than the workspace manifests, configuration and lockfiles"
 #MISE dir         = "{{config_root}}/docs"
 #MISE outputs     = ["../tests/node_modules/.installed"]
-#MISE sources     = ["package.json", "bun.lock"]
+#MISE sources     = [
+#MISE   "../.mise/config.toml",
+#MISE   "../.mise/mise.lock",
+#MISE   "../.mise/tasks/site/install",
+#MISE   "bun.lock",
+#MISE   "bunfig.toml",
+#MISE   "**/package.json",
+#MISE   "!**/node_modules/**",
+#MISE   "package.json"
+#MISE ]
 
 [[ ! -e ../tests/node_modules || -L ../tests/node_modules ]] || {
   echo "Move tests/node_modules aside before linking the site's packages." >&2
   exit 1
 }
 
-bun install --frozen-lockfile
-bun prune
+bun install --no-orphans --frozen-lockfile
+bun prune --no-orphans
 ln -fns ../docs/node_modules ../tests/node_modules
 touch node_modules/.installed

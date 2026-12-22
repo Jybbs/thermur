@@ -42,9 +42,9 @@ from numpy         import (
 )
 from numpy.random  import default_rng
 from numpy.testing import assert_allclose, assert_array_equal
-from pytest        import CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param
+from pytest        import CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param, raises
 from scipy.signal  import lfilter
-from scipy.spatial import ConvexHull, KDTree
+from scipy.spatial import ConvexHull, KDTree, QhullError
 
 from thermur.controller.components import (
     Centered,
@@ -1137,6 +1137,18 @@ def test_a_settled_group_keeps_the_largest_group_and_its_mean_velocity():
             assert_allclose(motion, [10.0, 0.0, 0.0])
 
 
+def test_a_single_face_excludes_a_neighbor_at_the_border():
+    """
+    Asserts that the closest face alone excludes a tie at the border.
+    """
+    surface = asarray([[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0], [0.0, 3.0, 0.0]]])
+
+    assert_array_equal(
+        nearer(asarray([[0.5, 1.0]]), asarray([[1.0, 1.0, 1.0]]), surface),
+        [[True, False]]
+    )
+
+
 def test_a_spin_the_friction_stops_within_the_step_leaves_the_heading():
     """
     Asserts that each command turns at the spin the step reaches, so a
@@ -1170,6 +1182,23 @@ def test_a_traveling_wave_reads_its_frequency_at_the_spectral_peak():
     )
 
     assert_allclose(flight.spectral_peak_hz, 4 / 3, rtol=1e-5)
+
+
+def test_a_triangulation_failure_in_three_dimensions_is_raised(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Asserts that a failed triangulation of a solid cloud is reported.
+    """
+    def failed(_: ndarray):
+        """
+        Raises the error a failed triangulation reports.
+        """
+        raise QhullError("triangulation failed")
+
+    monkeypatch.setattr(flights, "Delaunay", failed)
+    with raises(QhullError, match="triangulation failed"):
+        alpha_simplices(gridded(*[[0.0, 1.0]] * 3), 1.0)
 
 
 def test_a_uniform_draw_fills_the_cloud_s_shape_with_as_many_points():
@@ -1423,6 +1452,29 @@ def test_equal_radius_turns_read_low_cv_while_parallel_path_turns_read_high_cv()
     assert turning_radius_cv(initiators, plan, spread_rot, spread_vel) > 0.30
 
 
+@mark.parametrize(
+    "angles",
+    [
+        param([0.0, 1.0], id="too-few-frames"),
+        param([0.0, 0.0, 0.0], id="no-turn"),
+        param([1.0, 1.0, 1.0], id="no-angular-speed")
+    ]
+)
+def test_a_turn_without_three_measurable_radii_reads_nan(angles: list[float]):
+    """
+    Asserts that a short record, too little rotation, or a turn below the
+    rate floor leaves the variation in turning radii unreadable.
+    """
+    assert isnan(
+        turning_radius_cv(
+            initiators = zeros(3, dtype=bool),
+            plan       = short(turn_deg=60.0),
+            rotation   = exp(1j * asarray(angles)[:, None]) * ones(3),
+            velocities = ones((len(angles) - 1, 3, 3))
+        )
+    )
+
+
 def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
     """
     Asserts that `giant_fraction` reads the share of drones in the largest
@@ -1519,12 +1571,17 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
 ):
     """
     Asserts that one step under no Brownian increment moves each drone by
-    `step_s` times the velocity it held, and leaves each command inside the
-    plant's bounds.
+    `step_s` times the velocity it held, stops a descent at the ground, and
+    leaves each command inside the plant's bounds.
     """
     plan   = short()
     launch = plan.launched(key(plan.seed))
-    still  = zeros(launch.velocities.shape)
+    launch = replace(
+        launch,
+        positions  = launch.positions.at[0, 2].set(plan.step_s / 2),
+        velocities = launch.velocities.at[0, 2].set(-1.0)
+    )
+    still = zeros(launch.velocities.shape)
 
     moved = stepped(
         air       = AIR,
@@ -1537,11 +1594,8 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
         t         = array(0.0)
     )
 
-    assert_allclose(
-        moved.positions,
-        launch.positions + plan.step_s * launch.velocities,
-        rtol = 1e-5
-    )
+    expected = launch.positions + plan.step_s * launch.velocities
+    assert_allclose(moved.positions, expected.at[0, 2].set(0.0), rtol=1e-5)
     assert_allclose(composite.plant.held(moved.commands), moved.commands)
 
 

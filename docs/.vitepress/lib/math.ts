@@ -1,4 +1,4 @@
-import { renderToString }        from 'katex'
+import { renderToString } from 'katex'
 import type { MarkdownRenderer } from 'vitepress'
 
 /**
@@ -29,24 +29,27 @@ export function mathRules(md: MarkdownRenderer): void {
   md.core.ruler.after('inline', 'thermur_math', state => {
     for (const token of state.tokens) {
       if (token.type === 'fence' && token.info.trim() === 'math') {
-        token.type    = 'html_block'
+        token.type = 'html_block'
         token.content = formula(token.content, true)
       }
 
       const children = token.children ?? []
       for (const [index, child] of children.entries()) {
         const before = children[index - 1]
-        const after  = children[index + 1]
+        const after = children[index + 1]
         if (
-          child.type !== 'code_inline'
-          || before?.type !== 'text' || !before.content.endsWith('$')
-          || after?.type !== 'text' || !after.content.startsWith('$')
-        ) continue
+          child.type !== 'code_inline' ||
+          before?.type !== 'text' ||
+          !before.content.endsWith('$') ||
+          after?.type !== 'text' ||
+          !after.content.startsWith('$')
+        )
+          continue
 
         before.content = before.content.slice(0, -1)
-        after.content  = after.content.slice(1)
-        child.type     = 'html_inline'
-        child.content  = formula(child.content, false)
+        after.content = after.content.slice(1)
+        child.type = 'html_inline'
+        child.content = formula(child.content, false)
       }
     }
   })

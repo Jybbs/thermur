@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import { Radios, Select, Slider, Toggle }      from '@thermur/kit'
-import { type VueWrapper, mount }              from '@vue/test-utils'
+import { Radios, Select, Slider, Toggle } from '@thermur/kit'
+import { type VueWrapper, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { FUELS, GROUND, SPAN, reachOf } from '../../../../docs/.vitepress/lib/kit/front.ts'
-import { SCENES }                       from '../../../../docs/.vitepress/theme/kit/scenes.ts'
-import { RELEASED, browser }            from '../../common/browser.ts'
+import { SCENES } from '../../../../docs/.vitepress/theme/kit/scenes.ts'
+import { RELEASED, browser } from '../../common/browser.ts'
 
 afterEach(() => {
   delete document.documentElement.dataset.paused
@@ -16,8 +16,8 @@ afterEach(() => {
  * Mounts the scene of `part` into the document over the stand-in browser,
  * standing still where `reduced` holds.
  */
-function staged(part: string, reduced = false): { stand: ReturnType<typeof browser>, widget: VueWrapper } {
-  const stand  = browser(reduced)
+function staged(part: string, reduced = false): { stand: ReturnType<typeof browser>; widget: VueWrapper } {
+  const stand = browser(reduced)
   const widget = mount(SCENES[part]!, { attachTo: document.body })
   return { stand, widget }
 }
@@ -27,14 +27,21 @@ function staged(part: string, reduced = false): { stand: ReturnType<typeof brows
  */
 const burned = (widget: VueWrapper): number => Number(widget.get('.kit-catalog-front rect').attributes('width'))
 
+/**
+ * Sets the fuel, the wind, and the seconds of the controls scene in one go.
+ */
+function dial(widget: VueWrapper, fuel: number, wind: string, seconds: number): void {
+  widget.getComponent(Select).vm.$emit('change', fuel)
+  widget.getComponent(Radios).vm.$emit('change', wind)
+  widget.getComponent(Slider).vm.$emit('change', seconds)
+}
+
 describe('the controls scene', () => {
   it('moves one front as the fuel, the wind, and the seconds change', async () => {
     const { widget } = staged('controls')
-    const scale      = 568 / GROUND
+    const scale = 568 / GROUND
     expect(burned(widget)).toBeCloseTo(reachOf(0, 1, 45) * scale)
-    widget.getComponent(Select).vm.$emit('change', 2)
-    widget.getComponent(Radios).vm.$emit('change', 'gale')
-    widget.getComponent(Slider).vm.$emit('change', 30)
+    dial(widget, 2, 'gale', 30)
     await widget.vm.$nextTick()
     expect(burned(widget)).toBeCloseTo(FUELS[2].rate * 2 * 30 * scale)
     widget.getComponent(Slider).vm.$emit('commit', 60)
@@ -60,6 +67,7 @@ describe('the controls scene', () => {
     widget.getComponent(Toggle).vm.$emit('change', true)
     await widget.vm.$nextTick()
     expect(widget.getComponent(Slider).props('value')).toBe(SPAN)
+    stand.frames.run(1)
     expect(stand.held().frames).toBe(0)
   })
 
@@ -81,7 +89,7 @@ describe('the controls scene', () => {
 describe('the chrome scene', () => {
   it('reads the time and the reach on its chips, stepping a snapshot on and wrapping past the end', async () => {
     const { widget } = staged('chrome')
-    const values     = (): string[] => widget.findAll('.kit-chip').map(chip => chip.text())
+    const values = (): string[] => widget.findAll('.kit-chip').map(chip => chip.text())
     expect(values()).toEqual([expect.stringContaining('30 s'), expect.stringContaining(`${reachOf(0, 1, 30)} m`)])
     const next = widget.findAll('button').find(button => button.text() === 'Next snapshot')!
     for (let press = 0; press < 6; press++) (next.element as HTMLElement).click()
@@ -93,8 +101,8 @@ describe('the chrome scene', () => {
 
   it('copies a step of the heat ramp from its button', async () => {
     const { widget } = staged('chrome')
-    const step       = widget.get('.kit-catalog-step')
-    const write      = vi.spyOn(navigator.clipboard, 'writeText')
+    const step = widget.get('.kit-catalog-step')
+    const write = vi.spyOn(navigator.clipboard, 'writeText')
     await step.trigger('click')
     await write.mock.results[0]!.value
     expect(await navigator.clipboard.readText()).toBe(step.get('.kit-fuse').text())
@@ -104,8 +112,8 @@ describe('the chrome scene', () => {
 describe('the motion scene', () => {
   it('flies the flock while its toggle is pressed', async () => {
     const { stand, widget } = staged('motion')
-    const bird              = (): string | undefined => widget.get('.kit-catalog-flight circle').attributes('cx')
-    const before            = bird()
+    const bird = (): string | undefined => widget.get('.kit-catalog-flight circle').attributes('cx')
+    const before = bird()
     widget.findAllComponents(Toggle)[0]!.vm.$emit('change', true)
     stand.frames.run(4, 100)
     await widget.vm.$nextTick()
@@ -114,7 +122,7 @@ describe('the motion scene', () => {
 
   it('turns the page’s pause on and off, saying whether motion runs', async () => {
     const { stand, widget } = staged('motion')
-    const gate              = widget.findAllComponents(Toggle)[1]!
+    const gate = widget.findAllComponents(Toggle)[1]!
     expect(widget.text()).toContain('Motion runs')
     gate.vm.$emit('change', true)
     stand.mutate('data-paused')
@@ -133,7 +141,7 @@ describe('the motion scene’s glide', () => {
       const xs = widget.findAll('.kit-catalog-flight circle').map(circle => Number(circle.attributes('cx')))
       return Math.max(...xs) - Math.min(...xs)
     }
-    const loose  = spread()
+    const loose = spread()
     const gather = (): ReturnType<VueWrapper['get']> => widget.get('[data-piece="timing"] button')
     await gather().trigger('click')
     expect(gather().text()).toBe('Let it loose')

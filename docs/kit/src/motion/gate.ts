@@ -9,7 +9,7 @@ const REDUCED = '(prefers-reduced-motion: reduce)'
  */
 export function onMotion(changed: () => void): () => void {
   const abort = new AbortController()
-  const root  = new MutationObserver(changed)
+  const root = new MutationObserver(changed)
   root.observe(document.documentElement, { attributeFilter: ['data-paused'] })
   matchMedia(REDUCED).addEventListener('change', changed, { signal: abort.signal })
   return () => {

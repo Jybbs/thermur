@@ -6,7 +6,7 @@ import { Links } from '../../../../docs/.vitepress/lib/not-found/links.ts'
  * Twenty birds in a row ten pixels apart, the first of them picked, so its
  * nearest neighbors are the next birds along the row in order.
  */
-function row(): { xs: Float32Array, ys: Float32Array } {
+function row(): { xs: Float32Array; ys: Float32Array } {
   return { xs: Float32Array.from({ length: 20 }, (_, index) => index * 10), ys: new Float32Array(20) }
 }
 
@@ -26,10 +26,10 @@ function run(links: Links, birds: ReturnType<typeof row>, seconds: number, out =
  */
 function strokes(links: Links, birds: ReturnType<typeof row>): number {
   const ctx = {
-    beginPath : vi.fn<() => void>(),
-    lineTo    : vi.fn<() => void>(),
-    moveTo    : vi.fn<() => void>(),
-    stroke    : vi.fn<() => void>()
+    beginPath: vi.fn<() => void>(),
+    lineTo: vi.fn<() => void>(),
+    moveTo: vi.fn<() => void>(),
+    stroke: vi.fn<() => void>()
   }
   links.paint(ctx as unknown as CanvasRenderingContext2D, birds.xs, birds.ys)
   return ctx.stroke.mock.calls.length
@@ -110,7 +110,7 @@ describe('Links standing still, following, and resetting', () => {
     links.pick(0, birds.xs, birds.ys, 1 / 60, false)
     expect([links.anchor.x, links.anchor.y]).toEqual([0, 0])
     links.fade(1, true, true)
-    birds.xs[0]           = 50
+    birds.xs[0] = 50
     const trail: number[] = []
     for (let frame = 0; frame < 30; frame++) {
       links.pick(0, birds.xs, birds.ys, 0.05, false)

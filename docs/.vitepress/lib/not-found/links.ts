@@ -6,11 +6,11 @@ import * as common from '../common.ts'
  * 1.
  */
 interface Anchor {
-  vx : number
-  vy : number
-  w  : number
-  x  : number
-  y  : number
+  vx: number
+  vy: number
+  w: number
+  x: number
+  y: number
 }
 
 /**
@@ -33,11 +33,11 @@ const REACH = { back: 1 / 0.18, out: 1 / 0.32, stagger: 0.22 } as const
  * Every array is made when the links are built, so a frame makes nothing new.
  */
 export class Links {
-  readonly anchor : Anchor = { vx: 0, vy: 0, w: 0, x: 0, y: 0 }
-  readonly #best  = new Float32Array(KEPT)
-  readonly #bird  = new Int32Array(common.NEIGHBORS).fill(-1)
-  readonly #near  = new Int32Array(KEPT)
-  readonly #next  = new Int32Array(common.NEIGHBORS).fill(-1)
+  readonly anchor: Anchor = { vx: 0, vy: 0, w: 0, x: 0, y: 0 }
+  readonly #best = new Float32Array(KEPT)
+  readonly #bird = new Int32Array(common.NEIGHBORS).fill(-1)
+  readonly #near = new Int32Array(KEPT)
+  readonly #next = new Int32Array(common.NEIGHBORS).fill(-1)
   readonly #reach = new Float32Array(common.NEIGHBORS)
 
   /**
@@ -84,7 +84,7 @@ export class Links {
    * otherwise, at once while the drawing stands still.
    */
   fade(dt: number, out: boolean, still: boolean): void {
-    const target  = out ? 1 : 0
+    const target = out ? 1 : 0
     this.anchor.w = still ? target : this.anchor.w + (target - this.anchor.w) * (1 - Math.exp(-dt * 7))
   }
 
@@ -106,7 +106,7 @@ export class Links {
   paint(ctx: CanvasRenderingContext2D, xs: Float32Array, ys: Float32Array): void {
     const { x, y } = this.anchor
     for (let link = 0; link < common.NEIGHBORS; link++) {
-      const bird  = this.#bird[link]!
+      const bird = this.#bird[link]!
       const eased = common.smoothstep(0, 1, this.#reach[link]!)
       if (bird < 0 || eased < 0.01) continue
       ctx.beginPath()
@@ -135,16 +135,16 @@ export class Links {
     this.#assign()
     const anchor = this.anchor
     if (anchor.w < 0.02 || still) {
-      anchor.x  = xs[index]!
-      anchor.y  = ys[index]!
+      anchor.x = xs[index]!
+      anchor.y = ys[index]!
       anchor.vx = 0
       anchor.vy = 0
     }
     const damping = 1 / (1 + 32 * dt + 256 * dt * dt)
-    anchor.vx     = (anchor.vx + (xs[index]! - anchor.x) * 256 * dt) * damping
-    anchor.vy     = (anchor.vy + (ys[index]! - anchor.y) * 256 * dt) * damping
-    anchor.x     += anchor.vx * dt
-    anchor.y     += anchor.vy * dt
+    anchor.vx = (anchor.vx + (xs[index]! - anchor.x) * 256 * dt) * damping
+    anchor.vy = (anchor.vy + (ys[index]! - anchor.y) * 256 * dt) * damping
+    anchor.x += anchor.vx * dt
+    anchor.y += anchor.vy * dt
   }
 
   /**
@@ -165,7 +165,7 @@ export class Links {
       }
       this.#reach[link] = still ? 0 : Math.max(0, this.#reach[link]! - dt * REACH.back)
       if (this.#reach[link]! > 0) continue
-      const bird       = out ? this.#next[link]! : -1
+      const bird = out ? this.#next[link]! : -1
       this.#bird[link] = bird
       this.#next[link] = -1
       if (bird < 0) continue

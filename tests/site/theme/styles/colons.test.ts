@@ -6,8 +6,16 @@ import { lone } from '../../common/sheets.ts'
  * The text of every sheet under the theme's styles and the kit's, by its path.
  */
 const SHEETS = {
-  ...import.meta.glob<string>('../../../../docs/.vitepress/theme/styles/**/*.css', { eager: true, import: 'default', query: '?raw' }),
-  ...import.meta.glob<string>('../../../../docs/kit/src/styles/*.css', { eager: true, import: 'default', query: '?raw' })
+  ...import.meta.glob<string>('../../../../docs/.vitepress/theme/styles/**/*.css', {
+    eager: true,
+    import: 'default',
+    query: '?raw'
+  }),
+  ...import.meta.glob<string>('../../../../docs/kit/src/styles/*.css', {
+    eager: true,
+    import: 'default',
+    query: '?raw'
+  })
 }
 
 /**
@@ -26,7 +34,8 @@ describe('a lone declaration', () => {
   })
 
   it('is found where a block holds nothing else, and a value’s own semicolon ends none', () => {
-    const sheet = '/* a { b: c; } */\n.a { x: url(data:image/svg+xml;utf8,<svg/>); }\n.b {\n  y : 1;\n  z : 2;\n}\n@media (a) { .c { w: 3 } }\n'
+    const sheet =
+      '/* a { b: c; } */\n.a { x: url(data:image/svg+xml;utf8,<svg/>); }\n.b {\n  y : 1;\n  z : 2;\n}\n@media (a) { .c { w: 3 } }\n'
     expect(lone(sheet)).toEqual([
       { line: 2, text: 'x: url(data:image/svg+xml;utf8,<svg/>)' },
       { line: 7, text: 'w: 3' }
@@ -49,7 +58,12 @@ describe('a lone declaration', () => {
   })
 
   it('is misspaced where either side of its colon holds no space or more than one', () => {
-    expect(['a: 1', 'a :1', 'a  : 1', 'a :  1', 'a : 1'].map(text => SPACED.test(text)))
-      .toEqual([false, false, false, false, true])
+    expect(['a: 1', 'a :1', 'a  : 1', 'a :  1', 'a : 1'].map(text => SPACED.test(text))).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true
+    ])
   })
 })

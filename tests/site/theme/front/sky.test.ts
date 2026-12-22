@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import { mount }          from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 
-import { Flock }             from '../../../../docs/.vitepress/lib/front/flock.ts'
-import FrontSky              from '../../../../docs/.vitepress/theme/front/sky.ts'
+import { Flock } from '../../../../docs/.vitepress/lib/front/flock.ts'
+import FrontSky from '../../../../docs/.vitepress/theme/front/sky.ts'
 import { RELEASED, browser } from '../../common/browser.ts'
-import { front }             from '../../common/front.ts'
+import { front } from '../../common/front.ts'
 
 it('leaves no listener, observer, animation frame, or canvas behind once it unmounts', () => {
   const stand = browser()

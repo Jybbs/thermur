@@ -1,20 +1,20 @@
-import type { Marks }        from '../canvas/marks.ts'
-import * as part             from '../canvas/part.ts'
-import type { Tones }        from '../canvas/tones.ts'
-import * as common           from '../common.ts'
-import type { Scheme }       from '../identity.ts'
-import * as flock            from './flock.ts'
+import type { Marks } from '../canvas/marks.ts'
+import * as part from '../canvas/part.ts'
+import type { Tones } from '../canvas/tones.ts'
+import * as common from '../common.ts'
+import type { Scheme } from '../identity.ts'
+import * as flock from './flock.ts'
 import { type Heat, joined } from './heat.ts'
-import { Plume, RISE }       from './plume.ts'
-import { PointerHeat }       from './pointer-heat.ts'
+import { Plume, RISE } from './plume.ts'
+import { PointerHeat } from './pointer-heat.ts'
 
 /**
  * The flock the sky draws: how many birds it holds and how many seconds it
  * flies unseen before the first frame, so the page opens on a formed flock.
  */
 export interface Murmur {
-  count  : number
-  settle : number
+  count: number
+  settle: number
 }
 
 /**
@@ -45,16 +45,15 @@ export function groundPath(bottom: number, height: (x: number) => number, w: num
  * ground.
  */
 export function quietAt(g: part.Geometry, x: number, y: number, depth: number): number {
-  const rx   = Math.min(g.w * 0.44, 540)
-  const ry   = Math.max(130, g.hero.h * 0.34)
-  const cy   = g.hero.top + g.hero.h * 0.5 - g.dy
+  const rx = Math.min(g.w * 0.44, 540)
+  const ry = Math.max(130, g.hero.h * 0.34)
+  const cy = g.hero.top + g.hero.h * 0.5 - g.dy
   const oval = Math.exp(-(((x - g.w / 2) / rx) ** 2 + ((y - cy) / ry) ** 2) * 1.4)
-  const d    = g.doc
+  const d = g.doc
   if (d === null) return 1 - depth * oval
-  const top    = d.top - g.dy
+  const top = d.top - g.dy
   const bottom = d.bottom - g.dy
-  const across = common.smoothstep(d.left - 40, d.left + 10, x)
-               * (1 - common.smoothstep(d.right - 10, d.right + 40, x))
+  const across = common.smoothstep(d.left - 40, d.left + 10, x) * (1 - common.smoothstep(d.right - 10, d.right + 40, x))
   const down = common.smoothstep(top - 40, top, y) * (1 - common.smoothstep(bottom, bottom + 40, y))
   return (1 - depth * oval) * (1 - 0.7 * across * down)
 }
@@ -67,30 +66,30 @@ export function quietAt(g: part.Geometry, x: number, y: number, depth: number): 
  * scheme takes the dawn.
  */
 export class Sky implements part.Part {
-  horizon             = 0
-  #bands              : readonly Path2D[] = []
-  #edge               : Path2D | null = null
-  readonly #falcon    = new PointerHeat()
-  readonly #fire      = new Plume(RISE)
-  readonly #field     : Heat = joined(this.#fire, this.#falcon)
-  readonly #flock     : flock.Flock
+  horizon = 0
+  #bands: readonly Path2D[] = []
+  #edge: Path2D | null = null
+  readonly #falcon = new PointerHeat()
+  readonly #fire = new Plume(RISE)
+  readonly #field: Heat = joined(this.#fire, this.#falcon)
+  readonly #flock: flock.Flock
   readonly #gradients = new Map<Scheme, CanvasGradient>()
-  readonly #mark      = { fire: 0, half: 26, scheme: 'light' as Scheme, x: 0, y: 0 }
-  readonly #marks     : Marks
-  readonly #ridge     = { ...RIDGE, base: 0 }
-  #settle             : number
-  readonly #tones     : Tones
+  readonly #mark = { fire: 0, half: 26, scheme: 'light' as Scheme, x: 0, y: 0 }
+  readonly #marks: Marks
+  readonly #ridge = { ...RIDGE, base: 0 }
+  #settle: number
+  readonly #tones: Tones
 
   constructor(marks: Marks, tones: Tones, fire: number, murmur: Murmur) {
-    this.#marks     = marks
-    this.#tones     = tones
+    this.#marks = marks
+    this.#tones = tones
     this.#fire.fire = fire
     this.#mark.fire = fire
-    this.#settle    = murmur.settle
-    this.#flock     = new flock.Flock({
+    this.#settle = murmur.settle
+    this.#flock = new flock.Flock({
       ...flock.FLIGHT,
-      count  : murmur.count,
-      glyphs : marks.count
+      count: murmur.count,
+      glyphs: marks.count
     })
   }
 
@@ -102,8 +101,8 @@ export class Sky implements part.Part {
     ctx.save()
     ctx.globalAlpha = 0.9 * this.#fire.fire
     ctx.strokeStyle = this.#tones.heat[0]!
-    ctx.lineWidth   = 1.8
-    ctx.lineCap     = 'round'
+    ctx.lineWidth = 1.8
+    ctx.lineCap = 'round'
     ctx.beginPath()
     ctx.moveTo(this.#fire.x - 26, this.ridge(this.#fire.x - 26) - g.dy - 1)
     for (let x = this.#fire.x - 24; x <= this.#fire.x + 26; x += 2) ctx.lineTo(x, this.ridge(x) - g.dy - 1)
@@ -117,7 +116,7 @@ export class Sky implements part.Part {
    */
   #gradient(ctx: CanvasRenderingContext2D, scheme: Scheme): CanvasGradient {
     return common.cached(this.#gradients, scheme, () => {
-      const sky      = this.#tones.sky(scheme)
+      const sky = this.#tones.sky(scheme)
       const gradient = ctx.createLinearGradient(0, 0, 0, sky.solid + sky.fade)
       gradient.addColorStop(0, sky.ridge)
       if (sky.solid > 0) gradient.addColorStop(sky.solid / (sky.solid + sky.fade), sky.ridge)
@@ -132,11 +131,11 @@ export class Sky implements part.Part {
    * at the plume's center, scaled by the fire's strength.
    */
   #rise(x: number, y: number): number {
-    const rise   = this.horizon - y
+    const rise = this.horizon - y
     const { lean, spread } = this.#fire.rise
     const center = this.#fire.x + lean * rise
-    const width  = 30 + spread * rise
-    const fade   = 0.3 + 0.7 * Math.sin(Math.PI * Math.min(1, rise / Math.max(1, this.horizon) + 0.1))
+    const width = 30 + spread * rise
+    const fade = 0.3 + 0.7 * Math.sin(Math.PI * Math.min(1, rise / Math.max(1, this.horizon) + 0.1))
     return 16 * this.#fire.fire * Math.exp(-((x - center) ** 2) / (2 * width * width)) * fade
   }
 
@@ -145,9 +144,9 @@ export class Sky implements part.Part {
    * the plume, and the flock fading behind the hero's words.
    */
   #night(ctx: CanvasRenderingContext2D, g: part.Geometry, dpr: number): void {
-    const sky     = this.#tones.sky(g.scheme)
-    const top     = -g.dy
-    const bottom  = this.horizon - g.dy
+    const sky = this.#tones.sky(g.scheme)
+    const top = -g.dy
+    const bottom = this.horizon - g.dy
     ctx.fillStyle = sky.top
     ctx.fillRect(0, top, g.w, bottom - top + 40)
     ctx.save()
@@ -158,13 +157,13 @@ export class Sky implements part.Part {
     }
     ctx.restore()
     const birds = this.#flock
-    const span  = Math.max(1, this.horizon - g.hero.top)
+    const span = Math.max(1, this.horizon - g.hero.top)
     for (let i = 0; i < birds.x.length; i++) {
-      const x         = birds.x[i]!
-      const y         = birds.y[i]! - g.dy
-      const depth     = common.clamp((birds.y[i]! - g.hero.top) / span)
-      const angle     = Math.atan2(birds.vy[i]!, birds.vx[i]!)
-      const shade     = sky.shadeAlpha[0] + (sky.shadeAlpha[1] - sky.shadeAlpha[0]) * depth
+      const x = birds.x[i]!
+      const y = birds.y[i]! - g.dy
+      const depth = common.clamp((birds.y[i]! - g.hero.top) / span)
+      const angle = Math.atan2(birds.vy[i]!, birds.vx[i]!)
+      const shade = sky.shadeAlpha[0] + (sky.shadeAlpha[1] - sky.shadeAlpha[0]) * depth
       ctx.globalAlpha = shade * quietAt(g, x, y, 0.92)
       this.#marks.bird(ctx, dpr, birds.glyph[i]!, x, y, angle, birds.size[i]!, sky.shade)
     }
@@ -179,15 +178,15 @@ export class Sky implements part.Part {
    * the horizon, settling the flock on the first fit alone.
    */
   fit(g: part.Geometry): void {
-    this.horizon     = g.hero.bottom - 36
+    this.horizon = g.hero.bottom - 36
     this.#ridge.base = this.horizon + 14
-    this.#fire.x     = g.w * (g.w < part.NARROW ? 0.72 : 0.76)
-    this.#fire.y     = this.ridge(this.#fire.x) - 2
+    this.#fire.x = g.w * (g.w < part.NARROW ? 0.72 : 0.76)
+    this.#fire.y = this.ridge(this.#fire.x) - 2
     this.#flock.region({ x0: 0, x1: g.w, y0: g.hero.top + 80, y1: this.horizon - 24 })
     const count = this.#tones.sky(g.scheme).bands.length
-    this.#edge  = groundPath(320, x => this.ridge(x) - this.horizon, g.w)
+    this.#edge = groundPath(320, x => this.ridge(x) - this.horizon, g.w)
     this.#bands = Array.from({ length: count - 1 }, (_, index) => {
-      const y = this.horizon * (index + 0.85) / count
+      const y = (this.horizon * (index + 0.85)) / count
       return groundPath(this.horizon + 40, x => y - this.#rise(x, y), g.w, 8)
     })
     this.#flock.settle(this.#settle, this.#field)
@@ -205,8 +204,8 @@ export class Sky implements part.Part {
     if (bottom < -320) return
     if (bottom >= -40) this.#night(ctx, g, dpr)
     this.#mark.scheme = g.scheme
-    this.#mark.x      = this.#fire.x
-    this.#mark.y      = this.#fire.y - g.dy
+    this.#mark.x = this.#fire.x
+    this.#mark.y = this.#fire.y - g.dy
     this.#marks.fire(ctx, this.#mark)
     ctx.save()
     ctx.translate(0, bottom)
@@ -228,10 +227,10 @@ export class Sky implements part.Part {
    * and moves the flock on.
    */
   step(dt: number, g: part.Geometry): void {
-    this.#fire.t   += dt
+    this.#fire.t += dt
     this.#falcon.on = g.pointer !== null && g.pointer[1] < this.horizon
-    this.#falcon.x  = g.pointer?.[0] ?? 0
-    this.#falcon.y  = g.pointer?.[1] ?? 0
+    this.#falcon.x = g.pointer?.[0] ?? 0
+    this.#falcon.y = g.pointer?.[1] ?? 0
     this.#flock.step(dt, this.#field)
   }
 }

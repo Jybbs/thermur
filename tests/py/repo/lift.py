@@ -114,6 +114,19 @@ def floor(checkout: Checkout) -> Lag:
     )
 
 
+def action_tags(checkout: Checkout) -> dict[str, str]:
+    """
+    Answers tag requests for each repository, including repositories that
+    publish several actions under separate paths.
+    """
+    return {
+        "*/" + "/".join(action.split("/")[:2]): printed(f"{commit}\trefs/tags/v1")
+        for _, step in checkout.steps
+        if step.pin
+        for action, commit in [step.pin]
+    }
+
+
 def override(checkout: Checkout, pins: dict[str, str]) -> dict:
     """
     Writes `pins` as the `overrides` of the copy's `docs/package.json`.
@@ -288,8 +301,7 @@ def test_an_action_under_a_subpath_reads_the_releases_of_its_repository(
         "name: s\non:\n  push:\njobs:\n  a:\n    runs-on: x\n    steps:\n"
         f"      - uses: github/codeql-action/init@{'a' * 40}\n"
     )
-    pins = dict(step.pin for _, step in checkout.steps if step.pin)
-    gh   = answer(
+    gh = answer(
         "gh",
         answers = {
             "*codeql-action": printed(
@@ -301,11 +313,8 @@ def test_an_action_under_a_subpath_reads_the_releases_of_its_repository(
     answer(
         "git",
         answers = {
-            "*/github/codeql-action": printed(f"{lifted}\trefs/tags/v4"),
-            **{
-                f"*/{action}": printed(f"{commit}\trefs/tags/v1")
-                for action, commit in pins.items()
-            }
+            **action_tags(checkout),
+            "*/github/codeql-action": printed(f"{lifted}\trefs/tags/v4")
         }
     )
 
@@ -415,7 +424,7 @@ def test_info_runs_bun_from_the_folder_holding_the_site_s_manifest(
     `.npmrc` in the folder it runs in, so `bun info` asks the registry that
     `bun outdated` and `bun install` resolve the site's packages from.
     """
-    answer("bun", answers={'"info "*': "pwd -P"})
+    answer("bun", answers={'"info --no-orphans "*': "pwd -P"})
 
     assert (
         Path(Manager(checkout=checkout).info("vue").strip())
@@ -627,7 +636,7 @@ def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
     answer(
         "bun",
         answers = {
-            '"outdated --filter=*"' : printed(
+            '"outdated --no-orphans --filter=*"': printed(
                 value = "| Package | Current | Update | Latest | Workspace |\n"
                 "|---------|---------|--------|--------|-----------|\n"
                 f"| @zag-js/select | {zag} | 9.9.9 | 9.9.9 | @thermur/kit |\n"
@@ -636,8 +645,8 @@ def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
                 f"| vue (dev) | {vue} | {vue} | 9.9.9 | @thermur/kit |\n"
                 f"| vue (peer) | {vue} | 9.9.9 | 9.9.9 | @thermur/kit |"
             ),
-            '"info "*'              : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
-            '"audit --json"'        : printed({}),
+            '"info --no-orphans "*'       : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
+            '"audit --no-orphans --json"' : printed({}),
             "*": "exit 1"
         }
     )
@@ -727,11 +736,11 @@ def test_site_reads_each_package_bun_outdated_lists(
     bun    = answer(
         "bun",
         answers = {
-            '"outdated --filter=*"' : printed(table),
-            '"info "*'              : printed(times),
-            '"audit --json"'        : f'case "$PWD" in */thermur-*) {lifted} && '
+            '"outdated --no-orphans --filter=*"' : printed(table),
+            '"info --no-orphans "*'              : printed(times),
+            '"audit --no-orphans --json"': f'case "$PWD" in */thermur-*) {lifted} && '
             f"{printed(after)} || {printed(audited)} ;; *) {printed(audited)} ;; esac",
-            '"install --lockfile-only"': "test -f kit/package.json"
+            '"install --no-orphans --lockfile-only"': "test -f kit/package.json"
         }
     )
 
@@ -746,7 +755,7 @@ def test_site_reads_each_package_bun_outdated_lists(
         ("vitest", "9.0.0", datetime(2026, 10, 1, tzinfo=UTC), ()),
         ("vue", "9.9.9", datetime(2026, 10, 13, tzinfo=UTC), ())
     ]
-    assert ("bun install --lockfile-only" in bun.commands) is bool(audited)
+    assert ("bun install --no-orphans --lockfile-only" in bun.commands) is bool(audited)
 
 
 def test_site_makes_one_row_for_each_release_a_workspace_pins_a_package_at(
@@ -767,14 +776,14 @@ def test_site_makes_one_row_for_each_release_a_workspace_pins_a_package_at(
     answer(
         "bun",
         answers = {
-            '"outdated --filter=*"' : printed(
+            '"outdated --no-orphans --filter=*"': printed(
                 value = "| Package | Current | Update | Latest | Workspace |\n"
                 "|---------|---------|--------|--------|-----------|\n"
                 f"| vue (dev) | {vue} | {vue} | 9.9.9 | thermur |\n"
                 f"| vue (dev) | {vue}0 | {vue}0 | 9.9.9 | @thermur/kit |"
             ),
-            '"info "*'              : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
-            '"audit --json"'        : printed({}),
+            '"info --no-orphans "*'       : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
+            '"audit --no-orphans --json"' : printed({}),
             "*": "exit 1"
         }
     )
@@ -842,17 +851,19 @@ def test_site_reads_each_release_overrides_holds_a_package_to(
     answer(
         "bun",
         answers = {
-            '"outdated --filter=*"'  : printed(
+            '"outdated --no-orphans --filter=*"'  : printed(
                 value = "| Package | Current | Update | Latest |\n"
                 "|---------|---------|--------|--------|\n"
                 f"| vue (dev) | {vue} | {vue} | 9.9.9 |"
             ),
             **{
-                f'"info {name} time --json"': printed(released)
+                f'"info --no-orphans {name} time --json"': printed(released)
                 for name, released in times.items()
             },
-            '"info vue time --json"' : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
-            '"audit --json"'         : printed({}),
+            '"info --no-orphans vue time --json"' : printed(
+                value = {"9.9.9": "2026-10-13T00:00:00Z"}
+            ),
+            '"audit --no-orphans --json"'         : printed({}),
             "*": "exit 1"
         }
     )
@@ -901,8 +912,9 @@ def test_actions_reads_each_action_its_latest_release_moves(
     whose latest release tags its pin makes no row. Writing its edits lifts
     the pin in every file naming it.
     """
-    pins    = dict(step.pin for _, step in checkout.steps if step.pin)
-    pinned  = pins.pop("actions/upload-artifact")
+    pinned = dict(step.pin for _, step in checkout.steps if step.pin)[
+        "actions/upload-artifact"
+    ]
     lifted  = "f" * 40
     listing = [
         *(tag.format(pin=pinned) for tag in tags),
@@ -921,11 +933,8 @@ def test_actions_reads_each_action_its_latest_release_moves(
     answer(
         "git",
         answers = {
-            "*/actions/upload-artifact": printed("\n".join(listing)),
-            **{
-                f"*/{action}": printed(f"{commit}\trefs/tags/v1")
-                for action, commit in pins.items()
-            }
+            **action_tags(checkout),
+            "*/actions/upload-artifact": printed("\n".join(listing))
         }
     )
 
@@ -1039,11 +1048,11 @@ def test_site_runs_each_bun_command_from_the_folder_holding_the_site_s_manifest(
     answer(
         "bun",
         answers = {
-            '"outdated --filter=*"' : f"{here} {printed(table)}",
-            '"info "*'              : printed({"0.99.0": NOW.isoformat()}),
-            '"audit --json"'        : f"{here} {lifted} && {printed({})} "
+            '"outdated --no-orphans --filter=*"' : f"{here} {printed(table)}",
+            '"info --no-orphans "*'              : printed({"0.99.0": NOW.isoformat()}),
+            '"audit --no-orphans --json"'        : f"{here} {lifted} && {printed({})} "
             f"|| {printed(ADVISED)}",
-            '"install --lockfile-only"': here
+            '"install --no-orphans --lockfile-only"': here
         }
     )
 
@@ -1348,8 +1357,8 @@ def test_tools_lifts_a_tool_its_configuration_pins_through_a_table(
     edit(
         checkout,
         str(CONFIG),
-        new = f'zizmor = {{ os = ["linux"], version = "{zizmor}" }}',
-        old = f'zizmor = "{zizmor}"'
+        new = f'{{ os = ["linux"], version = "{zizmor}" }}',
+        old = f'"{zizmor}"'
     )
     answer(
         "mise",
@@ -1471,7 +1480,7 @@ def test_wrangler_reads_the_release_each_step_installs(
         times = {"99.0.0": recent, pinned: aged}
     if lifted == "ahead":
         times = {"1.0.0": aged, pinned: recent}
-    answer("bun", answers={'"info wrangler time --json"': printed(times)})
+    answer("bun", answers={'"info --no-orphans wrangler time --json"': printed(times)})
 
     assert [
         (lag.pin, lag.current, lag.newest, lag.files, lag.published)
@@ -1512,7 +1521,7 @@ def test_wrangler_lifts_a_quoted_release_inside_its_quotes(
     answer(
         "bun",
         answers = {
-            '"info wrangler time --json"': printed(
+            '"info --no-orphans wrangler time --json"': printed(
                 value = {"99.0.0": "2026-10-22T14:43:55.825Z"}
             )
         }

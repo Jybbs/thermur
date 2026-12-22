@@ -1,13 +1,13 @@
 import type { Theme } from 'vitepress'
-import DefaultTheme   from 'vitepress/theme-without-fonts'
-import { h }          from 'vue'
+import DefaultTheme from 'vitepress/theme-without-fonts'
+import { h } from 'vue'
 
 import { COMPONENTS } from './components.ts'
-import FrontHero      from './front/hero.ts'
-import FrontSky       from './front/sky.ts'
-import NotFoundPage   from './not-found/page.ts'
-import MotionPause    from './pause.ts'
-import SourcesFlock   from './sources.ts'
+import FrontHero from './front/hero.ts'
+import FrontSky from './front/sky.ts'
+import NotFoundPage from './not-found/page.ts'
+import MotionPause from './pause.ts'
+import SourcesFlock from './sources.ts'
 
 import '@thermur/kit/styles.css'
 import 'katex/dist/katex.min.css'
@@ -48,15 +48,15 @@ import './styles/kit/card.css'
  * address.
  */
 const SLOTS = {
-  'home-hero-before'      : () => h(FrontSky),
-  'home-hero-info'        : () => h(FrontHero),
-  'nav-bar-content-after' : () => h(MotionPause),
-  'not-found'             : () => h(NotFoundPage)
+  'home-hero-before': () => h(FrontSky),
+  'home-hero-info': () => h(FrontHero),
+  'nav-bar-content-after': () => h(MotionPause),
+  'not-found': () => h(NotFoundPage)
 }
 
 export default {
-  Layout  : () => h(DefaultTheme.Layout, null, SLOTS),
-  extends : DefaultTheme,
+  Layout: () => h(DefaultTheme.Layout, null, SLOTS),
+  extends: DefaultTheme,
 
   enhanceApp: ({ app }) => {
     for (const [name, component] of Object.entries({ ...COMPONENTS, SourcesFlock })) {

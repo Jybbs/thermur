@@ -1,12 +1,12 @@
 import type { Geometry } from '../canvas/part.ts'
-import type { Front }    from './front.ts'
+import type { Front } from './front.ts'
 
 /**
  * A mark on one of the plot's axes, at its value and as it is written.
  */
 interface Tick {
-  value : number
-  word  : string
+  value: number
+  word: string
 }
 
 /**
@@ -56,39 +56,39 @@ const TOP = 26
  * last one, and the rail's track and ticks.
  */
 export class Axes {
-  readonly columns : number
-  readonly front   : Front
-  readonly height  : string
-  readonly high    : number
-  readonly kelvins : readonly Tick[]
-  readonly left    = LEFT
-  readonly low     : number
-  readonly meters  : readonly Tick[] = [0, 100, 200, 300].map(value => ({ value, word: String(value) }))
-  readonly right   = RIGHT
-  finale           : Path2D | undefined
-  grid             : Path2D | undefined
-  name             = NAMES[0]!
-  railY            = 0
-  reaches          = new Float32Array()
-  traces           : readonly Path2D[] = []
-  track            : Path2D | undefined
-  x0               = LEFT
-  x1               = 0
-  xs               = new Float32Array()
-  y0               = TOP
-  y1               = 0
-  ys               = new Float32Array()
+  readonly columns: number
+  readonly front: Front
+  readonly height: string
+  readonly high: number
+  readonly kelvins: readonly Tick[]
+  readonly left = LEFT
+  readonly low: number
+  readonly meters: readonly Tick[] = [0, 100, 200, 300].map(value => ({ value, word: String(value) }))
+  readonly right = RIGHT
+  finale: Path2D | undefined
+  grid: Path2D | undefined
+  name = NAMES[0]!
+  railY = 0
+  reaches = new Float32Array()
+  traces: readonly Path2D[] = []
+  track: Path2D | undefined
+  x0 = LEFT
+  x1 = 0
+  xs = new Float32Array()
+  y0 = TOP
+  y1 = 0
+  ys = new Float32Array()
 
   constructor(front: Front) {
-    this.front       = front
-    this.columns     = Math.floor(ACROSS / front.spacing + 0.5)
-    this.height      = `Air temperature at ${front.lowest} m (K)`
-    this.low         = front.air(front.lowest, 0, Number.POSITIVE_INFINITY) - 4
-    this.high        = front.air(front.lowest, 0, Number.NEGATIVE_INFINITY) + 2
+    this.front = front
+    this.columns = Math.floor(ACROSS / front.spacing + 0.5)
+    this.height = `Air temperature at ${front.lowest} m (K)`
+    this.low = front.air(front.lowest, 0, Number.POSITIVE_INFINITY) - 4
+    this.high = front.air(front.lowest, 0, Number.NEGATIVE_INFINITY) + 2
     const [from, to] = [Math.ceil(this.low / TICK_K), Math.floor(this.high / TICK_K)]
-    this.kelvins     = Array.from({ length: to - from + 1 }, (_, index) => ({
-      value : (from + index) * TICK_K,
-      word  : String((from + index) * TICK_K)
+    this.kelvins = Array.from({ length: to - from + 1 }, (_, index) => ({
+      value: (from + index) * TICK_K,
+      word: String((from + index) * TICK_K)
     }))
   }
 
@@ -129,11 +129,11 @@ export class Axes {
    */
   #rail(): Path2D {
     const { snapshots } = this.front
-    const path          = new Path2D()
+    const path = new Path2D()
     path.moveTo(this.x0, this.railY)
     path.lineTo(this.x1, this.railY)
     for (let index = 0; index < snapshots; index++) {
-      const x = this.x0 + index / (snapshots - 1) * (this.x1 - this.x0)
+      const x = this.x0 + (index / (snapshots - 1)) * (this.x1 - this.x0)
       path.moveTo(x, this.railY - 4)
       path.lineTo(x, this.railY + 4)
     }
@@ -144,14 +144,14 @@ export class Axes {
    * Reads the pixel across the plot `meters` east of the western edge.
    */
   across(meters: number): number {
-    return this.x0 + meters / ACROSS * (this.x1 - this.x0)
+    return this.x0 + (meters / ACROSS) * (this.x1 - this.x0)
   }
 
   /**
    * Reads the pixel down the plot of a temperature in kelvin.
    */
   down(kelvin: number): number {
-    return this.y1 - (kelvin - this.low) / (this.high - this.low) * (this.y1 - this.y0)
+    return this.y1 - ((kelvin - this.low) / (this.high - this.low)) * (this.y1 - this.y0)
   }
 
   /**
@@ -160,24 +160,25 @@ export class Axes {
    */
   fit(g: Geometry, pen: CanvasRenderingContext2D): void {
     const { interval, snapshots } = this.front
-    this.x1    = g.w - RIGHT
-    this.y1    = g.h - FOOT
+    this.x1 = g.w - RIGHT
+    this.y1 = g.h - FOOT
     this.railY = g.h - RAIL
-    this.name  = NAMES.find(name => {
-      const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right } = pen.measureText(name)
-      return left + right <= this.x1 - this.x0
-    }) ?? NAMES.at(-1)!
+    this.name =
+      NAMES.find(name => {
+        const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right } = pen.measureText(name)
+        return left + right <= this.x1 - this.x0
+      }) ?? NAMES.at(-1)!
     const points = Math.ceil((this.x1 - this.x0) / SAMPLE) + 1
-    this.reaches = Float32Array.from({ length: points }, (_, index) => index / (points - 1) * ACROSS)
-    this.xs      = this.reaches.map(meters => this.across(meters))
-    this.ys      = new Float32Array(points)
-    this.grid    = this.#rules()
-    this.traces  = Array.from({ length: snapshots }, (_, index) => this.#trace(index * interval))
-    this.finale  = this.#trace((snapshots - 1) * interval)
+    this.reaches = Float32Array.from({ length: points }, (_, index) => (index / (points - 1)) * ACROSS)
+    this.xs = this.reaches.map(meters => this.across(meters))
+    this.ys = new Float32Array(points)
+    this.grid = this.#rules()
+    this.traces = Array.from({ length: snapshots }, (_, index) => this.#trace(index * interval))
+    this.finale = this.#trace((snapshots - 1) * interval)
     this.finale.lineTo(this.x1, this.y1)
     this.finale.lineTo(this.x0, this.y1)
     this.finale.closePath()
-    this.track   = this.#rail()
+    this.track = this.#rail()
   }
 
   /**

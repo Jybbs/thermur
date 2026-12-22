@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import source      from '../../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
-import { tenths }  from '../../../../docs/.vitepress/lib/scene.ts'
+import source from '../../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
+import { tenths } from '../../../../docs/.vitepress/lib/scene.ts'
 import * as sketch from '../../../../docs/.vitepress/lib/specimen/sketch.ts'
 
 /**
@@ -34,8 +34,10 @@ describe('the flight chart', () => {
   })
 
   it.for(source.palette.series.map((_, place) => place))('starts series %i at its own coolest', place => {
-    expect(opening(sketch.seriesPath(place)))
-      .toEqual([sketch.chartX(0), tenths(sketch.chartY(sketch.temperatureAt(place, 0)))])
+    expect(opening(sketch.seriesPath(place))).toEqual([
+      sketch.chartX(0),
+      tenths(sketch.chartY(sketch.temperatureAt(place, 0)))
+    ])
   })
 
   it('passes each later series through the plume later, cooler, and wider', () => {
@@ -46,7 +48,10 @@ describe('the flight chart', () => {
   })
 
   it('draws each spark inside its 60 by 20 box', () => {
-    const numbers = sketch.sparkPath(0).match(/-?[\d.]+/gu)!.map(Number)
+    const numbers = sketch
+      .sparkPath(0)
+      .match(/-?[\d.]+/gu)!
+      .map(Number)
     expect(Math.min(...numbers)).toBeGreaterThanOrEqual(-2)
     expect(Math.max(...numbers.filter((_, place) => place % 2 === 0))).toBeLessThanOrEqual(60)
   })
@@ -68,13 +73,17 @@ describe('the heat profile', () => {
 
   it('closes its fill down the cool edge and back along the foot', () => {
     const [cool] = sketch.PROFILE.kelvins
-    const x      = sketch.profileX(cool)
-    const top    = sketch.profileY(sketch.PROFILE.rise)
+    const x = sketch.profileX(cool)
+    const top = sketch.profileY(sketch.PROFILE.rise)
     expect(sketch.profileArea()).toBe(`${sketch.profilePath()}L${x},${top}L${x},${sketch.profileY(0)}Z`)
   })
 
   it.for([
-    [470, 0], [436, 1], [300, 5], [520, 0], [250, 5]
+    [470, 0],
+    [436, 1],
+    [300, 5],
+    [520, 0],
+    [250, 5]
   ])('sets %i K on step %i of six, holding past either end', ([kelvin, place]) => {
     expect(sketch.stepAt(kelvin!, 6)).toBe(place)
   })
@@ -82,15 +91,21 @@ describe('the heat profile', () => {
 
 describe('the flight’s panel', () => {
   it.for([
-    [0, 0], [40, 0], [41, 41], [120, 96], [sketch.SPAN, 180]
+    [0, 0],
+    [40, 0],
+    [41, 41],
+    [120, 96],
+    [sketch.SPAN, 180]
   ])('reads at second %i the log line opening at %i', ([second, at]) => {
     expect(sketch.entryAt(second!)[0]).toBe(at)
   })
 
   it.for(sketch.LOG.map(([at, ...words]) => [at, words.join('')] as const))(
-    'words the log line at second %i as published prose', ([, line]) => {
+    'words the log line at second %i as published prose',
+    ([, line]) => {
       expect(line).toReadAsPublished()
-    })
+    }
+  )
 
   it('reads the hottest air where the flock meets the plume, and the widest split after it', () => {
     expect(sketch.readingsAt(96).air).toBe(440)
