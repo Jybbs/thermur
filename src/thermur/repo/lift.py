@@ -249,6 +249,7 @@ class Manager(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         return self.read(
             "bun",
             "info",
+            "--no-orphans",
             name,
             *fields,
             folder = self.checkout.package.folder
@@ -679,6 +680,7 @@ class Site(Manager):
                 self.read(
                     "bun",
                     "outdated",
+                    "--no-orphans",
                     "--filter=*",
                     folder = package.folder
                 )
@@ -719,6 +721,7 @@ class Site(Manager):
         audited = checkout.run(
             "bun",
             "audit",
+            "--no-orphans",
             "--json",
             capture = True,
             check   = False,
@@ -758,6 +761,7 @@ class Site(Manager):
             copy.run(
                 "bun",
                 "install",
+                "--no-orphans",
                 "--lockfile-only",
                 capture = True,
                 folder  = package.folder

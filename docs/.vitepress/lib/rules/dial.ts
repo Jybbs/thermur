@@ -10,18 +10,18 @@ import type { Rule } from './measured.ts'
  * its width.
  */
 export interface Layout {
-  center : readonly [number, number]
-  height : number
-  narrow : boolean
-  outer  : number
-  radii  : readonly number[]
-  reach  : number
-  readTo : number
-  readX  : number
-  ring   : number
-  tall   : number
-  wide   : boolean
-  width  : number
+  center: readonly [number, number]
+  height: number
+  narrow: boolean
+  outer: number
+  radii: readonly number[]
+  reach: number
+  readTo: number
+  readX: number
+  ring: number
+  tall: number
+  wide: boolean
+  width: number
 }
 /**
  * What one rule's ring and reading hold once drawn: the ring's arc and the
@@ -31,16 +31,16 @@ export interface Layout {
  * width.
  */
 export interface Ring {
-  angle    : SVGElement
-  arc      : SVGElement
-  band     : SVGElement
-  bar      : SVGElement
-  groups   : readonly SVGElement[]
-  pastArc  : SVGElement
-  pastBand : SVGElement
-  share    : SVGElement
-  whisker  : SVGElement
-  width    : number
+  angle: SVGElement
+  arc: SVGElement
+  band: SVGElement
+  bar: SVGElement
+  groups: readonly SVGElement[]
+  pastArc: SVGElement
+  pastBand: SVGElement
+  share: SVGElement
+  whisker: SVGElement
+  width: number
 }
 /**
  * How the chart lays itself out and moves: how far behind the ring outside it
@@ -49,19 +49,15 @@ export interface Ring {
  * takes, and the narrowest width it sets each name in full on its own line.
  */
 export interface Tuning {
-  lag    : number
-  narrow : number
-  sweep  : number
-  wide   : number
+  lag: number
+  narrow: number
+  sweep: number
+  wide: number
 }
 
-/**
- * How the band of a rule's standard error is stroked along its ring.
- */
-const BAND = { 'opacity': 0.55, 'stroke-linecap': 'round', 'stroke-width': 3 } as const
-/**
- * How the chart lays itself out and moves unless told otherwise.
- */
+/** How the band of a rule's standard error is stroked along its ring. */
+const BAND = { opacity: 0.55, 'stroke-linecap': 'round', 'stroke-width': 3 } as const
+/** How the chart lays itself out and moves unless told otherwise. */
 export const DIAL: Tuning = { lag: 0.14, narrow: 600, sweep: 5, wide: 960 }
 /**
  * The radius of the disc in the page's ground color drawn under each stop on
@@ -73,29 +69,21 @@ const HALO = 10.5
  * and the overdamped limit second, beside the shorter name a narrow chart sets.
  */
 export const NAMES = {
-  reference  : ['Consensus, the default', 'Consensus'],
-  overdamped : ['Overdamped limit', 'Overdamped'],
-  inertial   : ['Inertial spin', 'Inertial spin'],
-  delayed    : ['Delayed', 'Delayed'],
-  nonmutual  : ['Nonmutual', 'Nonmutual'],
-  quartic    : ['Quartic', 'Quartic']
+  reference: ['Consensus, the default', 'Consensus'],
+  overdamped: ['Overdamped limit', 'Overdamped'],
+  inertial: ['Inertial spin', 'Inertial spin'],
+  delayed: ['Delayed', 'Delayed'],
+  nonmutual: ['Nonmutual', 'Nonmutual'],
+  quartic: ['Quartic', 'Quartic']
 } as const
-/**
- * The heading rule drawn in the ink, the palette holding no hue for it.
- */
+/** The heading rule drawn in the ink, the palette holding no hue for it. */
 export const INKED = 'overdamped' satisfies keyof typeof NAMES
-/**
- * The opacity a ring and its band take past the first drone's turn.
- */
+/** The opacity a ring and its band take past the first drone's turn. */
 const PAST = 0.4
-/**
- * The radians in one degree.
- */
+/** The radians in one degree. */
 const RAD = Math.PI / 180
-/**
- * How the ring of each stop on the dial's rim is drawn.
- */
-const RIM = { 'fill': markup.TONE.ground, 'r': 7, 'stroke': markup.TONE.lead, 'stroke-width': 1.5 } as const
+/** How the ring of each stop on the dial's rim is drawn. */
+const RIM = { fill: markup.TONE.ground, r: 7, stroke: markup.TONE.lead, 'stroke-width': 1.5 } as const
 /**
  * How far right of an angle a reading's name starts where the two share a
  * line: the angle's four mono glyphs at 0.6 em in its 21 px face, and a gap.
@@ -111,26 +99,28 @@ const SHARE = Math.ceil(4 * 0.6 * 21) + 16
  * angle.
  */
 function drawReading(
-  layout : Layout,
-  plot   : SVGElement,
-  row    : number,
-  rule   : Rule
+  layout: Layout,
+  plot: SVGElement,
+  row: number,
+  rule: Rule
 ): Omit<Ring, 'arc' | 'band' | 'groups' | 'pastArc' | 'pastBand'> & { group: SVGElement } {
   const { center, narrow, readTo, readX, tall, wide } = layout
-  const beside  = !narrow && !wide
-  const top     = narrow ? center[1] + 26 + row * tall : wide ? 3 + row * tall : row * tall
-  const line    = top + (beside ? 21 : 35)
-  const barY    = line + 6
-  const length  = readTo - readX
-  const angle   = markup.text(markup.FACE.mono, 21, '', readX, line, { 'font-weight': 500 })
-  const muted   = { 'fill': markup.TONE.muted, 'text-anchor': 'end' }
-  const share   = markup.text(markup.FACE.mono, 11.5, '', readTo, line, muted)
-  const bar     = markup.svg('rect', { fill: rule.color, height: 4, rx: 2, width: 0, x: readX, y: barY })
-  const track   = { fill: rule.color, height: 4, opacity: 0.15, rx: 2, width: length, x: readX, y: barY }
-  const tick    = { 'opacity': 0.5, 'stroke': markup.TONE.ink, 'stroke-width': 1 }
+  const beside = !narrow && !wide
+  const top = narrow ? center[1] + 26 + row * tall : wide ? 3 + row * tall : row * tall
+  const line = top + (beside ? 21 : 35)
+  const barY = line + 6
+  const length = readTo - readX
+  const angle = markup.text(markup.FACE.mono, 21, '', readX, line, { 'font-weight': 500 })
+  const muted = { fill: markup.TONE.muted, 'text-anchor': 'end' }
+  const share = markup.text(markup.FACE.mono, 11.5, '', readTo, line, muted)
+  const bar = markup.svg('rect', { fill: rule.color, height: 4, rx: 2, width: 0, x: readX, y: barY })
+  const track = { fill: rule.color, height: 4, opacity: 0.15, rx: 2, width: length, x: readX, y: barY }
+  const tick = { opacity: 0.5, stroke: markup.TONE.ink, 'stroke-width': 1 }
   const whisker = markup.svg('line', { ...tick, y1: barY + 2, y2: barY + 2 })
-  const named   = { 'fill': rule.color, 'font-weight': row === 0 ? 600 : 400 }
-  const group   = markup.svg('g', { class: 'rules-fade' },
+  const named = { fill: rule.color, 'font-weight': row === 0 ? 600 : 400 }
+  const group = markup.svg(
+    'g',
+    { class: 'rules-fade' },
     markup.svg('rect', { fill: 'transparent', height: tall - 4, width: length + 6, x: readX - 6, y: top }),
     beside
       ? markup.text(markup.FACE.body, 14, rule.short, readX + SHARE, line, named)
@@ -139,7 +129,8 @@ function drawReading(
     share,
     markup.svg('rect', track),
     bar,
-    whisker)
+    whisker
+  )
   plot.append(group)
   return { angle, bar, group, share, whisker, width: length }
 }
@@ -149,17 +140,14 @@ function drawReading(
  * rim past the vertical out to `reach` on the left, and the rim or the label
  * of the lowest of `turns` on the right.
  */
-function extent(outer: number, reach: number, turns: readonly number[]): { left: number, right: number } {
+function extent(outer: number, reach: number, turns: readonly number[]): { left: number; right: number } {
   return {
-    left  : Math.min(0, (outer + 6) * Math.cos(reach * RAD)) - 2,
-    right : Math.max(outer + 6, ...turns.map(turn => (outer + 24) * Math.cos(turn * RAD) + 14))
+    left: Math.min(0, (outer + 6) * Math.cos(reach * RAD)) - 2,
+    right: Math.max(outer + 6, ...turns.map(turn => (outer + 24) * Math.cos(turn * RAD) + 14))
   }
 }
 
-/**
- * Finds the widest outer radius, up to `cap`, whose dial spans no more than
- * `span`.
- */
+/** Finds the widest outer radius, up to `cap`, whose dial spans no more than `span`. */
 function outerFor(cap: number, reach: number, span: number, turns: readonly number[]): number {
   let outer = cap
   while (outer > 80) {
@@ -174,8 +162,13 @@ function outerFor(cap: number, reach: number, span: number, turns: readonly numb
  * Finds the widest angle any rule's ring or band reaches over every turn,
  * rounded up to a multiple of 15°, never under the quarter.
  */
-const reachOf = (rules: readonly Rule[]): number => Math.max(90, Math.ceil(Math.max(...rules.flatMap(rule =>
-  rule.points.map(point => (point.mean + point.error) * point.given))) / 15) * 15)
+const reachOf = (rules: readonly Rule[]): number =>
+  Math.max(
+    90,
+    Math.ceil(
+      Math.max(...rules.flatMap(rule => rule.points.map(point => (point.mean + point.error) * point.given))) / 15
+    ) * 15
+  )
 
 /**
  * Writes the path of an arc `radius` from the dial's center, from `from`
@@ -187,10 +180,7 @@ export function arc(layout: Layout, radius: number, from: number, to: number): s
   return `M${x0},${y0} A${radius},${radius} 0 0 0 ${x1},${y1}`
 }
 
-/**
- * Finds the point `radius` from the dial's center at `degrees` above the
- * horizontal.
- */
+/** Finds the point `radius` from the dial's center at `degrees` above the horizontal. */
 export function at(layout: Layout, radius: number, degrees: number): [number, number] {
   const angle = degrees * RAD
   return [layout.center[0] + radius * Math.cos(angle), layout.center[1] - radius * Math.sin(angle)]
@@ -206,25 +196,22 @@ export function drawFrame(layout: Layout, plot: SVGElement): SVGElement {
   for (let degrees = 0; degrees <= reach; degrees += 30) {
     const [x1, y1] = at(layout, radii.at(-1)! - ring / 2 - 4, degrees)
     const [x2, y2] = at(layout, outer + 2, degrees)
-    plot.append(markup.svg('line', { 'stroke': markup.TONE.rule, 'stroke-width': 1, x1, x2, y1, y2 }))
+    plot.append(markup.svg('line', { stroke: markup.TONE.rule, 'stroke-width': 1, x1, x2, y1, y2 }))
   }
-  const rim = { 'fill': 'none', 'stroke': markup.TONE.rule, 'stroke-width': 1 }
+  const rim = { fill: 'none', stroke: markup.TONE.rule, 'stroke-width': 1 }
   plot.append(
     markup.svg('path', { ...rim, d: arc(layout, outer + 6, 0, reach) }),
     markup.text(markup.FACE.mono, 10.5, 'THE FIRST DRONE TURNS', center[0] + 26, 14, markup.CAPTION)
   )
   return markup.svg('path', {
-    'fill'             : 'none',
-    'stroke'           : markup.TONE.ink,
-    'stroke-dasharray' : '5 4',
-    'stroke-width'     : 1.5
+    fill: 'none',
+    stroke: markup.TONE.ink,
+    'stroke-dasharray': '5 4',
+    'stroke-width': 1.5
   })
 }
 
-/**
- * Draws the disc in the page's ground color under the stop for the turn of
- * `turn` degrees on the dial's rim.
- */
+/** Draws the disc in the page's ground color under the stop for the turn of `turn` degrees on the dial's rim. */
 export function drawHalo(layout: Layout, turn: number): SVGElement {
   const [cx, cy] = at(layout, layout.outer + 6, turn)
   return markup.svg('circle', { cx, cy, fill: markup.TONE.ground, r: HALO })
@@ -236,12 +223,15 @@ export function drawHalo(layout: Layout, turn: number): SVGElement {
  * standing over it carries its name.
  */
 export function drawKnob(layout: Layout, turn: number): SVGElement {
-  const [x, y]   = at(layout, layout.outer + 6, turn)
+  const [x, y] = at(layout, layout.outer + 6, turn)
   const [lx, ly] = at(layout, layout.outer + 24, turn)
-  return markup.svg('g', { 'aria-hidden': 'true', 'class': 'rules-knob' },
+  return markup.svg(
+    'g',
+    { 'aria-hidden': 'true', class: 'rules-knob' },
     markup.svg('circle', { ...RIM, cx: x, cy: y }),
     markup.svg('circle', { class: 'rules-knob-dot', cx: x, cy: y, fill: markup.TONE.lead, r: 3.5 }),
-    markup.text(markup.FACE.mono, 11.5, `${turn}°`, lx, ly + 4, { 'text-anchor': 'middle' }))
+    markup.text(markup.FACE.mono, 11.5, `${turn}°`, lx, ly + 4, { 'text-anchor': 'middle' })
+  )
 }
 
 /**
@@ -250,14 +240,14 @@ export function drawKnob(layout: Layout, turn: number): SVGElement {
  * ring and band past the first drone's turn, and its reading beside the dial.
  */
 export function drawRing(layout: Layout, plot: SVGElement, row: number, rule: Rule): Ring {
-  const stroke              = { 'fill': 'none', 'stroke': rule.color, 'stroke-width': layout.ring }
-  const path                = markup.svg('path', stroke)
-  const band                = markup.svg('path', { ...stroke, ...BAND })
-  const pastArc             = markup.svg('path', { ...stroke, opacity: PAST })
-  const pastBand            = markup.svg('path', { ...stroke, ...BAND, opacity: PAST * BAND.opacity })
-  const quarter             = arc(layout, layout.radii[row]!, 0, 90)
-  const backing             = markup.svg('path', { ...stroke, d: quarter, opacity: 0.1 })
-  const arcs                = markup.svg('g', { class: 'rules-fade' }, backing, path, band, pastArc, pastBand)
+  const stroke = { fill: 'none', stroke: rule.color, 'stroke-width': layout.ring }
+  const path = markup.svg('path', stroke)
+  const band = markup.svg('path', { ...stroke, ...BAND })
+  const pastArc = markup.svg('path', { ...stroke, opacity: PAST })
+  const pastBand = markup.svg('path', { ...stroke, ...BAND, opacity: PAST * BAND.opacity })
+  const quarter = arc(layout, layout.radii[row]!, 0, 90)
+  const backing = markup.svg('path', { ...stroke, d: quarter, opacity: 0.1 })
+  const arcs = markup.svg('g', { class: 'rules-fade' }, backing, path, band, pastArc, pastBand)
   plot.append(arcs)
   const { group, ...shown } = drawReading(layout, plot, row, rule)
   return { ...shown, arc: path, band, groups: [arcs, group], pastArc, pastBand }
@@ -270,31 +260,31 @@ export function drawRing(layout: Layout, plot: SVGElement, row: number, rule: Ru
  * the dial's height and ending on their column's right edge.
  */
 export function layoutOf(rules: readonly Rule[], tuning: Tuning, width: number): Layout {
-  const reach  = reachOf(rules)
-  const turns  = rules[0]!.points.map(point => point.given)
+  const reach = reachOf(rules)
+  const turns = rules[0]!.points.map(point => point.given)
   const narrow = width < tuning.narrow
-  const wide   = !narrow && width >= tuning.wide
+  const wide = !narrow && width >= tuning.wide
   const gutter = wide ? 56 : 40
-  const outer  = narrow
+  const outer = narrow
     ? outerFor(250, reach, width, turns)
     : outerFor(330, reach, Math.floor((width - gutter) / 2), turns)
-  const base   = outer + 34
-  const ring   = Math.min(24, outer / 7)
-  const tall   = narrow ? 58 : (base - (wide ? 48 : 31)) / (rules.length - 1)
+  const base = outer + 34
+  const ring = Math.min(24, outer / 7)
+  const tall = narrow ? 58 : (base - (wide ? 48 : 31)) / (rules.length - 1)
   const { left, right } = extent(outer, reach, turns)
-  const readX  = narrow ? 0 : Math.round(right - left) + gutter
+  const readX = narrow ? 0 : Math.round(right - left) + gutter
   return {
-    center : [Math.round(-left), base],
-    height : narrow ? base + 26 + rules.length * tall : base + 8,
-    narrow : narrow,
-    outer  : outer,
-    radii  : Array.from({ length: rules.length }, (_, row) => outer - row * (ring + 8) - ring / 2),
-    reach  : reach,
-    readTo : narrow ? width : 2 * readX - gutter,
-    readX  : readX,
-    ring   : ring,
-    tall   : tall,
-    wide   : wide,
-    width  : width
+    center: [Math.round(-left), base],
+    height: narrow ? base + 26 + rules.length * tall : base + 8,
+    narrow: narrow,
+    outer: outer,
+    radii: Array.from({ length: rules.length }, (_, row) => outer - row * (ring + 8) - ring / 2),
+    reach: reach,
+    readTo: narrow ? width : 2 * readX - gutter,
+    readX: readX,
+    ring: ring,
+    tall: tall,
+    wide: wide,
+    width: width
   }
 }

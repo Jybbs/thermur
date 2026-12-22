@@ -1,39 +1,40 @@
 // @vitest-environment happy-dom
-import { mount }                         from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
-import { h, nextTick }                    from 'vue'
-import { renderToString }                 from 'vue/server-renderer'
+import { h, nextTick } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 
-import SourcesFlock          from '../../../docs/.vitepress/theme/sources.ts'
+import SourcesFlock from '../../../docs/.vitepress/theme/sources.ts'
 import { RELEASED, browser } from '../common/browser.ts'
 
 /**
  * A page citing its first source twice and its second once, closing on the
  * Sources list the site's footnote rules write.
  */
-const PAGE = '<p><a class="cite" href="#source-a" id="cite-a-1">1</a> '
-           + '<a class="cite" href="#source-b" id="cite-b-1">2</a> '
-           + '<a class="cite" href="#source-a" id="cite-a-2">1</a></p>'
-           + '<section class="sources"><h2 class="sources-title">Sources</h2><ol class="sources-list">'
-           + '<li class="source" id="source-a">'
-           + '<span class="source-number"><span class="source-numeral">1</span></span>'
-           + '<div class="source-body"><span class="source-backs"><a class="back" href="#cite-a-1">a</a>'
-           + '<a class="back" href="#cite-a-2">b</a></span></div></li>'
-           + '<li class="source" id="source-b">'
-           + '<span class="source-number"><span class="source-numeral">2</span></span>'
-           + '<div class="source-body"><span class="source-backs">'
-           + '<a class="back" href="#cite-b-1">back</a></span></div></li>'
-           + '</ol><div class="flock"></div></section>'
+const PAGE =
+  '<p><a class="cite" href="#source-a" id="cite-a-1">1</a> ' +
+  '<a class="cite" href="#source-b" id="cite-b-1">2</a> ' +
+  '<a class="cite" href="#source-a" id="cite-a-2">1</a></p>' +
+  '<section class="sources"><h2 class="sources-title">Sources</h2><ol class="sources-list">' +
+  '<li class="source" id="source-a">' +
+  '<span class="source-number"><span class="source-numeral">1</span></span>' +
+  '<div class="source-body"><span class="source-backs"><a class="back" href="#cite-a-1">a</a>' +
+  '<a class="back" href="#cite-a-2">b</a></span></div></li>' +
+  '<li class="source" id="source-b">' +
+  '<span class="source-number"><span class="source-numeral">2</span></span>' +
+  '<div class="source-body"><span class="source-backs">' +
+  '<a class="back" href="#cite-b-1">back</a></span></div></li>' +
+  '</ol><div class="flock"></div></section>'
 
 /**
  * Opens the page at the address fragment `hash` and mounts the flock in its
  * Sources section, as the page's Markdown sets it.
  */
-function opened(hash = ''): { flock: ReturnType<typeof mount>, stand: ReturnType<typeof browser> } {
-  const stand             = browser()
-  location.hash           = hash
+function opened(hash = ''): { flock: ReturnType<typeof mount>; stand: ReturnType<typeof browser> } {
+  const stand = browser()
+  location.hash = hash
   document.body.innerHTML = PAGE
-  const flock             = mount(SourcesFlock, { attachTo: '.flock' })
+  const flock = mount(SourcesFlock, { attachTo: '.flock' })
   return { flock, stand }
 }
 

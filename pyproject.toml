@@ -3,8 +3,9 @@ build-backend = "hatchling.build"
 requires      = ["hatchling==1.33.0"]
 
 [project]
-authors         = [{ name = "James Parkington" }]
-dependencies    = [
+authors = [{ name = "James Parkington" }]
+
+dependencies = [
     "apache-hamilton",
     "bibtexparser",
     "cyclopts",
@@ -26,8 +27,10 @@ dependencies    = [
     "semver",
     "xarray"
 ]
-description     = "Flies a drone flock as a starling murmuration that breaks around a wildfire the way it breaks around a falcon."
-keywords        = [
+
+description = "Flies a drone flock as a starling murmuration that breaks around a wildfire the way it breaks around a falcon."
+
+keywords = [
     "agent-based-modeling",
     "drones",
     "jax",
@@ -38,6 +41,7 @@ keywords        = [
     "swarm-robotics",
     "wildfire"
 ]
+
 license         = "MIT"
 name            = "thermur"
 readme          = ".github/README.md"
@@ -103,7 +107,7 @@ first-party = ["thermur"]
 align-docstring-entries = false
 
 [tool.pytest]
-addopts                  = [
+addopts = [
     "--allow-unix-socket",
     "--disable-socket",
     "--dist=loadgroup",
@@ -121,19 +125,22 @@ addopts                  = [
     "-ra",
     "--snapshot-dirname=fixtures"
 ]
+
 cache_dir                = ".cache/pytest"
 empty_parameter_set_mark = "fail_at_collect"
 filterwarnings           = ["error"]
-markers                  = [
+
+markers = [
     "network: reaches a service over the network",
     "reads: the patterns of the tracked files a case's checkout copies",
     "slow: runs longer than a few seconds, optionally taking a relative weight"
 ]
-norecursedirs            = ["common", "fixtures"]
-python_files             = ["*.py"]
-pythonpath               = ["tests/py"]
-strict                   = true
-testpaths                = ["tests/py"]
+
+norecursedirs = ["common", "fixtures"]
+python_files  = ["*.py"]
+pythonpath    = ["tests/py"]
+strict        = true
+testpaths     = ["tests/py"]
 
 [tool.uv]
 build-constraint-dependencies = [
@@ -145,7 +152,8 @@ build-constraint-dependencies = [
     "tomlkit==0.15.2",
     "trove-classifiers==2026.9.21.13"
 ]
-exclude-newer                 = "P3D"
-python-downloads              = "never"
-python-preference             = "only-system"
-required-version              = "==0.13.9"
+
+exclude-newer     = "P3D"
+python-downloads  = "never"
+python-preference = "only-system"
+required-version  = "==0.13.17"

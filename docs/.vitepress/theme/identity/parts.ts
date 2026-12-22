@@ -14,5 +14,4 @@ export const keyOf = (label: string, swatch: string, hex: VNode, pressed: (event
 /**
  * Lays out the mono caption beneath a sketch, saying its values are made up.
  */
-export const madeUp = (what: string): VNode =>
-  h('figcaption', { class: 'identity-note' }, `A sketch, ${what} made up`)
+export const madeUp = (what: string): VNode => h('figcaption', { class: 'identity-note' }, `A sketch, ${what} made up`)

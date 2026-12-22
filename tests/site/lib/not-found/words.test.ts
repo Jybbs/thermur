@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { WORDS, trackOf }             from '../../../../docs/.vitepress/lib/not-found/words.ts'
+import { WORDS, trackOf } from '../../../../docs/.vitepress/lib/not-found/words.ts'
 import { REGISTRY, missingOverviews } from '../../common/sections.ts'
 
 describe('trackOf', () => {
@@ -9,11 +9,11 @@ describe('trackOf', () => {
       WORDS.start,
       { href: '/data/', hue: 'var(--th-series-2)', label: 'Data', note: REGISTRY[0].question, numeral: '01' },
       {
-        href    : '/methods/',
-        hue     : 'var(--th-series-3)',
-        label   : 'Methods',
-        note    : REGISTRY[1].question,
-        numeral : '02'
+        href: '/methods/',
+        hue: 'var(--th-series-3)',
+        label: 'Methods',
+        note: REGISTRY[1].question,
+        numeral: '02'
       }
     ])
   })

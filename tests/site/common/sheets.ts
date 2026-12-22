@@ -6,20 +6,20 @@ import label from '../../../docs/kit/src/styles/label.css?raw'
  * The face, weight, spacing, and case every control's label is set at.
  */
 export const CONTROL_LABEL = {
-  'font-family'    : 'var(--vp-font-family-mono)',
-  'font-weight'    : '500',
-  'letter-spacing' : '0.1em',
-  'text-transform' : 'uppercase'
+  'font-family': 'var(--vp-font-family-mono)',
+  'font-weight': '500',
+  'letter-spacing': '0.1em',
+  'text-transform': 'uppercase'
 } as const
 
 /**
  * Opens a page holding the stylesheet whose text is `sheet`, for a reader who
  * prefers reduced motion where `reduced` holds.
  */
-function opened(sheet: string, reduced: boolean = false): { document: Document, style: HTMLStyleElement } {
-  const motion       = reduced ? 'reduce' : 'no-preference'
+function opened(sheet: string, reduced: boolean = false): { document: Document; style: HTMLStyleElement } {
+  const motion = reduced ? 'reduce' : 'no-preference'
   const { document } = new Window({ settings: { device: { prefersReducedMotion: motion } } })
-  const style        = document.createElement('style')
+  const style = document.createElement('style')
   style.textContent = sheet
   document.head.append(style)
   return { document: document as unknown as Document, style: style as unknown as HTMLStyleElement }
@@ -31,13 +31,13 @@ function opened(sheet: string, reduced: boolean = false): { document: Document, 
  * prefers reduced motion where `reduced` holds.
  */
 export function computed(
-  html     : string,
-  property : string,
-  selector : string,
-  sheet    : string,
-  reduced  : boolean = false
+  html: string,
+  property: string,
+  selector: string,
+  sheet: string,
+  reduced: boolean = false
 ): string {
-  const { document }      = opened(sheet, reduced)
+  const { document } = opened(sheet, reduced)
   document.body.innerHTML = html
   return document.defaultView!.getComputedStyle(document.querySelector(selector)!).getPropertyValue(property)
 }
@@ -58,7 +58,11 @@ export function declared(property: string, selector: string, sheet: string): str
  */
 function flattened(list: CSSRuleList): CSSStyleRule[] {
   return [...list].flatMap(rule =>
-    'selectorText' in rule ? [rule as CSSStyleRule] : 'cssRules' in rule ? flattened((rule as CSSGroupingRule).cssRules) : []
+    'selectorText' in rule
+      ? [rule as CSSStyleRule]
+      : 'cssRules' in rule
+        ? flattened((rule as CSSGroupingRule).cssRules)
+        : []
   )
 }
 
@@ -69,11 +73,11 @@ function flattened(list: CSSRuleList): CSSStyleRule[] {
  */
 export function labeled(element: SVGElement): Record<string, string> {
   const [rule] = styled(label)
-  const keys   = Object.keys(CONTROL_LABEL)
+  const keys = Object.keys(CONTROL_LABEL)
   return element.matches(rule!.selectorText)
-    ? Object.fromEntries(keys.map(key => [
-      key, element.style.getPropertyValue(key) || rule!.style.getPropertyValue(key)
-    ]))
+    ? Object.fromEntries(
+        keys.map(key => [key, element.style.getPropertyValue(key) || rule!.style.getPropertyValue(key)])
+      )
     : {}
 }
 
@@ -89,8 +93,8 @@ export function styled(sheet: string): CSSStyleRule[] {
  * A declaration's text and the line it opens on.
  */
 interface Declaration {
-  line : number
-  text : string
+  line: number
+  text: string
 }
 
 /**
@@ -98,11 +102,11 @@ interface Declaration {
  * as the sheet whose text is `sheet` writes it.
  */
 export function lone(sheet: string): Declaration[] {
-  const text   = sheet.replaceAll(/\/\*[\s\S]*?\*\//gu, comment => comment.replaceAll(/[^\n]/gu, ' '))
+  const text = sheet.replaceAll(/\/\*[\s\S]*?\*\//gu, comment => comment.replaceAll(/[^\n]/gu, ' '))
   const blocks = [[] as Declaration[]]
-  const found  = [] as Declaration[]
-  let parens   = 0
-  let start    = 0
+  const found = [] as Declaration[]
+  let parens = 0
+  let start = 0
 
   const declare = (end: number): void => {
     const body = text.slice(start, end)

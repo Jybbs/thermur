@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
-import { wcagContrast }                    from 'culori'
+import { wcagContrast } from 'culori'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { Tones }                      from '../../../../docs/.vitepress/lib/canvas/tones.ts'
-import { shadeOf }                    from '../../../../docs/.vitepress/lib/identity.ts'
-import { drawThreat }                 from '../../../../docs/.vitepress/lib/threat/drawing.ts'
-import { Front }                      from '../../../../docs/.vitepress/lib/threat/front.ts'
-import { Playback }                   from '../../../../docs/.vitepress/lib/threat/playback.ts'
-import { type Readout, spoken }       from '../../../../docs/.vitepress/lib/threat/readings.ts'
-import { visible }                    from '../../../../docs/.vitepress/lib/threat/shades.ts'
+import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
+import { shadeOf } from '../../../../docs/.vitepress/lib/identity.ts'
+import { drawThreat } from '../../../../docs/.vitepress/lib/threat/drawing.ts'
+import { Front } from '../../../../docs/.vitepress/lib/threat/front.ts'
+import { Playback } from '../../../../docs/.vitepress/lib/threat/playback.ts'
+import { type Readout, spoken } from '../../../../docs/.vitepress/lib/threat/readings.ts'
+import { visible } from '../../../../docs/.vitepress/lib/threat/shades.ts'
 import { type Browser, box, browser } from '../../common/browser.ts'
 
 const stages: ReturnType<typeof drawThreat>[] = []
@@ -22,9 +22,9 @@ afterEach(() => {
  * stand-ins, and the elements it writes into.
  */
 interface Drawn {
-  playback : Playback
-  readout  : Readout
-  stand    : Browser
+  playback: Playback
+  readout: Readout
+  stand: Browser
 }
 
 /**
@@ -32,17 +32,17 @@ interface Drawn {
  * size, seen or not.
  */
 function drawn(reduced = false, seen = true): Drawn {
-  const stand    = browser(reduced)
-  const host     = box('threat-canvas')
-  const front    = new Front()
+  const stand = browser(reduced)
+  const host = box('threat-canvas')
+  const front = new Front()
   const playback = new Playback(front)
-  const readout  = {
-    aim   : { value: 0 },
-    first : document.createElement('span'),
-    front : document.createElement('span'),
-    last  : document.createElement('span'),
-    rail  : document.createElement('div'),
-    time  : document.createElement('span')
+  const readout = {
+    aim: { value: 0 },
+    first: document.createElement('span'),
+    front: document.createElement('span'),
+    last: document.createElement('span'),
+    rail: document.createElement('div'),
+    time: document.createElement('span')
   }
   stages.push(drawThreat(front, host, playback, readout))
   stand.see(seen)
@@ -137,7 +137,7 @@ describe('a plot in motion', () => {
 describe('a plot held by a press', () => {
   it('strokes a trace only for each snapshot the front has passed', () => {
     const early = standing(40).context.stroke!.mock.calls.length
-    const late  = standing(100).context.stroke!.mock.calls.length
+    const late = standing(100).context.stroke!.mock.calls.length
     expect(late - early).toBe(4)
   })
 
@@ -158,8 +158,8 @@ describe('a plot’s fit', () => {
   it('writes the longest name of the distance axis that fits, and the shorter past that', () => {
     const { stand } = drawn(true)
     stand.context.measureText!.mockImplementation((word: string) => ({
-      actualBoundingBoxLeft  : 0,
-      actualBoundingBoxRight : word.length * 8
+      actualBoundingBoxLeft: 0,
+      actualBoundingBoxRight: word.length * 8
     }))
     stand.resize(500, 300)
     stand.reflow()
@@ -184,13 +184,12 @@ describe('a plot’s fit', () => {
     expect(readout.rail.style.getPropertyValue('--threat-rail-left')).toBe('34px')
     expect(readout.rail.style.getPropertyValue('--threat-rail-right')).toBe('10px')
   })
-
 })
 
 describe('a plot’s colors and faces', () => {
   it('fits again once the body’s face has loaded', async () => {
     const { stand } = drawn(true)
-    expect(stand.fonts.load).toHaveBeenCalledWith('400 1em \'Crimson Pro\'')
+    expect(stand.fonts.load).toHaveBeenCalledWith("400 1em 'Crimson Pro'")
     stand.context.createLinearGradient!.mockClear()
     await Promise.resolve()
     await Promise.resolve()

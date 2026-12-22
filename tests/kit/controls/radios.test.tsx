@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mount }                from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import { type Option, Radios } from '../../../docs/kit/src/controls/radios.tsx'
@@ -18,18 +18,21 @@ const OPTIONS = [
  */
 const radios = (value: string) =>
   mount(Radios, {
-    attachTo : document.body,
-    props    : { label: 'Pointer', options: OPTIONS, value },
-    slots    : { item: (option?: Option) => `[${option?.words[0]}]` }
+    attachTo: document.body,
+    props: { label: 'Pointer', options: OPTIONS, value },
+    slots: { item: (option?: Option) => `[${option?.words[0]}]` }
   })
 
 describe('Radios', () => {
   it('names its group from its label, each radio its words, the one on checked', () => {
     const widget = radios('b')
-    const group  = widget.get('[role=radiogroup]')
+    const group = widget.get('[role=radiogroup]')
     expect(document.querySelector(`[id="${group.attributes('aria-labelledby')!}"]`)?.textContent).toBe('Pointer')
-    expect(widget.findAll('input[type=radio]').map(input => (input.element as HTMLInputElement).checked))
-      .toEqual([false, true, false])
+    expect(widget.findAll('input[type=radio]').map(input => (input.element as HTMLInputElement).checked)).toEqual([
+      false,
+      true,
+      false
+    ])
     expect(widget.findAll('.kit-radios-item').map(item => item.text())).toEqual(['[A]Alpha', '[B]Beta', '[G]Gamma'])
   })
 

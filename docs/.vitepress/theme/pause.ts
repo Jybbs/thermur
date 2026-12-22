@@ -1,5 +1,5 @@
-import { Toggle, pause, paused }              from '@thermur/kit'
-import { useData }                            from 'vitepress'
+import { Toggle, pause, paused } from '@thermur/kit'
+import { useData } from 'vitepress'
 import { defineComponent, h, onMounted, ref } from 'vue'
 
 import { animated } from '../lib/moving.ts'
@@ -15,7 +15,7 @@ export default defineComponent({
   name: 'MotionPause',
   setup() {
     const { page } = useData()
-    const pressed  = ref(false)
+    const pressed = ref(false)
     onMounted(() => {
       pressed.value = paused()
     })
@@ -23,16 +23,21 @@ export default defineComponent({
       pressed.value = on
       pause(on)
     }
-    return () => animated(page.value)
-      ? h(Toggle, {
-          class    : 'motion-pause',
-          label    : 'Pause the motion on this page',
-          onChange : pressedTo,
-          pressed  : pressed.value
-        }, {
-          default: ({ pressed: on }: { pressed: boolean }) =>
-            h('span', { 'aria-hidden': 'true', 'class': `motion-pause-${on ? 'play' : 'bars'}` })
-        })
-      : null
+    return () =>
+      animated(page.value)
+        ? h(
+            Toggle,
+            {
+              class: 'motion-pause',
+              label: 'Pause the motion on this page',
+              onChange: pressedTo,
+              pressed: pressed.value
+            },
+            {
+              default: ({ pressed: on }: { pressed: boolean }) =>
+                h('span', { 'aria-hidden': 'true', class: `motion-pause-${on ? 'play' : 'bars'}` })
+            }
+          )
+        : null
   }
 })

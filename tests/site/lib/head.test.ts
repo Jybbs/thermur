@@ -1,11 +1,11 @@
 import type { HeadConfig, PageData, SiteData } from 'vitepress'
-import { describe, expect, it, vi }            from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { Card, Cards } from '../../../docs/.vitepress/lib/cards.ts'
-import * as head            from '../../../docs/.vitepress/lib/head.ts'
-import type { Section }     from '../../../docs/.vitepress/lib/sections.ts'
-import { FACTS }            from '../common/facts.ts'
-import { REGISTRY }         from '../common/sections.ts'
+import * as head from '../../../docs/.vitepress/lib/head.ts'
+import type { Section } from '../../../docs/.vitepress/lib/sections.ts'
+import { FACTS } from '../common/facts.ts'
+import { REGISTRY } from '../common/sections.ts'
 
 const SITE = { description: 'Flies a flock.', lang: 'en-US', title: 'Thermur' } as SiteData
 
@@ -20,8 +20,7 @@ const inSection = (label: string, place: number): Card => ({ section: { label, p
  * holds none.
  */
 function meta(tags: HeadConfig[], key: string): string | undefined {
-  const named = (attributes: Record<string, string>): boolean =>
-    (attributes.property ?? attributes.name) === key
+  const named = (attributes: Record<string, string>): boolean => (attributes.property ?? attributes.name) === key
   return tags.find(([tag, attributes]) => tag === 'meta' && named(attributes))?.[1].content
 }
 
@@ -30,16 +29,11 @@ function meta(tags: HeadConfig[], key: string): string | undefined {
  * page `relativePath` names through its head, the sections looked up in
  * `sections`.
  */
-function rendered(
-  relativePath : string,
-  title        : string,
-  isNotFound   : boolean            = false,
-  sections     : readonly Section[] = []
-) {
-  const cards    = { write: vi.fn<Cards['write']>() } as unknown as Cards
+function rendered(relativePath: string, title: string, isNotFound: boolean = false, sections: readonly Section[] = []) {
+  const cards = { write: vi.fn<Cards['write']>() } as unknown as Cards
   const previews = new head.Previews(cards, FACTS, sections)
   const pageData = { isNotFound, relativePath, title } as PageData
-  const tags     = previews.head({ description: `What ${title} holds.`, pageData, siteData: SITE })
+  const tags = previews.head({ description: `What ${title} holds.`, pageData, siteData: SITE })
   return { cards, previews, tags }
 }
 
@@ -76,11 +70,11 @@ describe('Previews', () => {
     expect(meta(tags, 'og:type')).toBe('article')
     expect(tags).toContainEqual(['link', { href: 'https://example.org/methods/alarm', rel: 'canonical' }])
     expect(JSON.parse(String(tags.at(-1)?.[2]))).toMatchObject({
-      '@type'     : 'Article',
-      description : 'What The Alarm holds.',
-      headline    : 'The Alarm',
-      image       : 'https://example.org/cards/methods/alarm.png',
-      isPartOf    : { '@type': 'WebSite', name: 'Thermur', url: 'https://example.org/' }
+      '@type': 'Article',
+      description: 'What The Alarm holds.',
+      headline: 'The Alarm',
+      image: 'https://example.org/cards/methods/alarm.png',
+      isPartOf: { '@type': 'WebSite', name: 'Thermur', url: 'https://example.org/' }
     })
   })
 
@@ -101,9 +95,9 @@ describe('Previews', () => {
   it('writes the main card alone for pages outside every section', async () => {
     const { cards, previews } = rendered('index.md', 'Thermur')
     previews.head({
-      description : 'Where the alarm fires.',
-      pageData    : { relativePath: 'about.md', title: 'About' } as PageData,
-      siteData    : SITE
+      description: 'Where the alarm fires.',
+      pageData: { relativePath: 'about.md', title: 'About' } as PageData,
+      siteData: SITE
     })
     await previews.write('/built')
     expect(cards.write).toHaveBeenCalledWith('/built', 'cards/index.png', new Map())
@@ -118,11 +112,15 @@ describe('Previews over a registry of sections', () => {
       previews.head({ description: 'Its line.', pageData, siteData: SITE })
     }
     await previews.write('/built')
-    expect(cards.write).toHaveBeenCalledWith('/built', 'cards/index.png', new Map([
-      ['cards/data/obtaining.png', inSection('Data', 1)],
-      ['cards/methods/alarm.png', inSection('Methods', 2)],
-      ['cards/methods/index.png', inSection('Methods', 2)]
-    ]))
+    expect(cards.write).toHaveBeenCalledWith(
+      '/built',
+      'cards/index.png',
+      new Map([
+        ['cards/data/obtaining.png', inSection('Data', 1)],
+        ['cards/methods/alarm.png', inSection('Methods', 2)],
+        ['cards/methods/index.png', inSection('Methods', 2)]
+      ])
+    )
   })
 
   it('describes a section card’s image as published prose naming the section', () => {

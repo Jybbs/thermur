@@ -1,18 +1,15 @@
-import type { Flame, Marks }     from '../canvas/marks.ts'
-import type { Geometry, Part }   from '../canvas/part.ts'
-import type { Tones }            from '../canvas/tones.ts'
-import * as common               from '../common.ts'
-import * as flock                from '../front/flock.ts'
-import { joined }                from '../front/heat.ts'
-import { Plume, RISE }           from '../front/plume.ts'
-import { PointerHeat }           from '../front/pointer-heat.ts'
+import type { Flame, Marks } from '../canvas/marks.ts'
+import type { Geometry, Part } from '../canvas/part.ts'
+import type { Tones } from '../canvas/tones.ts'
+import * as common from '../common.ts'
+import * as flock from '../front/flock.ts'
+import { joined } from '../front/heat.ts'
+import { Plume, RISE } from '../front/plume.ts'
+import { PointerHeat } from '../front/pointer-heat.ts'
 import { type Identity, type Scheme, fontStack, seriesOf } from '../identity.ts'
-import * as paint                from './paint.ts'
+import * as paint from './paint.ts'
 
-/**
- * What the pointer does over the sky: chase the flock as the falcon, or mark
- * the bird it presses.
- */
+/** What the pointer does over the sky: chase the flock as the falcon, or mark the bird it presses. */
 export type Mode = (typeof MODES)[number]
 /**
  * What the controls set and the drawing reads: the marked bird, how far its
@@ -20,10 +17,10 @@ export type Mode = (typeof MODES)[number]
  * in bird lengths.
  */
 export interface Shared {
-  chosen : number
-  grown  : number
-  mode   : Mode
-  range  : number
+  chosen: number
+  grown: number
+  mode: Mode
+  range: number
 }
 /**
  * How the drawing lays itself out and moves: the fewest and most birds it
@@ -36,17 +33,17 @@ export interface Shared {
  * flock.
  */
 export interface Tuning {
-  birds  : readonly [number, number]
-  fire   : number
-  foot   : number
-  inset  : number
-  per    : number
-  rate   : number
-  reach  : number
-  read   : number
-  settle : number
-  trace  : number
-  zoom   : number
+  birds: readonly [number, number]
+  fire: number
+  foot: number
+  inset: number
+  per: number
+  rate: number
+  reach: number
+  read: number
+  settle: number
+  trace: number
+  zoom: number
 }
 
 /**
@@ -54,9 +51,7 @@ export interface Tuning {
  * head, the marked bird and its seven are drawn.
  */
 export const ALONG = { marked: 1, seven: 0.62 } as const
-/**
- * What the pointer does over the sky, the first its start.
- */
+/** What the pointer does over the sky, the first its start. */
 export const MODES = ['predator', 'select'] as const
 /**
  * The place in the palette's chart series of the color the drawing gives the
@@ -78,54 +73,49 @@ const REST = 0.5
  * flies on undisturbed.
  */
 export class Falcon implements Part {
-  #clock            = 0
-  readonly #falcon  = new PointerHeat()
-  readonly #fire    = new Plume(RISE)
-  readonly #flame   : Flame = { fire: 0, half: 18, scheme: 'dark', x: 0, y: 0 }
-  readonly #field   = joined(this.#fire, this.#falcon)
-  #flock            : flock.Flock | null = null
-  #floor            = 0
-  readonly #marks   : Marks
-  readonly #nbr     = new Int32Array(common.NEIGHBORS)
-  #ranked           = 0
-  readonly #read    : (farthest: number, scheme: Scheme) => void
-  readonly #shared  : Shared
-  #stamp            = -Infinity
-  readonly #strips  : paint.Strips
-  readonly #tones   : Tones
-  readonly #tuning  : Tuning
-  #within           = 0
+  #clock = 0
+  readonly #falcon = new PointerHeat()
+  readonly #fire = new Plume(RISE)
+  readonly #flame: Flame = { fire: 0, half: 18, scheme: 'dark', x: 0, y: 0 }
+  readonly #field = joined(this.#fire, this.#falcon)
+  #flock: flock.Flock | null = null
+  #floor = 0
+  readonly #marks: Marks
+  readonly #nbr = new Int32Array(common.NEIGHBORS)
+  #ranked = 0
+  readonly #read: (farthest: number, scheme: Scheme) => void
+  readonly #shared: Shared
+  #stamp = -Infinity
+  readonly #strips: paint.Strips
+  readonly #tones: Tones
+  readonly #tuning: Tuning
+  #within = 0
 
   constructor(
-    identity : Identity,
-    marks    : Marks,
-    read     : (farthest: number, scheme: Scheme) => void,
-    shared   : Shared,
-    tones    : Tones,
-    tuning   : Tuning
+    identity: Identity,
+    marks: Marks,
+    read: (farthest: number, scheme: Scheme) => void,
+    shared: Shared,
+    tones: Tones,
+    tuning: Tuning
   ) {
-    const font       = `500 11px ${fontStack(identity.faces.mono)}`
-    this.#marks      = marks
-    this.#read       = read
-    this.#shared     = shared
-    this.#tones      = tones
-    this.#tuning     = tuning
-    this.#strips     = new paint.Strips(font, tuning.trace * tuning.rate, tuning.trace, tones)
-    this.#fire.fire  = tuning.fire
+    const font = `500 11px ${fontStack(identity.faces.mono)}`
+    this.#marks = marks
+    this.#read = read
+    this.#shared = shared
+    this.#tones = tones
+    this.#tuning = tuning
+    this.#strips = new paint.Strips(font, tuning.trace * tuning.rate, tuning.trace, tones)
+    this.#fire.fire = tuning.fire
     this.#flame.fire = tuning.fire
   }
 
-  /**
-   * Reads the mean length of a bird, in the flock's own pixels.
-   */
+  /** Reads the mean length of a bird, in the flock's own pixels. */
   get #length(): number {
     return (flock.FLIGHT.size[0] + flock.FLIGHT.size[1]) / 2
   }
 
-  /**
-   * Reads the distance to the last sender the marked bird ranks, in bird
-   * lengths, or 0 where it ranked none.
-   */
+  /** Reads the distance to the last sender the marked bird ranks, in bird lengths, or 0 where it ranked none. */
   get #farthest(): number {
     const last = this.#nbr[this.#ranked - 1]
     return last === undefined ? 0 : this.#flock!.apart(last, this.#shared.chosen) / this.#length
@@ -136,24 +126,22 @@ export class Falcon implements Part {
    * between the drones, and reads the senders its last step ranked.
    */
   #count(): void {
-    const birds             = this.#flock!
+    const birds = this.#flock!
     const { chosen, range } = this.#shared
-    const reach             = range * this.#length
-    this.#ranked            = birds.heard(chosen, this.#nbr)
-    this.#within            = 0
+    const reach = range * this.#length
+    this.#ranked = birds.heard(chosen, this.#nbr)
+    this.#within = 0
     for (let index = 0; index < birds.x.length; index++) {
       if (index !== chosen && birds.apart(index, chosen) <= reach) this.#within++
     }
   }
 
-  /**
-   * Finds the bird nearest the flock's middle.
-   */
+  /** Finds the bird nearest the flock's middle. */
   #middle(): number {
     const { x, y } = this.#flock!
-    const cx       = x.reduce((sum, each) => sum + each, 0) / x.length
-    const cy       = y.reduce((sum, each) => sum + each, 0) / y.length
-    let best       = 0
+    const cx = x.reduce((sum, each) => sum + each, 0) / x.length
+    const cy = y.reduce((sum, each) => sum + each, 0) / y.length
+    let best = 0
     for (let index = 1; index < x.length; index++) {
       if (Math.hypot(x[index]! - cx, y[index]! - cy) < Math.hypot(x[best]! - cx, y[best]! - cy)) best = index
     }
@@ -167,15 +155,15 @@ export class Falcon implements Part {
    * elsewhere, and the marked bird over them.
    */
   #paintFlock(ctx: CanvasRenderingContext2D, g: Geometry, dpr: number, ranged: string): void {
-    const birds                    = this.#flock!
-    const { x, y }                 = birds
+    const birds = this.#flock!
+    const { x, y } = birds
     const { chosen, grown, range } = this.#shared
-    const zoom                     = this.#tuning.zoom
-    const reach                    = range * this.#length
-    const ox                       = x[chosen]! * zoom
-    const oy                       = y[chosen]! * zoom
-    ctx.strokeStyle                = this.#tones.flock(g.scheme, ALONG.seven, 0.7)
-    ctx.lineWidth                  = 1.2
+    const zoom = this.#tuning.zoom
+    const reach = range * this.#length
+    const ox = x[chosen]! * zoom
+    const oy = y[chosen]! * zoom
+    ctx.strokeStyle = this.#tones.flock(g.scheme, ALONG.seven, 0.7)
+    ctx.lineWidth = 1.2
     ctx.beginPath()
     for (let rank = 0; rank < this.#ranked; rank++) {
       const index = this.#nbr[rank]!
@@ -185,27 +173,34 @@ export class Falcon implements Part {
     ctx.stroke()
     for (let index = 0; index < x.length; index++) {
       if (index === chosen) continue
-      const seven  = this.#nbr.includes(index)
+      const seven = this.#nbr.includes(index)
       const inside = birds.apart(index, chosen) <= reach
-      const color  = inside ? ranged : this.#tones.flock(g.scheme, seven ? ALONG.seven : 0, seven ? 1 : REST)
+      const color = inside ? ranged : this.#tones.flock(g.scheme, seven ? ALONG.seven : 0, seven ? 1 : REST)
       paint.bird(ctx, birds, color, dpr, index, this.#marks, seven ? 1.15 : 1, zoom)
     }
-    paint.bird(ctx, birds, this.#tones.flock(g.scheme, ALONG.marked, 1), dpr, chosen, this.#marks, 1.6 * flock.FLIGHT.size[1] / birds.size[chosen]!, zoom)
+    paint.bird(
+      ctx,
+      birds,
+      this.#tones.flock(g.scheme, ALONG.marked, 1),
+      dpr,
+      chosen,
+      this.#marks,
+      (1.6 * flock.FLIGHT.size[1]) / birds.size[chosen]!,
+      zoom
+    )
   }
 
-  /**
-   * Finds the bird nearest the pointer within reach, or -1.
-   */
+  /** Finds the bird nearest the pointer within reach, or -1. */
   #under(g: Geometry): number {
     if (g.pointer === null) return -1
-    const { x, y }        = this.#flock!
+    const { x, y } = this.#flock!
     const { reach, zoom } = this.#tuning
-    let best              = -1
-    let gap               = reach * reach
+    let best = -1
+    let gap = reach * reach
     for (let index = 0; index < x.length; index++) {
       const distance = (x[index]! * zoom - g.pointer[0]) ** 2 + (y[index]! * zoom - g.pointer[1]) ** 2
       if (distance < gap) {
-        gap  = distance
+        gap = distance
         best = index
       }
     }
@@ -220,22 +215,22 @@ export class Falcon implements Part {
    */
   fit(g: Geometry): void {
     const { birds, foot, inset, per, zoom } = this.#tuning
-    const floor                             = g.h - foot
-    const box                               = { x0: 0, x1: g.w / zoom, y0: 0, y1: (floor - inset) / zoom }
-    const fits                              = common.clamp(box.x1 * box.y1 / per, ...birds)
-    const count                             = Math.round(fits / 10) * 10
-    this.#floor                             = floor
-    this.#strips.panel                      = { x0: 0, x1: g.w, y0: floor, y1: g.h }
-    this.#fire.x                            = box.x1 * 0.76
-    this.#fire.y                            = floor / zoom
-    this.#flame.x                           = this.#fire.x * zoom
-    this.#flame.y                           = floor - 3
+    const floor = g.h - foot
+    const box = { x0: 0, x1: g.w / zoom, y0: 0, y1: (floor - inset) / zoom }
+    const fits = common.clamp((box.x1 * box.y1) / per, ...birds)
+    const count = Math.round(fits / 10) * 10
+    this.#floor = floor
+    this.#strips.panel = { x0: 0, x1: g.w, y0: floor, y1: g.h }
+    this.#fire.x = box.x1 * 0.76
+    this.#fire.y = floor / zoom
+    this.#flame.x = this.#fire.x * zoom
+    this.#flame.y = floor - 3
     this.#flock?.region(box)
     if (this.#flock?.x.length === count) return
-    this.#flock         = new flock.Flock({
+    this.#flock = new flock.Flock({
       ...flock.FLIGHT,
       count,
-      glyphs : this.#marks.count
+      glyphs: this.#marks.count
     })
     this.#flock.region(box)
     this.#flock.settle(this.#tuning.settle, this.#field)
@@ -245,12 +240,12 @@ export class Falcon implements Part {
   }
 
   paint(ctx: CanvasRenderingContext2D, g: Geometry, dpr: number): void {
-    const { x, y }                = this.#flock!
+    const { x, y } = this.#flock!
     const { chosen, mode, range } = this.#shared
-    const zoom                    = this.#tuning.zoom
-    const ranged                  = seriesOf(RANGED, g.scheme)
-    const hovered                 = mode === 'select' ? this.#under(g) : -1
-    this.#flame.scheme            = g.scheme
+    const zoom = this.#tuning.zoom
+    const ranged = seriesOf(RANGED, g.scheme)
+    const hovered = mode === 'select' ? this.#under(g) : -1
+    this.#flame.scheme = g.scheme
     this.#count()
     paint.sky(ctx, g, this.#tones)
     this.#marks.fire(ctx, this.#flame)
@@ -258,7 +253,7 @@ export class Falcon implements Part {
     this.#paintFlock(ctx, g, dpr, ranged)
     if (hovered >= 0 && hovered !== chosen) {
       ctx.strokeStyle = this.#tones.ink(g.scheme, 0.8)
-      ctx.lineWidth   = 1.2
+      ctx.lineWidth = 1.2
       ctx.beginPath()
       ctx.arc(x[hovered]! * zoom, y[hovered]! * zoom, 9, 0, Math.PI * 2)
       ctx.stroke()
@@ -282,14 +277,14 @@ export class Falcon implements Part {
    * senders ranked and the count inside the range.
    */
   step(dt: number, g: Geometry): void {
-    const { pointer }    = g
+    const { pointer } = g
     const { rate, zoom } = this.#tuning
-    this.#fire.t        += dt
-    this.#falcon.on      = this.#shared.mode === 'predator' && pointer !== null && pointer[1] < this.#floor
-    this.#falcon.x       = (pointer?.[0] ?? 0) / zoom
-    this.#falcon.y       = (pointer?.[1] ?? 0) / zoom
+    this.#fire.t += dt
+    this.#falcon.on = this.#shared.mode === 'predator' && pointer !== null && pointer[1] < this.#floor
+    this.#falcon.x = (pointer?.[0] ?? 0) / zoom
+    this.#falcon.y = (pointer?.[1] ?? 0) / zoom
     this.#flock!.step(dt, this.#field)
-    this.#clock         += dt
+    this.#clock += dt
     while (this.#clock >= 1 / rate) {
       this.#clock -= 1 / rate
       this.#count()

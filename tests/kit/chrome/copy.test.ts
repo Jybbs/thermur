@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mount }                     from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, watch } from 'vue'
 
@@ -9,14 +9,17 @@ import * as copy from '../../../docs/kit/src/chrome/copy.ts'
  * A component holding a copier, a button that copies `text` through it, and
  * the words the copy says.
  */
-function mounted(text: string): { copier: copy.Copier, unmount: () => void, button: HTMLButtonElement } {
+function mounted(text: string): { copier: copy.Copier; unmount: () => void; button: HTMLButtonElement } {
   let copier: copy.Copier | undefined
-  const wrapper = mount(defineComponent({
-    setup() {
-      copier = copy.useCopy()
-      return () => h('button', { onClick: (event: Event) => copier!.copy(text, event) })
-    }
-  }), { attachTo: document.body })
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        copier = copy.useCopy()
+        return () => h('button', { onClick: (event: Event) => copier!.copy(text, event) })
+      }
+    }),
+    { attachTo: document.body }
+  )
   return { button: wrapper.element as HTMLButtonElement, copier: copier!, unmount: () => wrapper.unmount() }
 }
 
@@ -57,7 +60,7 @@ describe('useCopy', () => {
 
   it('starts the hold over on a second press, ending it a full hold after that press', async () => {
     const { button, copier } = mounted('#5069ad')
-    const pressed            = { currentTarget: button } as unknown as Event
+    const pressed = { currentTarget: button } as unknown as Event
     await copier.copy('#5069ad', pressed)
     vi.advanceTimersByTime(copy.COPY_HOLD - 100)
     await copier.copy('#5069ad', pressed)
@@ -79,8 +82,8 @@ describe('useCopy', () => {
 describe('what useCopy says', () => {
   it('empties what it says before each copy, so a second copy of one value is heard again', async () => {
     const { button, copier } = mounted('#5069ad')
-    const pressed            = { currentTarget: button } as unknown as Event
-    const heard: string[]    = []
+    const pressed = { currentTarget: button } as unknown as Event
+    const heard: string[] = []
     watch(copier.said, words => heard.push(words), { flush: 'sync' })
     await copier.copy('#5069ad', pressed)
     await copier.copy('#5069ad', pressed)

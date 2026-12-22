@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import { Radios, Select, Slider, Toggle }      from '@thermur/kit'
-import { mount }                               from '@vue/test-utils'
+import { Radios, Select, Slider, Toggle } from '@thermur/kit'
+import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { PIECES }   from '../../../../docs/.vitepress/lib/kit/pieces.ts'
+import { PIECES } from '../../../../docs/.vitepress/lib/kit/pieces.ts'
 import { EXAMPLES } from '../../../../docs/.vitepress/theme/kit/examples.ts'
-import { browser }  from '../../common/browser.ts'
+import { browser } from '../../common/browser.ts'
 
 afterEach(() => {
   document.documentElement.style.removeProperty('--th-settle')
@@ -21,13 +21,14 @@ const shown = (key: string, name: string): ReturnType<typeof mount> => {
 
 describe('the examples', () => {
   it('sets out every example each piece’s declaration names, and no other', () => {
-    expect(Object.fromEntries(PIECES.map(piece => [piece.key, piece.examples.map(example => example.name)])))
-      .toEqual(Object.fromEntries(Object.entries(EXAMPLES).map(([key, named]) => [key, Object.keys(named)])))
+    expect(Object.fromEntries(PIECES.map(piece => [piece.key, piece.examples.map(example => example.name)]))).toEqual(
+      Object.fromEntries(Object.entries(EXAMPLES).map(([key, named]) => [key, Object.keys(named)]))
+    )
   })
 
   it('steps the chip’s reading on a press, wrapping past the last', async () => {
     const widget = shown('chip', 'A Reading Over a Front')
-    const step   = widget.get('button')
+    const step = widget.get('button')
     expect(widget.get('.kit-chip').text()).toContain('72 m')
     for (let press = 0; press < 3; press++) (step.element as HTMLElement).click()
     await widget.vm.$nextTick()
@@ -59,7 +60,7 @@ describe('the controls’ examples', () => {
   })
 
   it('eases its bar from empty again on each press', async () => {
-    const stand  = browser()
+    const stand = browser()
     document.documentElement.style.setProperty('--th-settle', '100ms')
     vi.spyOn(performance, 'now').mockReturnValue(0)
     const widget = mount(EXAMPLES.timing!['Ease Again']!, { attachTo: document.body })
@@ -76,7 +77,7 @@ describe('the controls’ examples', () => {
 
 describe('the loop’s example', () => {
   it('counts the seconds its clock runs, and stops counting once pressed again', async () => {
-    const stand  = browser()
+    const stand = browser()
     vi.spyOn(performance, 'now').mockReturnValue(0)
     const widget = mount(EXAMPLES.loop!['A Running Clock']!, { attachTo: document.body })
     widget.getComponent(Toggle).vm.$emit('change', true)

@@ -7,4 +7,4 @@ source "$MISE_PROJECT_ROOT/.mise/lib/lockfiles.sh"
 age=$(release_age)
 mise lock
 each_lockfile uv lock --no-locked
-bun install --cwd docs --lockfile-only --minimum-release-age="$age"
+bun install --no-orphans --cwd docs --lockfile-only --minimum-release-age="$age"

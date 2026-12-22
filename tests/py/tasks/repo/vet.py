@@ -31,6 +31,7 @@ def test_zizmor_audits_online_under_github_actions_alone(
     printing annotations where `GITHUB_ACTIONS` is set, and offline in plain
     text where it is empty or unset.
     """
+    hook = stand_in("hk", "exit 0")
     stand_in("zizmor", 'echo "$ZIZMOR_OFFLINE"\nprintf "%s\\n" "$@"')
     if actions is not None:
         monkeypatch.setenv("GITHUB_ACTIONS", actions)
@@ -45,3 +46,4 @@ def test_zizmor_audits_online_under_github_actions_alone(
         offline, "--cache-dir", ".cache/zizmor", "--format",
         output, "--strict-collection", "."
     ]
+    assert hook.commands == ["hk check --all --step taplo --step actionlint"]

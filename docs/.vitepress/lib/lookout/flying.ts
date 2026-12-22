@@ -1,5 +1,5 @@
-import { FLIGHT }       from '../front/flock.ts'
-import { Flown }        from '../front/flown.ts'
+import { FLIGHT } from '../front/flock.ts'
+import { Flown } from '../front/flown.ts'
 import type { Playing } from './flight.ts'
 
 /**
@@ -8,20 +8,20 @@ import type { Playing } from './flight.ts'
  * `step_s` and no more than the site's flocks fly a frame.
  */
 export class Flying implements Playing {
-  readonly count      : number
-  readonly positions  : Float64Array
-  readonly reach      : number
-  readonly velocities : Float64Array
-  #clock              = 0
-  readonly #flown     : Flown
-  readonly #still     : Float64Array
+  readonly count: number
+  readonly positions: Float64Array
+  readonly reach: number
+  readonly velocities: Float64Array
+  #clock = 0
+  readonly #flown: Flown
+  readonly #still: Float64Array
 
   constructor(count: number, seed: number) {
-    this.count      = count
-    this.#flown     = new Flown(count, seed)
-    this.#still     = new Float64Array(count * 3)
-    this.positions  = this.#flown.composite.positions
-    this.reach      = 3 * this.#flown.composite.model.plan.spacing_m
+    this.count = count
+    this.#flown = new Flown(count, seed)
+    this.#still = new Float64Array(count * 3)
+    this.positions = this.#flown.composite.positions
+    this.reach = 3 * this.#flown.composite.model.plan.spacing_m
     this.velocities = this.#flown.composite.velocities
     this.#flown.launch()
   }
@@ -31,7 +31,7 @@ export class Flying implements Playing {
   }
 
   play(dt: number): void {
-    const step   = this.#flown.composite.model.plan.step_s
+    const step = this.#flown.composite.model.plan.step_s
     this.#clock += Math.min(dt, FLIGHT.stretch)
     for (; this.#clock >= step; this.#clock -= step) this.#flown.advance(this.#still)
   }

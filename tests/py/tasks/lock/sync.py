@@ -113,7 +113,8 @@ def test_the_sync_passes_bun_the_window_in_whole_seconds(
 
     assert result.returncode == 0, result.stderr
     assert programs["bun"].commands == [
-        "bun install --cwd docs --lockfile-only --minimum-release-age=432000"
+        "bun install --no-orphans --cwd docs --lockfile-only "
+            "--minimum-release-age=432000"
     ]
 
 

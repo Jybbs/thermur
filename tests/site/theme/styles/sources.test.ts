@@ -1,9 +1,9 @@
-import { wcagContrast }         from 'culori'
+import { wcagContrast } from 'culori'
 import { describe, expect, it } from 'vitest'
 
-import * as identity        from '../../../../docs/.vitepress/lib/identity.ts'
-import sources              from '../../../../docs/.vitepress/theme/styles/sources.css?raw'
-import { FLOORS }           from '../../common/contrast.ts'
+import * as identity from '../../../../docs/.vitepress/lib/identity.ts'
+import sources from '../../../../docs/.vitepress/theme/styles/sources.css?raw'
+import { FLOORS } from '../../common/contrast.ts'
 import { declared, styled } from '../../common/sheets.ts'
 
 /**
@@ -11,8 +11,9 @@ import { declared, styled } from '../../common/sheets.ts'
  * is `selector`, one inside an at-rule such as `@media` included.
  */
 const nested = (property: string, selector: string): string | undefined =>
-  styled(sources).find(rule => rule.selectorText.replaceAll(/\s+/gu, ' ') === selector)?.style
-    .getPropertyValue(property)
+  styled(sources)
+    .find(rule => rule.selectorText.replaceAll(/\s+/gu, ' ') === selector)
+    ?.style.getPropertyValue(property)
 
 /**
  * Each number the sheet sets, beside the custom property it sets the number
@@ -24,14 +25,17 @@ const NUMBERS = [
   ['.vp-doc .source-number', '--th-lead', '--vp-c-bg', ''],
   [
     '.vp-doc .source[data-current] .source-numeral, .vp-doc a.back[aria-current]',
-    '--vp-c-bg', '--th-lead', 'var(--th-lead)'
+    '--vp-c-bg',
+    '--th-lead',
+    'var(--th-lead)'
   ]
 ] as const
 /**
  * Each number beside each scheme, the color it is set in, and its ground.
  */
 const schemed = NUMBERS.flatMap(([selector, color, ground]) =>
-  (['dark', 'light'] as const).map(scheme => [selector, scheme, color, ground] as const))
+  (['dark', 'light'] as const).map(scheme => [selector, scheme, color, ground] as const)
+)
 
 /**
  * Reads the color custom property `property` paints under `scheme`, the page's
@@ -78,19 +82,19 @@ describe('the layout', () => {
     expect(declared(property, selector, sources)).toBe(value)
   })
 
-  it.for([
-    '.vp-doc a.cite[data-current] .cite-art',
-    '.vp-doc a.cite:hover .cite-art'
-  ])('tilts the bird of %s upward', selector => {
-    expect(nested('rotate', selector)).toBe('-14deg')
-  })
+  it.for(['.vp-doc a.cite[data-current] .cite-art', '.vp-doc a.cite:hover .cite-art'])(
+    'tilts the bird of %s upward',
+    selector => {
+      expect(nested('rotate', selector)).toBe('-14deg')
+    }
+  )
 
-  it.for([
-    '.vp-doc a.cite[data-current] .cite-number',
-    '.vp-doc a.cite:hover .cite-number'
-  ])('underlines the number of %s', selector => {
-    expect(nested('text-decoration', selector)).toMatch(/^underline/u)
-  })
+  it.for(['.vp-doc a.cite[data-current] .cite-number', '.vp-doc a.cite:hover .cite-number'])(
+    'underlines the number of %s',
+    selector => {
+      expect(nested('text-decoration', selector)).toMatch(/^underline/u)
+    }
+  )
 })
 
 describe('the motion', () => {

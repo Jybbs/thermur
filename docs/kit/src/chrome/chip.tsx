@@ -8,17 +8,19 @@ import { type PropType, type Ref, defineComponent } from 'vue'
  * frame through Vue.
  */
 export const Chip = defineComponent({
-  name  : 'Chip',
-  props : {
-    name  : { required: true, type: String },
-    named : { default: undefined, type: Object as PropType<Ref<HTMLElement | undefined>> },
-    shape : { default: '', type: String },
-    value : { default: undefined, type: Object as PropType<Ref<HTMLElement | undefined>> }
+  name: 'Chip',
+  props: {
+    name: { required: true, type: String },
+    named: { default: undefined, type: Object as PropType<Ref<HTMLElement | undefined>> },
+    shape: { default: '', type: String },
+    value: { default: undefined, type: Object as PropType<Ref<HTMLElement | undefined>> }
   },
   setup(props) {
     return () => (
       <span class="kit-chip">
-        <span class="kit-chip-name" ref={props.named}>{props.name}</span>
+        <span class="kit-chip-name" ref={props.named}>
+          {props.name}
+        </span>
         <span class="kit-chip-value" ref={props.value} style={{ minWidth: `${props.shape.length}ch` }} />
       </span>
     )

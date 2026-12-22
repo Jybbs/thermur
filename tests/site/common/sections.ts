@@ -14,8 +14,9 @@ export const REGISTRY = [
  * importing this module reads.
  */
 const overviews = new Set(
-  Object.keys(import.meta.glob('./**/index.md', { base: '../../../docs/pages/', query: '?raw' }))
-    .map(key => path.posix.normalize(key))
+  Object.keys(import.meta.glob('./**/index.md', { base: '../../../docs/pages/', query: '?raw' })).map(key =>
+    path.posix.normalize(key)
+  )
 )
 
 /**

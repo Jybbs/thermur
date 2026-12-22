@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { mount }                from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import { Select } from '../../../docs/kit/src/controls/select.tsx'
@@ -17,7 +17,7 @@ const menu = (picked: number) =>
 
 describe('Select', () => {
   it('names its button from its label and stacks every choice in it, showing the one picked', () => {
-    const widget  = menu(1)
+    const widget = menu(1)
     const trigger = widget.get('[role=combobox]')
     expect(document.querySelector(`[id="${trigger.attributes('aria-labelledby')!}"]`)?.textContent).toBe('When')
     expect(widget.findAll('.kit-select-words > span').map(choice => choice.text())).toEqual(CHOICES)

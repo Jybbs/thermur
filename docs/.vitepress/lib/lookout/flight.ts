@@ -6,12 +6,12 @@
  * the package's `Flight.grouped` sets it.
  */
 export interface Playing {
-  readonly count      : number
-  readonly positions  : ArrayLike<number>
-  readonly reach      : number
-  readonly seconds    : number
-  readonly velocities : ArrayLike<number>
-  play : (dt: number) => void
+  readonly count: number
+  readonly positions: ArrayLike<number>
+  readonly reach: number
+  readonly seconds: number
+  readonly velocities: ArrayLike<number>
+  play: (dt: number) => void
 }
 
 /**
@@ -21,9 +21,9 @@ export interface Playing {
  * laid out as one flock's are.
  */
 export interface Watched {
-  drones     : number
-  frame_s    : number
-  positions  : readonly number[]
-  spacing_m  : number
-  velocities : readonly number[]
+  drones: number
+  frame_s: number
+  positions: readonly number[]
+  spacing_m: number
+  velocities: readonly number[]
 }

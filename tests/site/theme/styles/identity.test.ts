@@ -1,28 +1,28 @@
 import { describe, expect, it } from 'vitest'
 
-import palette                        from '../../../../docs/.vitepress/theme/styles/identity/palette.css?raw'
+import palette from '../../../../docs/.vitepress/theme/styles/identity/palette.css?raw'
 import { computed, declared, styled } from '../../common/sheets.ts'
 
 /**
  * A chart series' switch, turned off.
  */
-const OFF = '<button class="identity-switch" role="switch" aria-checked="false">'
-          + '<span class="identity-caps">Chart 1</span><svg class="identity-spark"></svg></button>'
+const OFF =
+  '<button class="identity-switch" role="switch" aria-checked="false">' +
+  '<span class="identity-caps">Chart 1</span><svg class="identity-spark"></svg></button>'
 /**
  * The text of each sheet the identity's widgets are drawn in, by its name.
  */
 const SHEETS = import.meta.glob<string>('./{faces,heat,marks,palette,specimen}.css', {
-  base   : '../../../../docs/.vitepress/theme/styles/identity/',
-  eager  : true,
-  import : 'default',
-  query  : '?raw'
+  base: '../../../../docs/.vitepress/theme/styles/identity/',
+  eager: true,
+  import: 'default',
+  query: '?raw'
 })
 
 /**
  * Reads the stroke width the palette's sheet sets for part `part` of a level.
  */
-const widthOf = (part: string): number =>
-  Number(declared('stroke-width', `.identity-level-${part}`, palette))
+const widthOf = (part: string): number => Number(declared('stroke-width', `.identity-level-${part}`, palette))
 
 describe.for(Object.keys(SHEETS))('%s', name => {
   const sheet = SHEETS[name]!

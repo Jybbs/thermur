@@ -1,4 +1,4 @@
-import source     from '../rendered/crop.json' with { type: 'json' }
+import source from '../rendered/crop.json' with { type: 'json' }
 import { Glide } from './glide.ts'
 
 /**
@@ -19,19 +19,19 @@ export const MOST_M = 1000
  * reach.
  */
 export class Kept {
-  readonly east  = new Glide(1)
+  readonly east = new Glide(1)
   readonly first = new Glide(0)
-  readonly model : CropModel
-  readonly reach : number
-  readonly top   : Glide
-  readonly west  = new Glide(0)
-  readonly #all  : readonly Glide[]
+  readonly model: CropModel
+  readonly reach: number
+  readonly top: Glide
+  readonly west = new Glide(0)
+  readonly #all: readonly Glide[]
 
   constructor(model: CropModel = source) {
     this.model = model
     this.reach = model.floor_m + model.spacing_m * (model.levels - 1)
-    this.top   = new Glide(this.reach)
-    this.#all  = [this.east, this.first, this.top, this.west]
+    this.top = new Glide(this.reach)
+    this.#all = [this.east, this.first, this.top, this.west]
   }
 
   /**
@@ -40,7 +40,7 @@ export class Kept {
    */
   get share(): number {
     const { east, first, model, top, west } = this
-    const snapshots                         = model.times_s.length
+    const snapshots = model.times_s.length
     return (east.value - west.value) * (top.value / MOST_M) * ((snapshots - first.value) / snapshots)
   }
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import * as common    from '../../../../docs/.vitepress/lib/common.ts'
-import { Composite }  from '../../../../docs/.vitepress/lib/front/composite.ts'
+import * as common from '../../../../docs/.vitepress/lib/common.ts'
+import { Composite } from '../../../../docs/.vitepress/lib/front/composite.ts'
 import type { Model } from '../../../../docs/.vitepress/lib/front/slots.ts'
-import model          from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
-import parity         from '../../../../docs/.vitepress/lib/rendered/parity.json' with { type: 'json' }
+import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
+import parity from '../../../../docs/.vitepress/lib/rendered/parity.json' with { type: 'json' }
 
 /**
  * The flocks `parity` holds, each beside the step the package moves it through.
@@ -67,7 +67,7 @@ function inside(): Composite {
   return copy
 }
 
-describe('Composite.advance', () => {
+describe('Composite.advance parity', () => {
   it.for(
     (['late', 'rim', 'roost'] as const).flatMap(flock =>
       (['positions', 'velocities', 'commands', 'forces'] as const).map(name => [flock, name] as const)
@@ -78,13 +78,23 @@ describe('Composite.advance', () => {
     copy.advance(held.increments.flat(), held.draws, STILL)
     expect(divergence(copy[name], held.stepped[name])).toBeLessThan(1e-3)
   })
+})
+
+describe('Composite.advance', () => {
+  it('stops a descent at the ground', () => {
+    const copy = launched()
+    copy.positions[2] = model.plan.step_s / 2
+    copy.velocities[2] = -1
+    copy.advance(STILL, RIM.draws, STILL)
+    expect(copy.positions[2]).toBe(0)
+  })
 
   it('holds every command inside the plant’s horizontal and vertical bounds', () => {
     const copy = launched()
     const fast = new Float64Array(copy.positions.length)
     for (let at = 0; at < fast.length; at += 3) {
       const pace = Math.hypot(copy.commands[at]!, copy.commands[at + 1]!, copy.commands[at + 2]!)
-      for (let axis = at; axis < at + 3; axis++) fast[axis] = 5000 * copy.commands[axis]! / pace
+      for (let axis = at; axis < at + 3; axis++) fast[axis] = (5000 * copy.commands[axis]!) / pace
       fast[at + 2] = fast[at + 2]! + 5000
     }
     copy.advance(STILL, new Float64Array(copy.count).fill(1), fast)
@@ -96,8 +106,8 @@ describe('Composite.advance', () => {
 
   it('starts a resting drone’s zig off a zigging neighbor where its draw is zero, and never where it is one', () => {
     const resting = RIM.flock.forces.findIndex(([countdown]) => countdown === 0)
-    const off     = inside()
-    const on      = inside()
+    const off = inside()
+    const on = inside()
     off.advance(STILL, new Float64Array(off.count).fill(1), STILL)
     on.advance(STILL, new Float64Array(on.count), STILL)
     expect(off.forces[resting * 3]).toBe(0)
@@ -115,7 +125,7 @@ describe('Composite.advance', () => {
 
 describe('Composite.ranks', () => {
   it('ranks each drone’s senders by where its radio heard them rather than where they now fly', () => {
-    const copy  = launched()
+    const copy = launched()
     const heard = nearest(copy.positions)
     const moved = copy.positions.slice(3)
     for (let other = 1; other < copy.count; other++) {
@@ -129,16 +139,16 @@ describe('Composite.ranks', () => {
 
 describe('Composite.hear', () => {
   it('forgets every sender once the radio’s hold passes with every packet lost, flying as a drone alone', () => {
-    const copy  = launched()
-    const calm  = new Float64Array(copy.count).fill(1)
-    const hold  = model.radio.hold_periods * Math.round(1 / (model.radio.rate_hz * model.plan.step_s))
+    const copy = launched()
+    const calm = new Float64Array(copy.count).fill(1)
+    const hold = model.radio.hold_periods * Math.round(1 / (model.radio.rate_hz * model.plan.step_s))
     for (let step = 0; step <= hold; step++) {
       copy.hear(() => 1)
       copy.advance(STILL, calm, STILL)
     }
     copy.hear(() => 1)
     const alone = new Composite(1)
-    const at    = 5 * 3
+    const at = 5 * 3
     for (const name of ['positions', 'velocities', 'commands', 'forces'] as const) {
       alone[name].set(copy[name].subarray(at, at + 3))
     }
@@ -150,12 +160,13 @@ describe('Composite.hear', () => {
 })
 
 describe('Composite.launch', () => {
-  it.for([[100, 150], [2000, 187.36265], [3000, 214.47670]] as const)(
-    'centers the band on the launch of %i drones at %f m',
-    ([count, height]) => {
-      expect(new Composite(count).roost.height_m).toBeCloseTo(height, 4)
-    }
-  )
+  it.for([
+    [100, 150],
+    [2000, 187.36265],
+    [3000, 214.4767]
+  ] as const)('centers the band on the launch of %i drones at %f m', ([count, height]) => {
+    expect(new Composite(count).roost.height_m).toBeCloseTo(height, 4)
+  })
 
   it('keeps a given band height when the launch rises', () => {
     const copy = new Composite(2000, { ...model, roost: { ...model.roost, height_m: 150 } })
@@ -165,7 +176,7 @@ describe('Composite.launch', () => {
   it('launches each drone flying and commanding the cruise speed within the scatter of the course', () => {
     const copy = new Composite(200)
     copy.launch(common.gaussian(common.mulberry(3)))
-    const course = model.plan.course_deg * Math.PI / 180
+    const course = (model.plan.course_deg * Math.PI) / 180
     for (let at = 0; at < copy.velocities.length; at += 3) {
       const [east, north] = [copy.velocities[at]!, copy.velocities[at + 1]!]
       expect(Math.hypot(...copy.velocities.subarray(at, at + 3))).toBeCloseTo(model.plan.cruise_m_s, 6)
@@ -175,11 +186,11 @@ describe('Composite.launch', () => {
   })
 
   it('launches a cloud longer along the course than across it and thinnest in height', () => {
-    const copy   = new Composite(400)
+    const copy = new Composite(400)
     copy.launch(common.gaussian(common.mulberry(5)))
     const spread = (axis: number): number => {
       const values = copy.positions.filter((_, index) => index % 3 === axis)
-      const mean   = values.reduce((sum, value) => sum + value, 0) / values.length
+      const mean = values.reduce((sum, value) => sum + value, 0) / values.length
       return Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length)
     }
     expect(spread(0)).toBeGreaterThan(spread(1))

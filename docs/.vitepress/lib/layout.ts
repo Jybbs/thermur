@@ -1,12 +1,12 @@
 import { type Identity, shadeOf } from './identity.ts'
-import type { ProjectFacts }      from './manifest.ts'
+import type { ProjectFacts } from './manifest.ts'
 
 /**
  * The edition a card names in its lower left corner, its host and version set
  * in the dark scheme's ink at `opacity` beside the small mark.
  */
 interface Edition extends Signed {
-  opacity : number
+  opacity: number
 }
 
 /**
@@ -14,14 +14,14 @@ interface Edition extends Signed {
  * in camel case.
  */
 export interface Element {
-  props : {
-    style     : Style
-    children? : (Element | string)[] | string
-    height?   : number
-    src?      : string
-    width?    : number
+  props: {
+    style: Style
+    children?: (Element | string)[] | string
+    height?: number
+    src?: string
+    width?: number
   }
-  type  : 'div' | 'img'
+  type: 'div' | 'img'
 }
 
 /**
@@ -29,11 +29,11 @@ export interface Element {
  * `color`, with any further `style` laid over.
  */
 interface Lettering {
-  color  : string
-  family : string
-  size   : number
-  text   : string
-  style? : Style
+  color: string
+  family: string
+  size: number
+  text: string
+  style?: Style
 }
 
 /**
@@ -43,10 +43,10 @@ interface Lettering {
  * in its lower left corner.
  */
 interface Sheet {
-  backdrop : string
-  column   : { gap: number, top: number, width: number }
-  edition  : Edition
-  words    : Element[]
+  backdrop: string
+  column: { gap: number; top: number; width: number }
+  edition: Edition
+  words: Element[]
 }
 
 /**
@@ -55,9 +55,9 @@ interface Sheet {
  * reads.
  */
 export interface Signed {
-  facts    : Pick<ProjectFacts, 'host' | 'version'>
-  identity : Identity
-  mark     : string
+  facts: Pick<ProjectFacts, 'host' | 'version'>
+  identity: Identity
+  mark: string
 }
 
 /**
@@ -82,23 +82,27 @@ const EDITION = { bottom: 44, mark: 26, size: 16 } as const
  * beside the dark scheme's small mark.
  */
 function edition({ facts, identity, mark, opacity }: Edition): Element {
-  return element('div', {
-    alignItems : 'center',
-    bottom     : EDITION.bottom,
-    display    : 'flex',
-    gap        : 12,
-    left       : CANVAS.inset,
-    position   : 'absolute'
-  }, [
-    image(mark, EDITION.mark, EDITION.mark),
-    mono({
-      color  : shadeOf('ink', 'dark', identity),
-      family : identity.faces.mono.family,
-      size   : EDITION.size,
-      style  : { opacity },
-      text   : `${facts.host} · ${facts.version}`
-    })
-  ])
+  return element(
+    'div',
+    {
+      alignItems: 'center',
+      bottom: EDITION.bottom,
+      display: 'flex',
+      gap: 12,
+      left: CANVAS.inset,
+      position: 'absolute'
+    },
+    [
+      image(mark, EDITION.mark, EDITION.mark),
+      mono({
+        color: shadeOf('ink', 'dark', identity),
+        family: identity.faces.mono.family,
+        size: EDITION.size,
+        style: { opacity },
+        text: `${facts.host} · ${facts.version}`
+      })
+    ]
+  )
 }
 
 /**
@@ -107,32 +111,41 @@ function edition({ facts, identity, mark, opacity }: Edition): Element {
  * the edition.
  */
 export function card(sheet: Sheet): Element {
-  const { identity }             = sheet.edition
+  const { identity } = sheet.edition
   const { height, inset, width } = CANVAS
-  const svg                      = '<svg xmlns="http://www.w3.org/2000/svg" '
-                                 + `width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`
-                                 + `${sheet.backdrop}</svg>`
-  return element('div', {
-    backgroundColor : shadeOf('ground', 'dark', identity),
-    color           : shadeOf('ink', 'dark', identity),
-    display         : 'flex',
-    fontFamily      : identity.faces.body.family,
-    height          : height,
-    position        : 'relative',
-    width           : width
-  }, [
-    image(dataAddress(svg, 'image/svg+xml'), width, height, { left: 0, position: 'absolute', top: 0 }),
-    element('div', {
-      display       : 'flex',
-      flexDirection : 'column',
-      gap           : sheet.column.gap,
-      left          : inset,
-      position      : 'absolute',
-      top           : sheet.column.top,
-      width         : sheet.column.width
-    }, sheet.words),
-    edition(sheet.edition)
-  ])
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" ' +
+    `width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+    `${sheet.backdrop}</svg>`
+  return element(
+    'div',
+    {
+      backgroundColor: shadeOf('ground', 'dark', identity),
+      color: shadeOf('ink', 'dark', identity),
+      display: 'flex',
+      fontFamily: identity.faces.body.family,
+      height: height,
+      position: 'relative',
+      width: width
+    },
+    [
+      image(dataAddress(svg, 'image/svg+xml'), width, height, { left: 0, position: 'absolute', top: 0 }),
+      element(
+        'div',
+        {
+          display: 'flex',
+          flexDirection: 'column',
+          gap: sheet.column.gap,
+          left: inset,
+          position: 'absolute',
+          top: sheet.column.top,
+          width: sheet.column.width
+        },
+        sheet.words
+      ),
+      edition(sheet.edition)
+    ]
+  )
 }
 
 /**
@@ -145,30 +158,35 @@ export const dataAddress = (data: Buffer | string, type: string): string =>
 /**
  * Builds one element of a card.
  */
-export const element = (
-  type     : Element['type'],
-  style    : Style,
-  children : Element['props']['children'] = []
-): Element => ({ props: { children, style }, type })
+export const element = (type: Element['type'], style: Style, children: Element['props']['children'] = []): Element => ({
+  props: { children, style },
+  type
+})
 
 /**
  * Builds an image of a card, `width` by `height` pixels, which satori sizes
  * from these two rather than from the size its file declares.
  */
-export const image = (src: string, width: number, height: number, style: Style = {}): Element =>
-  ({ props: { height, src, style: { height, width, ...style }, width }, type: 'img' })
+export const image = (src: string, width: number, height: number, style: Style = {}): Element => ({
+  props: { height, src, style: { height, width, ...style }, width },
+  type: 'img'
+})
 
 /**
  * Sets `text` in capitals, in `color` and the face `family` at `size`, the
  * letters spaced apart by nearly a fifth of the size.
  */
 export function mono({ color, family, size, style = {}, text }: Lettering): Element {
-  return element('div', {
-    color         : color,
-    fontFamily    : family,
-    fontSize      : size,
-    letterSpacing : size * 0.18,
-    textTransform : 'uppercase',
-    ...style
-  }, text)
+  return element(
+    'div',
+    {
+      color: color,
+      fontFamily: family,
+      fontSize: size,
+      letterSpacing: size * 0.18,
+      textTransform: 'uppercase',
+      ...style
+    },
+    text
+  )
 }

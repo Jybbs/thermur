@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DRONES, played, spoken } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
-import { Flying }                 from '../../../../docs/.vitepress/lib/lookout/flying.ts'
-import { Replayed }               from '../../../../docs/.vitepress/lib/lookout/replayed.ts'
-import model                      from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
+import { Flying } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
+import { Replayed } from '../../../../docs/.vitepress/lib/lookout/replayed.ts'
+import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -36,7 +36,7 @@ describe('played', () => {
 
   it('flies the flock in the page from the plan’s seed, whatever its size', async () => {
     const flight = await played(30, null)
-    const twin   = new Flying(30, model.plan.seed)
+    const twin = new Flying(30, model.plan.seed)
     flight.play(1)
     twin.play(1)
     expect(Array.from(flight.positions)).toEqual(Array.from(twin.positions))
