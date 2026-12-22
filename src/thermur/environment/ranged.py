@@ -178,6 +178,11 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
             f"{offset}-{offset + length - 1}" for offset, length in pieces
         )
         _, headers, body = self.request(ranges)
+        if any(
+            coding.lower() != "identity"
+            for coding in headers.get_all("Content-Encoding", [])
+        ):
+            raise ValueError("The server compressed the requested range")
         if headers.get_all("ETag", []) != self.tags:
             raise ValueError("Missing or changed ETag for the requested revision")
         if headers.get_content_type() == "multipart/byteranges":
@@ -221,7 +226,8 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         Follows at most five redirects with HEAD and pins the final address
         and size, beside the strong validator where the server sends one,
         before any worker can request a range. A file served with no `ETag`
-        is read as an immutable snapshot of that size.
+        is held to that size alone, so a replacement of the same size goes
+        unnoticed.
         """
         for _ in range(6):
             status, headers, _ = cls(url=url).request()

@@ -26,7 +26,9 @@ def sample(source: str):
     Args:
         source: The full output the sample is cut from, such as
                 `wrfout_W5F7R4`, as a path or as the HTTPS address the
-                dataset serves it at.
+                dataset serves it at. An address whose server sends no
+                entity tag is held to its size alone, so a file replaced by
+                another of the same size goes unnoticed.
     """
     root, pinned = Checkout.installed().root, Sample()
     output       = WrfOutput.from_sample(source, sample=pinned, settings=Settings())

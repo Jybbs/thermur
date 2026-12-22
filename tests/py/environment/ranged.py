@@ -11,7 +11,7 @@ over HTTP, served here from the loopback address by `Served`:
 - The pieces the ranges are cut into and packed as, and the connections
   kept open between requests
 - The retry of a failed request, and the refusal of a server that ignores
-  the range or leaves a range out of its multipart answer
+  the range, leaves a range out of its multipart answer, or compresses one
 - The record `Served` keeps of each range, written before the client can
   read the range
 - The traceback `Served` prints for a failure in its handler, where a
@@ -168,6 +168,26 @@ def test_a_coalesced_part_must_cover_the_end_of_every_piece(
     served.faults[:] = ["merged"]
     with raises(ValueError, match="range from byte 4"):
         remote.fetch([(0, 4), (4, 8), (6, 2)])
+
+
+def test_a_compressed_range_is_refused(monkeypatch: MonkeyPatch):
+    """
+    Asserts that a range sent under `Content-Encoding: identity` is read,
+    and refused once it also declares `gzip`, though its length and span
+    fit.
+    """
+    body    = b"\x1f\x8b\x08\x00"
+    headers = Message()
+    headers["Content-Range"]    = "bytes 0-3/20"
+    headers["Content-Encoding"] = "Identity"
+    remote = Remote(size=20, url="https://example.org")
+    monkeypatch.setattr(Remote, "request", lambda self, ranges: (206, headers, body))
+
+    assert remote.fetch([(0, 4)]) == body
+
+    headers["Content-Encoding"] = "gzip"
+    with raises(ValueError, match="compressed"):
+        remote.fetch([(0, 4)])
 
 
 def test_a_connection_the_client_resets_ends_with_nothing_printed(
