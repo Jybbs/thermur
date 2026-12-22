@@ -67,7 +67,7 @@ TASKS = [
         ("site:links",     LINKS),
         ("site:lint",      LINT),
         ("site:test",      SITE),
-        ("site:typecheck", LINT)
+        ("site:typecheck", (*LINT, ".gitignore"))
     )
     for edited in files
 ]

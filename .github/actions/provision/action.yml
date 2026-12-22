@@ -50,7 +50,7 @@ runs:
 
     - name  : Group downloads by platform and resolved runtimes
       id    : downloads
-      if    : ${{ inputs.tools == 'python uv' || contains(inputs.tools, 'node') }}
+      if    : ${{ inputs.tools == 'python ripgrep uv' || contains(inputs.tools, 'node') }}
       shell : bash
       env:
         BUN_LOCK : ${{ hashFiles('docs/bun.lock') }}

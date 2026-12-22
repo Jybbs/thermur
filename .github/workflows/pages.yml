@@ -32,7 +32,7 @@ jobs:
     steps:
       - name : Provision the tools the site is pressed with
         uses : $/.github/actions/provision
-        with : { tools: bun hk lychee node }
+        with : { tools: bun hk lychee node ripgrep }
 
       - name : Press the site and check every link in it
         run  : mise run site:links
@@ -80,7 +80,7 @@ jobs:
     steps:
       - name : Provision the tools the gate runs on
         uses : $/.github/actions/provision
-        with : { tools: python uv }
+        with : { tools: python ripgrep uv }
 
       - name : Brief the workflow run and exit with its verdict
         env  : { NEEDS: "${{ toJSON(needs) }}" }

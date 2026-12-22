@@ -284,8 +284,8 @@ def test_a_failed_call_stops_the_task_before_any_other(
         ),
         param(
             "pyproject.toml",
-            "keywords        = [",
-            "topics          = [",
+            "keywords = [",
+            "topics = [",
             "project.keywords\n  Field required",
             id = "manifest"
         )
