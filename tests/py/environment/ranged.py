@@ -39,6 +39,16 @@ from thermur.environment.schemas import Grid, ParametricThreat
 
 pytestmark = [mark.enable_socket, mark.allow_hosts(["127.0.0.1"])]
 
+pinnings = [
+    param({}, id="tagged"),
+    param({"etag": None, "totals": False}, id="untagged")
+]
+either = mark.parametrize("served", pinnings, indirect=True)
+"""
+Runs a case against a server sending an entity tag and each file's size, and
+against one sending neither.
+"""
+
 
 class Lagging[T](list[T]):
     """
@@ -72,11 +82,12 @@ def remote(served: Served) -> Iterator[Remote]:
 
 
 @fixture
-def served(threat: Path) -> Served:
+def served(request: FixtureRequest, threat: Path) -> Served:
     """
-    Serves `threat` from the loopback address.
+    Serves `threat` from the loopback address, as a case parametrizing this
+    fixture sets the server, with a tag and a total otherwise.
     """
-    return Served(path=threat)
+    return Served(path=threat, **getattr(request, "param", {}))
 
 
 @fixture
@@ -145,6 +156,7 @@ def written(request: FixtureRequest, tmp_path: Path) -> Path:
     return path
 
 
+@either
 def test_a_coalesced_part_must_cover_the_end_of_every_piece(
     remote : Remote,
     served : Served
@@ -179,6 +191,7 @@ def test_a_connection_the_client_resets_ends_with_nothing_printed(
     assert capsys.readouterr() == ("", "")
 
 
+@either
 def test_a_crop_across_columns_requests_each_row_in_one_multipart_request(
     served : Served,
     threat : Path
@@ -217,6 +230,7 @@ def test_a_crop_across_columns_requests_each_row_in_one_multipart_request(
     )
 
 
+@either
 @mark.parametrize(
     "fault",
     [param("cut", id="cut-short"), param("unavailable", id="503")]
@@ -249,6 +263,7 @@ def test_a_failure_in_the_handler_prints_its_traceback(
     assert "FileNotFoundError" in capsys.readouterr().err
 
 
+@either
 def test_a_failure_on_every_attempt_is_raised(remote: Remote, served: Served):
     """
     Asserts that a range failing on each of `Remote.attempts` raises the
@@ -334,19 +349,24 @@ def test_a_file_in_another_format_is_refused_naming_its_magic_number(
         assert remote.idle.empty()
 
 
-def test_a_file_served_over_http_reads_as_the_netcdf4_engine_reads_it(written: Path):
+@mark.parametrize("server", pinnings)
+def test_a_file_served_over_http_reads_as_the_netcdf4_engine_reads_it(
+    server  : dict[str, object],
+    written : Path
+):
     """
     Asserts that a file opened through `RangedBackend` reads, attributes
     included, as the same file opened through the `netcdf4` engine.
     """
     with (
-        Served(path=written).serving() as address,
+        Served(path=written, **server).serving() as address,
         open_dataset(address, engine=RangedBackend) as ranged,
         open_dataset(written, engine="netcdf4") as local
     ):
         assert_identical(ranged.load(), local.load())
 
 
+@either
 def test_a_multipart_answer_leaving_out_a_range_is_refused(
     remote : Remote,
     served : Served
@@ -387,6 +407,7 @@ def test_overlapping_parts_must_agree_even_across_a_nested_part(
             remote.fetch([(0, 4), (4, 4)])
 
 
+@either
 def test_a_part_holding_several_ranges_is_read_for_each(
     remote : Remote,
     served : Served,
@@ -402,16 +423,18 @@ def test_a_part_holding_several_ranges_is_read_for_each(
     assert remote.fetch([(0, 4), (8, 4)]) == data[:4] + data[8:12]
 
 
+@either
 def test_a_range_cannot_change_the_pinned_revision(remote: Remote, served: Served):
     """
-    Checks that every GET conditions its range on the strong tag and rejects
-    a server answering with a new revision of the same size.
+    Checks that every GET conditions its range on the strong tag, where
+    the file has one, and rejects a server answering with a tag it was not
+    pinned under.
     """
     remote.fetch([(0, 4)])
     served.etag = '"changed"'
     with raises(ValueError, match="ETag"):
         remote.fetch([(4, 4)])
-    assert served.validators == [remote.etag] * 2
+    assert served.validators == [remote.etag or None] * 2
 
 
 def test_a_range_is_recorded_before_its_answer_is_read(remote: Remote, served: Served):
@@ -427,6 +450,7 @@ def test_a_range_is_recorded_before_its_answer_is_read(remote: Remote, served: S
     assert (served.requests, served.sent) == (["bytes=0-3"], [(0, 4)])
 
 
+@either
 def test_a_server_ignoring_the_range_is_refused(
     capsys : CaptureFixture[str],
     served : Served
@@ -465,6 +489,7 @@ def test_a_truncated_array_is_refused_before_decoding(threat: Path):
         layout.values((0, 0, 0, slice(2)), read=lambda ranges: bytes(4))
 
 
+@either
 @mark.parametrize("fault", ["short", "shifted", "wrong-total"])
 def test_incomplete_or_misplaced_ranges_are_refused(
     remote : Remote,
@@ -480,17 +505,63 @@ def test_incomplete_or_misplaced_ranges_are_refused(
         remote.fetch([(0, 4)])
 
 
-@mark.parametrize("span", ["bytes 0-2/20", "bytes 4-3/20", "bytes 0-3/3", "bad", None])
-def test_each_part_must_describe_its_payload(span: str | None):
+@mark.parametrize(
+    ("etag", "span"),
+    [
+        param("", "bytes 0-2/20", id="short-span"),
+        param("", "bytes 4-3/20", id="reversed"),
+        param("", "bytes 0-3/3", id="other-total"),
+        param("", "bytes 17-20/*", id="past-the-size"),
+        param("", "bad", id="malformed"),
+        param("", None, id="missing"),
+        param('"one"', "bytes 0-3/*", id="tagged-unknown-total")
+    ]
+)
+def test_each_part_must_describe_its_payload(etag: str, span: str | None):
     """
     Rejects a missing, malformed or inconsistent span even on an unused
-    part.
+    part, and one giving no total for a single range of a tagged file.
     """
     headers = Message()
     if span is not None:
         headers["Content-Range"] = span
     with raises(ValueError, match="Content-Range"):
-        Remote(size=20, url="https://example.org").part(b"data", headers)
+        Remote(etag=etag, size=20, url="https://example.org").part(b"data", headers)
+
+
+@mark.parametrize("etag", [param('"one"', id="tagged"), param("", id="untagged")])
+def test_a_part_under_another_tag_is_refused(etag: str):
+    """
+    Asserts that a part carrying a tag the file is not pinned under is
+    refused, whether the file is pinned under another tag or under none.
+    """
+    headers = Message()
+    headers["Content-Range"] = "bytes 0-3/20"
+    headers["ETag"]          = '"two"'
+    with raises(ValueError, match="another revision"):
+        Remote(etag=etag, size=20, url="https://example.org").part(b"data", headers)
+
+
+@mark.parametrize(
+    "change",
+    [param(-1, id="shrunk"), param(1, id="grown")]
+)
+def test_an_untagged_file_is_refused_once_its_size_changes(change: int, threat: Path):
+    """
+    Asserts that a file served with no tag and no total is refused at
+    the first read after its size changes, though the range read is still
+    served.
+    """
+    with (
+        Served(etag=None, path=threat, totals=False).serving() as address,
+        closing(Remote.from_url(address)) as remote
+    ):
+        assert remote.read([(0, 4)]) == b"CDF\x02"
+
+        threat.write_bytes((threat.read_bytes() + b"\0")[: remote.size + change])
+
+        with raises(ValueError, match=f"no longer serves {remote.size} bytes"):
+            remote.read([(0, 4)])
 
 
 def test_an_address_is_read_where_its_redirect_leads(threat: Path):
@@ -542,6 +613,7 @@ def test_failed_decoding_closes_the_remote(monkeypatch: MonkeyPatch, remote: Rem
         remote.read([(0, 4)])
 
 
+@either
 def test_only_transient_responses_retry_with_backoff(
     monkeypatch : MonkeyPatch,
     remote      : Remote,

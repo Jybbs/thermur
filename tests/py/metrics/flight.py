@@ -1470,7 +1470,10 @@ def test_each_seed_reads_the_same_metrics_alone_as_in_a_batch(
     """
     Asserts that a turning flight gives each seed the initiators and the
     flock statistics a flight of that seed's key gives with no seed beside
-    it, leaving out the uniform null, which draws by the seed's row.
+    it, leaving out the uniform null. The null draws by the seed's row, and
+    its `uniform_anisotropy` can differ even on one draw, at a rank pooling
+    directions along one line, where the two smallest eigenvalues coincide
+    and rounding settles the eigenvector read.
     """
     turning = {
         "drones"      : 13,

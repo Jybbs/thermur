@@ -67,7 +67,8 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
 
     etag: str = ""
     """
-    The strong entity tag every range must match.
+    The strong entity tag every range must match, or empty where the server
+    sends none and `size` alone pins the file.
     """
 
     piece_bytes: Count = 4 * 2**20
@@ -83,7 +84,7 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
 
     size: int = 0
     """
-    The byte length of the revision identified by the tag.
+    The byte length of the pinned file.
     """
 
     timeout_s: Positive = 30.0
@@ -128,6 +129,14 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
                 self._pool = ThreadPoolExecutor(self.connections)
             return self._pool
 
+    @property
+    def tags(self) -> list[str]:
+        """
+        Lists the `ETag` headers an answer for the pinned file carries, none
+        where the server sends no tag.
+        """
+        return [self.etag] if self.etag else []
+
     def close(self):
         """
         Stops the workers, if started, and closes the idle connections.
@@ -144,18 +153,32 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
             except Empty:
                 return
 
+    def confirmed(self, data: bytes) -> bytes:
+        """
+        Passes `data` on once it has arrived, first asking for the length of
+        a file served with no tag again.
+
+        Raises:
+            ValueError: Where that length is no longer `size`.
+        """
+        if not self.etag:
+            status, headers, _ = self.request()
+            if status != 200 or content_length(headers) != self.size:
+                raise ValueError(f"'{self.url}' no longer serves {self.size} bytes")
+        return data
+
     def fetch(self, pieces: list[tuple[int, int]]) -> bytes:
         """
         Reads each requested piece in order, including pieces coalesced into
         one part. A part must cover the entire piece.
         """
-        if self._closed or not self.etag:
+        if self._closed or not self.size:
             raise ValueError("No open revision for the range request")
         ranges = ",".join(
             f"{offset}-{offset + length - 1}" for offset, length in pieces
         )
         _, headers, body = self.request(ranges)
-        if headers.get_all("ETag", []) != [self.etag]:
+        if headers.get_all("ETag", []) != self.tags:
             raise ValueError("Missing or changed ETag for the requested revision")
         if headers.get_content_type() == "multipart/byteranges":
             message = message_from_bytes(
@@ -195,19 +218,20 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
     @classmethod
     def from_url(cls, url: str) -> Self:
         """
-        Follows at most five redirects with HEAD and pins the final address,
-        strong validator and size before any worker can request a range.
+        Follows at most five redirects with HEAD and pins the final address
+        and size, beside the strong validator where the server sends one,
+        before any worker can request a range. A file served with no `ETag`
+        is read as an immutable snapshot of that size.
         """
         for _ in range(6):
             status, headers, _ = cls(url=url).request()
             if status == 200:
-                tags  = headers.get_all("ETag", [])
-                sizes = headers.get_all("Content-Length", [])
-                if len(tags) != 1 or not fullmatch(r'"[!#-~\x80-\xff]*"', tags[0]):
-                    raise ValueError("A strong ETag is required for ranged reads")
-                if len(sizes) != 1 or not sizes[0].isdecimal():
-                    raise ValueError("Missing or invalid Content-Length")
-                return cls(etag=tags[0], url=url, size=int(sizes[0]))
+                tags = headers.get_all("ETag", [])
+                if tags and (
+                    len(tags) != 1 or not fullmatch(r'"[!#-~\x80-\xff]*"', tags[0])
+                ):
+                    raise ValueError("Ranged reads accept only one strong ETag")
+                return cls(etag="".join(tags), url=url, size=content_length(headers))
             if not headers.get("Location"):
                 raise ValueError("Missing redirect location")
             url = urljoin(url, headers["Location"])
@@ -253,14 +277,16 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         """
         Checks the inclusive endpoints, total and any part-specific tag.
         Apache can omit the unit and give an unknown total in multipart
-        responses. The pinned size still bounds every endpoint.
+        responses, and a server sending no tag can leave the total of
+        a single range unknown too. The pinned size still bounds every
+        endpoint.
         """
         spans = headers.get_all("Content-Range", [])
         if len(spans) != 1 or not isinstance(data, bytes):
             raise ValueError(f"Invalid Content-Range {spans!r}")
         unit  = "(?i:bytes )?" if multipart else "(?i:bytes )"
         match = fullmatch(unit + r"([0-9]+)-([0-9]+)/([0-9]+|[*])", spans[0])
-        if not match or not multipart and match[3] == "*":
+        if not match or self.etag and not multipart and match[3] == "*":
             raise ValueError(f"Invalid Content-Range {spans!r}")
         start, end = int(match[1]), int(match[2])
         if (
@@ -272,19 +298,22 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
                 f"Content-Range {spans[0]} disagrees with {len(data)} bytes "
                 f"or file size {self.size}"
             )
-        if headers.get_all("ETag", [self.etag]) != [self.etag]:
+        if headers.get_all("ETag", []) not in ([], self.tags):
             raise ValueError("The range belongs to another revision")
         return start, data
 
     def read(self, ranges: Iterable[tuple[int, int]]) -> bytes:
         """
         Reads `ranges`, each an offset and a length, as the requests
-        `packed` makes of them, sent through `pool`.
+        `packed` makes of them, sent through `pool`, and with no tag, asks
+        for the file's length again once every range has arrived.
 
         Returns:
             The bytes of each range, in the order `ranges` gives them.
         """
-        return b"".join(self.pool.map(self.fetch, self.packed(ranges)))
+        return self.confirmed(
+            b"".join(self.pool.map(self.fetch, self.packed(ranges)))
+        )
 
     def request(self, ranges: str | None = None) -> tuple[int, Message, bytes]:
         """
@@ -298,7 +327,9 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
 
         headers = self.headers
         if ranges is not None:
-            headers.update({"If-Match": self.etag, "Range": f"bytes={ranges}"})
+            headers["Range"] = f"bytes={ranges}"
+            if self.etag:
+                headers["If-Match"] = self.etag
         try:
             connection = self.idle.get_nowait()
         except Empty:
@@ -680,6 +711,17 @@ def attribute(file: BinaryIO) -> tuple[str, Any]:
 
     values = frombuffer(raw, kind).astype(kind.newbyteorder("="))
     return key, values[0] if count == 1 else values
+
+
+def content_length(headers: Message) -> int:
+    """
+    Reads the one decimal `Content-Length` of `headers`, raising
+    `ValueError` where there is none.
+    """
+    sizes = headers.get_all("Content-Length", [])
+    if len(sizes) != 1 or not sizes[0].isdecimal():
+        raise ValueError("Missing or invalid Content-Length")
+    return int(sizes[0])
 
 
 def integer(file: BinaryIO) -> int:

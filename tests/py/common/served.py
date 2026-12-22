@@ -1,10 +1,10 @@
 """
 Holds `Served`, one file a test serves over HTTP on the loopback address,
-answering range requests as the Apache server the WRF-SFIRE dataset
-publishes through does, behind a redirect from another path, failing
-the requests a case lines up, and printing the traceback of a failure
-in a handler before the case ends unless the client closed or reset the
-connection.
+answering range requests with an entity tag and the file's size, or with
+neither as the Apache server the WRF-SFIRE dataset publishes through does,
+behind a redirect from another path, failing the requests a case lines up,
+and printing the traceback of a failure in a handler before the case ends
+unless the client closed or reset the connection.
 """
 
 from collections.abc import Iterator
@@ -29,9 +29,9 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
     The file served.
     """
 
-    etag: str = '"sample"'
+    etag: str | None = '"sample"'
     """
-    The revision served for HEAD and GET.
+    The revision served for HEAD and GET, or `None` to send no `ETag`.
     """
 
     faults: list[
@@ -75,6 +75,12 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
     """
     The offset and the length of each range sent whole, in the order sent,
     recorded before the body is written.
+    """
+
+    totals: bool = True
+    """
+    Whether the `Content-Range` of a single range states the file's size
+    rather than `*`, which the `wrong-total` fault overrides.
     """
 
     validators: list[str | None] = []
@@ -175,12 +181,11 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 self.send_response(200 if fault == "whole" else 206)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Content-Type", kind)
-                self.send_header("ETag", served.etag)
+                self.tagged()
                 if not rest:
-                    self.send_header(
-                        "Content-Range",
-                        f"bytes {first}-{last}/{len(data) + (fault == 'wrong-total')}"
-                    )
+                    stated = served.totals or fault == "wrong-total"
+                    total  = len(data) + (fault == "wrong-total") if stated else "*"
+                    self.send_header("Content-Range", f"bytes {first}-{last}/{total}")
                 if fault == "cut" or self.answered == served.kept_alive:
                     self.close_connection = True
                     self.send_header("Connection", "close")
@@ -211,7 +216,7 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                     return
 
                 self.send_response(200)
-                self.send_header("ETag", served.etag)
+                self.tagged()
                 self.send_header("Content-Length", str(served.path.stat().st_size))
                 self.end_headers()
 
@@ -260,6 +265,13 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 self.answered  = 0
                 served.opened += 1
                 super().setup()
+
+            def tagged(self):
+                """
+                Sends the `ETag` header, where the file is served with one.
+                """
+                if served.etag is not None:
+                    self.send_header("ETag", served.etag)
 
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             server.daemon_threads = False
