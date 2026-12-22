@@ -349,7 +349,7 @@ def test_a_failed_close_keeps_the_previous_sample(
     tmp_path    : Path
 ):
     """
-    Checks that a writer failing after its final bytes leaves no partial
+    Asserts that a writer failing after its final bytes leaves no partial
     file and preserves the sample already published.
     """
     target = tmp_path / "cut.nc"
@@ -372,7 +372,7 @@ def test_a_failed_close_keeps_the_previous_sample(
 
 def test_a_failed_crop_closes_the_local_handle(crop: Crop, monkeypatch: MonkeyPatch):
     """
-    Checks cleanup before a cropped dataset can take ownership.
+    Asserts that a failed crop closes the full output it opened.
     """
     closed = []
     full   = Dataset()
@@ -426,8 +426,8 @@ def test_a_local_crop_reads_on_the_calling_thread(
     sample      : Sample
 ):
     """
-    Checks that loading the selected variables never shares the netCDF4
-    handle across threads.
+    Asserts that a cut from disk loads every variable on the calling thread,
+    so the netCDF4 handle is never shared across threads.
     """
     calls = []
     load  = Variable.load

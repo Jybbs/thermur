@@ -162,8 +162,8 @@ def test_a_coalesced_part_must_cover_the_end_of_every_piece(
     served : Served
 ):
     """
-    A merged answer ending in the middle of the second requested range must
-    fail even where it includes the first byte of every range.
+    Asserts that a merged answer ending partway through a requested range is
+    refused, though it holds the first byte of every range.
     """
     served.faults[:] = ["merged"]
     with raises(ValueError, match="range from byte 4"):
@@ -401,14 +401,43 @@ def test_a_multipart_answer_leaving_out_a_range_is_refused(
         remote.fetch([(0, 4), (8, 4)])
 
 
+@mark.parametrize(
+    ("end", "span"),
+    [
+        param(b"", None, id="unterminated"),
+        param(b"\r\n--parts--\r\n", "bytes 0-3/8", id="spanned-whole")
+    ]
+)
+def test_a_malformed_multipart_answer_is_refused(
+    end         : bytes,
+    monkeypatch : MonkeyPatch,
+    span        : str | None
+):
+    """
+    Asserts that a multipart answer cut off before its closing boundary, or
+    stating one `Content-Range` for the whole body, is refused though its
+    part holds every byte requested.
+    """
+    headers                 = Message()
+    headers["Content-Type"] = "multipart/byteranges; boundary=parts"
+    if span is not None:
+        headers["Content-Range"] = span
+    body = b"--parts\r\nContent-Range: bytes 0-3/8\r\n\r\nABCD" + end
+    monkeypatch.setattr(Remote, "request", lambda self, ranges: (206, headers, body))
+
+    with raises(ValueError, match="Invalid multipart"):
+        Remote(size=8, url="https://example.org").fetch([(0, 4)])
+
+
 @mark.parametrize("shared", [b"DE", b"xy", b"xE"])
 def test_overlapping_parts_must_agree_even_across_a_nested_part(
     monkeypatch : MonkeyPatch,
     shared      : bytes
 ):
     """
-    Checks every shared byte even where a smaller part ends before the
-    overlap and the two requested pieces themselves are disjoint.
+    Asserts that overlapping parts must agree on every shared byte, even
+    across a smaller part nested before the overlap and where the requested
+    pieces themselves are disjoint.
     """
     remote          = Remote(etag='"one"', size=8, url="https://example.org")
     headers         = Message()
@@ -446,9 +475,9 @@ def test_a_part_holding_several_ranges_is_read_for_each(
 @either
 def test_a_range_cannot_change_the_pinned_revision(remote: Remote, served: Served):
     """
-    Checks that every GET conditions its range on the strong tag, where
-    the file has one, and rejects a server answering with a tag it was not
-    pinned under.
+    Asserts that every GET conditions its range on the strong tag, where
+    the file has one, and that an answer under a tag the file was not pinned
+    under is refused.
     """
     remote.fetch([(0, 4)])
     served.etag = '"changed"'
@@ -501,7 +530,7 @@ def test_a_stalled_read_is_requested_again_over_a_new_connection(threat: Path):
 
 def test_a_truncated_array_is_refused_before_decoding(threat: Path):
     """
-    Checks a short read even where it ends at a whole value.
+    Asserts that a short read is refused, even one ending on a whole value.
     """
     with threat.open("rb") as file:
         layout = Header.from_file(file).variables["T"]
@@ -517,8 +546,8 @@ def test_incomplete_or_misplaced_ranges_are_refused(
     fault  : str
 ):
     """
-    Checks a valid HTTP transfer whose body, endpoints or total cannot
-    describe the requested bytes.
+    Asserts that a complete HTTP transfer is refused where its body,
+    endpoints, or total cannot describe the requested bytes.
     """
     served.faults[:] = [fault]
     with raises(ValueError, match="Content-Range|no part"):
@@ -539,8 +568,8 @@ def test_incomplete_or_misplaced_ranges_are_refused(
 )
 def test_each_part_must_describe_its_payload(etag: str, span: str | None):
     """
-    Rejects a missing, malformed or inconsistent span even on an unused
-    part, and one giving no total for a single range of a tagged file.
+    Asserts that a part with a missing, malformed, or inconsistent span is
+    refused, as is a single range of a tagged file giving no total.
     """
     headers = Message()
     if span is not None:
@@ -596,7 +625,8 @@ def test_an_address_is_read_where_its_redirect_leads(threat: Path):
 @mark.parametrize("tag", ['W/"weak"', "", "unquoted"])
 def test_only_a_strong_tag_can_pin_ranges(served: Served, tag: str):
     """
-    Stops before reading any bytes on a weak or invalid validator.
+    Asserts that a weak or invalid validator is refused before any byte of
+    the file is read.
     """
     served.etag = tag
     with served.serving() as address, raises(ValueError, match="strong ETag"):
@@ -606,7 +636,8 @@ def test_only_a_strong_tag_can_pin_ranges(served: Served, tag: str):
 
 def test_closing_twice_never_starts_a_pool(monkeypatch: MonkeyPatch):
     """
-    Checks the early cleanup path before a variable has started any workers.
+    Asserts that closing a file twice before any read starts no pool of
+    workers.
     """
     monkeypatch.setattr(ranged, "ThreadPoolExecutor", None)
     remote = Remote(url="https://example.org")
@@ -616,7 +647,8 @@ def test_closing_twice_never_starts_a_pool(monkeypatch: MonkeyPatch):
 
 def test_failed_decoding_closes_the_remote(monkeypatch: MonkeyPatch, remote: Remote):
     """
-    Checks a failure after the header has already been read.
+    Asserts that a decode failing after the header is read closes the remote
+    file, leaving no idle connection and refusing further reads.
     """
     def failed(*args: object, **kwargs: object):
         """
@@ -640,8 +672,8 @@ def test_only_transient_responses_retry_with_backoff(
     served      : Served
 ):
     """
-    Checks increasing waits for two retryable failures and no wait or repeat
-    for a missing object.
+    Asserts that retryable statuses are sent again after increasing waits,
+    whereas a missing object is raised at once, with no wait or repeat.
     """
     waits = []
     monkeypatch.setattr(ranged, "sleep", waits.append)
@@ -659,7 +691,8 @@ def test_only_transient_responses_retry_with_backoff(
 
 def test_redirects_stop_at_the_limit(served: Served):
     """
-    Checks the initial HEAD and five redirects on a loop.
+    Pins the redirect limit, so a loop is refused after the first HEAD and
+    five redirects.
     """
     served.loop = True
     with served.serving() as address, raises(HTTPException, match="redirects"):

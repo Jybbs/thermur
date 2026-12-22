@@ -1244,7 +1244,8 @@ def test_a_uniform_draw_leaves_the_gap_between_two_groups_empty():
 
 def test_an_all_neighbor_flock_has_no_rearrangement_time():
     """
-    Checks that retaining every other drone leaves no excess over chance.
+    Asserts that a flock whose drones each retain every other one reads no
+    rearrangement time, there being no excess over chance to decay.
     """
     flight = laid(zeros((8, 3)), [1., 0., 0.], drones=8)
     assert flight.plan.neighbors == 7
@@ -1278,9 +1279,9 @@ def test_an_off_frame_turn_keeps_the_ranked_flank_across_chunks(
     monkeypatch : MonkeyPatch
 ):
     """
-    Checks the simulated mask against the commands changed in each seed,
-    then checks both measurements use that mask and the last pre-turn frame.
-    A second seed batch must reuse the compiled scan.
+    Asserts that an off-frame turn commands the initiators each seed
+    records, that both measurements read that mask and the last frame before
+    onset, and that a second batch of seeds reuses the compiled scan.
     """
     plan = short(
         drones      = 13,
@@ -1395,8 +1396,9 @@ def test_each_frame_counts_unordered_pairs_on_both_edges(
     monkeypatch : MonkeyPatch
 ):
     """
-    Checks the shells against all pairs, including coincident drones,
-    fractional distances, bin edges, and a drone beyond the last edge.
+    Asserts that the shells count each unordered pair once, including
+    coincident drones, fractional distances, bin edges, and a drone beyond
+    the last edge.
     """
     monkeypatch.setattr(flights, "CLOUD_BLOCK", 7)
     cloud = gridded(concat([bins, [0.0, 0.75, 61.0]]), [0.0], [0.0])
@@ -1405,7 +1407,8 @@ def test_each_frame_counts_unordered_pairs_on_both_edges(
 
 def test_each_frame_without_bin_ties_needs_only_the_tree(monkeypatch: MonkeyPatch):
     """
-    Checks that a frame without boundary ties needs no distance matrices.
+    Asserts that a frame without boundary ties is counted from the tree
+    alone, building no distance matrices.
     """
     cloud = default_rng(4).normal(size=(300, 3))
     bins  = linspace(0.0, 5.0, 33)
@@ -1428,8 +1431,9 @@ def test_pairs_follow_the_rounded_distance_at_a_bin_edge(
     point  : tuple[float, float, float]
 ):
     """
-    Checks a distance rounding onto the last edge and one rounding just
-    below an interior edge, where comparing squares gives another bin.
+    Asserts that a pair lands in the shell its rounded distance falls in,
+    on the last edge and just below an interior one, where comparing squares
+    gives another bin.
     """
     bins  = linspace(0.0, extent, 33)
     cloud = asarray([(0.0, 0.0, 0.0), point], dtype=dtype)
@@ -1617,8 +1621,8 @@ def test_equal_radius_turns_read_low_cv_while_parallel_path_turns_read_high_cv()
 
 def test_flat_and_collapsed_flocks_keep_their_extent():
     """
-    Checks speed correlations on a rod and a point where no hull encloses
-    any volume and no speed varies.
+    Asserts that a rod and a point, where no hull encloses any volume and no
+    speed varies, keep their extents and read no speed correlation.
     """
     for length in (0.0, 1.0):
         cloud               = gridded(arange(8) * length, [0.0], [0.0])
@@ -1871,8 +1875,9 @@ def test_rearrangement_uses_each_seed_s_first_frame_across_batches(
 
 def test_response_uses_the_last_populated_shell():
     """
-    Checks a turn with only two followers. Its farthest follower turns
-    through the whole angle but two shells cannot fit a speed.
+    Asserts that a turn with two followers reads the farthest one's peak
+    rotation from the last populated shell, and no speed, which two shells
+    cannot fit.
     """
     assert_allclose(response(arange(3), short(turn_deg=90), full((6, 3), 1j)), (0, 1))
 
@@ -2353,8 +2358,9 @@ def test_visibility_sums_each_silhouette_across_partial_blocks(
     monkeypatch: MonkeyPatch
 ):
     """
-    Checks a partial final block of both observers and silhouettes against
-    the full cloud, including a coincident pair.
+    Asserts that visibility summed in blocks matches the whole cloud's
+    where the last block of observers and silhouettes is partial, with a
+    coincident pair included.
     """
     cloud    = default_rng(2).normal(size=(13, 3))
     cloud[0] = cloud[-1]

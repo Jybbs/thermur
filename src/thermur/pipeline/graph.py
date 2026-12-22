@@ -57,6 +57,10 @@ class Cache(HamiltonCacheAdapter):
     """
 
     def __init__(self, path: Path):
+        """
+        Keeps metadata and results under `path`, caching nothing of a data
+        saver, with no metadata pending.
+        """
         super().__init__(
             default_saver_behavior = "disable",
             metadata_store         = SQLiteMetadataStore(

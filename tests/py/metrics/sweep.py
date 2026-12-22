@@ -183,8 +183,8 @@ def test_a_tree_reads_its_sizes_in_ascending_order_by_flight():
 
 def test_undefined_pilot_times_do_not_set_the_run_length(monkeypatch: MonkeyPatch):
     """
-    Checks a pilot whose only measured relaxation time is one seed's heading
-    autocorrelation, with all neighbors retained.
+    Asserts that a relaxation time no seed of the pilot measures stays
+    undefined and leaves the run length to the one time measured.
     """
     plan = short()
     monkeypatch.setattr(

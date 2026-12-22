@@ -479,8 +479,8 @@ def test_drift_moves_each_position_by_its_velocity_and_the_wind():
 
 def test_empty_ranks_gather_inside_short_radio_tables():
     """
-    Checks every gather where a receiver's row number exceeds its table's
-    width, including gathers whose results the empty rank masks away.
+    Asserts that every gather stays in bounds where a receiver's row number
+    exceeds its table's width, including gathers an empty rank masks away.
     """
     positions = arange(24.0).reshape(8, 3)
     flock     = flock_of(positions, positions + 1, positions + 2)

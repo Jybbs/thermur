@@ -23,6 +23,7 @@ from equinox             import Module
 from functools           import partial
 from gc import collect
 from hamilton.caching.fingerprinting import UNHASHABLE, hash_value
+from hamilton.caching.stores.base    import ResultRetrievalError
 from hamilton.function_modifiers     import cache
 from importlib      import import_module
 from jax            import Array, numpy
@@ -385,7 +386,7 @@ def test_a_failed_result_write_publishes_no_metadata(
     monkeypatch : MonkeyPatch
 ):
     """
-    Checks that even a failure after writing the pickled bytes leaves
+    Asserts that a failure after the pickled bytes are written leaves
     neither a visible result nor a metadata row.
     """
     graph = graphed(modules=("common.cached",))
@@ -464,6 +465,36 @@ def test_a_misnamed_step_fails_before_any_run_starts(graphed: Callable[..., Grap
     )
 
 
+def test_a_netcdf_result_holding_other_values_is_closed_as_it_is_refused(
+    graphed     : Callable[..., Graph],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a cached NetCDF file opening on values other than the ones
+    its fingerprint names is closed as the store refuses it.
+    """
+    graph    = graphed(modules=("common.cached",))
+    original = graph.compute("netcdf_table")["netcdf_table"]
+    store    = graph.driver.cache.result_store
+    path     = store.path / f"{hash_value(original)}.netcdf"
+    (original + 1).to_netcdf(path, engine="netcdf4")
+    closed = []
+    close  = Dataset.close
+
+    def tracked(self: Dataset):
+        """
+        Records the file behind each dataset closed.
+        """
+        closed.append(Path(self.encoding["source"]))
+        close(self)
+
+    monkeypatch.setattr(Dataset, "close", tracked)
+    with raises(ResultRetrievalError):
+        store.get(hash_value(original))
+
+    assert closed == [path]
+
+
 def test_a_new_path_setting_computes_its_reader_again(graphed: Callable[..., Graph]):
     """
     Asserts that a node reading settings differing only in the path a field
@@ -524,7 +555,8 @@ def test_a_recorded_save_never_changes_the_process_directory(
     monkeypatch : MonkeyPatch
 ):
     """
-    Makes any change to the process working directory fail during a run.
+    Asserts that a recorded save writes into its run's folder without
+    changing the process working directory.
     """
     graph = graphed(recorded=True)
     with monkeypatch.context() as patch:
@@ -642,8 +674,9 @@ def test_an_unrecorded_run_saves_nothing(
 
 def test_cache_connections_require_wal_and_wait_for_writers(tmp_path: Path):
     """
-    Checks the actual journal on disk and the timeout on each connection,
-    including a connection opened with a different SQLite default.
+    Asserts that each cache connection holds its database in WAL and waits
+    30 s on a writer, whatever timeout it opened with, and that a database
+    refusing WAL raises.
     """
     for _ in range(2):
         with closing(
@@ -828,8 +861,9 @@ def test_a_corrupt_result_is_recomputed_and_repaired(
     graphed : Callable[..., Graph]
 ):
     """
-    Checks truncated pickles, a readable pickle of another value, and a
-    broken file behind a valid NetCDF loader.
+    Asserts that a truncated pickle, a readable pickle of another value,
+    and a broken file behind a valid NetCDF loader are each computed again
+    and repaired.
     """
     step     = "netcdf_table" if damage == "netcdf" else "pair_list"
     graph    = graphed(modules=("common.cached",))

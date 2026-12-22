@@ -83,6 +83,30 @@ def served(handler: type, request: bytes, **keywords: object) -> bytes:
         return b"".join(iter(lambda: asking.recv(65536), b""))
 
 
+def test_a_browser_leaving_before_its_flight_raises_nothing(
+    graph    : list[Graph],
+    tmp_path : Path
+):
+    """
+    Asserts that a flight whose browser has closed the connection is still
+    flown, and that the answer failing to send raises nothing in the server.
+    """
+    asking, answering = socketpair()
+    with answering:
+        with asking:
+            asking.sendall(b"GET /flight?drones=20 HTTP/1.0\r\n\r\n")
+        watch.Watching(
+            answering,
+            ("watch", 0),
+            None,
+            directory = str(tmp_path),
+            flights   = watch.Flights(),
+            graph     = Graph(settings=Settings())
+        )
+
+    assert len(graph) == 1
+
+
 def test_a_flight_is_flown_from_one_seed_and_laid_out_flat(graph: list[Graph]):
     """
     Asserts that the flight flies the size it is given from one seed under
@@ -102,46 +126,6 @@ def test_a_flight_is_flown_from_one_seed_and_laid_out_flat(graph: list[Graph]):
     assert [done.settings.plan for done in graph] == [
         start.settings.plan.changed(drones=8, seeds=1)
     ]
-
-
-def test_only_the_latest_waiting_flight_runs(monkeypatch: MonkeyPatch):
-    """
-    Holds the running flight while two sizes arrive, checking that only the
-    last can start and an obsolete size never runs the graph.
-    """
-    flights = watch.Flights()
-    graph   = Graph()
-    started = Event()
-    release = Event()
-    calls   = []
-
-    def held(drones: int, graph: Graph) -> bytes:
-        """
-        Keeps the first flight running until a later request supersedes
-        its successor.
-        """
-        calls.append(drones)
-        started.set()
-        assert release.wait(10)
-        return b"done"
-
-    monkeypatch.setattr(watch, "flown", held)
-    with ThreadPoolExecutor(3) as pool:
-        first = pool.submit(flights.run, 20, graph)
-        try:
-            assert started.wait(5)
-            second = pool.submit(flights.run, 30, graph)
-            with flights.changed:
-                assert flights.changed.wait_for(lambda: flights.latest == 2, timeout=5)
-            last = pool.submit(flights.run, 3000, graph)
-            with raises(CancelledError):
-                second.result(timeout=5)
-            assert not first.done()
-            assert calls == [20]
-        finally:
-            release.set()
-        assert first.result() == last.result() == b"done"
-    assert calls == [20, 3000]
 
 
 @mark.parametrize(
@@ -187,6 +171,46 @@ def test_the_server_answers_a_flight_it_cannot_fly_with_its_status(
         graph     = Graph(settings=settings)
     ).startswith(b"HTTP/1.0 " + status)
     assert not graph
+
+
+def test_only_the_latest_waiting_flight_runs(monkeypatch: MonkeyPatch):
+    """
+    Asserts that of two sizes arriving while a flight runs, only the last
+    starts once it ends, and the obsolete size never runs the graph.
+    """
+    flights = watch.Flights()
+    graph   = Graph()
+    started = Event()
+    release = Event()
+    calls   = []
+
+    def held(drones: int, graph: Graph) -> bytes:
+        """
+        Keeps the first flight running until a later request supersedes
+        its successor.
+        """
+        calls.append(drones)
+        started.set()
+        assert release.wait(10)
+        return b"done"
+
+    monkeypatch.setattr(watch, "flown", held)
+    with ThreadPoolExecutor(3) as pool:
+        first = pool.submit(flights.run, 20, graph)
+        try:
+            assert started.wait(5)
+            second = pool.submit(flights.run, 30, graph)
+            with flights.changed:
+                assert flights.changed.wait_for(lambda: flights.latest == 2, timeout=5)
+            last = pool.submit(flights.run, 3000, graph)
+            with raises(CancelledError):
+                second.result(timeout=5)
+            assert not first.done()
+            assert calls == [20]
+        finally:
+            release.set()
+        assert first.result() == last.result() == b"done"
+    assert calls == [20, 3000]
 
 
 def test_the_server_answers_the_flight_a_file_and_a_clean_address(

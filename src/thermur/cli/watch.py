@@ -29,6 +29,9 @@ class Flights:
     """
 
     def __init__(self):
+        """
+        Starts with no flight active and no request numbered.
+        """
         self.changed = Condition()
         self.active  = False
         self.latest  = 0
@@ -66,6 +69,10 @@ class Watching(SimpleHTTPRequestHandler):
         graph      : Graph,
         **keywords : object
     ):
+        """
+        Binds `flights` and `graph` before the base handler's constructor,
+        which answers the request before it returns.
+        """
         self.graph   = graph
         self.flights = flights
         super().__init__(*arguments, **keywords)

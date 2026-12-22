@@ -73,7 +73,7 @@ const readout = (boxes: Boxes): Readout => ({
  * track, and beside the flight the drone count, the time flown, the
  * polarization, and the number of groups, read as the flight plays. A size let
  * go flies the flight again from the same seed, in the page, or through the
- * package's graph where `thermur watch` opened the page, cancelling the request
+ * package's graph where `thermur watch` opened the page, canceling the request
  * for an earlier size. A size the package refuses leaves the flight playing, the
  * slider back at its size.
  */
