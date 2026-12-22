@@ -1,7 +1,18 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "vet"
-#MISE description = "Audit the workflows and the composite action through zizmor, online under GitHub Actions and offline elsewhere"
-#MISE sources     = [".github/**", ".mise/config.toml", ".mise/mise.lock"]
+#MISE description = "Validate TOML and workflows through hk, then audit the workflows and the composite action through zizmor, online under GitHub Actions and offline elsewhere"
+#MISE sources     = [
+#MISE   ".github/**",
+#MISE   ".mise/mise.lock",
+#MISE   "**/*.toml",
+#MISE   "hk.pkl",
+#MISE   "!**/node_modules/**",
+#MISE   "!.cache/**",
+#MISE   "!.claude/**",
+#MISE   "!.venv/**"
+#MISE ]
+
+hk check --all --step taplo --step actionlint
 
 format=plain
 offline=true

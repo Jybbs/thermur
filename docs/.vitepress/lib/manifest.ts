@@ -1,4 +1,4 @@
-import fs   from 'node:fs'
+import fs from 'node:fs'
 import path from 'node:path'
 
 import { parse } from 'smol-toml'
@@ -11,12 +11,12 @@ import { repoRoot } from './paths.ts'
  * host it is served from is the homepage's own host.
  */
 export interface ProjectFacts {
-  base        : string
-  description : string
-  homepage    : string
-  host        : string
-  repository  : string
-  version     : string
+  base: string
+  description: string
+  homepage: string
+  host: string
+  repository: string
+  version: string
 }
 
 /**
@@ -24,12 +24,13 @@ export interface ProjectFacts {
  * the file where the manifest holds none.
  */
 function required(manifest: Record<string, unknown>, key: string, file: string): string {
-  const value = key.split('.').reduce<unknown>(
-    (table, part) => typeof table === 'object' && table !== null
-      ? (table as Record<string, unknown>)[part]
-      : undefined,
-    manifest
-  )
+  const value = key
+    .split('.')
+    .reduce<unknown>(
+      (table, part) =>
+        typeof table === 'object' && table !== null ? (table as Record<string, unknown>)[part] : undefined,
+      manifest
+    )
   if (typeof value !== 'string') throw new TypeError(`no ${key} in ${file}`)
   return value
 }
@@ -44,18 +45,18 @@ function required(manifest: Record<string, unknown>, key: string, file: string):
  *     every address joined onto the homepage depend on.
  */
 export function projectFacts(metaUrl: string): ProjectFacts {
-  const file     = path.join(repoRoot(metaUrl), 'pyproject.toml')
+  const file = path.join(repoRoot(metaUrl), 'pyproject.toml')
   const manifest = parse(fs.readFileSync(file, 'utf8'))
   const homepage = required(manifest, 'project.urls.Homepage', file)
   if (!homepage.endsWith('/')) throw new Error(`project.urls.Homepage in ${file} must end in a slash`)
   const { host, pathname } = new URL(homepage)
 
   return {
-    base        : pathname,
-    description : required(manifest, 'project.description', file),
-    homepage    : homepage,
-    host        : host,
-    repository  : required(manifest, 'project.urls.Repository', file),
-    version     : required(manifest, 'project.version', file)
+    base: pathname,
+    description: required(manifest, 'project.description', file),
+    homepage: homepage,
+    host: host,
+    repository: required(manifest, 'project.urls.Repository', file),
+    version: required(manifest, 'project.version', file)
   }
 }

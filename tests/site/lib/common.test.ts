@@ -23,7 +23,7 @@ const grid = (seed: number, step: number): number[] =>
 describe('gaussian', () => {
   it('draws one fixed sequence from each seed, near a mean of 0 and a deviation of 1', () => {
     const drawn = Array.from({ length: 4000 }, common.gaussian(common.mulberry(41)))
-    const mean  = drawn.reduce((sum, value) => sum + value, 0) / drawn.length
+    const mean = drawn.reduce((sum, value) => sum + value, 0) / drawn.length
     const share = drawn.reduce((sum, value) => sum + (value - mean) ** 2, 0) / drawn.length
     expect(drawn.slice(0, 9)).toEqual(Array.from({ length: 9 }, common.gaussian(common.mulberry(41))))
     expect(Math.abs(mean)).toBeLessThan(0.05)
@@ -53,18 +53,26 @@ describe('hashed', () => {
 })
 
 describe('lerp', () => {
-  it.each([[0, 2], [0.25, 3], [1, 6], [1.5, 8]])('reads the value %d of the way from 2 to 6 as %d', (share, value) => {
+  it.each([
+    [0, 2],
+    [0.25, 3],
+    [1, 6],
+    [1.5, 8]
+  ])('reads the value %d of the way from 2 to 6 as %d', (share, value) => {
     expect(common.lerp(2, 6, share)).toBe(value)
   })
 })
 
 describe('mix', () => {
-  it.for([[0, '#000000'], [0.5, '#808080'], [1, '#ffffff'], [-1, '#000000'], [2, '#ffffff']] as const)(
-    'lays a share of %d of white over black as %s',
-    ([share, hex]) => {
-      expect(common.mix('#000000', '#ffffff', share)).toBe(hex)
-    }
-  )
+  it.for([
+    [0, '#000000'],
+    [0.5, '#808080'],
+    [1, '#ffffff'],
+    [-1, '#000000'],
+    [2, '#ffffff']
+  ] as const)('lays a share of %d of white over black as %s', ([share, hex]) => {
+    expect(common.mix('#000000', '#ffffff', share)).toBe(hex)
+  })
 })
 
 describe('mulberry', () => {
@@ -94,7 +102,11 @@ describe('ridgeline', () => {
 })
 
 describe('smoothstep', () => {
-  it.for([[-1, 0], [0.5, 0.5], [2, 1]] as const)('eases %d to %d between 0 and 1', ([x, eased]) => {
+  it.for([
+    [-1, 0],
+    [0.5, 0.5],
+    [2, 1]
+  ] as const)('eases %d to %d between 0 and 1', ([x, eased]) => {
     expect(common.smoothstep(0, 1, x)).toBe(eased)
   })
 })

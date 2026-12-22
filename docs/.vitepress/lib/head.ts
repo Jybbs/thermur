@@ -1,10 +1,10 @@
 import type { DefaultTheme, HeadConfig, TransformContext } from 'vitepress'
 
-import type { Card, Cards }  from './cards.ts'
+import type { Card, Cards } from './cards.ts'
 import { type Identity, type Scheme, fontsHref, shadeOf } from './identity.ts'
-import { CANVAS }            from './layout.ts'
+import { CANVAS } from './layout.ts'
 import type { ProjectFacts } from './manifest.ts'
-import source                from './rendered/identity.json' with { type: 'json' }
+import source from './rendered/identity.json' with { type: 'json' }
 import { type Placed, SECTIONS, type Section, sectionOf } from './sections.ts'
 
 /**
@@ -12,19 +12,19 @@ import { type Placed, SECTIONS, type Section, sectionOf } from './sections.ts'
  * its description, its card, and its address, as a part of the site.
  */
 interface Article {
-  '@type'     : 'Article'
-  description : string
-  headline    : string
-  image       : string
-  isPartOf    : WebSite
-  url         : string
+  '@type': 'Article'
+  description: string
+  headline: string
+  image: string
+  isPartOf: WebSite
+  url: string
 }
 
 /**
  * The structured data a page served at its own address carries, the site itself
  * on the front page and an article of the site on every other page.
  */
-type Linked = { '@context': typeof SCHEMA } & (Article | WebSite & { description: string })
+type Linked = { '@context': typeof SCHEMA } & (Article | (WebSite & { description: string }))
 
 /**
  * What the head's transform reads of the page VitePress is rendering, where the
@@ -38,9 +38,9 @@ type Rendered = Pick<TransformContext, 'description' | 'pageData' | 'siteData'>
  * page is served at.
  */
 interface WebSite {
-  '@type' : 'WebSite'
-  name    : string
-  url     : string
+  '@type': 'WebSite'
+  name: string
+  url: string
 }
 
 /**
@@ -60,9 +60,10 @@ export const TITLE = 'Thermur'
  * section shares, and what its image shows a reader who cannot see it.
  */
 const MAIN_CARD = {
-  alt  : `The ${TITLE} wordmark and tagline beside a fire seen from above, with a flock flying out of `
-       + 'the wordmark to circle it',
-  path : 'cards/index.png'
+  alt:
+    `The ${TITLE} wordmark and tagline beside a fire seen from above, with a flock flying out of ` +
+    'the wordmark to circle it',
+  path: 'cards/index.png'
 } as const
 
 /**
@@ -76,20 +77,20 @@ const MAIN_CARD = {
  *     the site's name.
  */
 function linked(
-  article  : boolean,
-  homepage : string,
-  page     : { description: string, image: string, site: string, title: string, url: string }
+  article: boolean,
+  homepage: string,
+  page: { description: string; image: string; site: string; title: string; url: string }
 ): Linked {
   const site = { '@type': 'WebSite', name: page.site } as const
   return article
     ? {
-        '@context'  : SCHEMA,
-        '@type'     : 'Article',
-        description : page.description,
-        headline    : page.title,
-        image       : page.image,
-        isPartOf    : { ...site, url: homepage },
-        url         : page.url
+        '@context': SCHEMA,
+        '@type': 'Article',
+        description: page.description,
+        headline: page.title,
+        image: page.image,
+        isPartOf: { ...site, url: homepage },
+        url: page.url
       }
     : { '@context': SCHEMA, ...site, description: page.description, url: page.url }
 }
@@ -107,8 +108,7 @@ function metaTags(attribute: 'name' | 'property', contents: Readonly<Record<stri
  * `.html`, since the site serves clean addresses, and with a folder's overview
  * served at the folder itself.
  */
-export const addressOf = (relativePath: string): string =>
-  relativePath.replace(/(?:^|(?<=\/))index\.md$|\.md$/u, '')
+export const addressOf = (relativePath: string): string => relativePath.replace(/(?:^|(?<=\/))index\.md$|\.md$/u, '')
 
 /**
  * Names the card a page takes, as its path under the built site: the section
@@ -126,14 +126,14 @@ export const cardOf = (relativePath: string, section: Placed | undefined): strin
  * pages named into the built site once they are all rendered.
  */
 export class Previews {
-  readonly #cards    : Cards
-  readonly #facts    : ProjectFacts
-  readonly #named    = new Map<string, Card>()
-  readonly #sections : readonly Section[]
+  readonly #cards: Cards
+  readonly #facts: ProjectFacts
+  readonly #named = new Map<string, Card>()
+  readonly #sections: readonly Section[]
 
   constructor(cards: Cards, facts: ProjectFacts, sections: readonly Section[] = SECTIONS) {
-    this.#cards    = cards
-    this.#facts    = facts
+    this.#cards = cards
+    this.#facts = facts
     this.#sections = sections
   }
 
@@ -147,50 +147,45 @@ export class Previews {
    * a missing address carries neither.
    */
   head({ description, pageData, siteData }: Rendered): HeadConfig[] {
-    const { homepage }            = this.#facts
+    const { homepage } = this.#facts
     const { relativePath, title } = pageData
-    const section                 = sectionOf(relativePath, this.#sections)
-    const card                    = cardOf(relativePath, section)
-    const image                   = new URL(card, homepage).href
-    const address                 = new URL(addressOf(relativePath), homepage).href
-    const url                     = pageData.isNotFound === true ? undefined : address
-    const article                 = url !== undefined && relativePath !== FRONT_PAGE
-    const alt                     = section === undefined
-                                  ? MAIN_CARD.alt
-                                  : `${title}, in the ${section.label} section, `
-                                  + 'over a flock crossing a sky banded above a fire on a ridge'
+    const section = sectionOf(relativePath, this.#sections)
+    const card = cardOf(relativePath, section)
+    const image = new URL(card, homepage).href
+    const address = new URL(addressOf(relativePath), homepage).href
+    const url = pageData.isNotFound === true ? undefined : address
+    const article = url !== undefined && relativePath !== FRONT_PAGE
+    const alt =
+      section === undefined
+        ? MAIN_CARD.alt
+        : `${title}, in the ${section.label} section, over a flock crossing a sky banded above a fire on a ridge`
     if (section !== undefined) this.#named.set(card, { section, title })
 
     const properties = {
-      'og:description'  : description,
-      'og:image'        : image,
-      'og:image:alt'    : alt,
-      'og:image:height' : String(CANVAS.height),
-      'og:image:type'   : 'image/png',
-      'og:image:width'  : String(CANVAS.width),
-      'og:locale'       : siteData.lang.replace('-', '_'),
-      'og:title'        : title,
-      'og:type'         : article ? 'article' : 'website',
-      ...url === undefined ? {} : { 'og:url': url }
+      'og:description': description,
+      'og:image': image,
+      'og:image:alt': alt,
+      'og:image:height': String(CANVAS.height),
+      'og:image:type': 'image/png',
+      'og:image:width': String(CANVAS.width),
+      'og:locale': siteData.lang.replace('-', '_'),
+      'og:title': title,
+      'og:type': article ? 'article' : 'website',
+      ...(url === undefined ? {} : { 'og:url': url })
     }
     const names = {
-      'twitter:card'      : 'summary_large_image',
-      'twitter:image'     : image,
-      'twitter:image:alt' : alt
+      'twitter:card': 'summary_large_image',
+      'twitter:image': image,
+      'twitter:image:alt': alt
     }
     const tags = [...metaTags('property', properties), ...metaTags('name', names)]
     if (url === undefined) return tags
 
+    const data = linked(article, homepage, { description, image, site: siteData.title, title, url })
     return [
       ...tags,
       ['link', { href: url, rel: 'canonical' }],
-      ['script', { type: 'application/ld+json' }, JSON.stringify(linked(article, homepage, {
-        description,
-        image,
-        site  : siteData.title,
-        title : title,
-        url
-      }))]
+      ['script', { type: 'application/ld+json' }, JSON.stringify(data)]
     ]
   }
 
@@ -214,24 +209,30 @@ export class Previews {
  */
 export function siteHead(base: string, identity: Identity = source): HeadConfig[] {
   const { marks } = identity
-  const schemes   = Object.keys(identity.palette.ground) as Scheme[]
+  const schemes = Object.keys(identity.palette.ground) as Scheme[]
 
   return [
-    ...schemes.map((scheme): HeadConfig => ['link', {
-      href  : `${base}${marks.small[scheme]}`,
-      media : `(prefers-color-scheme: ${scheme})`,
-      rel   : 'icon',
-      type  : 'image/svg+xml'
-    }]),
+    ...schemes.map((scheme): HeadConfig => [
+      'link',
+      {
+        href: `${base}${marks.small[scheme]}`,
+        media: `(prefers-color-scheme: ${scheme})`,
+        rel: 'icon',
+        type: 'image/svg+xml'
+      }
+    ]),
     ['link', { href: 'https://fonts.googleapis.com', rel: 'preconnect' }],
     ['link', { crossorigin: '', href: 'https://fonts.gstatic.com', rel: 'preconnect' }],
     ['link', { href: fontsHref(identity), rel: 'stylesheet' }],
     ['meta', { content: TITLE, property: 'og:site_name' }],
-    ...schemes.map((scheme): HeadConfig => ['meta', {
-      content : shadeOf('ground', scheme, identity),
-      media   : `(prefers-color-scheme: ${scheme})`,
-      name    : 'theme-color'
-    }])
+    ...schemes.map((scheme): HeadConfig => [
+      'meta',
+      {
+        content: shadeOf('ground', scheme, identity),
+        media: `(prefers-color-scheme: ${scheme})`,
+        name: 'theme-color'
+      }
+    ])
   ]
 }
 

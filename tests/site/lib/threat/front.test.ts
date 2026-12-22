@@ -6,8 +6,9 @@ const front = new Front()
 
 describe('the model of the threat', () => {
   it('reads the record’s two minutes of snapshots, the lowest level’s center, and the far column', () => {
-    expect([front.interval, front.lowest, front.snapshots, front.spacing, front.span, front.far])
-      .toEqual([15, 10, 9, 40, 120, 3980])
+    expect([front.interval, front.lowest, front.snapshots, front.spacing, front.span, front.far]).toEqual([
+      15, 10, 9, 40, 120, 3980
+    ])
   })
 
   it('advances the front one meter each second from the western edge', () => {

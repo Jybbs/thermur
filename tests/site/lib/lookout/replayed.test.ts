@@ -7,11 +7,11 @@ import { Replayed } from '../../../../docs/.vitepress/lib/lookout/replayed.ts'
  * its velocity's east rising by one a frame.
  */
 const WATCHED = {
-  drones     : 1,
-  frame_s    : 0.5,
-  positions  : [0, 0, 100, 10, 0, 100, 20, 0, 100],
-  spacing_m  : 15,
-  velocities : [1, 0, 0, 2, 0, 0, 3, 0, 0]
+  drones: 1,
+  frame_s: 0.5,
+  positions: [0, 0, 100, 10, 0, 100, 20, 0, 100],
+  spacing_m: 15,
+  velocities: [1, 0, 0, 2, 0, 0, 3, 0, 0]
 }
 
 describe('Replayed', () => {

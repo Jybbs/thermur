@@ -1836,7 +1836,8 @@ def stepped(
     - The turn of each command at the change in spin the step reaches
     - The speed, the cruise speed where the speed slot holds it and
       otherwise the stepped command's part along the drone's last command
-    - The plant's bounds on each command
+    - The plant's bounds on each command and a lower bound of zero on
+      height above the ground
     - The step of the noise slot's state
 
     Args:
@@ -1873,9 +1874,9 @@ def stepped(
         else (moved.commands * unit(flock.commands)).sum(-1, keepdims=True)
     )
     held = tree_at(
-        lambda kept_flock: kept_flock.commands,
+        lambda kept_flock: (kept_flock.commands, kept_flock.positions),
         turned,
-        composite.plant.held(turned.commands)
+        (composite.plant.held(turned.commands), turned.positions.at[:, 2].max(0.0))
     )
     return composite.excited(held, key, sensed, plan.step_s)
 

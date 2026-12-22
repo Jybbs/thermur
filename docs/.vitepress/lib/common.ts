@@ -5,10 +5,10 @@ import source from './rendered/composite.json' with { type: 'json' }
  * `x1` across and from `y0` to `y1` down.
  */
 export interface Box {
-  x0 : number
-  x1 : number
-  y0 : number
-  y1 : number
+  x0: number
+  x1: number
+  y0: number
+  y1: number
 }
 
 /**
@@ -23,10 +23,10 @@ export type Pair = readonly [number, number]
  * of `periods` pixels and starting at one of `phases`.
  */
 interface Ridge {
-  amplitude : number
-  base      : number
-  periods   : readonly [number, number, number]
-  phases    : readonly [number, number, number]
+  amplitude: number
+  base: number
+  periods: readonly [number, number, number]
+  phases: readonly [number, number, number]
 }
 
 /**
@@ -40,7 +40,9 @@ export const NEIGHBORS = source.plan.neighbors
  * `to` of `into`, each three numbers long.
  */
 export function apart(at: number, from: ArrayLike<number>, into: ArrayLike<number>, to: number): number {
-  const dx = from[at]! - into[to]!, dy = from[at + 1]! - into[to + 1]!, dz = from[at + 2]! - into[to + 2]!
+  const dx = from[at]! - into[to]!,
+    dy = from[at + 1]! - into[to + 1]!,
+    dz = from[at + 2]! - into[to + 2]!
   return Math.sqrt(dx * dx + dy * dy + dz * dz)
 }
 
@@ -78,12 +80,12 @@ export function gaussian(random: () => number): () => number {
   return () => {
     if (!Number.isNaN(spare)) {
       const drawn = spare
-      spare       = Number.NaN
+      spare = Number.NaN
       return drawn
     }
     const radius = Math.sqrt(-2 * Math.log(1 - random()))
-    const angle  = 2 * Math.PI * random()
-    spare        = radius * Math.sin(angle)
+    const angle = 2 * Math.PI * random()
+    spare = radius * Math.sin(angle)
     return radius * Math.cos(angle)
   }
 }
@@ -94,8 +96,8 @@ export function gaussian(random: () => number): () => number {
  */
 function folded(state: number, word: number): number {
   let mixed = Math.imul(state ^ word, 0xcc9e2d51)
-  mixed     = Math.imul(mixed ^ (mixed >>> 16), 0x85ebca6b)
-  mixed     = Math.imul(mixed ^ (mixed >>> 13), 0xc2b2ae35)
+  mixed = Math.imul(mixed ^ (mixed >>> 16), 0x85ebca6b)
+  mixed = Math.imul(mixed ^ (mixed >>> 13), 0xc2b2ae35)
   return mixed ^ (mixed >>> 16)
 }
 
@@ -114,10 +116,12 @@ export const hashed = (seed: number, first: number, second: number, third: numbe
  * shortest.
  */
 export function heightAt({ amplitude, base, periods, phases }: Ridge, x: number): number {
-  return base - amplitude * (
-      0.55 * Math.sin(x / periods[0] + phases[0])
-    + 0.3 * Math.sin(x / periods[1] + phases[1])
-    + 0.15 * Math.sin(x / periods[2] + phases[2])
+  return (
+    base -
+    amplitude *
+      (0.55 * Math.sin(x / periods[0] + phases[0]) +
+        0.3 * Math.sin(x / periods[1] + phases[1]) +
+        0.15 * Math.sin(x / periods[2] + phases[2]))
   )
 }
 
@@ -132,8 +136,8 @@ export const lerp = (from: number, to: number, share: number): number => from + 
  */
 export function mix(base: string, over: string, share: number): string {
   const [from, to] = [channels(base), channels(over)]
-  const weight     = clamp(share)
-  const mixed      = from.map((channel, index) => Math.round(lerp(channel, to[index]!, weight)))
+  const weight = clamp(share)
+  const mixed = from.map((channel, index) => Math.round(lerp(channel, to[index]!, weight)))
   return `#${mixed.map(channel => channel.toString(16).padStart(2, '0')).join('')}`
 }
 
@@ -145,7 +149,7 @@ export function mix(base: string, over: string, share: number): string {
 export function mulberry(seed: number): () => number {
   let state = seed >>> 0
   return () => {
-    state     = (state + 0x6d2b79f5) >>> 0
+    state = (state + 0x6d2b79f5) >>> 0
     let mixed = Math.imul(state ^ (state >>> 15), state | 1)
     mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61)
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
@@ -158,12 +162,12 @@ export function mulberry(seed: number): () => number {
  * `ys`, `best` holding the squared distances found so far.
  */
 export function nearest(
-  best  : Float32Array,
-  index : number,
-  into  : Int32Array,
-  xs    : ArrayLike<number>,
-  ys    : ArrayLike<number>,
-  base  : number = 0
+  best: Float32Array,
+  index: number,
+  into: Int32Array,
+  xs: ArrayLike<number>,
+  ys: ArrayLike<number>,
+  base: number = 0
 ): void {
   best.fill(Infinity)
   for (let other = 0; other < xs.length; other++) {
@@ -179,20 +183,20 @@ export function nearest(
  * than the last.
  */
 export function ranked(
-  best     : Float32Array | Float64Array,
-  distance : number,
-  into     : Int32Array,
-  item     : number,
-  base     : number = 0
+  best: Float32Array | Float64Array,
+  distance: number,
+  into: Int32Array,
+  item: number,
+  base: number = 0
 ): void {
   const last = best.length - 1
   if (distance >= best[last]!) return
   let k = last
   for (; k > 0 && best[k - 1]! > distance; k--) {
-    best[k]        = best[k - 1]!
+    best[k] = best[k - 1]!
     into[base + k] = into[base + k - 1]!
   }
-  best[k]        = distance
+  best[k] = distance
   into[base + k] = item
 }
 
@@ -200,7 +204,10 @@ export function ranked(
  * Builds the height of `ridge` at each point across a drawing, as `heightAt`
  * reads it.
  */
-export const ridgeline = (ridge: Ridge): ((x: number) => number) => x => heightAt(ridge, x)
+export const ridgeline =
+  (ridge: Ridge): ((x: number) => number) =>
+  x =>
+    heightAt(ridge, x)
 
 /**
  * Eases from 0 to 1 as `x` runs from `from` to `to`, flat outside them.

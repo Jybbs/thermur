@@ -1,7 +1,7 @@
 import { idle, markup, tween } from '@thermur/kit'
 
-import * as common   from '../common.ts'
-import * as dial     from './dial.ts'
+import * as common from '../common.ts'
+import * as dial from './dial.ts'
 import type { Rule } from './measured.ts'
 
 /**
@@ -21,35 +21,35 @@ import type { Rule } from './measured.ts'
  * listener, observer, and frame it holds.
  */
 export class Reach {
-  #errors            : number[]
-  readonly #host     : HTMLElement
-  #index             = 0
-  #knobs             : SVGElement[] = []
-  #layout            : dial.Layout | undefined
-  #marker            : SVGElement | undefined
-  readonly #placed   : (stops: readonly markup.Spot[]) => void
-  readonly #released : () => void
-  #rings             : dial.Ring[] = []
-  readonly #rules    : readonly Rule[]
-  #shown             : number[]
-  #stop              = idle
-  #turn              = 0
-  readonly #turns    : readonly number[]
-  readonly #tuning   : dial.Tuning
+  #errors: number[]
+  readonly #host: HTMLElement
+  #index = 0
+  #knobs: SVGElement[] = []
+  #layout: dial.Layout | undefined
+  #marker: SVGElement | undefined
+  readonly #placed: (stops: readonly markup.Spot[]) => void
+  readonly #released: () => void
+  #rings: dial.Ring[] = []
+  readonly #rules: readonly Rule[]
+  #shown: number[]
+  #stop = idle
+  #turn = 0
+  readonly #turns: readonly number[]
+  readonly #tuning: dial.Tuning
 
   constructor(
-    host   : HTMLElement,
-    placed : (stops: readonly markup.Spot[]) => void,
-    rules  : readonly Rule[],
-    tuning : dial.Tuning = dial.DIAL
+    host: HTMLElement,
+    placed: (stops: readonly markup.Spot[]) => void,
+    rules: readonly Rule[],
+    tuning: dial.Tuning = dial.DIAL
   ) {
-    this.#host     = host
-    this.#placed   = placed
-    this.#rules    = rules
-    this.#tuning   = tuning
-    this.#turns    = rules[0]!.points.map(point => point.given)
-    this.#shown    = rules.map(() => 0)
-    this.#errors   = rules.map(() => 0)
+    this.#host = host
+    this.#placed = placed
+    this.#rules = rules
+    this.#tuning = tuning
+    this.#turns = rules[0]!.points.map(point => point.given)
+    this.#shown = rules.map(() => 0)
+    this.#errors = rules.map(() => 0)
     this.#released = markup.widthOf(host, width => this.#draw(width))
     this.go(0)
   }
@@ -68,19 +68,20 @@ export class Reach {
    */
   #draw(width: number): void {
     const layout = dial.layoutOf(this.#rules, this.#tuning, width)
-    const plot   = markup.svg('svg', {
-      'aria-label' : 'The angle the farthest drones turn through, against the turn the first drone makes, '
-                   + 'for each heading rule',
-      'class'      : 'rules-chart',
-      'height'     : layout.height,
-      'role'       : 'group',
-      'viewBox'    : `0 0 ${width} ${layout.height}`,
-      'width'      : width
+    const plot = markup.svg('svg', {
+      'aria-label':
+        'The angle the farthest drones turn through, against the turn the first drone makes, ' +
+        'for each heading rule',
+      class: 'rules-chart',
+      height: layout.height,
+      role: 'group',
+      viewBox: `0 0 ${width} ${layout.height}`,
+      width: width
     })
     this.#layout = layout
     this.#marker = dial.drawFrame(layout, plot)
-    this.#rings  = this.#rules.map((rule, row) => dial.drawRing(layout, plot, row, rule))
-    this.#knobs  = this.#turns.map(turn => dial.drawKnob(layout, turn))
+    this.#rings = this.#rules.map((rule, row) => dial.drawRing(layout, plot, row, rule))
+    this.#knobs = this.#turns.map(turn => dial.drawKnob(layout, turn))
     this.#rings.forEach(({ groups }, row) => {
       for (const each of groups) {
         each.addEventListener('pointerenter', () => this.#lift(row))
@@ -91,10 +92,12 @@ export class Reach {
     this.#host.replaceChildren(plot)
     this.#choose(this.#index)
     this.#place()
-    this.#placed(this.#turns.map(turn => {
-      const [left, top] = dial.at(layout, layout.outer + 6, turn)
-      return { left, top }
-    }))
+    this.#placed(
+      this.#turns.map(turn => {
+        const [left, top] = dial.at(layout, layout.outer + 6, turn)
+        return { left, top }
+      })
+    )
   }
 
   /**
@@ -103,20 +106,19 @@ export class Reach {
    */
   go(next: number): void {
     const { lag, sweep } = this.#tuning
-    const from           = [...this.#shown]
-    const spread         = [...this.#errors]
-    const turned         = this.#turn
-    const to             = this.#rules.map(rule => rule.points[next]!.mean * rule.points[next]!.given)
-    const errors         = this.#rules.map(rule => rule.points[next]!.error * rule.points[next]!.given)
-    const room           = 1 - lag * (this.#rules.length - 1)
-    this.#index          = next
+    const from = [...this.#shown]
+    const spread = [...this.#errors]
+    const turned = this.#turn
+    const to = this.#rules.map(rule => rule.points[next]!.mean * rule.points[next]!.given)
+    const errors = this.#rules.map(rule => rule.points[next]!.error * rule.points[next]!.given)
+    const room = 1 - lag * (this.#rules.length - 1)
+    this.#index = next
     this.#choose(next)
     this.#stop()
-    this.#stop           = tween(share => {
-      this.#shown  = from.map((value, row) =>
-        common.lerp(value, to[row]!, common.clamp((share - lag * row) / room)))
+    this.#stop = tween(share => {
+      this.#shown = from.map((value, row) => common.lerp(value, to[row]!, common.clamp((share - lag * row) / room)))
       this.#errors = spread.map((value, row) => common.lerp(value, errors[row]!, share))
-      this.#turn   = common.lerp(turned, this.#turns[next]!, common.clamp(share / room))
+      this.#turn = common.lerp(turned, this.#turns[next]!, common.clamp(share / room))
       this.#place()
     }, sweep)
   }
@@ -140,15 +142,15 @@ export class Reach {
     if (layout === undefined) return
     const turned = Math.max(this.#turn, 1e-6)
     this.#rings.forEach((ring, row) => {
-      const shown  = this.#shown[row]!
+      const shown = this.#shown[row]!
       const spread = this.#errors[row]!
-      const share  = shown / turned
-      const x0     = Number(ring.bar.getAttribute('x'))
-      const error  = this.#rules[row]!.points[this.#index]!.error
+      const share = shown / turned
+      const x0 = Number(ring.bar.getAttribute('x'))
+      const error = this.#rules[row]!.points[this.#index]!.error
       const radius = layout.radii[row]!
-      const edge   = radius + layout.ring / 2 + 3
-      const low    = Math.max(0, shown - spread)
-      const high   = shown + spread
+      const edge = radius + layout.ring / 2 + 3
+      const low = Math.max(0, shown - spread)
+      const high = shown + spread
       markup.set(ring.arc, { d: dial.arc(layout, radius, 0, Math.min(shown, turned)) })
       markup.set(ring.band, { d: dial.arc(layout, edge, Math.min(low, turned), Math.min(high, turned)) })
       markup.set(ring.pastArc, { d: shown > turned ? dial.arc(layout, radius, turned, shown) : '' })
@@ -157,12 +159,11 @@ export class Reach {
       })
       markup.set(ring.bar, { width: Math.max(0, ring.width * Math.min(1, share)) })
       markup.set(ring.whisker, {
-        x1 : x0 + ring.width * Math.min(1.1, Math.max(0, share - spread / turned)),
-        x2 : x0 + ring.width * Math.min(1.1, share + spread / turned)
+        x1: x0 + ring.width * Math.min(1.1, Math.max(0, share - spread / turned)),
+        x2: x0 + ring.width * Math.min(1.1, share + spread / turned)
       })
       ring.angle.textContent = `${shown.toFixed(1)}°`
-      ring.share.textContent = `of ${Math.round(this.#turn)}° · `
-                             + `${(share * 100).toFixed(1)}% ± ${(error * 100).toFixed(1)}`
+      ring.share.textContent = `of ${Math.round(this.#turn)}° · ${(share * 100).toFixed(1)}% ± ${(error * 100).toFixed(1)}`
     })
     const [x, y] = dial.at(layout, layout.outer + 6, this.#turn)
     markup.set(this.#marker!, { d: `M${layout.center[0]},${layout.center[1]} L${x},${y}` })

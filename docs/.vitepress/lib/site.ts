@@ -1,10 +1,10 @@
 import type { DefaultTheme } from 'vitepress'
 
-import { wordmarkImage }     from './head.ts'
-import type { Identity }     from './identity.ts'
+import { wordmarkImage } from './head.ts'
+import type { Identity } from './identity.ts'
 import type { ProjectFacts } from './manifest.ts'
-import { navOf, sidebarOf }  from './navigation.ts'
-import source                from './rendered/identity.json' with { type: 'json' }
+import { navOf, sidebarOf } from './navigation.ts'
+import source from './rendered/identity.json' with { type: 'json' }
 
 /**
  * Builds the default theme's configuration, meaning the wordmark in the
@@ -18,10 +18,10 @@ import source                from './rendered/identity.json' with { type: 'json'
  */
 export function themeConfig(facts: ProjectFacts, pages: string, identity: Identity = source): DefaultTheme.Config {
   return {
-    logo        : wordmarkImage(identity),
-    nav         : navOf(),
-    sidebar     : sidebarOf(pages),
-    siteTitle   : false,
-    socialLinks : [{ icon: 'github', link: facts.repository }]
+    logo: wordmarkImage(identity),
+    nav: navOf(),
+    sidebar: sidebarOf(pages),
+    siteTitle: false,
+    socialLinks: [{ icon: 'github', link: facts.repository }]
   }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { PointerHeat } from '../../../../docs/.vitepress/lib/front/pointer-heat.ts'
-import { pushed }      from '../../common/front.ts'
+import { pushed } from '../../common/front.ts'
 
 describe('PointerHeat', () => {
   it('gives off heat around the pointer while it is over the sky, and none otherwise', () => {

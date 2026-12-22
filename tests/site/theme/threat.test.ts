@@ -1,17 +1,17 @@
 // @vitest-environment happy-dom
-import { Slider }                              from '@thermur/kit'
+import { Slider } from '@thermur/kit'
 import { type VueWrapper, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it }       from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-import ThreatFront                         from '../../../docs/.vitepress/theme/threat.ts'
+import ThreatFront from '../../../docs/.vitepress/theme/threat.ts'
 import { type Browser, RELEASED, browser } from '../common/browser.ts'
 
 /**
  * A mounted drawing over the stand-in browser, beside the stand-ins.
  */
 interface Mounted {
-  stand  : Browser
-  widget : VueWrapper
+  stand: Browser
+  widget: VueWrapper
 }
 
 /**
@@ -19,7 +19,7 @@ interface Mounted {
  * still for a reader who prefers reduced motion.
  */
 function mounted(reduced = false): Mounted {
-  const stand  = browser(reduced)
+  const stand = browser(reduced)
   const widget = mount(ThreatFront, { attachTo: document.body })
   stand.see(true)
   return { stand, widget }
@@ -44,7 +44,7 @@ async function drag(widget: VueWrapper, seconds: number): Promise<void> {
  */
 async function press(widget: VueWrapper, key: string): Promise<KeyboardEvent> {
   await widget.vm.$nextTick()
-  const thumb   = widget.get('[role=slider]').element as HTMLElement
+  const thumb = widget.get('[role=slider]').element as HTMLElement
   const pressed = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key })
   thumb.focus()
   thumb.dispatchEvent(pressed)
@@ -63,8 +63,8 @@ type Rail = Pick<VueWrapper, 'trigger' | 'vm'>
  */
 const RELEASES = [
   {
-    end     : 'commit',
-    release : (rail: Rail): Promise<void> => {
+    end: 'commit',
+    release: (rail: Rail): Promise<void> => {
       rail.vm.$emit('commit', 30)
       return rail.vm.$nextTick()
     }
@@ -82,9 +82,9 @@ describe('the drawing of the front', () => {
     expect(widget.get('[role=img]').attributes('aria-label')).toContain('a front of hot air')
     expect(widget.find('canvas').exists()).toBe(true)
     expect(widget.get('[role=slider]').attributes()).toMatchObject({
-      'aria-label'    : 'Time since the first snapshot',
-      'aria-valuemax' : '120',
-      'aria-valuemin' : '0'
+      'aria-label': 'Time since the first snapshot',
+      'aria-valuemax': '120',
+      'aria-valuemin': '0'
     })
   })
 
@@ -134,21 +134,21 @@ describe('the rail', () => {
     { key: 'End', time: 'Time120 s' }
   ])('takes $key to $time, moving nothing else on the page', async ({ key, time }) => {
     const { widget } = mounted(true)
-    const pressed    = await press(widget, key)
+    const pressed = await press(widget, key)
     expect(chips(widget)[0]).toBe(time)
     expect(pressed.defaultPrevented).toBe(true)
   })
 
   it('leaves every other key to the browser', async () => {
     const { widget } = mounted(true)
-    const pressed    = await press(widget, 'Tab')
+    const pressed = await press(widget, 'Tab')
     expect(pressed.defaultPrevented).toBe(false)
     expect(chips(widget)[0]).toBe('Time60 s')
   })
 
   it.for(RELEASES)('holds the run under a press and lets go on its $end', async ({ release }) => {
     const { stand, widget } = mounted()
-    const rail              = widget.getComponent(Slider)
+    const rail = widget.getComponent(Slider)
     await rail.trigger('pointerdown')
     await drag(widget, 30)
     stand.frames.run(400, 50)

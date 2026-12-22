@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { GROUND, SEAL, rimOf, rimPath } from '../../../../docs/.vitepress/lib/credits/seal.ts'
-import source                             from '../../../../docs/.vitepress/lib/rendered/credit.json' with { type: 'json' }
+import source from '../../../../docs/.vitepress/lib/rendered/credit.json' with { type: 'json' }
 
 /**
  * A credit of a dataset other than the one the record holds.

@@ -1,5 +1,5 @@
 import { type Tones, translucent } from '../canvas/tones.ts'
-import { mix }                     from '../common.ts'
+import { mix } from '../common.ts'
 import { type Identity, type Scheme, shadeOf } from '../identity.ts'
 
 /**
@@ -8,15 +8,15 @@ import { type Identity, type Scheme, shadeOf } from '../identity.ts'
  * and the page's ground, ink, and lead.
  */
 export interface Shades {
-  area   : CanvasGradient
-  cells  : readonly string[]
-  ember  : string
-  ground : string
-  ink    : string
-  lead   : string
-  rule   : string
-  stroke : CanvasGradient
-  word   : string
+  area: CanvasGradient
+  cells: readonly string[]
+  ember: string
+  ground: string
+  ink: string
+  lead: string
+  rule: string
+  stroke: CanvasGradient
+  word: string
 }
 
 /**
@@ -48,33 +48,33 @@ function along(ramp: readonly string[], share: number): string {
  *   y1       : The pixel the area's gradient ends on, at the plot's foot.
  */
 export function shadesOf(
-  ctx      : CanvasRenderingContext2D,
-  foot     : number,
-  identity : Identity,
-  scheme   : Scheme,
-  tones    : Tones,
-  top      : number,
-  y1       : number
+  ctx: CanvasRenderingContext2D,
+  foot: number,
+  identity: Identity,
+  scheme: Scheme,
+  tones: Tones,
+  top: number,
+  y1: number
 ): Shades {
-  const ramp   = visible(tones.heat, scheme)
+  const ramp = visible(tones.heat, scheme)
   const stroke = ctx.createLinearGradient(0, top, 0, foot)
-  const area   = ctx.createLinearGradient(0, top, 0, y1)
-  const lift   = scheme === 'dark' ? 0.34 : 0.26
+  const area = ctx.createLinearGradient(0, top, 0, y1)
+  const lift = scheme === 'dark' ? 0.34 : 0.26
   for (const [index, color] of ramp.toReversed().entries()) {
     const at = index / (ramp.length - 1)
     stroke.addColorStop(at, color)
     area.addColorStop(at, translucent(color, lift * (1 - at) ** 1.5))
   }
   return {
-    area   : area,
-    cells  : Array.from({ length: STEPS + 1 }, (_, step) => along(ramp, step / STEPS)),
-    ember  : ramp[1]!,
-    ground : shadeOf('ground', scheme, identity),
-    ink    : tones.ink(scheme),
-    lead   : shadeOf('lead', scheme, identity),
-    rule   : tones.ink(scheme, 0.09),
-    stroke : stroke,
-    word   : tones.ink(scheme, 0.72)
+    area: area,
+    cells: Array.from({ length: STEPS + 1 }, (_, step) => along(ramp, step / STEPS)),
+    ember: ramp[1]!,
+    ground: shadeOf('ground', scheme, identity),
+    ink: tones.ink(scheme),
+    lead: shadeOf('lead', scheme, identity),
+    rule: tones.ink(scheme, 0.09),
+    stroke: stroke,
+    word: tones.ink(scheme, 0.72)
   }
 }
 

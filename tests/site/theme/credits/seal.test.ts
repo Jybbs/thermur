@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
-import { mount }                from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
-import { h }                    from 'vue'
+import { h } from 'vue'
 
 import { SEAL, rimOf } from '../../../../docs/.vitepress/lib/credits/seal.ts'
-import CreditsSeal     from '../../../../docs/.vitepress/theme/credits/seal.ts'
+import CreditsSeal from '../../../../docs/.vitepress/theme/credits/seal.ts'
 
 describe('CreditsSeal', () => {
   it('reads the record’s credit around its rim, each arc set along its own path', () => {
-    const seal  = mount(CreditsSeal)
+    const seal = mount(CreditsSeal)
     const words = seal.findAll('textPath')
     const { foot, top } = rimOf()
     expect(words.map(arc => arc.text())).toEqual([top, foot])
@@ -20,8 +20,9 @@ describe('CreditsSeal', () => {
 
   it('draws the flame on the ground inside its three rings, under a glow of its own', () => {
     const seal = mount(CreditsSeal)
-    expect(['edge', 'hair', 'core'].map(ring => seal.get(`.credits-ring-${ring}`).attributes('r')))
-      .toEqual([SEAL.edge, SEAL.hair, SEAL.core].map(String))
+    expect(['edge', 'hair', 'core'].map(ring => seal.get(`.credits-ring-${ring}`).attributes('r'))).toEqual(
+      [SEAL.edge, SEAL.hair, SEAL.core].map(String)
+    )
     expect(seal.findAll('.credits-ground, .credits-flame, .credits-flame-ember')).toHaveLength(3)
     const glow = seal.get('radialGradient')
     expect(glow.attributes('cy')).toBe(String(SEAL.flame.y))
@@ -34,7 +35,7 @@ describe('CreditsSeal', () => {
 
   it('names its gradient and arcs apart from another seal’s on the page', () => {
     const page = mount({ render: () => [h(CreditsSeal), h(CreditsSeal)] })
-    const ids  = page.findAll('[id]').map(node => node.attributes('id'))
+    const ids = page.findAll('[id]').map(node => node.attributes('id'))
     expect(new Set(ids).size).toBe(ids.length)
   })
 })

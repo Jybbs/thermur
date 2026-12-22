@@ -1,19 +1,19 @@
 // @vitest-environment happy-dom
-import { type VueWrapper, mount }            from '@vue/test-utils'
-import { wcagContrast }                      from 'culori'
-import { afterEach, describe, expect, it }   from 'vitest'
+import { type VueWrapper, mount } from '@vue/test-utils'
+import { wcagContrast } from 'culori'
+import { afterEach, describe, expect, it } from 'vitest'
 
-import escapeCss                           from '../../../docs/.vitepress/theme/styles/escape.css?raw'
-import ResultsEscape                       from '../../../docs/.vitepress/theme/escape.ts'
+import escapeCss from '../../../docs/.vitepress/theme/styles/escape.css?raw'
+import ResultsEscape from '../../../docs/.vitepress/theme/escape.ts'
 import { type Browser, RELEASED, browser } from '../common/browser.ts'
-import { FLOORS }                          from '../common/contrast.ts'
+import { FLOORS } from '../common/contrast.ts'
 
 /**
  * A mounted escape cross-section beside its stand-in browser.
  */
 interface Mounted {
-  stand  : Browser
-  widget : VueWrapper
+  stand: Browser
+  widget: VueWrapper
 }
 
 /**
@@ -21,7 +21,7 @@ interface Mounted {
  * under reduced motion.
  */
 function mounted(reduced = false): Mounted {
-  const stand  = browser(reduced)
+  const stand = browser(reduced)
   const widget = mount(ResultsEscape, { attachTo: document.body })
   stand.see(true)
   return { stand, widget }
@@ -36,15 +36,21 @@ describe('the escape elevation layout', () => {
   it('renders the uppercase mono header, five speed pills, canvas, KEY button, slider, and three sparkline columns', () => {
     const { widget } = mounted(true)
     expect(widget.get('.escape-title').text()).toBe('FIRE ESCAPE · ELEVATION')
-    expect(widget.findAll('.escape-pill').map(pill => pill.text())).toEqual(['0.5 M/S', '1 M/S', '2 M/S', '4 M/S', '8 M/S'])
+    expect(widget.findAll('.escape-pill').map(pill => pill.text())).toEqual([
+      '0.5 M/S',
+      '1 M/S',
+      '2 M/S',
+      '4 M/S',
+      '8 M/S'
+    ])
     expect(widget.get('.escape-pill[aria-pressed="true"]').text()).toBe('1 M/S')
     expect(widget.find('canvas.escape-canvas').exists()).toBe(true)
     expect(widget.get('.escape-clear-tag').text()).toMatch(/M CLEAR$/u)
     expect(widget.get('.escape-key-btn').text()).toContain('KEY')
     expect(widget.get('[role="slider"]').attributes()).toMatchObject({
-      'aria-label'    : 'Scrub firing wave time',
-      'aria-valuemax' : '26',
-      'aria-valuemin' : '0'
+      'aria-label': 'Scrub firing wave time',
+      'aria-valuemax': '26',
+      'aria-valuemin': '0'
     })
     expect(widget.findAll('.escape-col .escape-caps').map(el => el.text())).toEqual([
       'EXCESS HEAT',
@@ -55,7 +61,7 @@ describe('the escape elevation layout', () => {
 
   it('updates metrics and wave readings when switching approach speeds', async () => {
     const { widget } = mounted(true)
-    const buttons    = widget.findAll('.escape-pill')
+    const buttons = widget.findAll('.escape-pill')
     await buttons[4]!.trigger('click')
     expect(buttons[4]!.attributes('aria-pressed')).toBe('true')
     expect(widget.find('.escape-pulse-head').text()).toContain('21.9 M/S')
@@ -64,7 +70,7 @@ describe('the escape elevation layout', () => {
 
   it('reveals the comparison tooltip on sparkline column activation', async () => {
     const { widget } = mounted(true)
-    const firstCol   = widget.findAll('.escape-col')[0]!
+    const firstCol = widget.findAll('.escape-col')[0]!
     expect(firstCol.find('[role="tooltip"]').exists()).toBe(false)
     await firstCol.trigger('click')
     expect(firstCol.get('[role="tooltip"]').text()).toContain('SOLID FIRE')
@@ -75,7 +81,7 @@ describe('the escape elevation layout', () => {
 describe('the escape KEY popover', () => {
   it('opens the KEY popover, isolates layers, and resets on Escape', async () => {
     const { widget } = mounted(true)
-    const keyBtn     = widget.get('.escape-key-btn')
+    const keyBtn = widget.get('.escape-key-btn')
     expect(keyBtn.attributes('aria-expanded')).toBe('false')
     expect(widget.find('#escape-key-popover').exists()).toBe(false)
 
@@ -102,8 +108,8 @@ describe('the escape KEY popover', () => {
 describe('the escape scrubbing and lifecycle', () => {
   it('scrubs the wave-pulse seismograph with keyboard arrows, Home, and End', async () => {
     const { widget } = mounted(true)
-    const slider     = widget.get('[role="slider"]')
-    const initial    = Number(slider.attributes('aria-valuenow'))
+    const slider = widget.get('[role="slider"]')
+    const initial = Number(slider.attributes('aria-valuenow'))
 
     await slider.trigger('keydown', { key: 'ArrowRight' })
     expect(Number(slider.attributes('aria-valuenow'))).toBeGreaterThan(initial)

@@ -1,20 +1,20 @@
 // @vitest-environment node
 import { afterAll, describe, expect, it, vi } from 'vitest'
-import { type Component, h, ref }             from 'vue'
-import { renderToString }                     from 'vue/server-renderer'
+import { type Component, h, ref } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 
 import { PIECES } from '../../../docs/.vitepress/lib/kit/pieces.ts'
 
 vi.resetModules()
 vi.doMock('vitepress', () => ({
-  useData  : () => ({ isDark: ref(false), page: ref({ relativePath: 'index.md' }) }),
-  withBase : (path: string) => path
+  useData: () => ({ isDark: ref(false), page: ref({ relativePath: 'index.md' }) }),
+  withBase: (path: string) => path
 }))
 
-const { COMPONENTS }            = await import('../../../docs/.vitepress/theme/components.ts')
-const { default: FrontSky }     = await import('../../../docs/.vitepress/theme/front/sky.ts')
+const { COMPONENTS } = await import('../../../docs/.vitepress/theme/components.ts')
+const { default: FrontSky } = await import('../../../docs/.vitepress/theme/front/sky.ts')
 const { default: NotFoundPage } = await import('../../../docs/.vitepress/theme/not-found/page.ts')
-const { default: MotionPause }  = await import('../../../docs/.vitepress/theme/pause.ts')
+const { default: MotionPause } = await import('../../../docs/.vitepress/theme/pause.ts')
 
 afterAll(() => {
   vi.doUnmock('vitepress')
@@ -28,7 +28,7 @@ afterAll(() => {
 const rendered = (view: Component): Promise<string> => renderToString(h(view))
 
 describe('the widgets on the server', () => {
-  it.each(Object.keys(COMPONENTS))('renders %s before any browser stands', async (name) => {
+  it.each(Object.keys(COMPONENTS))('renders %s before any browser stands', async name => {
     expect(await rendered(COMPONENTS[name as keyof typeof COMPONENTS])).not.toBe('')
   })
 

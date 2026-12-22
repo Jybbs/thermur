@@ -5,8 +5,8 @@ import manifest from '../../../kit/package.json' with { type: 'json' }
  * what a reader sees the piece do in it.
  */
 interface Example {
-  name : string
-  says : string
+  name: string
+  says: string
 }
 
 /**
@@ -16,12 +16,12 @@ interface Example {
  * replaces, and when a widget reads it.
  */
 interface Declared {
-  examples : readonly Example[]
-  exports  : readonly string[]
-  machine  : string | null
-  name     : string
-  replaces : string
-  when     : string
+  examples: readonly Example[]
+  exports: readonly string[]
+  machine: string | null
+  name: string
+  replaces: string
+  when: string
 }
 
 /**
@@ -31,9 +31,9 @@ interface Declared {
  * `docs/kit/src/`.
  */
 export interface Piece extends Declared {
-  key     : string
-  part    : string
-  sources : readonly string[]
+  key: string
+  part: string
+  sources: readonly string[]
 }
 
 /**
@@ -47,8 +47,9 @@ const SRC = '../../../kit/src/'
  * `docs/kit/src/`, only once a reader asks to see it.
  */
 export const SOURCES: Readonly<Record<string, () => Promise<string>>> = Object.fromEntries(
-  Object.entries(import.meta.glob<string>('../../../kit/src/*/*.{ts,tsx}', { import: 'default', query: '?raw' }))
-    .map(([path, load]) => [path.slice(SRC.length), load])
+  Object.entries(import.meta.glob<string>('../../../kit/src/*/*.{ts,tsx}', { import: 'default', query: '?raw' })).map(
+    ([path, load]) => [path.slice(SRC.length), load]
+  )
 )
 
 /**
@@ -58,15 +59,17 @@ export const SOURCES: Readonly<Record<string, () => Promise<string>>> = Object.f
  */
 export const PIECES: readonly Piece[] = Object.entries(
   import.meta.glob<Declared>('../../../kit/src/*/*.json', { eager: true, import: 'default' })
-).toSorted(([a], [b]) => a.localeCompare(b)).map(([path, declared]) => {
-  const [part, file] = path.slice(SRC.length).split('/') as [string, string]
-  const key          = file.replace(/\.json$/u, '')
-  return Object.assign(declared, {
-    key,
-    part,
-    sources : Object.keys(SOURCES).filter(source => source.replace(/\.tsx?$/u, '') === `${part}/${key}`)
+)
+  .toSorted(([a], [b]) => a.localeCompare(b))
+  .map(([path, declared]) => {
+    const [part, file] = path.slice(SRC.length).split('/') as [string, string]
+    const key = file.replace(/\.json$/u, '')
+    return Object.assign(declared, {
+      key,
+      part,
+      sources: Object.keys(SOURCES).filter(source => source.replace(/\.tsx?$/u, '') === `${part}/${key}`)
+    })
   })
-})
 
 /**
  * Each part of the kit, as the folder holding its pieces, in the order the
@@ -95,8 +98,7 @@ export function pieceOf(key: string): Piece {
  * The line a widget writes to take up every name `piece` exports, sorted as
  * an import block sorts them.
  */
-export const lineOf = (piece: Piece): string =>
-  `import { ${piece.exports.toSorted().join(', ')} } from '${PACKAGE}'`
+export const lineOf = (piece: Piece): string => `import { ${piece.exports.toSorted().join(', ')} } from '${PACKAGE}'`
 
 /**
  * The modules of the site reading each piece, by the piece's key, each as its

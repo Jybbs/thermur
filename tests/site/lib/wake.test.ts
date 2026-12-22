@@ -1,22 +1,26 @@
 import { expect, it } from 'vitest'
 
-import { Curve }  from '../../../docs/.vitepress/lib/curve.ts'
+import { Curve } from '../../../docs/.vitepress/lib/curve.ts'
 import { wakeOf } from '../../../docs/.vitepress/lib/wake.ts'
-import { birds }  from '../common/scene.ts'
+import { birds } from '../common/scene.ts'
 
 /**
  * A wake along a level route 1000 pixels long, under no fire, with a box
  * standing across its route, its birds mixing white into black.
  */
 const WAKE = {
-  boxes   : [{ x0: 300, x1: 360, y0: 0, y1: 630 }],
-  chevron : 7,
-  cream   : '#000000',
-  fire    : { gap: () => 0, near: () => 0, svg: '' },
-  glyphs  : 3,
-  lift    : '#ffffff',
-  route   : new Curve([[100, 300], [600, 300], [1100, 300]]),
-  rows    : 10
+  boxes: [{ x0: 300, x1: 360, y0: 0, y1: 630 }],
+  chevron: 7,
+  cream: '#000000',
+  fire: { gap: () => 0, near: () => 0, svg: '' },
+  glyphs: 3,
+  lift: '#ffffff',
+  route: new Curve([
+    [100, 300],
+    [600, 300],
+    [1100, 300]
+  ]),
+  rows: 10
 }
 
 /**
@@ -32,7 +36,11 @@ it('keeps every bird out of each box the words take', () => {
 })
 
 it('leaves out every scattered bird that would sit off the card', () => {
-  const route = new Curve([[100, 300], [600, 300], [2400, 300]])
+  const route = new Curve([
+    [100, 300],
+    [600, 300],
+    [2400, 300]
+  ])
   expect(Math.max(...birds(wakeOf({ ...WAKE, route })).map(({ x }) => x))).toBeLessThanOrEqual(1210)
 })
 
