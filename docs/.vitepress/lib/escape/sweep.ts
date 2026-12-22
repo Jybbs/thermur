@@ -4,7 +4,7 @@ import record from '../measured/escape.json' with { type: 'json' }
  * A statistic's mean and standard error across the seeds that measured it,
  * both `null` where none did.
  */
-export interface Reading {
+interface Reading {
   error: number | null
   mean: number | null
   seeds: number
@@ -97,11 +97,6 @@ export const DRONE_COUNT = record.drones
  * Number of drones whose positions the recording keeps.
  */
 export const SHOWN_COUNT = SWEEP[0]!.fire.track[0]!.length / 3
-
-/**
- * Number of seeds each statistic reads.
- */
-export const SEED_COUNT = record.seeds
 
 /**
  * The front's potential temperature excess, in kelvin, and the scale of the

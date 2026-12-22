@@ -1,10 +1,9 @@
 import { Frames, still } from '@thermur/kit'
 import { type Ref, type VNode, computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import { frameAt, pulseProfile } from '../lib/escape/data.ts'
+import { frameAt, peakTime, pulseProfile } from '../lib/escape/data.ts'
 import { type LayerFocus, drawEscapeCanvas } from '../lib/escape/drawing.ts'
-import { DURATION_S, INITIAL_TIME_S, SPEEDS, rowFor } from '../lib/escape/sweep.ts'
-import type { ApproachSpeed, SpeedRow } from '../lib/escape/sweep.ts'
+import { DURATION_S, SPEEDS, type SpeedRecord, rowFor } from '../lib/escape/sweep.ts'
 import { renderKeyHud } from './escape-hud.ts'
 import { renderHeader, renderPulseBand, renderSparkStrip } from './escape-parts.ts'
 
@@ -19,10 +18,20 @@ interface DeckState {
   keyPin: Ref<boolean>
   playing: Ref<boolean>
   pulseHover: Ref<{ active: number; pct: number; t: number } | null>
-  speed: Ref<ApproachSpeed>
+  speed: Ref<number>
   time: Ref<number>
   wrapRef: Ref<HTMLElement | undefined>
 }
+
+/**
+ * The seconds of recorded flight played in each second of wall time.
+ */
+const PLAYBACK = 6
+/**
+ * The approach speed the view opens on, the slowest at which any drone of the
+ * recorded fire flight is alarmed or firing.
+ */
+const openingSpeed = SPEEDS.find(speed => pulseProfile(speed).some(sample => sample.v > 0)) ?? SPEEDS[0]!
 
 /**
  * Renders the `KEY` legend over the sky, writing its hover and pin state back.
@@ -30,7 +39,7 @@ interface DeckState {
 function deckKeyHud(state: DeckState): VNode {
   return renderKeyHud({
     focusLayer: state.focusLayer.value,
-    frame: frameAt(state.time.value, state.speed.value),
+    frame: frameAt(state.speed.value, state.time.value),
     keyOpen: state.keyHover.value || state.keyPin.value,
     onFocus: layer => {
       state.focusLayer.value = layer
@@ -52,7 +61,7 @@ function deckKeyHud(state: DeckState): VNode {
 /**
  * Renders the pulse band, wiring its slider to the playback state.
  */
-function deckPulseBand(spec: SpeedRow, state: DeckState): VNode {
+function deckPulseBand(spec: SpeedRecord, state: DeckState): VNode {
   return renderPulseBand({
     onKey: event => handlePulseKey(event, state.playing, state.time),
     onLeave: () => {
@@ -70,7 +79,7 @@ function deckPulseBand(spec: SpeedRow, state: DeckState): VNode {
  * Handles keyboard scrubbing on the wave-pulse slider.
  */
 function handlePulseKey(event: KeyboardEvent, playing: Ref<boolean>, time: Ref<number>): void {
-  const step = event.shiftKey ? 2 : 0.8
+  const step = event.shiftKey ? 10 : 2
   if (event.key === 'ArrowLeft') {
     event.preventDefault()
     playing.value = false
@@ -106,7 +115,7 @@ function mountObservers(
   }
   const loop = new Frames(
     seconds => {
-      if (playing.value && !still()) time.value = (time.value + Math.min(0.05, seconds) * 1.9) % DURATION_S
+      if (playing.value && !still()) time.value = (time.value + Math.min(0.05, seconds) * PLAYBACK) % DURATION_S
       paint()
     },
     () => {
@@ -151,9 +160,9 @@ function scrubPulse(state: DeckState, element: HTMLElement, clientX: number, com
   if (rect.width <= 0) return
   const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
   const sec = ratio * DURATION_S
-  const snap = frameAt(sec, state.speed.value)
+  const snap = frameAt(state.speed.value, sec)
   state.pulseHover.value = {
-    active: snap.escapeCount + snap.alertCount,
+    active: snap.alarmed + snap.firing,
     pct: Math.max(8, Math.min(92, ratio * 100)),
     t: sec
   }
@@ -164,18 +173,18 @@ function scrubPulse(state: DeckState, element: HTMLElement, clientX: number, com
 }
 
 /**
- * Renders the full Take J escape elevation deck from reactive state.
+ * Renders the whole escape elevation deck from reactive state.
  */
 function renderDeck(state: DeckState): VNode {
   const spec = rowFor(state.speed.value)
-  return h('figure', { 'aria-label': 'Soaring escape cross-section', class: 'escape-frame' }, [
+  return h('figure', { 'aria-label': 'Fire escape cross-section', class: 'escape-frame' }, [
     h('div', { class: 'escape-deck' }, [
       renderHeader(
         state.speed.value,
         state.playing.value,
         next => {
           state.speed.value = next
-          state.time.value = INITIAL_TIME_S
+          state.time.value = peakTime(next)
         },
         () => {
           state.playing.value = !state.playing.value
@@ -184,7 +193,7 @@ function renderDeck(state: DeckState): VNode {
       h('div', { class: 'escape-plate' }, [
         h('div', { class: 'escape-sky-wrap', ref: state.wrapRef }, [
           h('canvas', {
-            'aria-label': 'Side-elevation starling soaring cross-section',
+            'aria-label': 'Side view of the fire flight and the thermal-only control',
             class: 'escape-canvas',
             ref: state.canvasRef,
             role: 'img'
@@ -201,7 +210,7 @@ function renderDeck(state: DeckState): VNode {
 }
 
 /**
- * Interactive side-elevation soaring cross-section for *The Escape From Fire*.
+ * Interactive side view of the recorded flights for *The Escape From Fire*.
  */
 export default defineComponent({
   name: 'ResultsEscape',
@@ -214,11 +223,11 @@ export default defineComponent({
       keyPin: ref(false),
       playing: ref(true),
       pulseHover: ref<{ active: number; pct: number; t: number } | null>(null),
-      speed: ref<ApproachSpeed>(1.0),
-      time: ref(INITIAL_TIME_S),
+      speed: ref(openingSpeed),
+      time: ref(peakTime(openingSpeed)),
       wrapRef: ref<HTMLElement>()
     }
-    const frame = computed(() => frameAt(state.time.value, state.speed.value))
+    const frame = computed(() => frameAt(state.speed.value, state.time.value))
     const paint = () => {
       if (state.canvasRef.value !== undefined) {
         drawEscapeCanvas(

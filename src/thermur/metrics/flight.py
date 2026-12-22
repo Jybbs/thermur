@@ -854,11 +854,11 @@ class Flight(Module):
         Scores each path against the same front and alarm window. A pulse
         starts when any drone fires after a quiet frame. A split adds a
         connected group since the previous frame. The radius of gyration
-        reads compaction over the alarmed frames of the fire flight, with no
-        value where the flock never alarms. Three more readings cover the
-        flight itself: the excess over the ambient profile averaged over every
-        drone and kept frame, the radius of gyration at the last kept frame,
-        and the polarization averaged over the last 30 s.
+        reads compaction over the alarmed frames of the fire flight, with
+        no value where the flock never alarms. Three more readings cover
+        the flight itself: the excess over the ambient profile averaged over
+        every drone and kept frame, the radius of gyration at the last kept
+        frame, and the polarization averaged over the last 30 s.
         """
         positions = asarray(self.frames.positions)
         firing    = asarray(self.frames.alarms)[..., 0] == Alarm.FIRING
@@ -893,8 +893,8 @@ class Flight(Module):
                 "seed",
                 asarray(self.frames.polarization)[:, late].mean(1)
             ),
-            end_radius_m    = ("seed", radii[:, -1]),
-            excess_k        = (
+            end_radius_m = ("seed", radii[:, -1]),
+            excess_k     = (
                 "seed",
                 asarray(warmth(air, self.frames.positions, self.plan.times))
             ),
@@ -1049,12 +1049,40 @@ class Flight(Module):
                 flush = True
             )
 
+    def ranked_frames(
+        self,
+        groups : list[tuple[ndarray, ndarray]],
+        modes  : tuple[bool, ...],
+        seed   : int
+    ) -> Iterator[tuple[ndarray, ndarray, ndarray]]:
+        """
+        Yields the rank readings of each group from one seed, reporting
+        completed frames on long flights after their matrices are pooled.
+        """
+        # Keep negative seeds in a separate spawn key from unsigned entropy words.
+        start = self.plan.seed
+        draws = default_rng(
+            [start, seed] if start >= 0 else SeedSequence(-start, spawn_key=(1, seed))
+        )
+        total = len(groups)
+        for index, (cloud, motion) in enumerate(groups, start=1):
+            yield ranked_frame(
+                cloud   = cloud,
+                count   = self.plan.neighbors,
+                draws   = draws,
+                modes   = modes,
+                motion  = motion,
+                reach_m = self.reach_m
+            )
+            self.progress(index, seed, "ranked", total)
+
     def recording(self, drones: int = 48, every_s: float = 1.0) -> Dataset:
         """
         Records the first seed's flight for a drawing of it.
 
         Args:
-            drones: The most drones to keep a path of, evenly spaced by index.
+            drones: The most drones to keep a path of, evenly spaced by
+                    index.
             every_s: The time between the kept positions, in seconds.
 
         Returns:
@@ -1086,33 +1114,6 @@ class Flight(Module):
                 "track_s" : self.plan.times[frames]
             }
         )
-
-    def ranked_frames(
-        self,
-        groups : list[tuple[ndarray, ndarray]],
-        modes  : tuple[bool, ...],
-        seed   : int
-    ) -> Iterator[tuple[ndarray, ndarray, ndarray]]:
-        """
-        Yields the rank readings of each group from one seed, reporting
-        completed frames on long flights after their matrices are pooled.
-        """
-        # Keep negative seeds in a separate spawn key from unsigned entropy words.
-        start = self.plan.seed
-        draws = default_rng(
-            [start, seed] if start >= 0 else SeedSequence(-start, spawn_key=(1, seed))
-        )
-        total = len(groups)
-        for index, (cloud, motion) in enumerate(groups, start=1):
-            yield ranked_frame(
-                cloud   = cloud,
-                count   = self.plan.neighbors,
-                draws   = draws,
-                modes   = modes,
-                motion  = motion,
-                reach_m = self.reach_m
-            )
-            self.progress(index, seed, "ranked", total)
 
     def settled_groups(self) -> Iterator[list[tuple[ndarray, ndarray]]]:
         """

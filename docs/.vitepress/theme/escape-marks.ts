@@ -7,12 +7,12 @@ const BIRD_M_FILL =
   'M1.0 9.4 C3.4 3.4 6.6 3.0 8.8 7.6 C10.4 3.4 13.6 2.8 16.4 6.2 C14.0 5.4 11.4 6.6 9.6 10.6 C7.6 7.0 4.6 6.4 1.0 9.4 Z'
 
 /**
- * Curved M-wing soaring outline used for the thermal-only control mark.
+ * Curved M-wing outline used for the thermal-only control mark.
  */
 const BIRD_M_STROKE = 'M1.4 9.6 C3.8 3.6 6.8 3.4 8.8 7.8 C10.6 3.4 13.6 3.0 16.0 6.4'
 
 /**
- * Renders the concentric dashed updraft contour mark in `color`.
+ * Renders the concentric dashed heat contour mark in `color`.
  */
 export function archIcon(color: string): VNode {
   return h('svg', { 'aria-hidden': 'true', height: 14, viewBox: '0 0 16 16', width: 14 }, [

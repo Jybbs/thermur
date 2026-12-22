@@ -1,11 +1,11 @@
 import { clamp } from '../common.ts'
-import { DURATION_S, FRAME_S, type PathRecord, SWEEP, TRACK_S, rowFor } from './sweep.ts'
+import { DRONE_COUNT, DURATION_S, FRAME_S, type PathRecord, SWEEP, TRACK_S, rowFor } from './sweep.ts'
 
 /**
  * Alarm state of one drone in the excitable medium: 0 resting, 1 alarmed,
  * 2 firing, 3 refractory.
  */
-export type DroneState = 0 | 1 | 2 | 3
+type DroneState = 0 | 1 | 2 | 3
 
 /**
  * One shown drone at one moment: its east position and height in meters, its
@@ -43,11 +43,9 @@ export interface PulseSample {
 }
 
 /**
- * The share of the flock alarmed or firing at kept frame `frame` of `path`,
- * out of `drones`.
+ * The share of the flock alarmed or firing at kept frame `frame` of `path`.
  */
-const shareAt = (path: PathRecord, frame: number, drones: number): number =>
-  (path.alarmed[frame]! + path.firing[frame]!) / drones
+const shareAt = (frame: number, path: PathRecord): number => (path.alarmed[frame]! + path.firing[frame]!) / DRONE_COUNT
 
 /**
  * Reads the shown drones of `path` at time `t`, interpolating each position
@@ -77,11 +75,11 @@ function shownAt(path: PathRecord, t: number): readonly DroneSnap[] {
 }
 
 /**
- * Reads the recorded flights at approach speed `speed` and time `tRaw`, held
+ * Reads the recorded flights at approach speed `speed` and time `time`, held
  * within the flight.
  */
-export function frameAt(tRaw: number, speed: number, drones: number): WaveFrame {
-  const t = clamp(tRaw, 0, DURATION_S)
+export function frameAt(speed: number, time: number): WaveFrame {
+  const t = clamp(time, 0, DURATION_S)
   const spec = rowFor(speed)
   const frame = clamp(Math.round(t / FRAME_S) - 1, 0, spec.fire.firing.length - 1)
   const frontX = spec.speed_m_s * t
@@ -102,17 +100,17 @@ export function frameAt(tRaw: number, speed: number, drones: number): WaveFrame 
  * Samples the share of the flock alarmed or firing at every kept frame of the
  * fire flight at `speed`.
  */
-export function pulseProfile(speed: number, drones: number): readonly PulseSample[] {
+export function pulseProfile(speed: number): readonly PulseSample[] {
   const { fire } = rowFor(speed)
-  return fire.firing.map((_, frame) => ({ t: (frame + 1) * FRAME_S, v: shareAt(fire, frame, drones) }))
+  return fire.firing.map((_, frame) => ({ t: (frame + 1) * FRAME_S, v: shareAt(frame, fire) }))
 }
 
 /**
  * Finds the first time the fire flight at `speed` holds its largest share of
  * drones alarmed or firing, in seconds.
  */
-export function peakTime(speed: number, drones: number): number {
-  const profile = pulseProfile(speed, drones)
+export function peakTime(speed: number): number {
+  const profile = pulseProfile(speed)
   const peak = Math.max(...profile.map(sample => sample.v))
   return profile.find(sample => sample.v === peak)!.t
 }
@@ -120,5 +118,5 @@ export function peakTime(speed: number, drones: number): number {
 /**
  * The largest share of drones alarmed or firing at any frame of any speed.
  */
-export const peakShare = (drones: number): number =>
-  Math.max(...SWEEP.flatMap(row => row.fire.firing.map((_, frame) => shareAt(row.fire, frame, drones))))
+export const peakShare = (): number =>
+  Math.max(...SWEEP.flatMap(row => row.fire.firing.map((_, frame) => shareAt(frame, row.fire))))

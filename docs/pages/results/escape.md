@@ -24,8 +24,24 @@ A pulse starts when a drone fires after a frame in which none fired, or when the
 
 For each frame with a drone alarmed or firing on the fire path, `alarm_radius_m` measures the root mean square distance from the flock's center. The table averages it over those same frames on each path. A negative difference means the flock occupied less space by this measure. With no alarm, the radius comparison stays blank.
 
+## Heat, Spread, and Alignment
+
+The table also holds three readings of each flight as a whole, so the `fire` path can be set against the `thermal` path whether or not an alarm spread.
+
+| **Column** | **What It Holds** |
+|---|---|
+| `excess_k` | The excess over the ambient temperature at the drones' positions, averaged over every drone and saved frame, in kelvin |
+| `end_radius_m` | The root mean square distance of the drones from the flock's center at the last saved frame, in meters |
+| `end_polarization` | The flock's polarization averaged over the last 30 s, from 0 with headings scattered to 1 with every drone heading the same way |
+
 ## How Fast the Alarm Spreads
 
 For the first continuous pulse, *Thermur* measures each firing drone's distance from the nearest drone that fired first, using their positions at the start of the pulse. It fits that distance against the time each drone first fired. The slope in `front_speed_m_s` gives meters per second, and `front_r2` measures how closely the points follow a straight line. Fewer than three distinct firing times leave both values blank.
 
 A straight line is consistent with a steady spread. The fire itself can set several drones off independently, so the fit alone cannot show that one drone passed its alarm to another. The default plan keeps a frame every half second. It misses a firing that begins and ends between frames and cannot resolve the order in which drones first seen firing together began.
+
+## What the View Replays
+
+The view at the top of the page replays a `fire_sweep` run. Its side view draws the `fire` and `thermal` paths of the first seed, showing 48 of the 1,000 drones, evenly spaced by index, at positions kept once a second and interpolated between. The alarmed and firing counts in its key, and the band of their share over time, read every drone of the first seed's `fire` flight at every saved frame, whereas the key's radius reads the `thermal` flight. The label at the top right gives how far the center of the `fire` flock sits ahead of the front or behind it.
+
+The first pulse's speed and the pulse count above the band are means over the four seeds, the speed averaging only the seeds that measured one. The view opens on the slowest front that raises an alarm. At 1 m/s the front stays behind the flock for the whole flight and no drone alarms on any seed, so the first pulse's speed reads as a dash there. The three panels beneath are four-seed means too, each setting the `fire` path beside the `thermal` path, with the standard errors in the panel's tooltip.

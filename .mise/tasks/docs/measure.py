@@ -6,8 +6,8 @@
 Writes the means and standard errors `thermur.docs.measured` reads out of
 the coupling and heading trials a run saved into the file the charts on The
 Interaction Rules draw from, those it reads out of the sweep a run saved
-into the file The Flock in Still Air draws from, and what it reads out of a
-run's fire sweep into the file The Escape From Fire draws from, as the
+into the file The Flock in Still Air draws from, and what it reads out of
+a run's fire sweep into the file The Escape From Fire draws from, as the
 `docs:measure` task, printing each path it wrote.
 """
 

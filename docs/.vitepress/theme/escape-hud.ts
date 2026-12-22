@@ -1,7 +1,7 @@
 import { type VNode, h } from 'vue'
 
 import type { WaveFrame } from '../lib/escape/data.ts'
-import type { LayerFocus } from '../lib/escape/drawing.ts'
+import { HEAT_K, type LayerFocus } from '../lib/escape/drawing.ts'
 import { DRONE_COUNT } from '../lib/escape/sweep.ts'
 import { archIcon, birdIcon } from './escape-marks.ts'
 
@@ -85,16 +85,16 @@ function keyPopover(props: KeyPopoverProps): VNode {
 function keyRows(frame: WaveFrame): readonly KeyRow[] {
   return [
     {
-      icon: birdIcon('var(--escape-vir-mark)', false, 15),
+      icon: birdIcon('var(--escape-vir-ink)', false, 15),
       layer: 'fire',
-      name: 'FIRE WAVE',
-      value: `${frame.escapeCount}/${DRONE_COUNT}`
+      name: 'FIRING',
+      value: `${frame.firing}/${DRONE_COUNT}`
     },
     {
-      icon: birdIcon('var(--vp-c-text-1)', false, 15),
+      icon: birdIcon('var(--escape-vir-mark)', false, 15),
       layer: 'fire',
-      name: 'REST · ALERT',
-      value: `${DRONE_COUNT - frame.escapeCount}/${DRONE_COUNT}`
+      name: 'ALARMED',
+      value: `${frame.alarmed}/${DRONE_COUNT}`
     },
     {
       icon: birdIcon('var(--escape-ctrl-mark)', true, 15),
@@ -102,17 +102,22 @@ function keyRows(frame: WaveFrame): readonly KeyRow[] {
       name: 'THERMAL CTRL',
       value: `${frame.ctrlRadiusM}M`
     },
-    { icon: archIcon('var(--escape-warm-mark)'), layer: 'updraft', name: 'UPDRAFT', value: '+2/6/12K' }
+    { icon: archIcon('var(--escape-warm-mark)'), layer: 'heat', name: 'HEAT', value: `+${HEAT_K.join('/')}K` }
   ]
 }
 
 /**
- * Renders the top-right clearance badge and `KEY` hover-legend popover.
+ * Renders the top-right badge, placing the flock's center against the front,
+ * beside the `KEY` hover-legend popover.
  */
 export function renderKeyHud(props: KeyPopoverProps): VNode {
   const { frame, keyOpen, onHover, onPin } = props
   return h('div', { class: 'escape-hud' }, [
-    h('span', { class: 'escape-clear-tag' }, `${frame.fireRadiusM}M CLEAR`),
+    h(
+      'span',
+      { class: 'escape-clear-tag' },
+      `CENTER ${Math.abs(frame.aheadM)}M ${frame.aheadM < 0 ? 'BEHIND' : 'AHEAD'}`
+    ),
     h(
       'div',
       {

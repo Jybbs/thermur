@@ -1,13 +1,8 @@
 import { type VNode, h } from 'vue'
 
-import type { PulseSample } from '../lib/escape/data.ts'
-import { type ApproachSpeed, DURATION_S, SPEEDS, type SpeedRow, metricsFor } from '../lib/escape/sweep.ts'
+import { type PulseSample, peakShare } from '../lib/escape/data.ts'
+import { DRONE_COUNT, DURATION_S, SPEEDS, type SpeedRecord, metricsFor, printed } from '../lib/escape/sweep.ts'
 import { birdIcon } from './escape-marks.ts'
-
-/**
- * Time ticks along the scrubbed wave-pulse seismograph, in seconds.
- */
-const PULSE_TICKS = [0, 5, 10, 15, 20, 26] as const
 
 /**
  * Props for rendering the scrubbed wave-pulse seismograph band.
@@ -18,9 +13,19 @@ export interface PulseBandProps {
   onScrub: (element: HTMLElement, clientX: number, commit: boolean) => void
   profile: readonly PulseSample[]
   pulse: { active: number; pct: number; t: number } | null
-  spec: SpeedRow
+  spec: SpeedRecord
   time: number
 }
+
+/**
+ * Time ticks along the scrubbed wave-pulse seismograph, in seconds.
+ */
+const PULSE_TICKS = Array.from({ length: 7 }, (_, tick) => Math.round((tick * DURATION_S) / 6))
+/**
+ * The share of the flock the top of the seismograph stands for, the largest at
+ * any speed, or one drone's where no drone is ever alarmed or firing.
+ */
+const pulseScale = Math.max(peakShare(), 1 / DRONE_COUNT)
 
 /**
  * Horizontal SVG position for speed index `index` on the 220 px sparkline.
@@ -28,7 +33,7 @@ export interface PulseBandProps {
 const sparkX = (index: number): number => 8 + (index / (SPEEDS.length - 1)) * 204
 
 /**
- * Renders a compact comparison sparkline across all five approach speeds.
+ * Renders a compact comparison sparkline across every approach speed.
  */
 function miniSparkSvg(
   fireVals: readonly number[],
@@ -74,7 +79,7 @@ function pulsePlot(profile: readonly PulseSample[], time: number): VNode {
   const lineD = profile
     .map((point, index) => {
       const x = (point.t / DURATION_S) * 800
-      const y = 31 - Math.min(1, point.v * 1.35) * 27
+      const y = 31 - (point.v / pulseScale) * 27
       return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`
     })
     .join(' ')
@@ -102,10 +107,11 @@ function pulseSlider(props: PulseBandProps): VNode {
   return h(
     'div',
     {
-      'aria-label': 'Scrub firing wave time',
+      'aria-label': 'Scrub flight time',
       'aria-valuemax': DURATION_S,
       'aria-valuemin': 0,
       'aria-valuenow': Number(time.toFixed(1)),
+      'aria-valuetext': `${time.toFixed(1)} seconds`,
       class: 'escape-pulse-hit',
       onClick: (event: MouseEvent) => onScrub(event.currentTarget as HTMLElement, event.clientX, true),
       onKeydown: onKey,
@@ -131,9 +137,9 @@ function pulseSlider(props: PulseBandProps): VNode {
  * toggle.
  */
 export function renderHeader(
-  speed: ApproachSpeed,
+  speed: number,
   playing: boolean,
-  onSelectSpeed: (speed: ApproachSpeed) => void,
+  onSelectSpeed: (speed: number) => void,
   onTogglePlay: () => void
 ): VNode {
   return h('div', { class: 'escape-top' }, [
@@ -155,7 +161,7 @@ export function renderHeader(
               onClick: () => onSelectSpeed(value),
               type: 'button'
             },
-            `${value.toFixed(value < 1 ? 1 : 0)} M/S`
+            `${value} M/S`
           )
         )
       ),
@@ -180,8 +186,12 @@ export function renderPulseBand(props: PulseBandProps): VNode {
   const { spec, time } = props
   return h('div', { class: 'escape-pulse-band' }, [
     h('div', { class: 'escape-pulse-head' }, [
-      h('span', { class: 'escape-caps' }, `WAVE ${spec.waveSpeedMs.toFixed(1)} M/S · ${spec.pulses.toFixed(1)} PULSES`),
-      h('span', { class: 'escape-caps' }, `T ${time.toFixed(1)}S · ${spec.waveDurationS.toFixed(1)}S DUR`)
+      h(
+        'span',
+        { class: 'escape-caps' },
+        `FIRST PULSE ${printed(spec.front_speed_m_s.mean, 1)} M/S · ${printed(spec.firing_pulses.mean, 1)} PULSES`
+      ),
+      h('span', { class: 'escape-caps' }, `T ${time.toFixed(1)}S`)
     ]),
     pulseSlider(props),
     h(
@@ -196,7 +206,7 @@ export function renderPulseBand(props: PulseBandProps): VNode {
  * Renders the three-column uppercase mono sparkline comparison strip.
  */
 export function renderSparkStrip(
-  spec: SpeedRow,
+  spec: SpeedRecord,
   speedIdx: number,
   hoverCol: number | null,
   onSetCol: (index: number | null) => void

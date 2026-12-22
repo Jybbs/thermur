@@ -661,7 +661,10 @@ def test_a_flight_reads_each_extreme_by_seed_at_the_time_of_each_frame(front: Ai
 
     assert_allclose(exposure.hottest_k, [293.0, 294.0])
     assert_allclose(exposure.closest_m, [1.0, 0.0])
-    missing = replace(front, channels=front.channels.at[0].set(1e30))
+    missing = replace(
+        front,
+        channels = front.channels.at[front.names.index("front")].set(1e30)
+    )
     assert isnan(flight.exposure(missing).closest_m).all()
 
 
@@ -708,8 +711,8 @@ def test_a_front_at_the_opposite_corner_keeps_the_rounded_diagonal(front: Air):
     Asserts that the grid diagonal stays a measured distance when it rounds
     upward in single precision.
     """
-    values                = zeros((2, 1, 1, 2, 6), dtype="float32")
-    values[0, 0, 0, 1, 5] = sqrt(40**2 + 200**2)
+    values = zeros((len(front.names), 1, 1, 2, 6), dtype="float32")
+    values[front.names.index("front"), 0, 0, 1, 5] = sqrt(40**2 + 200**2)
     grid   = replace(front, channels=array(values), spacing=(1.0, 1.0, 40.0, 40.0))
     flight = laid([[200.0, 40.0, 0.0]], [10.0, 0.0, 0.0])
 
@@ -1031,6 +1034,31 @@ def test_a_push_across_the_command_keeps_each_drone_s_speed():
     assert abs(commands[1, 1]) > 1.0
 
 
+def test_a_recording_keeps_evenly_spaced_drones_and_counts_every_drone():
+    """
+    Asserts that a recording of the first seed keeps every second drone of
+    four once a second, while its counts, radius, and mean east position
+    read all four at every frame.
+    """
+    positions          = zeros((2, short().frames, 4, 3))
+    positions[..., 0]  = [0.0, 2.0, 4.0, 6.0]
+    positions[1]       = 100.0
+    alarms             = zeros(positions.shape)
+    alarms[0, :, :, 0] = [0, 1, 2, 3]
+    flight             = laid(positions, [10.0, 0.0, 0.0])
+    flight             = replace(flight, frames=replace(flight.frames, alarms=alarms))
+
+    found = flight.recording(drones=2)
+
+    assert_allclose(found.track_s, [1.0, 2.0])
+    assert_allclose(found.track_m.sel(axis=0), [[0.0, 4.0]] * 2)
+    assert_array_equal(found.track_state, [[0, 2]] * 2)
+    assert_array_equal(found.alarmed, [1] * short().frames)
+    assert_array_equal(found.firing, [1] * short().frames)
+    assert_allclose(found.center_x_m, 3.0)
+    assert_allclose(found.radius_m, sqrt(5))
+
+
 def test_a_relaxing_mode_over_a_static_deformation_peaks_in_the_lowest_bin():
     """
     Asserts that a line of drones whose velocities across the course hold
@@ -1139,26 +1167,6 @@ def test_a_rod_s_speed_correlation_length_reads_its_share_of_the_extent():
     )
 
 
-def test_a_settled_group_keeps_the_largest_group_and_its_mean_velocity():
-    """
-    Asserts that a string of eight drones 10 m apart flying east, beside a
-    pair 500 m off flying north, reads as its largest group at every frame
-    the plan picks, the eight drones and the east velocity, once the group
-    holds more drones than the plan's seven neighbors.
-    """
-    string = stack([10.0 * arange(8), zeros(8), zeros(8)], -1)
-    flight = laid(
-        positions  = concat([string, [[500.0, 0.0, 0.0], [510.0, 0.0, 0.0]]]),
-        velocities = concat([[[10.0, 0.0, 0.0]] * 8, [[0.0, 10.0, 0.0]] * 2])
-    )
-
-    for found in flight.settled_groups():
-        assert len(found) == len(flight.plan.shape_frames)
-        for cloud, motion in found:
-            assert_allclose(cloud, string)
-            assert_allclose(motion, [10.0, 0.0, 0.0])
-
-
 @mark.parametrize(
     ("delay_s", "lag_s"),
     [param(0.0, 0.2, id="lag"), param(0.2, 0.0, id="delay"), param(0.1, 0.1, id="both")]
@@ -1226,6 +1234,26 @@ def test_two_strings_of_drones_read_their_spacing_and_their_groups(
     assert_allclose(flight.fragments, groups)
 
 
+def test_a_settled_group_keeps_the_largest_group_and_its_mean_velocity():
+    """
+    Asserts that a string of eight drones 10 m apart flying east, beside a
+    pair 500 m off flying north, reads as its largest group at every frame
+    the plan picks, the eight drones and the east velocity, once the group
+    holds more drones than the plan's seven neighbors.
+    """
+    string = stack([10.0 * arange(8), zeros(8), zeros(8)], -1)
+    flight = laid(
+        positions  = concat([string, [[500.0, 0.0, 0.0], [510.0, 0.0, 0.0]]]),
+        velocities = concat([[[10.0, 0.0, 0.0]] * 8, [[0.0, 10.0, 0.0]] * 2])
+    )
+
+    for found in flight.settled_groups():
+        assert len(found) == len(flight.plan.shape_frames)
+        for cloud, motion in found:
+            assert_allclose(cloud, string)
+            assert_allclose(motion, [10.0, 0.0, 0.0])
+
+
 def test_a_single_face_excludes_a_neighbor_at_the_border():
     """
     Asserts that the closest face alone excludes a tie at the border.
@@ -1278,47 +1306,6 @@ def test_a_split_counts_once_and_an_alarm_reads_the_radius_over_its_own_frames(
     assert_allclose(table.excess_k, [10 * 1.05 + 2 / 3] * 2, rtol=1e-6)
     assert_allclose(table.end_radius_m, [sqrt(762)] * 2)
     assert_allclose(table.end_polarization, [1.0, 1.0])
-
-
-def test_an_end_polarization_reads_the_last_thirty_seconds_alone(front: Air):
-    """
-    Asserts that two drones flying opposite ways until ten seconds into a
-    forty-second flight, and together after it, read a polarization of one.
-    """
-    plan       = {"duration_s": 40.0, "frame_every": 25}
-    velocities = zeros((2, short(**plan).frames, 2, 3))
-    velocities[..., 0]       = 10.0
-    velocities[:, :20, 1, 0] = -10.0
-    flight = laid([[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]], velocities, **plan)
-
-    table = flight.escape_statistics(front, flight.alarmed)
-
-    assert_allclose(table.end_polarization, [1.0, 1.0])
-
-
-def test_a_recording_keeps_evenly_spaced_drones_and_counts_every_drone():
-    """
-    Asserts that a recording of the first seed keeps every second drone of
-    four once a second, while its counts, radius, and mean east position
-    read all four at every frame.
-    """
-    positions         = zeros((2, short().frames, 4, 3))
-    positions[..., 0] = [0.0, 2.0, 4.0, 6.0]
-    positions[1]      = 100.0
-    alarms            = zeros(positions.shape)
-    alarms[0, :, :, 0] = [0, 1, 2, 3]
-    flight = laid(positions, [10.0, 0.0, 0.0])
-    flight = replace(flight, frames=replace(flight.frames, alarms=alarms))
-
-    found = flight.recording(drones=2)
-
-    assert_allclose(found.track_s, [1.0, 2.0])
-    assert_allclose(found.track_m.sel(axis=0), [[0.0, 4.0]] * 2)
-    assert_array_equal(found.track_state, [[0, 2]] * 2)
-    assert_array_equal(found.alarmed, [1] * short().frames)
-    assert_array_equal(found.firing, [1] * short().frames)
-    assert_allclose(found.center_x_m, 3.0)
-    assert_allclose(found.radius_m, sqrt(5))
 
 
 def test_a_traveling_wave_reads_its_frequency_at_the_spectral_peak():
@@ -1414,6 +1401,22 @@ def test_an_alpha_shape_leaves_out_the_gap_a_convex_hull_spans():
     assert_allclose(volume, 128.0, rtol=0.01)
     assert_array_equal(border, concat([faced, faced]))
     assert_array_equal(inside, ~border)
+
+
+def test_an_end_polarization_reads_the_last_thirty_seconds_alone(front: Air):
+    """
+    Asserts that two drones flying opposite ways until ten seconds into a
+    forty-second flight, and together after it, read a polarization of one.
+    """
+    plan               = {"duration_s": 40.0, "frame_every": 25}
+    velocities         = zeros((2, short(**plan).frames, 2, 3))
+    velocities[..., 0] = 10.0
+    velocities[:, :20, 1, 0] = -10.0
+    flight = laid([[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]], velocities, **plan)
+
+    table = flight.escape_statistics(front, flight.alarmed)
+
+    assert_allclose(table.end_polarization, [1.0, 1.0])
 
 
 def test_both_groups_share_one_border_search(monkeypatch: MonkeyPatch):

@@ -33,9 +33,10 @@ def test_the_task_writes_what_the_run_named_saved_and_prints_where(
 ):
     """
     Asserts that the task writes what `measured`, `swept`, and `escaped`
-    read from the run its first argument names into each chart file, creating
-    its folder, for each table the run saved, and prints each file's path,
-    exiting naming the run and writing nothing where it saved none.
+    read from the run its first argument names into each chart file,
+    creating its folder, for each table the run saved, and prints each
+    file's path, exiting naming the run and writing nothing where it saved
+    none.
     """
     run = tmp_path / "runs" / "one"
     run.mkdir(parents=True)

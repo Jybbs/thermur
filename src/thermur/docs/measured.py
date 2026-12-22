@@ -1,11 +1,11 @@
 """
-Holds `measured`, which reads the means and standard errors the charts
-on The Interaction Rules draw out of the coupling and heading trials a
-run saved, `swept`, which reads those The Flock in Still Air draws out
-of the sweep a run saved, `escaped`, which reads the statistics and the
-recorded flight The Escape From Fire draws out of the fire sweep a run
-saved, and `MEASURED`, `STILL_AIR`, and `ESCAPE`, the files the
-`docs:measure` task writes them into.
+Holds `measured`, which reads the means and standard errors the charts on
+The Interaction Rules draw out of the coupling and heading trials a run
+saved, `swept`, which reads those The Flock in Still Air draws out of the
+sweep a run saved, `escaped`, which reads the statistics and the recorded
+flight The Escape From Fire draws out of the fire sweep a run saved, and
+`MEASURED`, `STILL_AIR`, and `ESCAPE`, the files the `docs:measure` task
+writes them into.
 """
 
 from math        import isnan
@@ -96,9 +96,9 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
 def escaped(run: Path) -> dict[str, object]:
     """
     Reads what the escape page's view draws out of the fire sweep a run
-    saved, meaning at each approach speed the mean and standard error
-    across seeds of each statistic of the fire and thermal flights beside
-    the first seed's recording of both.
+    saved, meaning at each approach speed the mean and standard error across
+    seeds of each statistic of the fire and thermal flights beside the first
+    seed's recording of both.
 
     Args:
         run: The run's folder under `data/runs/`, holding the
@@ -118,14 +118,14 @@ def escaped(run: Path) -> dict[str, object]:
         fire        = swept_speed.sel(condition="fire")
         paths       = {
             path: reading(
-                swept_speed.sel(condition=path),
-                ["end_polarization", "end_radius_m", "excess_k"]
+                names = ["end_polarization", "end_radius_m", "excess_k"],
+                table = swept_speed.sel(condition=path)
             ) | replayed(swept_speed.sel(path=path))
             for path in ("fire", "thermal")
         }
         speeds.append(
             {"speed_m_s": float(speed)}
-            | reading(fire, ["firing_pulses", "front_speed_m_s"])
+            | reading(["firing_pulses", "front_speed_m_s"], fire)
             | paths
         )
 
@@ -137,41 +137,6 @@ def escaped(run: Path) -> dict[str, object]:
         "seeds"     : table.sizes["seed"],
         "speeds"    : speeds,
         "track_s"   : round(float(table.track_s[0]), DIGITS)
-    }
-
-
-def reading(table: Dataset, names: list[str]) -> dict[str, dict[str, float | None]]:
-    """
-    Reads each statistic of `names` as its mean and standard error across
-    the seeds that measured it beside their count, each `None` where no
-    seed did.
-    """
-    found = {}
-    for name in names:
-        values  = table[name].astype("float64")
-        summary = summarized(values)
-        found[name] = {
-            key: nullable(round(float(summary[key]), DIGITS))
-            for key in ("error", "mean")
-        } | {"seeds": int(values.count())}
-
-    return found
-
-
-def replayed(table: Dataset) -> dict[str, list]:
-    """
-    Lays one flight's recording out as the lists the view replays, positions
-    and radii in whole meters.
-    """
-    placed = table.track_m.isel(axis=[0, 2]).values.round().astype(int)
-    states = table.track_state.values.astype(int)[..., None]
-    return {
-        name: table[name].values.round().astype(int).tolist()
-        for name in ("alarmed", "center_x_m", "firing", "radius_m")
-    } | {
-        "track": concatenate([placed, states], axis=-1)
-        .reshape(len(placed), -1)
-        .tolist()
     }
 
 
@@ -215,6 +180,51 @@ def nullable(value: float) -> float | None:
     no literal for.
     """
     return None if isnan(value) else value
+
+
+def reading(names: list[str], table: Dataset) -> dict[str, dict[str, float | None]]:
+    """
+    Reads each statistic of `names` as its mean and standard error across
+    the seeds that measured it beside their count, each `None` where no
+    seed did.
+    """
+    found = {}
+    for name in names:
+        values      = table[name].astype("float64")
+        summary     = summarized(values)
+        found[name] = {
+            key: nullable(round(float(summary[key]), DIGITS))
+            for key in ("error", "mean")
+        } | {"seeds": int(values.count())}
+
+    return found
+
+
+def replayed(table: Dataset) -> dict[str, list]:
+    """
+    Lays one flight's recording out as the lists the view replays, positions
+    and radii in whole meters.
+    """
+    placed = (
+        table.track_m.isel(axis=[0, 2])
+             .values.round()
+             .astype(int)
+    )
+    states = table.track_state.values.astype(int)[..., None]
+    return {
+        name: (
+            table[name].values.round()
+                       .astype(int)
+                       .tolist()
+        )
+        for name in ("alarmed", "center_x_m", "firing", "radius_m")
+    } | {
+        "track": (
+            concatenate([placed, states], axis=-1)
+            .reshape(len(placed), -1)
+            .tolist()
+        )
+    }
 
 
 def swept(run: Path) -> dict[str, object]:
