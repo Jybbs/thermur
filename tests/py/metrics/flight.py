@@ -1839,6 +1839,7 @@ def test_quartic_soliton_propagates_an_inward_flank_turn_at_starling_scale():
         cohesion = Centered(),
         contact  = HardSphere(),
         coupling = Constant(),
+        escape   = Escape(),
         heading  = Quartic(),
         noise    = White(amplitude=1.6),
         plant    = Plant(
@@ -1857,8 +1858,9 @@ def test_quartic_soliton_propagates_an_inward_flank_turn_at_starling_scale():
             rate_hz = 200.0,
             slots   = 16
         ),
-        roost = Centroid(stiffness_per_s2=0.0),
-        speed = Marginal(amplitude=0.0, fixed=True)
+        roost   = Centroid(stiffness_per_s2=0.0),
+        speed   = Marginal(amplitude=0.0, fixed=True),
+        thermal = Thermal()
     )
     quartic_flight    = Flight.flown(AIR, base, plan)
     overdamped_flight = Flight.flown(AIR, replace(base, heading=Overdamped()), plan)
