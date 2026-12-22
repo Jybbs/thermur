@@ -1,5 +1,16 @@
 import { Toggle, onMotion, still } from '@thermur/kit'
-import { type Ref, computed, defineComponent, h, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
+import {
+  type Ref,
+  type ShallowRef,
+  computed,
+  defineComponent,
+  h,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useId
+} from 'vue'
 
 import type { Capture } from '../lib/results/ribbons.ts'
 import { createSpring } from '../lib/results/spring.ts'
@@ -120,6 +131,31 @@ const renderShell = (
     ])
   ])
 
+const stageActions = (
+  capture: ShallowRef<Capture | null>,
+  dockHover: Ref<number | null>,
+  pinnedSize: Ref<number | null>,
+  selectAxis: (index: number) => void
+): StageActions => {
+  const togglePin = (index: number): void => {
+    pinnedSize.value = pinnedSize.value === index ? null : index
+  }
+  return {
+    onAxisChange: selectAxis,
+    onHoverSize: index => (dockHover.value = index),
+    onPointerLeave: () => (capture.value = null),
+    onPointerMove: next => {
+      selectAxis(next.axis)
+      capture.value = next
+    },
+    onPress: next => {
+      selectAxis(next.axis)
+      if (next.ribbon !== null) togglePin(next.ribbon)
+    },
+    onTogglePin: togglePin
+  }
+}
+
 /**
  * Integrated axis-pillar scaling widget for The Flock in Still Air: plots all
  * seven normed statistics across six flock sizes over their norms on a shared
@@ -152,23 +188,7 @@ export default defineComponent({
       activeAxis.value = index
       spring.sync()
     }
-    const togglePin = (index: number): void => {
-      pinnedSize.value = pinnedSize.value === index ? null : index
-    }
-    const actions: StageActions = {
-      onAxisChange: selectAxis,
-      onHoverSize: index => (dockHover.value = index),
-      onPointerLeave: () => (capture.value = null),
-      onPointerMove: next => {
-        selectAxis(next.axis)
-        capture.value = next
-      },
-      onPress: next => {
-        selectAxis(next.axis)
-        if (next.ribbon !== null) togglePin(next.ribbon)
-      },
-      onTogglePin: togglePin
-    }
+    const actions = stageActions(capture, dockHover, pinnedSize, selectAxis)
 
     return () =>
       renderShell(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import * as ribbons  from '../../../../docs/.vitepress/lib/results/ribbons.ts'
+import * as ribbons from '../../../../docs/.vitepress/lib/results/ribbons.ts'
 import * as stillAir from '../../../../docs/.vitepress/lib/results/still-air.ts'
 
 describe('the still-air sweep data', () => {
@@ -16,14 +16,15 @@ describe('the still-air sweep data', () => {
 
   it('scales each statistic over its declared norm figure and formats its norm caption', () => {
     const polarization = stillAir.STATISTICS.find(stat => stat.key === 'polarization')!
-    const border       = stillAir.STATISTICS.find(stat => stat.key === 'border_density')!
-    const speedCorr    = stillAir.STATISTICS.find(stat => stat.key === 'speed_correlation_ratio')!
-    const wave         = stillAir.STATISTICS.find(stat => stat.key === 'wave_speed_m_s')!
+    const border = stillAir.STATISTICS.find(stat => stat.key === 'border_density')!
+    const speedCorr = stillAir.STATISTICS.find(stat => stat.key === 'speed_correlation_ratio')!
+    const wave = stillAir.STATISTICS.find(stat => stat.key === 'wave_speed_m_s')!
 
     expect(polarization.norm).toBe('0.96 ± 0.03')
     expect(border.norm).toBe('above 1')
     expect(speedCorr.norm).toBe('0.36')
-    expect(wave.norm).toBe('30 ± 10 m/s')
+    expect(wave.norm).toBe('30 ± 10')
+    expect(wave.unit).toBe('m/s')
     expect(stillAir.normBandBounds(border)).toEqual([1, 10])
     expect(stillAir.normBandBounds(speedCorr)).toBeNull()
     expect(stillAir.normBandBounds(polarization)?.[0]).toBeCloseTo(1 - 0.03 / 0.96, 4)
@@ -32,7 +33,7 @@ describe('the still-air sweep data', () => {
 
 describe('formatting and scale helpers', () => {
   it('formats counts, ratios, raw values, and signed slopes', () => {
-    const wave         = stillAir.STATISTICS.find(stat => stat.key === 'wave_speed_m_s')!
+    const wave = stillAir.STATISTICS.find(stat => stat.key === 'wave_speed_m_s')!
     const polarization = stillAir.STATISTICS.find(stat => stat.key === 'polarization')!
 
     expect(stillAir.counted(3000)).toBe('3,000')
@@ -58,6 +59,21 @@ describe('formatting and scale helpers', () => {
     expect(stillAir.ratioBarWidth(1)).toBeCloseTo(50, 4)
     expect(stillAir.ratioBarWidth(10)).toBe(100)
   })
+
+  it('lays a companion domain around every measured mean and its error', () => {
+    const { high, low, ticks } = stillAir.companionScale([
+      { error: 0.5, mean: 10, size: 10 },
+      { error: null, mean: null, size: 30 },
+      { error: null, mean: 20, size: 100 }
+    ])
+
+    expect(low).toBeLessThan(9.5)
+    expect(high).toBeGreaterThan(20)
+    expect(ticks.length).toBeGreaterThan(0)
+    expect(ticks.length).toBeLessThanOrEqual(3)
+    expect(Math.min(...ticks)).toBeGreaterThanOrEqual(low)
+    expect(Math.max(...ticks)).toBeLessThanOrEqual(high)
+  })
 })
 
 describe('smooth ribbon and magnetic curve geometry', () => {
@@ -77,6 +93,17 @@ describe('smooth ribbon and magnetic curve geometry', () => {
     expect(ribbons.bandPath(pts, [], false)).toBe('')
     expect(ribbons.bandPath(pts, lowers, false)).toMatch(/^M0\.0,100\.0 .* L200\.0,160\.0 .* Z$/u)
     expect(ribbons.bandPath(pts, lowers, true)).toMatch(/^M0\.0,100\.0 .* L200\.0,160\.0 .* Z$/u)
+  })
+
+  it.each([
+    { at: 77, ribbon: 0, x: 100 },
+    { at: 76, ribbon: null, x: 76 },
+    { at: 130, ribbon: null, x: 130 }
+  ])('captures a vertical ribbon only within reach across it: x $at', ({ at, ribbon, x }) => {
+    const upright = pts.map(point => ({ x: point.y, y: point.x }))
+    const field = { axes: 3, first: 0, last: 200, ribbons: [upright], vertical: true }
+
+    expect(ribbons.captureRibbon(field, { x: at, y: 0 })).toEqual({ axis: 0, ribbon, x, y: 0 })
   })
 
   it('samples curve height at endpoints, midpoints, and empty paths', () => {

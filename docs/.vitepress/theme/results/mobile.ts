@@ -1,14 +1,6 @@
 import { type VNode, h } from 'vue'
 
-import {
-  RATIOS,
-  RATIO_TICKS,
-  STATISTICS,
-  logOf,
-  normBandBounds,
-  signed,
-  within
-} from '../../lib/results/still-air.ts'
+import { RATIOS, RATIO_TICKS, STATISTICS, logOf, normBandBounds, signed, within } from '../../lib/results/still-air.ts'
 import { type Weight, buildRibbons, renderReticle, renderRibbons, stageListeners } from './plot.ts'
 import type { StageActions, StageState } from './types.ts'
 import { handleTabKey } from './types.ts'

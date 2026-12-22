@@ -7,6 +7,7 @@ import {
   SIZE_LABELS,
   SPEED_BY_SIZE,
   STATISTICS,
+  type Statistic,
   type Unnormed,
   companionScale,
   counted,
@@ -45,6 +46,59 @@ const COMPANIONS: Readonly<Record<string, Companion>> = {
   }
 }
 
+const renderCard = (stat: Statistic, index: number, state: StageState, actions: StageActions): VNode => {
+  const mean = stat.over[index]!.mean
+  const isActive = state.activeSize === index
+  return h(
+    'button',
+    {
+      'aria-pressed': String(state.pinnedSize === index),
+      class: 'sb-dock-btn',
+      'data-active': String(isActive),
+      'data-dim': String(state.activeSize !== null && !isActive),
+      onBlur: () => actions.onHoverSize(null),
+      onClick: () => actions.onTogglePin(index),
+      onFocus: () => actions.onHoverSize(index),
+      onMouseenter: () => actions.onHoverSize(index),
+      onMouseleave: () => actions.onHoverSize(null),
+      style: `--sb-swatch: ${SERIES_SWATCHES[index]!}`,
+      type: 'button'
+    },
+    [
+      h('div', { class: 'sb-db-top' }, [
+        h('span', { class: 'sb-db-id' }, [
+          h('span', { 'aria-hidden': 'true', class: 'sb-db-dot' }),
+          h('span', counted(SIZES[index]!))
+        ]),
+        h('span', { class: 'sb-db-ratio' }, mean === null ? '—' : `${ratio(mean)}×`)
+      ]),
+      h('div', { class: 'sb-db-foot' }, [
+        h('span', { class: 'sb-db-raw' }, rawLabel(stat, index)),
+        h('span', { 'aria-hidden': 'true', class: 'sb-db-bar-track' }, [
+          h('span', { class: 'sb-db-bar-fill', style: `width:${ratioBarWidth(mean).toFixed(1)}%` })
+        ])
+      ])
+    ]
+  )
+}
+
+const renderDockTop = (stat: Statistic): VNode =>
+  h('div', { class: 'sb-dock-top' }, [
+    h('div', { class: 'sb-dock-title' }, [
+      h('span', { class: 'sb-dock-name' }, stat.name),
+      h('span', { class: 'sb-dock-meta' }, [
+        `Norm ${stat.norm}`,
+        stat.unit && h('span', { class: 'sb-sym' }, ` ${stat.unit}`),
+        ` (${stat.system})`
+      ])
+    ]),
+    h('span', { class: 'sb-dock-meta' }, [
+      'Click any flock size to pin · ',
+      symbol('β'),
+      ` ${signed(stat.slope.slope)} ± ${stat.slope.error.toFixed(2)}`
+    ])
+  ])
+
 /**
  * Renders the docked six-flock readout bar beneath the axis-pillar canvas, the
  * panel the pillar tabs control.
@@ -52,59 +106,11 @@ const COMPANIONS: Readonly<Record<string, Companion>> = {
 export const renderDock = (state: StageState, actions: StageActions): VNode => {
   const stat = STATISTICS[state.activeAxis]!
   return h('div', { 'aria-label': stat.name, class: 'sb-dock', id: state.panel, role: 'tabpanel' }, [
-    h('div', { class: 'sb-dock-top' }, [
-      h('div', { class: 'sb-dock-title' }, [
-        h('span', { class: 'sb-dock-name' }, stat.name),
-        h('span', { class: 'sb-dock-meta' }, [
-          `Norm ${stat.norm}`,
-          stat.unit && h('span', { class: 'sb-sym' }, ` ${stat.unit}`),
-          ` (${stat.system})`
-        ])
-      ]),
-      h('span', { class: 'sb-dock-meta' }, [
-        'Click any flock size to pin · ',
-        symbol('β'),
-        ` ${signed(stat.slope.slope)} ± ${stat.slope.error.toFixed(2)}`
-      ])
-    ]),
+    renderDockTop(stat),
     h(
       'div',
       { class: 'sb-dock-grid' },
-      SIZES.map((size, index) => {
-        const mean = stat.over[index]!.mean
-        const isActive = state.activeSize === index
-        return h(
-          'button',
-          {
-            'aria-pressed': String(state.pinnedSize === index),
-            class: 'sb-dock-btn',
-            'data-active': String(isActive),
-            'data-dim': String(state.activeSize !== null && !isActive),
-            onBlur: () => actions.onHoverSize(null),
-            onClick: () => actions.onTogglePin(index),
-            onFocus: () => actions.onHoverSize(index),
-            onMouseenter: () => actions.onHoverSize(index),
-            onMouseleave: () => actions.onHoverSize(null),
-            style: `--sb-swatch: ${SERIES_SWATCHES[index]!}`,
-            type: 'button'
-          },
-          [
-            h('div', { class: 'sb-db-top' }, [
-              h('span', { class: 'sb-db-id' }, [
-                h('span', { 'aria-hidden': 'true', class: 'sb-db-dot' }),
-                h('span', counted(size))
-              ]),
-              h('span', { class: 'sb-db-ratio' }, mean === null ? '—' : `${ratio(mean)}×`)
-            ]),
-            h('div', { class: 'sb-db-foot' }, [
-              h('span', { class: 'sb-db-raw' }, rawLabel(stat, index)),
-              h('span', { 'aria-hidden': 'true', class: 'sb-db-bar-track' }, [
-                h('span', { class: 'sb-db-bar-fill', style: `width:${ratioBarWidth(mean).toFixed(1)}%` })
-              ])
-            ])
-          ]
-        )
-      })
+      SIZES.map((_, index) => renderCard(stat, index, state, actions))
     )
   ])
 }
@@ -157,6 +163,48 @@ const renderMiniPoints = (
   )
 ]
 
+const renderMiniGrid = (ticks: number[], format: (value: number) => string, yAt: (value: number) => number): VNode[] =>
+  ticks.map(tick =>
+    h('g', [
+      h('line', {
+        stroke: 'var(--vp-c-divider)',
+        'stroke-width': 1,
+        x1: MINI.left,
+        x2: MINI.left + MINI.span,
+        y1: yAt(tick),
+        y2: yAt(tick)
+      }),
+      h(
+        'text',
+        {
+          fill: 'var(--vp-c-text-2)',
+          'font-family': 'var(--vp-font-family-mono)',
+          'font-size': 9.5,
+          'text-anchor': 'end',
+          x: MINI.left - 7,
+          y: yAt(tick) + 3
+        },
+        format(tick)
+      )
+    ])
+  )
+
+const renderMiniValue = (label: string, x: number, y: number): VNode =>
+  h(
+    'text',
+    {
+      class: 'sb-mini-value',
+      fill: 'var(--vp-c-text-1)',
+      'font-family': 'var(--vp-font-family-mono)',
+      'font-size': 10,
+      'font-weight': 600,
+      'text-anchor': 'middle',
+      x: within(x, [MINI.left + 34, MINI.width - 34]),
+      y: Math.max(9, y - 9)
+    },
+    label
+  )
+
 /**
  * Renders one companion chart for an unnormed statistic (`group_speed_m_s` or
  * `connected`), synchronized with the hovered or pinned flock size.
@@ -191,48 +239,11 @@ export const renderCompanionChart = (
         viewBox: `0 0 ${MINI.width} 84`
       },
       [
-        ...ticks.map(tick =>
-          h('g', [
-            h('line', {
-              stroke: 'var(--vp-c-divider)',
-              'stroke-width': 1,
-              x1: MINI.left,
-              x2: MINI.left + MINI.span,
-              y1: yAt(tick),
-              y2: yAt(tick)
-            }),
-            h(
-              'text',
-              {
-                fill: 'var(--vp-c-text-2)',
-                'font-family': 'var(--vp-font-family-mono)',
-                'font-size': 9.5,
-                'text-anchor': 'end',
-                x: MINI.left - 7,
-                y: yAt(tick) + 3
-              },
-              companion.tick(tick)
-            )
-          ])
-        ),
+        ...renderMiniGrid(ticks, companion.tick, yAt),
         h('path', { d: bandPath(highs, lows, false), fill: 'var(--vp-c-text-1)', 'fill-opacity': 0.12 }),
         h('path', { d: smoothPath(mids, false), fill: 'none', stroke: 'var(--vp-c-text-2)', 'stroke-width': 1.8 }),
         ...renderMiniPoints(mids, activeSize, actions),
-        active &&
-          h(
-            'text',
-            {
-              class: 'sb-mini-value',
-              fill: 'var(--vp-c-text-1)',
-              'font-family': 'var(--vp-font-family-mono)',
-              'font-size': 10,
-              'font-weight': 600,
-              'text-anchor': 'middle',
-              x: within(active.x, [MINI.left + 34, MINI.width - 34]),
-              y: Math.max(9, yAt(active.mean) - 9)
-            },
-            companion.value(active.mean)
-          )
+        active && renderMiniValue(companion.value(active.mean), active.x, yAt(active.mean))
       ]
     )
   ])

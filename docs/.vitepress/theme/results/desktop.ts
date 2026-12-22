@@ -1,14 +1,6 @@
 import { type VNode, h } from 'vue'
 
-import {
-  RATIOS,
-  RATIO_TICKS,
-  STATISTICS,
-  logOf,
-  normBandBounds,
-  signed,
-  within
-} from '../../lib/results/still-air.ts'
+import { RATIOS, RATIO_TICKS, STATISTICS, logOf, normBandBounds, signed, within } from '../../lib/results/still-air.ts'
 import { type Weight, buildRibbons, renderReticle, renderRibbons, stageListeners } from './plot.ts'
 import type { StageActions, StageState } from './types.ts'
 import { handleTabKey } from './types.ts'
@@ -45,67 +37,64 @@ const renderPillarRail = (state: StageState, axisX: (i: number) => number, actio
     )
   )
 
-const renderGridlines = (width: number, axisX: (i: number) => number): VNode[] => {
-  const normY = ratioY(1)
-  return [
+const renderGridline = (tick: number, width: number): VNode => {
+  const y = ratioY(tick)
+  const isNorm = tick === 1
+  return h('g', [
+    h('line', {
+      stroke: isNorm ? 'var(--th-lead)' : 'var(--vp-c-divider)',
+      'stroke-dasharray': isNorm ? '6 4' : undefined,
+      'stroke-opacity': isNorm ? 0.9 : 0.7,
+      'stroke-width': isNorm ? 1.6 : 1,
+      x1: 52,
+      x2: width - RIGHT + 10,
+      y1: y,
+      y2: y
+    }),
     h(
-      'g',
-      { 'aria-hidden': 'true' },
-      RATIO_TICKS.map(tick => {
-        const y = ratioY(tick)
-        const isNorm = tick === 1
-        return h('g', [
-          h('line', {
-            stroke: isNorm ? 'var(--th-lead)' : 'var(--vp-c-divider)',
-            'stroke-dasharray': isNorm ? '6 4' : undefined,
-            'stroke-opacity': isNorm ? 0.9 : 0.7,
-            'stroke-width': isNorm ? 1.6 : 1,
-            x1: 52,
-            x2: width - RIGHT + 10,
-            y1: y,
-            y2: y
-          }),
-          h(
-            'text',
-            {
-              fill: isNorm ? 'var(--vp-c-text-1)' : 'var(--vp-c-text-2)',
-              'font-family': 'var(--vp-font-family-mono)',
-              'font-size': isNorm ? 11 : 10,
-              'font-weight': isNorm ? 600 : 400,
-              'text-anchor': 'end',
-              x: 46,
-              y: y + 3.5
-            },
-            isNorm ? '1×' : `${tick}×`
-          )
-        ])
-      })
-    ),
-    h('g', { 'aria-hidden': 'true' }, [
-      h('rect', {
-        fill: 'var(--vp-c-bg-soft)',
-        height: 16,
-        rx: 4,
-        width: 136,
-        x: (axisX(3) + axisX(4)) / 2 - 68,
-        y: normY - 8
-      }),
-      h(
-        'text',
-        {
-          fill: 'var(--th-lead)',
-          'font-family': 'var(--vp-font-family-mono)',
-          'font-size': 9,
-          'font-weight': 600,
-          'text-anchor': 'middle',
-          x: (axisX(3) + axisX(4)) / 2,
-          y: normY + 3
-        },
-        '1.00× STARLING NORM'
-      )
-    ])
-  ]
+      'text',
+      {
+        fill: isNorm ? 'var(--vp-c-text-1)' : 'var(--vp-c-text-2)',
+        'font-family': 'var(--vp-font-family-mono)',
+        'font-size': isNorm ? 11 : 10,
+        'font-weight': isNorm ? 600 : 400,
+        'text-anchor': 'end',
+        x: 46,
+        y: y + 3.5
+      },
+      `${tick}×`
+    )
+  ])
 }
+
+const renderNormLabel = (x: number): VNode => {
+  const y = ratioY(1)
+  return h('g', { 'aria-hidden': 'true' }, [
+    h('rect', { fill: 'var(--vp-c-bg-soft)', height: 16, rx: 4, width: 136, x: x - 68, y: y - 8 }),
+    h(
+      'text',
+      {
+        fill: 'var(--th-lead)',
+        'font-family': 'var(--vp-font-family-mono)',
+        'font-size': 9,
+        'font-weight': 600,
+        'text-anchor': 'middle',
+        x,
+        y: y + 3
+      },
+      '1.00× STARLING NORM'
+    )
+  ])
+}
+
+const renderGridlines = (width: number, axisX: (i: number) => number): VNode[] => [
+  h(
+    'g',
+    { 'aria-hidden': 'true' },
+    RATIO_TICKS.map(tick => renderGridline(tick, width))
+  ),
+  renderNormLabel((axisX(3) + axisX(4)) / 2)
+]
 
 const renderAxes = (activeAxis: number, axisX: (i: number) => number): VNode =>
   h(

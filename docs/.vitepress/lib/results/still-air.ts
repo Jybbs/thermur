@@ -74,7 +74,12 @@ const rawSlopes = swept.slopes as unknown as Record<string, Slope>
  */
 const NORMED = [
   { key: 'polarization', name: 'Polarization', pillar: ['Polar-', 'ization'], short: 'Polarization' },
-  { key: 'speed_correlation_ratio', name: 'Speed correlation length', pillar: ['Speed', 'corr.'], short: 'Speed corr.' },
+  {
+    key: 'speed_correlation_ratio',
+    name: 'Speed correlation length',
+    pillar: ['Speed', 'corr.'],
+    short: 'Speed corr.'
+  },
   { key: 'wave_speed_m_s', name: 'Turning wave speed', pillar: ['Turning', 'wave'], short: 'Turning wave' },
   { key: 'aspect_ratio', name: 'Aspect ratio', pillar: ['Aspect', 'ratio'], short: 'Aspect ratio' },
   { key: 'middle_aspect_ratio', name: 'Middle aspect ratio', pillar: ['Mid', 'aspect'], short: 'Mid aspect' },
@@ -121,12 +126,15 @@ export const STATISTICS: readonly Statistic[] = NORMED.map(entry => {
   const norm = rawNorms[entry.key]!
   const stat = rawStats[entry.key]!
   return {
-    ...entry,
     above: norm.above,
     figure: norm.figure,
     fixed: scaled(stat.fixed, norm.figure),
+    key: entry.key,
+    name: entry.name,
     norm: stated(norm),
     over: scaled(stat.flocking, norm.figure),
+    pillar: entry.pillar,
+    short: entry.short,
     slope: rawSlopes[entry.key]!,
     spread: norm.spread === null ? null : norm.spread / norm.figure,
     system: norm.system,
@@ -140,7 +148,7 @@ export const STATISTICS: readonly Statistic[] = NORMED.map(entry => {
 export const UNNORMED: readonly Unnormed[] = [
   { key: 'group_speed_m_s', name: 'Group speed' },
   { key: 'connected', name: 'Radio connectivity' }
-].map(entry => ({ ...entry, over: rawStats[entry.key]!.flocking, slope: rawSlopes[entry.key]! }))
+].map(({ key, name }) => ({ key, name, over: rawStats[key]!.flocking, slope: rawSlopes[key]! }))
 
 /**
  * Spearman rank correlation of group speed with flock size beside the starling
@@ -223,9 +231,7 @@ export const ratioBarWidth = (mean: number | null): number =>
  * its standard error, with at most three round ticks inside it.
  */
 export const companionScale = (points: readonly Point[]): { high: number; low: number; ticks: number[] } => {
-  const bounds = points.flatMap(({ error, mean }) =>
-    mean === null ? [] : [mean - (error ?? 0), mean + (error ?? 0)]
-  )
+  const bounds = points.flatMap(({ error, mean }) => (mean === null ? [] : [mean - (error ?? 0), mean + (error ?? 0)]))
   const span = Math.max(...bounds) - Math.min(...bounds)
   const low = Math.min(...bounds) - span * 0.1
   const high = Math.max(...bounds) + span * 0.1

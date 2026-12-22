@@ -12,8 +12,6 @@
   align-content : start;
   display       : grid;
   gap           : 13px;
-  margin        : 0 auto;
-  max-width     : 1200px;
 }
 
 .sb-head {
@@ -62,10 +60,12 @@
   letter-spacing : 0.1em;
   padding        : 6px 12px;
   text-transform : uppercase;
-  transition     : background-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                   border-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                   transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition     : background-color var(--th-settle) var(--th-settle-curve),
+                   border-color var(--th-settle) var(--th-settle-curve),
+                   transform var(--th-settle) var(--th-settle-curve);
 }
+
+.sb-toggle.kit-toggle { border-radius : 999px; }
 
 .sb-toggle:hover {
   border-color : var(--th-lead);
@@ -77,6 +77,8 @@
   border-color : var(--vp-c-text-1);
   color        : var(--vp-c-bg);
 }
+
+.sb-reset:disabled { visibility : hidden; }
 
 .sb-toggle:focus-visible,
 .sb-pillar-tab:focus-visible,
@@ -127,10 +129,10 @@
   text-transform : uppercase;
   top            : 0;
   transform      : translateX(-50%);
-  transition     : color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                   background-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                   border-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                   transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition     : color var(--th-settle) var(--th-settle-curve),
+                   background-color var(--th-settle) var(--th-settle-curve),
+                   border-color var(--th-settle) var(--th-settle-curve),
+                   transform var(--th-settle) var(--th-settle-curve);
   white-space    : nowrap;
 }
 
@@ -159,7 +161,9 @@
   border-radius  : 7px;
   color          : var(--vp-c-text-2);
   cursor         : pointer;
+  display        : grid;
   font           : 500 0.56rem / 1.15 var(--vp-font-family-mono);
+  justify-items  : end;
   left           : 0;
   letter-spacing : 0.1em;
   padding        : 5px 4px 5px 2px;
@@ -168,9 +172,9 @@
   text-transform : uppercase;
   top            : var(--sb-ax-top);
   transform      : translateY(-50%);
-  transition     : color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                   background-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                   border-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition     : color var(--th-settle) var(--th-settle-curve),
+                   background-color var(--th-settle) var(--th-settle-curve),
+                   border-color var(--th-settle) var(--th-settle-curve);
   width          : 98px;
 }
 
@@ -179,6 +183,11 @@
   border-color : color-mix(in srgb, var(--th-lead) 52%, var(--vp-c-divider));
   color        : var(--vp-c-text-1);
   font-weight  : 600;
+}
+
+.sb-m-slope {
+  color       : var(--vp-c-text-2);
+  font-weight : 400;
 }
 
 .sb-svg-host { width : 100%; }
@@ -190,15 +199,18 @@
   width        : 100%;
 }
 
-.sb-shell svg text { font-variant-numeric : tabular-nums; }
+.sb-shell svg text {
+  font-variant-numeric : tabular-nums;
+  letter-spacing       : 0.1em;
+}
 
-.sb-ribbon-group { transition : opacity 230ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sb-ribbon-group { transition : opacity var(--th-settle) var(--th-settle-curve); }
 
-.sb-ribbon-stroke { transition : stroke-width 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sb-ribbon-stroke { transition : stroke-width var(--th-settle) var(--th-settle-curve); }
 
-.sb-ribbon-band { transition : fill-opacity 230ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sb-ribbon-band { transition : fill-opacity var(--th-settle) var(--th-settle-curve); }
 
-.sb-node { transition : r 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sb-node { transition : r var(--th-settle) var(--th-settle-curve); }
 
 .sb-sym { text-transform : none; }
 
@@ -253,10 +265,10 @@
   padding       : 8px 8px;
   position      : relative;
   text-align    : left;
-  transition    : border-color 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                  transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                  box-shadow 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                  opacity 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition    : border-color var(--th-settle) var(--th-settle-curve),
+                  transform var(--th-settle) var(--th-settle-curve),
+                  box-shadow var(--th-settle) var(--th-settle-curve),
+                  opacity var(--th-settle) var(--th-settle-curve);
 }
 
 .sb-dock-btn:hover {
@@ -296,7 +308,7 @@
   display       : inline-block;
   flex          : none;
   height        : 7px;
-  transition    : transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition    : transform var(--th-settle) var(--th-settle-curve);
   width         : 7px;
 }
 
@@ -306,6 +318,7 @@
   color                : var(--vp-c-text-1);
   font                 : 600 0.8rem / 1 var(--vp-font-family-mono);
   font-variant-numeric : tabular-nums;
+  letter-spacing       : 0.1em;
 }
 
 .sb-db-foot {
@@ -319,6 +332,7 @@
   color                : var(--vp-c-text-2);
   font                 : 400 0.64rem / 1.1 var(--vp-font-family-mono);
   font-variant-numeric : tabular-nums;
+  letter-spacing       : 0.1em;
   white-space          : nowrap;
 }
 
@@ -337,7 +351,7 @@
   background    : var(--sb-swatch);
   border-radius : 999px;
   height        : 100%;
-  transition    : width 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition    : width var(--th-settle) var(--th-settle-curve);
 }
 
 .sb-unnormed {
@@ -378,7 +392,7 @@
   width    : 100%;
 }
 
-@container (min-width: 620px) {
+@container (width >= 40rem) {
   .sb-canvas { padding : 16px 14px 10px; }
 
   .sb-dock { padding : 13px 14px 15px; }
@@ -388,30 +402,9 @@
   .sb-unnormed { grid-template-columns : repeat(2, minmax(0, 1fr)); }
 }
 
-@container (min-width: 820px) {
-  .sb-canvas { padding : 16px 18px 10px; }
-
-  .sb-dock { padding : 13px 18px 15px; }
-
-  .sb-dock-grid { grid-template-columns : repeat(6, minmax(0, 1fr)); }
-
-  .sb-dock-btn { padding : 8px 10px; }
-
-  .sb-db-ratio { font-size : 0.88rem; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sb *,
-  .sb *::before,
-  .sb *::after {
-    animation  : none !important;
-    transition : none !important;
-  }
-}
-
-:root[data-paused] .sb *,
-:root[data-paused] .sb *::before,
-:root[data-paused] .sb *::after {
+:root[data-paused='true'] .sb *,
+:root[data-paused='true'] .sb *::before,
+:root[data-paused='true'] .sb *::after {
   animation  : none !important;
   transition : none !important;
 }

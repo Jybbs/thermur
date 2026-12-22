@@ -7,7 +7,7 @@ import type { StageActions, StageState } from './types.ts'
 /**
  * A point of one ribbon on one metric axis, beside its ratio over the norm.
  */
-export interface Mark extends Coord {
+interface Mark extends Coord {
   axis: number
   value: number
 }
@@ -39,7 +39,14 @@ const PARALLAX = 1.15
 
 const offScale = (value: number): boolean => value < RATIOS[0] || value > RATIOS[1]
 
-const renderArrow = (mark: Mark, vertical: boolean, radius: number, fill: string, color: string, name: string): VNode => {
+const renderArrow = (
+  mark: Mark,
+  vertical: boolean,
+  radius: number,
+  fill: string,
+  color: string,
+  name: string
+): VNode => {
   const toward = mark.value > RATIOS[1] ? 1 : -1
   const [dx, dy] = vertical ? [toward, 0] : [0, -toward]
   const corner = (along: number, across: number): string =>
@@ -87,6 +94,59 @@ export const buildRibbons = (
     }
   })
 
+const renderNodes = ({ mids }: Ribbon, size: number, state: StageState, vertical: boolean, weight: Weight): VNode[] => {
+  const color = SERIES_SWATCHES[size]!
+  const isActive = state.activeSize === size
+  return mids.map(mark => {
+    const lit = state.activeAxis === mark.axis
+    const radius = isActive ? weight.node.active : lit ? weight.node.axis : weight.node.idle
+    const fill = lit || isActive ? color : 'var(--vp-c-bg-soft)'
+    return offScale(mark.value)
+      ? renderArrow(mark, vertical, radius, fill, color, `${counted(SIZES[size]!)} drones`)
+      : h('circle', {
+          class: 'sb-node',
+          cx: mark.x,
+          cy: mark.y,
+          fill,
+          r: radius,
+          stroke: color,
+          'stroke-width': 1.7
+        })
+  })
+}
+
+const renderStrokes = (
+  { fixed, mids }: Ribbon,
+  size: number,
+  state: StageState,
+  vertical: boolean,
+  weight: Weight
+): (VNode | false)[] => {
+  const color = SERIES_SWATCHES[size]!
+  const isActive = state.activeSize === size
+  const line = smoothPath(mids, vertical)
+  const stroke = { fill: 'none', stroke: color }
+  return [
+    fixed.length > 0 &&
+      h('path', {
+        ...stroke,
+        class: 'sb-ribbon-fixed',
+        d: smoothPath(fixed, vertical),
+        'stroke-dasharray': '5 4',
+        'stroke-opacity': 0.85,
+        'stroke-width': isActive ? 2 : 1.3
+      }),
+    isActive && h('path', { ...stroke, d: line, 'stroke-linecap': 'round', 'stroke-opacity': 0.25, 'stroke-width': 8 }),
+    h('path', {
+      ...stroke,
+      class: 'sb-ribbon-stroke',
+      d: line,
+      'stroke-linecap': 'round',
+      'stroke-width': isActive ? weight.stroke.active : weight.stroke.idle
+    })
+  ]
+}
+
 /**
  * Draws every ribbon, its band, its control, and its nodes, a mark past either
  * end of the axis as a triangle pointing the way it left.
@@ -94,64 +154,22 @@ export const buildRibbons = (
 export const renderRibbons = (ribbons: Ribbon[], state: StageState, vertical: boolean, weight: Weight): VNode =>
   h(
     'g',
-    ribbons.map(({ fixed, lowers, mids, uppers }, size) => {
+    ribbons.map((ribbon, size) => {
       const color = SERIES_SWATCHES[size]!
       const isActive = state.activeSize === size
       const isDim = state.activeSize !== null && !isActive
-      const line = smoothPath(mids, vertical)
       return h('g', { class: 'sb-ribbon-group', opacity: isDim ? 0.14 : 1 }, [
         h('path', {
           class: 'sb-ribbon-band',
-          d: bandPath(uppers, lowers, vertical),
+          d: bandPath(ribbon.uppers, ribbon.lowers, vertical),
           fill: color,
           'fill-opacity': isActive ? 0.3 : 0.12
         }),
-        fixed.length > 0 &&
-          h('path', {
-            class: 'sb-ribbon-fixed',
-            d: smoothPath(fixed, vertical),
-            fill: 'none',
-            stroke: color,
-            'stroke-dasharray': '5 4',
-            'stroke-opacity': 0.85,
-            'stroke-width': isActive ? 2 : 1.3
-          }),
-        isActive &&
-          h('path', {
-            d: line,
-            fill: 'none',
-            stroke: color,
-            'stroke-linecap': 'round',
-            'stroke-opacity': 0.25,
-            'stroke-width': 8
-          }),
-        h('path', {
-          class: 'sb-ribbon-stroke',
-          d: line,
-          fill: 'none',
-          stroke: color,
-          'stroke-linecap': 'round',
-          'stroke-width': isActive ? weight.stroke.active : weight.stroke.idle
-        }),
-        ...fixed
+        ...renderStrokes(ribbon, size, state, vertical, weight),
+        ...ribbon.fixed
           .filter(mark => offScale(mark.value))
           .map(mark => renderArrow(mark, vertical, weight.node.idle, 'var(--vp-c-bg)', color, 'Fixed-speed')),
-        ...mids.map(mark => {
-          const lit = state.activeAxis === mark.axis
-          const radius = isActive ? weight.node.active : lit ? weight.node.axis : weight.node.idle
-          const fill = lit || isActive ? color : 'var(--vp-c-bg-soft)'
-          return offScale(mark.value)
-            ? renderArrow(mark, vertical, radius, fill, color, `${counted(SIZES[size]!)} drones`)
-            : h('circle', {
-                class: 'sb-node',
-                cx: mark.x,
-                cy: mark.y,
-                fill,
-                r: radius,
-                stroke: color,
-                'stroke-width': 1.7
-              })
-        })
+        ...renderNodes(ribbon, size, state, vertical, weight)
       ])
     })
   )

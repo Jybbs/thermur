@@ -101,14 +101,14 @@ export const sampleCurveY = (points: readonly Coord[], x: number): number => {
  */
 export const captureRibbon = (field: Field, pointer: Coord): Capture => {
   const { axes, first, last, ribbons, vertical } = field
-  const swapped = ({ x, y }: Coord): Coord => (vertical ? { x: y, y: x } : { x, y })
-  const read = swapped(pointer)
+  const read = vertical ? { x: pointer.y, y: pointer.x } : pointer
   const along = Math.min(last, Math.max(first, read.x))
   let ribbon: number | null = null
   let across = read.y
   let nearest = REACH
   for (const [index, points] of ribbons.entries()) {
-    const at = sampleCurveY(points.map(swapped), along)
+    const level = vertical ? points.map(({ x, y }) => ({ x: y, y: x })) : points
+    const at = sampleCurveY(level, along)
     if (points.length > 0 && Math.abs(read.y - at) < nearest) {
       nearest = Math.abs(read.y - at)
       ribbon = index
@@ -116,5 +116,5 @@ export const captureRibbon = (field: Field, pointer: Coord): Capture => {
     }
   }
   const axis = Math.round(((along - first) / (last - first)) * (axes - 1))
-  return { axis, ribbon, ...swapped({ x: along, y: across }) }
+  return { axis, ribbon, x: vertical ? across : along, y: vertical ? along : across }
 }
