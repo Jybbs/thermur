@@ -2,12 +2,14 @@
 Holds `measured`, which reads the means and standard errors the charts
 on The Interaction Rules draw out of the coupling and heading trials a
 run saved, `swept`, which reads those The Flock in Still Air draws out
-of the sweep a run saved, and `MEASURED` and `STILL_AIR`, the files the
+of the sweep a run saved, `escaped`, which reads the statistics and the
+recorded flight The Escape From Fire draws out of the fire sweep a run
+saved, and `MEASURED`, `STILL_AIR`, and `ESCAPE`, the files the
 `docs:measure` task writes them into.
 """
 
 from math        import isnan
-from numpy       import flatnonzero, interp, isfinite
+from numpy       import concatenate, flatnonzero, interp, isfinite
 from pathlib     import Path
 from scipy.stats import spearmanr
 from xarray      import Dataset, open_dataset, open_datatree
@@ -26,6 +28,12 @@ STILL_AIR = MEASURED.with_name("still-air.json")
 """
 The file the still-air page's figures read the sweep's means from,
 relative to the clone's root.
+"""
+
+ESCAPE = MEASURED.with_name("escape.json")
+"""
+The file the escape page's view reads the fire sweep's statistics and
+recorded flight from, relative to the clone's root.
 """
 
 DIGITS = 4
@@ -83,6 +91,88 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
             }
 
     return found
+
+
+def escaped(run: Path) -> dict[str, object]:
+    """
+    Reads what the escape page's view draws out of the fire sweep a run
+    saved, meaning at each approach speed the mean and standard error
+    across seeds of each statistic of the fire and thermal flights beside
+    the first seed's recording of both.
+
+    Args:
+        run: The run's folder under `data/runs/`, holding the
+             `fire_sweep.nc` that `thermur fly fire_sweep` saves.
+
+    Returns:
+        The flock's `drones` and `seeds`, the front's `anomaly_k` and
+        `edge_m`, the `frame_s` between kept frames and the `track_s`
+        between kept positions, and each speed under `speeds`, each path
+        holding its `track` by kept position as one flat run of east
+        position, height, and alarm state for each drone.
+    """
+    table  = open_dataset(run / "fire_sweep.nc")
+    speeds = []
+    for speed in table.speed_m_s.values:
+        swept_speed = table.sel(speed_m_s=speed)
+        fire        = swept_speed.sel(condition="fire")
+        paths       = {
+            path: reading(
+                swept_speed.sel(condition=path),
+                ["end_polarization", "end_radius_m", "excess_k"]
+            ) | replayed(swept_speed.sel(path=path))
+            for path in ("fire", "thermal")
+        }
+        speeds.append(
+            {"speed_m_s": float(speed)}
+            | reading(fire, ["firing_pulses", "front_speed_m_s"])
+            | paths
+        )
+
+    return {
+        "anomaly_k" : table.attrs["anomaly_k"],
+        "drones"    : int(table.attrs["drones"]),
+        "edge_m"    : table.attrs["edge_m"],
+        "frame_s"   : round(float(table.time_s[0]), DIGITS),
+        "seeds"     : table.sizes["seed"],
+        "speeds"    : speeds,
+        "track_s"   : round(float(table.track_s[0]), DIGITS)
+    }
+
+
+def reading(table: Dataset, names: list[str]) -> dict[str, dict[str, float | None]]:
+    """
+    Reads each statistic of `names` as its mean and standard error across
+    the seeds that measured it beside their count, each `None` where no
+    seed did.
+    """
+    found = {}
+    for name in names:
+        values  = table[name].astype("float64")
+        summary = summarized(values)
+        found[name] = {
+            key: nullable(round(float(summary[key]), DIGITS))
+            for key in ("error", "mean")
+        } | {"seeds": int(values.count())}
+
+    return found
+
+
+def replayed(table: Dataset) -> dict[str, list]:
+    """
+    Lays one flight's recording out as the lists the view replays, positions
+    and radii in whole meters.
+    """
+    placed = table.track_m.isel(axis=[0, 2]).values.round().astype(int)
+    states = table.track_state.values.astype(int)[..., None]
+    return {
+        name: table[name].values.round().astype(int).tolist()
+        for name in ("alarmed", "center_x_m", "firing", "radius_m")
+    } | {
+        "track": concatenate([placed, states], axis=-1)
+        .reshape(len(placed), -1)
+        .tolist()
+    }
 
 
 def measured(run: Path) -> dict[str, dict[str, dict[str, dict[str, float]]]]:

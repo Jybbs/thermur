@@ -2,12 +2,22 @@ import { tracedGlyphs } from '../canvas/marks.ts'
 import { fontStack } from '../identity.ts'
 import source from '../rendered/identity.json' with { type: 'json' }
 import type { DroneSnap, WaveFrame } from './data.ts'
+import { FRONT, SWEEP } from './sweep.ts'
 
 /**
  * Layer currently isolated via the hover-KEY popover, or `all` when every
  * layer draws at full strength.
  */
-export type LayerFocus = 'all' | 'ctrl' | 'fire' | 'updraft'
+export type LayerFocus = 'all' | 'ctrl' | 'fire' | 'heat'
+
+/**
+ * The ground covered by the drawing, in meters east of the domain's western
+ * edge and above the ground.
+ */
+export interface Extent {
+  east: readonly [number, number]
+  top: number
+}
 
 /**
  * Theme-resolved ink palette and geometry for one canvas frame.
@@ -15,12 +25,11 @@ export type LayerFocus = 'all' | 'ctrl' | 'fire' | 'updraft'
 interface PaintContext {
   aCtrl: number
   aFire: number
-  aUp: number
+  aHeat: number
   bg: string
   ctrl: string
   dark: boolean
   focus: LayerFocus
-  fx: number
   groundY: number
   h: number
   ink: string
@@ -28,6 +37,7 @@ interface PaintContext {
   mute: string
   rule: string
   sx: (meters: number) => number
+  sz: (meters: number) => number
   vir: string
   virHi: string
   w: number
@@ -35,10 +45,38 @@ interface PaintContext {
 }
 
 /**
+ * The excess temperatures whose edges the drawing marks ahead of the front,
+ * in kelvin.
+ */
+export const HEAT_K = [2, 6, 12] as const
+
+/**
  * Indices of the widest-winged traced starling glyphs from Thermur's brand
  * mark so every bird silhouette reads cleanly in the side-elevation view.
  */
 const WIDE_INDICES = [12, 14, 15, 16, 17, 18, 19, 20, 21, 23, 26] as const
+
+/**
+ * The extent holding every recorded position of every flight and each front
+ * from the western edge to where the recording last places it in view.
+ */
+export const EXTENT: Extent = (() => {
+  let west = 0
+  let east = 0
+  let top = 0
+  for (const row of SWEEP) {
+    for (const path of [row.fire, row.thermal]) {
+      for (const moment of path.track) {
+        for (let at = 0; at < moment.length; at += 3) {
+          west = Math.min(west, moment[at]!)
+          east = Math.max(east, moment[at]!)
+          top = Math.max(top, moment[at + 1]!)
+        }
+      }
+    }
+  }
+  return { east: [west, east], top: top * 1.1 }
+})()
 
 /**
  * Cached `Path2D` instances built lazily in the browser so server-side
@@ -59,26 +97,42 @@ function wideGlyphs(): readonly Path2D[] {
 }
 
 /**
+ * Finds how far ahead of the front the air holds `kelvin` of excess, in
+ * meters, negative behind it.
+ */
+export const heatReach = (kelvin: number): number => FRONT.edgeM * Math.atanh(1 - (2 * kelvin) / FRONT.anomalyK)
+
+/**
+ * Picks the smallest of a 1, 2, 5 step leaving at most five marks across
+ * `span`.
+ */
+export function markStep(span: number): number {
+  const decade = 10 ** Math.floor(Math.log10(span / 5))
+  return [1, 2, 5, 10].map(step => step * decade).find(step => span / step <= 5)!
+}
+
+/**
  * Builds the geometry and palette context for one frame.
  */
-function buildContext(w: number, h: number, frontX: number, dark: boolean, focus: LayerFocus): PaintContext {
-  const sx = (meters: number) => 24 + (meters / 415) * (w - 40)
+function buildContext(w: number, h: number, dark: boolean, focus: LayerFocus): PaintContext {
+  const [west, east] = EXTENT.east
+  const groundY = h - 24
   return {
     aCtrl: focus === 'all' || focus === 'ctrl' ? (dark ? 0.72 : 0.68) : 0.14,
     aFire: focus === 'all' || focus === 'fire' ? 1 : 0.16,
-    aUp: focus === 'all' || focus === 'updraft' ? 1 : 0.2,
+    aHeat: focus === 'all' || focus === 'heat' ? 1 : 0.2,
     bg: dark ? '#141418' : '#f8f7f5',
     ctrl: dark ? '#6f8ad0' : '#405aa0',
     dark,
     focus,
-    fx: Math.max(42, Math.min(w - 96, sx(frontX))),
-    groundY: h - 24,
+    groundY,
     h,
     ink: dark ? '#f2f1ee' : '#17171b',
     mono: `500 9px ${fontStack(source.faces.mono)}`,
     mute: dark ? '#a6a5a4' : '#5b5b5e',
     rule: dark ? '#2d2d33' : '#d8d6d2',
-    sx,
+    sx: meters => 24 + ((meters - west) / (east - west)) * (w - 40),
+    sz: meters => groundY - (meters / EXTENT.top) * (groundY - 16),
     vir: dark ? '#43a67d' : '#1e9167',
     virHi: dark ? '#65c99f' : '#116d4c',
     w,
@@ -87,30 +141,20 @@ function buildContext(w: number, h: number, frontX: number, dark: boolean, focus
 }
 
 /**
- * Projects one fire-escape drone onto the elevation canvas.
- */
-function firePoint(drone: DroneSnap, pc: PaintContext): { x: number; y: number } {
-  const climb = Math.max(0, (drone.x - 160) / 170) * 56 + (drone.state === 2 ? 14 : drone.state === 3 ? 20 : 0)
-  const y = pc.groundY - 72 - climb + drone.y * 0.66
-  return { x: pc.sx(drone.x), y: Math.max(28, Math.min(pc.groundY - 18, y)) }
-}
-
-/**
- * Draws the background fill, altitude hairlines, and ground horizon.
+ * Draws the background fill, the altitude hairlines, the distance ticks, and
+ * the ground.
  */
 function drawBackdrop(ctx: CanvasRenderingContext2D, pc: PaintContext): void {
-  const { bg, dark, groundY, h, mono, mute, rule, w } = pc
+  const { bg, dark, groundY, h, mono, mute, rule, sx, sz, w } = pc
+  const [west, east] = EXTENT.east
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, w, h)
   ctx.strokeStyle = rule
   ctx.lineWidth = 0.8
   ctx.font = mono
-  for (const [altM, frac] of [
-    [40, 0.72],
-    [80, 0.44],
-    [120, 0.16]
-  ] as const) {
-    const y = frac * groundY
+  const rise = markStep(EXTENT.top)
+  for (let height = rise; height < EXTENT.top; height += rise) {
+    const y = sz(height)
     ctx.globalAlpha = dark ? 0.45 : 0.6
     ctx.beginPath()
     ctx.moveTo(40, y)
@@ -118,88 +162,69 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, pc: PaintContext): void {
     ctx.stroke()
     ctx.globalAlpha = 1
     ctx.fillStyle = mute
-    ctx.fillText(`${altM}M`, 8, y + 3)
+    ctx.fillText(`${height}M`, 8, y + 3)
   }
-  ctx.strokeStyle = rule
   ctx.lineWidth = 1.2
   ctx.beginPath()
   ctx.moveTo(8, groundY)
   ctx.lineTo(w - 10, groundY)
   ctx.stroke()
+  const run = markStep(east - west)
+  ctx.fillStyle = mute
+  ctx.lineWidth = 1
+  for (let meters = Math.ceil(west / run) * run; meters < east; meters += run) {
+    const x = sx(meters)
+    ctx.beginPath()
+    ctx.moveTo(x, groundY)
+    ctx.lineTo(x, groundY + 4)
+    ctx.stroke()
+    ctx.fillText(`${meters}M`, x - 11, groundY + 15)
+  }
 }
 
 /**
- * Draws the left-edge architectural updraft contour arches and glide corridor.
+ * Shades the heated air west of each marked excess about the front at `frontX`,
+ * the front's excess being uniform with height.
  */
-function drawUpdrafts(ctx: CanvasRenderingContext2D, pc: PaintContext): void {
-  const { aFire, aUp, dark, focus, fx, groundY, mono, vir, w, warm } = pc
-  const arches = [
-    { alpha: (dark ? 0.06 : 0.05) * aUp, rx: fx * 0.98, ry: groundY * 0.72 },
-    { alpha: (dark ? 0.08 : 0.065) * aUp, rx: fx * 0.68, ry: groundY * 0.52 },
-    { alpha: (dark ? 0.1 : 0.08) * aUp, rx: fx * 0.38, ry: groundY * 0.31 }
-  ]
-  for (const arch of arches) {
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, 0, w, groundY)
-    ctx.clip()
-    ctx.fillStyle = dark ? `rgba(195, 130, 67, ${arch.alpha})` : `rgba(153, 85, 0, ${arch.alpha})`
-    ctx.beginPath()
-    ctx.ellipse(8, groundY, Math.max(18, arch.rx), arch.ry, 0, Math.PI, Math.PI * 2)
-    ctx.fill()
+function drawHeat(ctx: CanvasRenderingContext2D, frontX: number, pc: PaintContext): void {
+  const { aHeat, dark, focus, groundY, mono, sx, warm, w } = pc
+  const left = sx(EXTENT.east[0])
+  ctx.font = mono
+  HEAT_K.forEach((kelvin, index) => {
+    const edge = Math.max(left, Math.min(w - 16, sx(frontX + heatReach(kelvin))))
+    ctx.globalAlpha = (dark ? 0.08 : 0.06) * aHeat
+    ctx.fillStyle = warm
+    ctx.fillRect(left, 16, edge - left, groundY - 16)
+    ctx.globalAlpha = (dark ? 0.5 : 0.42) * aHeat
     ctx.strokeStyle = warm
-    ctx.globalAlpha = (dark ? 0.5 : 0.42) * aUp
-    ctx.lineWidth = focus === 'updraft' ? 1.5 : 1
+    ctx.lineWidth = focus === 'heat' ? 1.5 : 1
     ctx.setLineDash([4, 4])
     ctx.beginPath()
-    ctx.ellipse(8, groundY, Math.max(18, arch.rx), arch.ry, 0, Math.PI * 1.5, Math.PI * 2)
+    ctx.moveTo(edge, 16)
+    ctx.lineTo(edge, groundY)
     ctx.stroke()
     ctx.setLineDash([])
-    ctx.restore()
-  }
-  ctx.fillStyle = warm
-  ctx.globalAlpha = 0.9 * aUp
-  ctx.font = mono
-  if (fx > 50) ctx.fillText('+2K RIM', Math.max(44, fx - 44), 18)
-
-  ctx.strokeStyle = vir
-  ctx.globalAlpha = (dark ? 0.16 : 0.14) * aFire
-  ctx.lineWidth = 1
-  for (const offset of [-18, 0, 18]) {
-    ctx.beginPath()
-    ctx.moveTo(fx + 14, groundY - 70 + offset)
-    ctx.bezierCurveTo(
-      fx + (w - fx) * 0.32,
-      groundY - 86 + offset,
-      fx + (w - fx) * 0.62,
-      groundY - 138 + offset,
-      w - 18,
-      groundY - 164 + offset
-    )
-    ctx.stroke()
-  }
+    ctx.globalAlpha = 0.9 * aHeat
+    ctx.fillText(`+${kelvin}K`, edge + 2, 24 + (HEAT_K.length - 1 - index) * 11)
+  })
   ctx.globalAlpha = 1
 }
 
 /**
- * Draws the thermal-only control flock as curved M-wing outlines and active
- * 7-neighbor Viridian relay chords.
+ * Draws the thermal-only control flock as curved M-wing outlines.
  */
-function drawControlAndEdges(ctx: CanvasRenderingContext2D, frame: WaveFrame, pc: PaintContext): void {
-  const { aCtrl, aFire, ctrl, dark, groundY, sx, vir, w } = pc
-  const size = w < 480 ? 6.2 : 7.6
+function drawControl(ctx: CanvasRenderingContext2D, control: readonly DroneSnap[], pc: PaintContext): void {
+  const { aCtrl, ctrl, sx, sz, w } = pc
+  const size = w < 480 ? 5 : 6.4
   ctx.strokeStyle = ctrl
-  ctx.lineWidth = w < 480 ? 1.45 : 1.65
+  ctx.lineWidth = w < 480 ? 1.2 : 1.4
   ctx.globalAlpha = aCtrl
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  for (let index = 0; index < frame.drones.length; index += 2) {
-    const drone = frame.drones[index]!
-    const x = sx(drone.cx)
-    const y = Math.max(36, Math.min(groundY - 14, groundY - 52 + drone.cy * 0.6))
+  for (const drone of control) {
     ctx.save()
-    ctx.translate(x, y)
-    ctx.rotate(Math.atan2(drone.cvy, drone.cvx) * 0.36)
+    ctx.translate(sx(drone.x), sz(drone.z))
+    ctx.rotate(Math.atan2(-drone.dz, Math.abs(drone.dx)) * (drone.dx < 0 ? -1 : 1))
     ctx.beginPath()
     ctx.moveTo(-size * 1.15, size * 0.34)
     ctx.bezierCurveTo(-size * 0.75, -size * 0.62, -size * 0.22, -size * 0.56, 0, size * 0.14)
@@ -207,73 +232,34 @@ function drawControlAndEdges(ctx: CanvasRenderingContext2D, frame: WaveFrame, pc
     ctx.stroke()
     ctx.restore()
   }
-  if (frame.edges.length > 0) {
-    ctx.strokeStyle = vir
-    ctx.globalAlpha = (dark ? 0.34 : 0.28) * aFire
-    ctx.lineWidth = 0.9
-    ctx.beginPath()
-    for (const [a, b] of frame.edges) {
-      const pa = firePoint(frame.drones[a]!, pc)
-      const pb = firePoint(frame.drones[b]!, pc)
-      ctx.moveTo(pa.x, pa.y)
-      ctx.lineTo(pb.x, pb.y)
-    }
-    ctx.stroke()
-  }
   ctx.globalAlpha = 1
 }
 
 /**
- * Draws Thermur's traced starling silhouettes and ground distance ticks.
+ * Draws the fire flock as Thermur's traced starling silhouettes, each facing
+ * the way it travels and inked by its alarm state.
  */
-function drawFireBirdsAndTicks(ctx: CanvasRenderingContext2D, frame: WaveFrame, pc: PaintContext): void {
-  const { aFire, groundY, ink, mono, mute, rule, sx, vir, virHi, w } = pc
+function drawFireBirds(ctx: CanvasRenderingContext2D, drones: readonly DroneSnap[], pc: PaintContext): void {
+  const { aFire, ink, mute, sx, sz, vir, virHi, w } = pc
   const glyphs = wideGlyphs()
-  const birdLen = w < 480 ? 11.5 : 14.5
-  const step = w < 480 ? 2 : 1
-  for (let index = 0; index < frame.drones.length; index += step) {
-    if (w >= 480 && index % 3 === 1) continue
-    const drone = frame.drones[index]!
-    const point = firePoint(drone, pc)
-    const pitch = drone.state === 2 ? -0.34 : drone.state === 3 ? -0.22 : -0.1
-    const len = birdLen * (drone.state === 2 ? 1.12 : 0.94)
+  const birdLen = w < 480 ? 9.5 : 12.5
+  const inks = [ink, vir, virHi, mute] as const
+  drones.forEach((drone, index) => {
+    const len = birdLen * (drone.state === 2 ? 1.18 : 1)
+    const facing = drone.dx < 0 ? -1 : 1
     ctx.save()
     ctx.globalAlpha = aFire
-    if (drone.state === 2) {
-      ctx.strokeStyle = vir
-      ctx.globalAlpha = 0.42 * aFire
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(point.x - len * 0.85, point.y + 3)
-      ctx.lineTo(point.x - len * 1.55, point.y + 8)
-      ctx.stroke()
-      ctx.globalAlpha = aFire
-    }
-    ctx.translate(point.x, point.y)
-    ctx.rotate(pitch)
-    ctx.scale(len, len)
-    ctx.fillStyle = drone.state === 2 ? virHi : drone.state === 1 ? vir : drone.state === 3 ? mute : ink
+    ctx.translate(sx(drone.x), sz(drone.z))
+    ctx.rotate(Math.atan2(-drone.dz, Math.abs(drone.dx)) * facing)
+    ctx.scale(len * facing, len)
+    ctx.fillStyle = inks[drone.state]
     ctx.fill(glyphs[index % glyphs.length]!)
     ctx.restore()
-  }
-  ctx.fillStyle = mute
-  ctx.font = mono
-  for (const meters of [100, 200, 300]) {
-    const x = sx(meters)
-    if (x > 46 && x < w - 30) {
-      ctx.strokeStyle = rule
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(x, groundY)
-      ctx.lineTo(x, groundY + 4)
-      ctx.stroke()
-      ctx.fillText(`${meters}M`, x - 11, groundY + 15)
-    }
-  }
+  })
 }
 
 /**
- * Paints one frame of the side-elevation soaring cross-section onto `canvas`.
+ * Paints one frame of the side view of the recorded flights onto `canvas`.
  */
 export function drawEscapeCanvas(canvas: HTMLCanvasElement, frame: WaveFrame, dark: boolean, focus: LayerFocus): void {
   const rect = canvas.getBoundingClientRect()
@@ -290,9 +276,9 @@ export function drawEscapeCanvas(canvas: HTMLCanvasElement, frame: WaveFrame, da
   if (ctx === null) return
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  const pc = buildContext(rect.width, rect.height, frame.frontX, dark, focus)
+  const pc = buildContext(rect.width, rect.height, dark, focus)
   drawBackdrop(ctx, pc)
-  drawUpdrafts(ctx, pc)
-  drawControlAndEdges(ctx, frame, pc)
-  drawFireBirdsAndTicks(ctx, frame, pc)
+  drawHeat(ctx, frame.frontX, pc)
+  drawControl(ctx, frame.control, pc)
+  drawFireBirds(ctx, frame.drones, pc)
 }

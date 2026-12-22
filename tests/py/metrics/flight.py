@@ -208,11 +208,13 @@ class Drawn(White):
 def front() -> Air:
     """
     Holds a front one meter east of the origin. Each point warms by 10 K
-    each second and the air a meter east starts a kelvin warmer.
+    each second and the air a meter east starts a kelvin warmer, its excess
+    reading the warmth past 273 K.
     """
     return Air.from_dataset(
         Dataset(
             {
+                "excess"      : (Air.axes, [[[[0.0, 1.0]]], [[[20.0, 21.0]]]]),
                 "front"       : ("west_east", [1.0, 0.0]),
                 "temperature" : (Air.axes, [[[[273.0, 274.0]]], [[[293.0, 294.0]]]])
             },
@@ -1273,6 +1275,50 @@ def test_a_split_counts_once_and_an_alarm_reads_the_radius_over_its_own_frames(
     assert_allclose(table.alarm_radius_m, [sqrt(6), float("nan")])
     assert_allclose(table.front_speed_m_s, [30.0, float("nan")])
     assert_allclose(table.front_r2, [1.0, float("nan")])
+    assert_allclose(table.excess_k, [10 * 1.05 + 2 / 3] * 2, rtol=1e-6)
+    assert_allclose(table.end_radius_m, [sqrt(762)] * 2)
+    assert_allclose(table.end_polarization, [1.0, 1.0])
+
+
+def test_an_end_polarization_reads_the_last_thirty_seconds_alone(front: Air):
+    """
+    Asserts that two drones flying opposite ways until ten seconds into a
+    forty-second flight, and together after it, read a polarization of one.
+    """
+    plan       = {"duration_s": 40.0, "frame_every": 25}
+    velocities = zeros((2, short(**plan).frames, 2, 3))
+    velocities[..., 0]       = 10.0
+    velocities[:, :20, 1, 0] = -10.0
+    flight = laid([[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]], velocities, **plan)
+
+    table = flight.escape_statistics(front, flight.alarmed)
+
+    assert_allclose(table.end_polarization, [1.0, 1.0])
+
+
+def test_a_recording_keeps_evenly_spaced_drones_and_counts_every_drone():
+    """
+    Asserts that a recording of the first seed keeps every second drone of
+    four once a second, while its counts, radius, and mean east position
+    read all four at every frame.
+    """
+    positions         = zeros((2, short().frames, 4, 3))
+    positions[..., 0] = [0.0, 2.0, 4.0, 6.0]
+    positions[1]      = 100.0
+    alarms            = zeros(positions.shape)
+    alarms[0, :, :, 0] = [0, 1, 2, 3]
+    flight = laid(positions, [10.0, 0.0, 0.0])
+    flight = replace(flight, frames=replace(flight.frames, alarms=alarms))
+
+    found = flight.recording(drones=2)
+
+    assert_allclose(found.track_s, [1.0, 2.0])
+    assert_allclose(found.track_m.sel(axis=0), [[0.0, 4.0]] * 2)
+    assert_array_equal(found.track_state, [[0, 2]] * 2)
+    assert_array_equal(found.alarmed, [1] * short().frames)
+    assert_array_equal(found.firing, [1] * short().frames)
+    assert_allclose(found.center_x_m, 3.0)
+    assert_allclose(found.radius_m, sqrt(5))
 
 
 def test_a_traveling_wave_reads_its_frequency_at_the_spectral_peak():

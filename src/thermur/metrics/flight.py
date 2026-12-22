@@ -855,7 +855,10 @@ class Flight(Module):
         starts when any drone fires after a quiet frame. A split adds a
         connected group since the previous frame. The radius of gyration
         reads compaction over the alarmed frames of the fire flight, with no
-        value where the flock never alarms.
+        value where the flock never alarms. Three more readings cover the
+        flight itself: the excess over the ambient profile averaged over every
+        drone and kept frame, the radius of gyration at the last kept frame,
+        and the polarization averaged over the last 30 s.
         """
         positions = asarray(self.frames.positions)
         firing    = asarray(self.frames.alarms)[..., 0] == Alarm.FIRING
@@ -867,6 +870,8 @@ class Flight(Module):
             ]
         )
         offsets = positions - positions.mean(2, keepdims=True)
+        radii   = sqrt((offsets**2).sum(-1).mean(-1))
+        late    = self.plan.times > self.plan.times[-1] - 30
         count   = alarmed.sum(-1)
         fronts  = asarray(
             [
@@ -878,11 +883,20 @@ class Flight(Module):
             alarm_radius_m = (
                 "seed",
                 divide(
-                    (sqrt((offsets**2).sum(-1).mean(-1)) * alarmed).sum(-1),
+                    (radii * alarmed).sum(-1),
                     count,
                     out   = full(count.shape, nan),
                     where = count > 0
                 )
+            ),
+            end_polarization = (
+                "seed",
+                asarray(self.frames.polarization)[:, late].mean(1)
+            ),
+            end_radius_m    = ("seed", radii[:, -1]),
+            excess_k        = (
+                "seed",
+                asarray(warmth(air, self.frames.positions, self.plan.times))
             ),
             firing_pulses   = ("seed", pulses.sum(-1)),
             front_r2        = ("seed", fronts[:, 1]),
@@ -1034,6 +1048,44 @@ class Flight(Module):
                 f"seed {seed + 1}/{self.plan.seeds}, {index}/{total} frames {step}",
                 flush = True
             )
+
+    def recording(self, drones: int = 48, every_s: float = 1.0) -> Dataset:
+        """
+        Records the first seed's flight for a drawing of it.
+
+        Args:
+            drones: The most drones to keep a path of, evenly spaced by index.
+            every_s: The time between the kept positions, in seconds.
+
+        Returns:
+            The position and state of each kept drone once every `every_s`,
+            and at every kept frame the alarmed and firing counts, the radius
+            of gyration, and the mean east position over every drone.
+        """
+        positions = asarray(self.frames.positions[0])
+        states    = asarray(self.frames.alarms[0])[..., 0].astype(int)
+        offsets   = positions - positions.mean(1, keepdims=True)
+        every     = max(self.plan.framed(every_s), 1)
+        frames    = slice(every - 1, None, every)
+        flock     = positions.shape[1]
+        shown     = arange(0, flock, max(flock // drones, 1))[:drones]
+        return Dataset(
+            {
+                "alarmed"     : ("time_s", (states == Alarm.ALARMED).sum(-1)),
+                "center_x_m"  : ("time_s", positions[..., 0].mean(-1)),
+                "firing"      : ("time_s", (states == Alarm.FIRING).sum(-1)),
+                "radius_m"    : ("time_s", sqrt((offsets**2).sum(-1).mean(-1))),
+                "track_m"     : (
+                    ("track_s", "drone", "axis"),
+                    positions[frames][:, shown]
+                ),
+                "track_state" : (("track_s", "drone"), states[frames][:, shown])
+            },
+            coords = {
+                "time_s"  : self.plan.times,
+                "track_s" : self.plan.times[frames]
+            }
+        )
 
     def ranked_frames(
         self,
@@ -1344,6 +1396,21 @@ def extremes(air: Air, positions: Array, times: Array) -> tuple[Array, Array]:
 
     hottest, closest = lax.map(sampled, (positions.swapaxes(0, 1), times))
     return hottest.max(0), closest.min(0)
+
+
+@jit
+def warmth(air: Air, positions: Array, times: Array) -> Array:
+    """
+    Averages the excess over the ambient profile the drones of each seed
+    read, over every drone and frame, one frame at a time.
+    """
+    def sampled(frame: tuple[Array, Array]) -> Array:
+        """
+        Reads the mean excess of one frame at its own time.
+        """
+        return vmap(air.sampled, in_axes=(0, None))(*frame)["excess"].mean(-1)
+
+    return lax.map(sampled, (positions.swapaxes(0, 1), times)).mean(0)
 
 
 def flank_initiators(

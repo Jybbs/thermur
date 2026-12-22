@@ -1,14 +1,15 @@
 """
 Pins `measured`, meaning the summary by rule and condition it reads out of
-the trial tables a run saved, and `swept`, the summary by statistic, flight,
-and size it reads out of the sweep a run saved.
+the trial tables a run saved, `swept`, the summary by statistic, flight, and
+size it reads out of the sweep a run saved, and `escaped`, the statistics
+and recording it reads out of the fire sweep a run saved.
 """
 
 from numpy   import array, nan
 from pathlib import Path
 from xarray  import DataTree, Dataset
 
-from thermur.docs.measured  import anisotropic, measured, swept
+from thermur.docs.measured  import anisotropic, escaped, measured, swept
 from thermur.metrics.sweep  import CONTROL
 from thermur.metrics.trials import REFERENCE
 
@@ -145,6 +146,69 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
     }
     assert set(summary["slopes"]) == {"group_speed_m_s"}
     assert summary["speed_by_size"]["rho"] == 0.8944
+
+
+def test_the_fire_sweep_reads_each_path_s_statistics_and_recording(tmp_path: Path):
+    """
+    Asserts that each speed reads the mean and standard error across the
+    seeds that measured a statistic, `None` where none did, beside each
+    path's recording with each drone's east position, height, and state in
+    one run by kept position.
+    """
+    statistics = {
+        name: (("speed_m_s", "condition", "seed"), array([[[1.0, 3.0], [5.0, 5.0]]]))
+        for name in (
+            "end_polarization", "end_radius_m", "excess_k", "firing_pulses"
+        )
+    }
+    path_time  = ("speed_m_s", "path", "time_s")
+    Dataset(
+        statistics
+        | {
+            "front_speed_m_s" : (
+                ("speed_m_s", "condition", "seed"),
+                array([[[nan, nan], [nan, 2.0]]])
+            ),
+            "track_m"         : (
+                ("speed_m_s", "path", "track_s", "drone", "axis"),
+                array([[[[[10.4, 9.0, 150.6], [20.0, 9.0, 140.0]]]] * 2])
+            ),
+            "track_state"     : (
+                ("speed_m_s", "path", "track_s", "drone"),
+                array([[[[0, 2]]] * 2])
+            )
+        }
+        | {
+            name: (path_time, array([[[1.0, 2.6], [3.0, 4.0]]]))
+            for name in ("alarmed", "center_x_m", "firing", "radius_m")
+        },
+        attrs  = {"anomaly_k": 20.0, "drones": 1000, "edge_m": 40.0},
+        coords = {
+            "condition" : ["fire", "thermal"],
+            "path"      : ["fire", "thermal"],
+            "speed_m_s" : [1.0],
+            "time_s"    : [0.5, 1.0],
+            "track_s"   : [1.0]
+        }
+    ).to_netcdf(tmp_path / "fire_sweep.nc")
+
+    found = escaped(tmp_path)
+
+    (speed,) = found.pop("speeds")
+    assert found == {
+        "anomaly_k" : 20.0,
+        "drones"    : 1000,
+        "edge_m"    : 40.0,
+        "frame_s"   : 0.5,
+        "seeds"     : 2,
+        "track_s"   : 1.0
+    }
+    assert speed["firing_pulses"] == {"error": 0.7071, "mean": 2.0, "seeds": 2}
+    assert speed["front_speed_m_s"] == {"error": None, "mean": None, "seeds": 0}
+    assert speed["thermal"]["excess_k"] == {"error": 0.0, "mean": 5.0, "seeds": 2}
+    assert speed["fire"]["radius_m"] == [1, 3]
+    assert speed["thermal"]["alarmed"] == [3, 4]
+    assert speed["fire"]["track"] == [[10, 151, 0, 20, 140, 2]]
 
 
 def test_the_trials_read_by_slot_rule_and_condition(tmp_path: Path):
