@@ -19,8 +19,6 @@ class MockResizeObserver {
   public disconnect = vi.fn<() => void>()
 
   public observe = vi.fn<() => void>()
-
-  public unobserve = vi.fn<() => void>()
 }
 
 const flushRaf = (steps = 60): void => {
@@ -32,17 +30,7 @@ const flushRaf = (steps = 60): void => {
 }
 
 const box = (element: Element, height: number, top: number): void => {
-  vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({
-    bottom: top + height,
-    height,
-    left: 0,
-    right: 688,
-    toJSON: () => ({}),
-    top,
-    width: 688,
-    x: 0,
-    y: top
-  })
+  vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 688, height))
 }
 
 const resize = async (wrapper: VueWrapper, column: number, host: number): Promise<void> => {
