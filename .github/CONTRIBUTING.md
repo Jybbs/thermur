@@ -42,7 +42,7 @@ Every pull request runs `🐦‍⬛ CI` except one touching only the site's own 
 | `🪻 Prose` | `mise check` | *Prose* reports a rewrite or a lint finding, each shown as an annotation on the line it concerns |
 | `☂️ Coverage · 1` | `mise coverage` | A test in the first half of the suite fails under coverage, or the suite fails to collect |
 | `☂️ Coverage · 2` | `mise coverage` | A test in the second half of the suite fails under coverage, or the suite fails to collect |
-| `☂️ Coverage` | `mise run py:combine` | The package's coverage, combined from both halves, falls below 95%, or neither half handed over its data |
+| `☂️ Coverage` | `mise run py:combine` | The package's coverage, combined from both halves, falls below 95%, or either half handed over no data |
 | `🧯 Audit` | `mise inspect` | A check under `src/thermur/repo/` makes a finding at the error level, such as a file restating a value otherwise than its source, or this guide naming a check or a label otherwise than the workflows or `.github/labels.toml` |
 | `🗝️ Workflows` | `mise vet` | Taplo reports invalid TOML or a formatting difference, actionlint rejects a workflow, or [zizmor](https://docs.zizmor.sh/) cannot parse a workflow or the composite action, or finds a hazard in one, such as template injection, an unpinned action, an over-broad permission, checkout credentials left on disk, or a cache a privileged job restores |
 | `🪁 Press` | `mise press` | VitePress fails to build a page, or a link between pages leads nowhere |

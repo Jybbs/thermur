@@ -4,6 +4,7 @@ Pins the reports `py:coverage` writes and the status it exits with.
 
 from collections.abc  import Callable
 from common.stand_ins import StandIn
+from pathlib          import Path
 from pytest           import Config, mark, param
 from subprocess       import run
 
@@ -51,22 +52,32 @@ def test_the_coverage_reports_whatever_the_suite_returns(
     "arguments",
     [param(["--share=1/2"], id="joined"), param(["--share", "1/2"], id="apart")]
 )
-def test_a_share_writes_its_data_and_leaves_the_report(
+def test_a_share_copies_its_data_and_leaves_the_report(
     arguments    : list[str],
     pytestconfig : Config,
-    stand_in     : Callable[[str, str], StandIn]
+    stand_in     : Callable[[str, str], StandIn],
+    tmp_path     : Path
 ):
     """
-    Asserts that `py:coverage` under `--share` exits with the status of the
-    suite and reports nothing, so no share fails on the part of the package
-    another share covers.
+    Asserts that `py:coverage` under `--share` exits with the status of
+    the suite, copies the suite's data to the folder naming the share, and
+    reports nothing, so no share fails on the part of the package another
+    share covers.
     """
-    stand_in("pytest", "exit 1")
+    stand_in(
+        "pytest",
+        "mkdir -p .cache/coverage; echo measured > .cache/coverage/data; exit 1"
+    )
     coverage = stand_in("coverage", "exit 0")
     ran      = run(
         [pytestconfig.rootpath / ".mise/tasks/py/coverage", *arguments],
         capture_output = True,
-        cwd            = pytestconfig.rootpath
+        cwd            = tmp_path
     )
+    copied = tmp_path / ".cache/coverage/shares/1-of-2/data"
 
-    assert (ran.returncode, coverage.log.exists()) == (1, False)
+    assert (ran.returncode, coverage.commands, copied.read_text(encoding="utf-8")) == (
+        1,
+        [],
+        "measured\n"
+    )

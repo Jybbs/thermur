@@ -26,15 +26,15 @@ def pytest_collection_modifyitems(config: Config, items: list[Item]):
     """
     Skips every test outside the share `--share` names. The tests of one
     `xdist_group` form one unit and every other test is a unit of its own.
-    The units are ranked by descending `slow` weight and then by name, and
-    dealt to the shares from the first to the last and back again, so the two
-    heaviest land in different shares and every machine computes the same
-    split under any `pytest-randomly` seed. A skip leaves syrupy reading
-    every test as selected, so it still reports a snapshot no test reads,
-    while it reads a skipped test's snapshots as still in use.
+    The units are ranked by descending `slow` weight and then by name,
+    and dealt to the shares from the first to the last and back again, so
+    the two heaviest land in different shares and every machine computes
+    the same split under any `pytest-randomly` seed. A skip leaves syrupy
+    reading every test as selected, so it still reports a snapshot no test
+    reads, while it reads a skipped test's snapshots as still in use.
     """
     if picked := config.getoption("share"):
-        index, count = picked
+        index, count                 = picked
         units: dict[str, list[Item]] = {}
         for item in items:
             units.setdefault(group_name(item) or item.nodeid, []).append(item)
