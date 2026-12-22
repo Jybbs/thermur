@@ -1,10 +1,11 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "scan"
-#MISE description = "Hold every package `uv.lock`, the lockfile beside each task script, and `docs/bun.lock` resolve to the published advisories, setting aside each `AUDIT_IGNORE` id no release fixes yet"
+#MISE description = "Check the project tools, Python and script locks and site packages for advisories, failing on an incomplete scan"
 
 source "$MISE_PROJECT_ROOT/.mise/lib/lockfiles.sh"
 
-each_lockfile uv audit --preview-features audit-command
+python "$MISE_PROJECT_ROOT/.mise/lib/audit.py"
+each_lockfile uv audit --locked --preview-features audit-command
 
 set --
 for id in ${AUDIT_IGNORE:-}; do
@@ -18,4 +19,4 @@ for id in ${AUDIT_IGNORE:-}; do
   fi
   set -- "$@" "--ignore=$id"
 done
-bun audit --cwd docs "$@"
+bun audit --no-orphans --cwd docs "$@"

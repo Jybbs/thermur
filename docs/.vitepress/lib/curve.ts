@@ -1,5 +1,5 @@
 import { type Pair, clamp } from './common.ts'
-import { tenths }           from './scene.ts'
+import { tenths } from './scene.ts'
 
 /**
  * A point on a curve beside the heading there, as the point's x and y and the x
@@ -28,11 +28,8 @@ function around(points: readonly Pair[], index: number): [Pair, Pair, Pair, Pair
  * and `p3` being the points before and after them.
  */
 function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
-  return 0.5 * (
-      2 * p1
-    + (p2 - p0) * t
-    + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t ** 2
-    + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3
+  return (
+    0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t ** 2 + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3)
   )
 }
 
@@ -64,20 +61,20 @@ const written = ([x, y]: Pair): string => `${tenths(x)},${tenths(y)}`
  * distance along it reads evenly however the points are spaced.
  */
 export class Curve {
-  readonly length   : number
-  readonly #lengths : readonly number[]
-  readonly #points  : readonly Pair[]
+  readonly length: number
+  readonly #lengths: readonly number[]
+  readonly #points: readonly Pair[]
 
   constructor(through: readonly Pair[]) {
-    const points  = sampled(through)
+    const points = sampled(through)
     const lengths = [0]
     for (let index = 1; index < points.length; index++) {
       const [[x0, y0], [x1, y1]] = [points[index - 1]!, points[index]!]
       lengths.push(lengths[index - 1]! + Math.hypot(x1 - x0, y1 - y0))
     }
-    this.#points  = points
+    this.#points = points
     this.#lengths = lengths
-    this.length   = lengths.at(-1)!
+    this.length = lengths.at(-1)!
   }
 
   /**
@@ -86,12 +83,12 @@ export class Curve {
    * pixels back along the heading the curve starts on.
    */
   at(s: number): Heading {
-    const clamped  = Math.max(0, s)
+    const clamped = Math.max(0, s)
     const [ax, ay] = this.point((clamped - 3) / this.length)
     const [bx, by] = this.point((clamped + 3) / this.length)
-    const span     = Math.hypot(bx - ax, by - ay)
+    const span = Math.hypot(bx - ax, by - ay)
     const [tx, ty] = [(bx - ax) / span, (by - ay) / span]
-    const [x, y]   = this.point(clamped / this.length)
+    const [x, y] = this.point(clamped / this.length)
     return s < 0 ? [x + tx * s, y + ty * s, tx, ty] : [x, y, tx, ty]
   }
 
@@ -99,8 +96,8 @@ export class Curve {
    * Finds the point `u` of the way along the curve, `u` held between 0 and 1.
    */
   point(u: number): Pair {
-    const lengths   = this.#lengths
-    const target    = clamp(u) * this.length
+    const lengths = this.#lengths
+    const target = clamp(u) * this.length
     let [low, high] = [0, lengths.length - 1]
     while (high - low > 1) {
       const middle = (low + high) >> 1
@@ -108,7 +105,7 @@ export class Curve {
       else high = middle
     }
     const [from, to] = [this.#points[low]!, this.#points[high]!]
-    const t          = (target - lengths[low]!) / (lengths[high]! - lengths[low]!)
+    const t = (target - lengths[low]!) / (lengths[high]! - lengths[low]!)
     return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]
   }
 }
@@ -120,8 +117,8 @@ export class Curve {
 export function pathThrough(points: readonly Pair[]): string {
   const spans = points.slice(1).map((_, index) => {
     const [p0, p1, p2, p3] = around(points, index)
-    const first: Pair      = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]
-    const second: Pair     = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
+    const first: Pair = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]
+    const second: Pair = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
     return `C${[first, second, p2].map(point => written(point)).join(' ')}`
   })
   return `M${written(points[0]!)}${spans.join('')}`

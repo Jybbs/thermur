@@ -8,8 +8,8 @@ export type Attributes = Record<string, number | string | undefined>
  * identity's stylesheet sets: the body's face and the code's.
  */
 export const FACE = {
-  body : 'var(--vp-font-family-base)',
-  mono : 'var(--vp-font-family-mono)'
+  body: 'var(--vp-font-family-base)',
+  mono: 'var(--vp-font-family-mono)'
 } as const
 /**
  * The attributes set as style properties, since a custom property resolves in a
@@ -25,12 +25,12 @@ const SVG = 'http://www.w3.org/2000/svg'
  * stylesheet sets, so the drawing follows the site's appearance switch.
  */
 export const TONE = {
-  faint  : 'var(--vp-c-text-3)',
-  ground : 'var(--vp-c-bg)',
-  ink    : 'var(--vp-c-text-1)',
-  lead   : 'var(--th-lead)',
-  muted  : 'var(--vp-c-text-2)',
-  rule   : 'var(--vp-c-divider)'
+  faint: 'var(--vp-c-text-3)',
+  ground: 'var(--vp-c-bg)',
+  ink: 'var(--vp-c-text-1)',
+  lead: 'var(--th-lead)',
+  muted: 'var(--vp-c-text-2)',
+  rule: 'var(--vp-c-divider)'
 } as const
 /**
  * How a drawing sets a caption standing over a control, in the muted tone and
@@ -66,14 +66,13 @@ export function svg(tag: string, attributes: Attributes = {}, ...kids: (Node | s
  * ink unless `more` sets another fill.
  */
 export const text = (
-  face  : string,
-  size  : number,
-  words : string,
-  x     : number,
-  y     : number,
-  more  : Attributes = {}
-): SVGElement =>
-  svg('text', { 'fill': TONE.ink, 'font-family': face, 'font-size': size, x, y, ...more }, words)
+  face: string,
+  size: number,
+  words: string,
+  x: number,
+  y: number,
+  more: Attributes = {}
+): SVGElement => svg('text', { fill: TONE.ink, 'font-family': face, 'font-size': size, x, y, ...more }, words)
 
 /**
  * Calls `changed` with the host's width as the observer reports it, rounded to
@@ -83,12 +82,12 @@ export const text = (
  * observer and any frame still waiting.
  */
 export function widthOf(host: HTMLElement, changed: (width: number) => void): () => void {
-  let drawn      = 0
-  let handle     = 0
+  let drawn = 0
+  let handle = 0
   const observer = new ResizeObserver(([entry]) => {
     const width = Math.round(entry!.contentRect.width)
     if (width === drawn || width === 0) return
-    drawn  = width
+    drawn = width
     cancelAnimationFrame(handle)
     handle = requestAnimationFrame(() => changed(width))
   })
@@ -105,24 +104,24 @@ export function widthOf(host: HTMLElement, changed: (width: number) => void): ()
  * the drawing, how wide and tall that stretch is.
  */
 export interface Spot {
-  height? : number
-  left    : number
-  top     : number
-  width?  : number
+  height?: number
+  left: number
+  top: number
+  width?: number
 }
 
 /**
  * Writes `length` in pixels, or nothing where it is unset.
  */
-const px = (length: number | undefined): string | undefined => length === undefined ? undefined : `${length}px`
+const px = (length: number | undefined): string | undefined => (length === undefined ? undefined : `${length}px`)
 
 /**
  * Writes `spot` as the style placing a control over a drawing, any size left
  * unset left to the control's stylesheet.
  */
 export const placed = ({ height, left, top, width }: Spot): Record<string, string | undefined> => ({
-  height : px(height),
-  left   : px(left),
-  top    : px(top),
-  width  : px(width)
+  height: px(height),
+  left: px(left),
+  top: px(top),
+  width: px(width)
 })

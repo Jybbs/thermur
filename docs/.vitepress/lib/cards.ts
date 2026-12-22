@@ -1,14 +1,14 @@
-import fs   from 'node:fs'
+import fs from 'node:fs'
 import path from 'node:path'
 
 import { Resvg } from '@resvg/resvg-js'
 import satori, { type FontStyle, type FontWeight, type SatoriOptions } from 'satori'
 
-import * as layout                       from './layout.ts'
-import { mainCard }                      from './main-card.ts'
-import * as paths                        from './paths.ts'
-import source                            from './rendered/identity.json' with { type: 'json' }
-import { glyphsOf }                      from './scene.ts'
+import * as layout from './layout.ts'
+import { mainCard } from './main-card.ts'
+import * as paths from './paths.ts'
+import source from './rendered/identity.json' with { type: 'json' }
+import { glyphsOf } from './scene.ts'
 import { type SectionCard, sectionCard } from './section-card.ts'
 
 /**
@@ -24,10 +24,10 @@ export type Card = Pick<SectionCard, 'section' | 'title'>
  * addresses satori reads.
  */
 interface Sources {
-  facts  : layout.Signed['facts']
-  fonts  : SatoriOptions['fonts']
-  glyphs : readonly string[]
-  images : { small: string, wordmark: string }
+  facts: layout.Signed['facts']
+  fonts: SatoriOptions['fonts']
+  glyphs: readonly string[]
+  images: { small: string; wordmark: string }
 }
 
 /**
@@ -36,12 +36,12 @@ interface Sources {
  * every other page shares.
  */
 export class Cards {
-  readonly #identity : layout.Signed['identity']
-  readonly #sources  : Sources
+  readonly #identity: layout.Signed['identity']
+  readonly #sources: Sources
 
   constructor(sources: Sources, identity: layout.Signed['identity']) {
     this.#identity = identity
-    this.#sources  = sources
+    this.#sources = sources
   }
 
   /**
@@ -55,31 +55,32 @@ export class Cards {
    *     which the cards name.
    *   identity : The identity the cards are drawn in.
    */
-  static under(
-    metaUrl  : string,
-    facts    : Sources['facts'],
-    identity : layout.Signed['identity'] = source
-  ): Cards {
+  static under(metaUrl: string, facts: Sources['facts'], identity: layout.Signed['identity'] = source): Cards {
     const { marks } = identity
-    const fonts     = Object.values(identity.faces).flatMap(face => face.fonts.map(font => ({
-      data   : fs.readFileSync(path.join(paths.fontsDir(metaUrl), font.file)),
-      name   : face.family,
-      style  : font.style as FontStyle,
-      weight : font.weight as FontWeight
-    })))
-    const read    = (file: string): Buffer => fs.readFileSync(path.join(paths.publicDir(metaUrl), file))
-    const mark    = read(marks.mark.dark).toString('utf8')
+    const fonts = Object.values(identity.faces).flatMap(face =>
+      face.fonts.map(font => ({
+        data: fs.readFileSync(path.join(paths.fontsDir(metaUrl), font.file)),
+        name: face.family,
+        style: font.style as FontStyle,
+        weight: font.weight as FontWeight
+      }))
+    )
+    const read = (file: string): Buffer => fs.readFileSync(path.join(paths.publicDir(metaUrl), file))
+    const mark = read(marks.mark.dark).toString('utf8')
     const encoded = (file: string, type: string): string => layout.dataAddress(read(file), type)
 
-    return new Cards({
-      facts  : facts,
-      fonts  : fonts,
-      glyphs : glyphsOf(mark),
-      images : {
-        small    : encoded(marks.small.dark, 'image/svg+xml'),
-        wordmark : encoded(marks.wordmark.dark, 'image/png')
-      }
-    }, identity)
+    return new Cards(
+      {
+        facts: facts,
+        fonts: fonts,
+        glyphs: glyphsOf(mark),
+        images: {
+          small: encoded(marks.small.dark, 'image/svg+xml'),
+          wordmark: encoded(marks.wordmark.dark, 'image/png')
+        }
+      },
+      identity
+    )
   }
 
   /**
@@ -90,10 +91,8 @@ export class Cards {
    */
   async drawn(card?: Card): Promise<Buffer> {
     const { height, width } = layout.CANVAS
-    const svg               = await satori(this.tree(card), { fonts: this.#sources.fonts, height, width })
-    return new Resvg(svg, { font: { loadSystemFonts: false } })
-      .render()
-      .asPng()
+    const svg = await satori(this.tree(card), { fonts: this.#sources.fonts, height, width })
+    return new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng()
   }
 
   /**
@@ -102,7 +101,7 @@ export class Cards {
    */
   tree(card?: Card): layout.Element {
     const { facts, glyphs, images } = this.#sources
-    const identity                  = this.#identity
+    const identity = this.#identity
     return card === undefined
       ? mainCard({ facts, glyphs, identity, mark: images.small, wordmark: images.wordmark })
       : sectionCard({ ...card, facts, glyphs, identity, mark: images.small })
@@ -120,10 +119,12 @@ export class Cards {
    */
   async write(outDir: string, main: string, sections: ReadonlyMap<string, Card>): Promise<void> {
     const cards: [string, Card | undefined][] = [[main, undefined], ...sections]
-    await Promise.all(cards.map(async ([file, card]) => {
-      const target = path.join(outDir, file)
-      fs.mkdirSync(path.dirname(target), { recursive: true })
-      fs.writeFileSync(target, await this.drawn(card))
-    }))
+    await Promise.all(
+      cards.map(async ([file, card]) => {
+        const target = path.join(outDir, file)
+        fs.mkdirSync(path.dirname(target), { recursive: true })
+        fs.writeFileSync(target, await this.drawn(card))
+      })
+    )
   }
 }

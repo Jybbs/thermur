@@ -12,21 +12,21 @@ export type Threat = typeof source
  * drawing can run the front between the snapshots the dataset writes.
  */
 export class Front {
-  readonly interval  : number
-  readonly lowest    : number
-  readonly snapshots : number
-  readonly spacing   : number
-  readonly span      : number
-  readonly #record   : Threat
+  readonly interval: number
+  readonly lowest: number
+  readonly snapshots: number
+  readonly spacing: number
+  readonly span: number
+  readonly #record: Threat
 
   constructor(record: Threat = source) {
     const { interval_s, level_m, snapshots, spacing_m } = record.grid
-    this.interval  = interval_s
-    this.lowest    = level_m / 2
+    this.interval = interval_s
+    this.lowest = level_m / 2
     this.snapshots = snapshots
-    this.spacing   = spacing_m
-    this.span      = interval_s * (snapshots - 1)
-    this.#record   = record
+    this.spacing = spacing_m
+    this.span = interval_s * (snapshots - 1)
+    this.#record = record
   }
 
   /**
@@ -45,7 +45,7 @@ export class Front {
    */
   air(height: number, seconds: number, x: number): number {
     const { anomaly_k, base_k, gravity_m_s2, heat_capacity_j_kg_k } = this.#record
-    const exner = 1 - gravity_m_s2 * height / (heat_capacity_j_kg_k * base_k)
+    const exner = 1 - (gravity_m_s2 * height) / (heat_capacity_j_kg_k * base_k)
     return (base_k + anomaly_k * this.profile(seconds, x)) * exner
   }
 

@@ -14,7 +14,7 @@ jobs:
     steps:
       - name : Provision the tools the row's task runs
         uses : $/.github/actions/provision
-        with : { tools: "${{ matrix.tools }}" }
+        with : { jax: "${{ matrix.task == 'py:coverage' }}", tools: "${{ matrix.tools }}" }
 
       - name : Run the row's task
         env  : { GITHUB_TOKEN: "${{ github.token }}", TASK: "${{ matrix.task }}" }
@@ -39,7 +39,7 @@ jobs:
             tools : *lockfiles
           - name  : 🪻 Prose
             task  : py:check
-            tools : &package python uv
+            tools : &package python ripgrep uv
           - name   : ☂️ Coverage
             report : coverage
             task   : py:coverage
@@ -49,7 +49,7 @@ jobs:
             tools : *package
           - name  : 🗝️ Workflows
             task  : repo:vet
-            tools : zizmor
+            tools : actionlint hk taplo zizmor
 
     timeout-minutes : &timeout 15
 
@@ -72,7 +72,7 @@ jobs:
 
 on:
   pull_request:
-    paths : ['**', '!docs/.vitepress/**', docs/.vitepress/lib/rendered/**]
+    paths : ['**', '!docs/.vitepress/**', '!tests/kit/**', '!tests/site/**', docs/.vitepress/lib/rendered/**, '**/*.toml']
     types : [opened, synchronize, reopened, ready_for_review]
 
   workflow_dispatch:

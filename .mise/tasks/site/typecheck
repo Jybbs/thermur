@@ -4,19 +4,35 @@
 #MISE description = "Type-check the site's TypeScript through `tsc`, failing on a single-file component, which `tsc` cannot read"
 #MISE dir         = "{{config_root}}/docs"
 #MISE sources     = [
+#MISE   "../.gitignore",
 #MISE   ".vitepress/**",
 #MISE   "bun.lock",
 #MISE   "kit/**",
 #MISE   "package.json",
+#MISE   "../tests/kit/**",
+#MISE   "../tests/site/**",
 #MISE   "!**/node_modules/**",
 #MISE   "!.vitepress/cache/**",
 #MISE   "!.vitepress/dist/**"
 #MISE ]
 
-components=$(find .vitepress kit -name '*.vue' -not -path '*/node_modules/*')
-[[ -z "$components" ]] || {
-  echo "tsc reads no single-file component, so each is a .ts module returning h(): $components" >&2
+if components=$(
+  rg \
+    --files \
+    --hidden \
+    --no-ignore-dot \
+    --no-ignore-global \
+    --type vue \
+    .vitepress \
+    kit \
+    ../tests/kit \
+    ../tests/site
+); then
+  printf 'tsc cannot read these single-file components\n%s\n' "$components" >&2
   exit 1
-}
+else
+  status=$?
+  [[ $status == 1 ]] || exit "$status"
+fi
 
 node_modules/.bin/tsc --project .vitepress/tsconfig.json "$@"

@@ -14,7 +14,7 @@ from equinox         import tree_at
 from functools       import cached_property, partial
 from jax             import Array, enable_x64, numpy as jnp, tree, vmap
 from jax.random      import key as seeded, normal, split, uniform
-from json            import dumps
+from json            import dumps, loads
 from math            import sqrt
 from numpy           import (
     arange, around, asarray, cross, geomspace, linalg, ndarray, zeros
@@ -27,6 +27,7 @@ from thermur.controller.schemas import (
     Composite, Flock, Inbox, Observation, Radio, unit, zorder
 )
 from thermur.docs.kit        import Piece
+from thermur.docs.measured   import STILL_AIR
 from thermur.docs.pages      import Page
 from thermur.environment.air import Air
 from thermur.environment.schemas import (
@@ -154,7 +155,8 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         `specimens` lays it out, on The Kit the pieces each declaration in
         the clone records, on The Calibration Fit the fields `Calibration`
         declares, and on The Flock in Still Air each norm `Norms` declares
-        beside the fields `Sweep` declares.
+        beside the fields `Sweep` declares and the anisotropy measured on
+        the sweep.
         """
         defaults = Settings()
         return {
@@ -171,14 +173,18 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             },
             Path("docs/pages/methods/fit.md"): {"calibration": tabled(Calibration)},
             Path("docs/pages/results/still-air.md") : {
-                "norms" : normed(Norms.shipped()),
-                "sweep" : tabled(Sweep)
+                "anisotropy" : anisotropy_table(self.checkout.root / STILL_AIR),
+                "norms"      : normed(Norms.shipped()),
+                "sweep"      : tabled(Sweep)
             },
             Path("docs/pages/methods/rules.md")     : {
-                slot.name: tabled(type(getattr(defaults, slot.name)))
+                slot.name: tabled(
+                    kind   = type(getattr(defaults, slot.name)),
+                    filled = {"height_m": Plan().height_m}
+                )
                 for slot in fields(Composite)
                 if slot.name not in {trial.slot for trial in Trial.listed()}
-            } | {"plan": tabled(Plan)} | {
+            } | {"plan": tabled(Plan, Plan().model_dump())} | {
                 trial.slot: tabled(
                     kind = create_model(
                         trial.slot,
@@ -243,6 +249,8 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             for slot in fields(Composite)
             if (component := getattr(composite, slot.name))
         }
+        # A drawing chooses its flock size, so its launch sets an unset band height.
+        model["roost"]["height_m"] = settings.roost.height_m
         return {
             self.composite : dumps(
                 model
@@ -250,8 +258,8 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                     "plan": settings.plan.model_dump(
                         include = {
                             "axes", "center_m", "clearance_sd", "course_deg",
-                            "cruise_m_s", "drones", "neighbors", "scatter_deg",
-                            "seed", "spacing_m", "step_s"
+                            "cruise_m_s", "drones", "neighbors", "reach_m",
+                            "scatter_deg", "seed", "spacing_m", "step_s"
                         }
                     )
                 },
@@ -302,6 +310,64 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             file.write_text(self.written[path], encoding="utf-8")
 
         return drifted
+
+
+def anisotropy_table(path: Path) -> str:
+    """
+    Lays out the flock and the uniform null at each size and neighbor rank
+    in the still-air sweep at `path`. Distinguishes an unreadable rank from
+    a nearest-rank mean at or below a third.
+    """
+    measured = (
+        loads(path.read_text(encoding="utf-8"))
+        .get("anisotropy", {})
+        .get("flocking", {})
+    )
+    if not measured:
+        return (
+            "This sweep did not record neighbor directions by rank. "
+            "It cannot show whether the flock has the anisotropy measured in starlings."
+        )
+
+    columns  = [f"{int(size):,}" for size in measured]
+    sections = []
+    for kind, title in (("neighbor", "Flock"), ("uniform", "Uniform null")):
+        readings, crossings = [], []
+        for table in measured.values():
+            sample = table[kind]
+            readings.append(
+                [
+                    rank_reading(count, error, mean)
+                    for mean, error, count in zip(
+                        sample["mean"],
+                        sample["error"],
+                        sample["seeds"],
+                        strict = True
+                    )
+                ]
+            )
+            rank = sample["rank"]
+            crossings.append("none" if rank is None else f"{rank:.2f}")
+
+        rows = [
+            [str(index), *row]
+            for index, row in enumerate(zip(*readings, strict=True), start=1)
+        ]
+        rows.append(["First crossing", *crossings])
+        sections.append(markdown_table([title + " rank", *columns], rows))
+
+    sizes = [
+        column
+        for column, table in zip(columns, measured.values(), strict=True)
+        if table["neighbor"]["above"] is False
+    ]
+    if sizes:
+        sections.append(
+            f"At {', '.join(sizes)} drones, the flock shows no excess above one third "
+            "at the nearest rank."
+        )
+
+    return "\n\n".join(sections)
 
 
 def bounded(field: Mapping[str, object]) -> str:
@@ -364,17 +430,23 @@ def fielded(
     definitions : Mapping[str, Mapping[str, object]],
     properties  : Mapping[str, Mapping[str, object]],
     *,
+    filled      : Mapping[str, object] = {},
     prefix      : str = ""
 ) -> Iterator[tuple[str, str, str, str]]:
     """
     Reads the name, the default, the bound, and the description of each
     field among a JSON Schema's `properties`, resolving a reference into
     `definitions`, and reads a field holding a record of its own as that
-    record's fields, each named after it with a dot.
+    record's fields, each named after it with a dot. A field whose schema
+    default is `None` reads the value `filled` holds for it.
     """
     for name, field in properties.items():
+        member = next(
+            (kind for kind in field.get("anyOf", []) if kind.get("type") != "null"),
+            field
+        )
         resolved = definitions.get(
-            str(field.get("$ref", "")).rpartition("/")[2],
+            str(member.get("$ref", "")).rpartition("/")[2],
             {}
         ) | field
         if "properties" in resolved:
@@ -386,7 +458,11 @@ def fielded(
         else:
             yield (
                 f"{prefix}{name}",
-                str(resolved.get("default")),
+                str(
+                    resolved["default"]
+                    if resolved.get("default") is not None
+                    else filled.get(name)
+                ),
                 bounded(resolved),
                 " ".join(str(resolved.get("description", "")).split()).removesuffix(".")
             )
@@ -734,6 +810,19 @@ def posed(
     )
 
 
+def rank_reading(count: int, error: float | None, mean: float | None) -> str:
+    """
+    Pairs a rank's mean with its standard error and seed count, retaining
+    the mean when the sweep supplies no error.
+    """
+    if mean is None:
+        return "unread"
+    if error is None:
+        return f"{mean:.4f} (SE unavailable, {count})"
+
+    return f"{mean:.4f} ± {error:.4f} ({count})"
+
+
 def relayed(flock: Flock, plan: Plan, radio: Radio) -> dict[str, object]:
     """
     Carries the broadcasts of `flock` over `radio` from its opening for
@@ -887,14 +976,17 @@ def specimens(identity: Identity) -> dict[str, str]:
     }
 
 
-def tabled(kind: type) -> str:
+def tabled(kind: type, filled: Mapping[str, object] = {}) -> str:
     """
     Lays out each field `kind` declares as a row of a Markdown table, in the
     order the class declares them, the name and the default in code beside
-    the description, with a column of bounds only where a field sets one.
+    the description, with a column of bounds only where a field sets one, a
+    default the schema leaves `None` read from `filled`.
     """
     schema = TypeAdapter(kind).json_schema()
-    rows   = list(fielded(schema.get("$defs", {}), schema["properties"]))
+    rows   = list(
+        fielded(schema.get("$defs", {}), schema["properties"], filled=filled)
+    )
     bounds = any(bound for _, _, bound, _ in rows)
     return markdown_table(
         header = ["Field", "Default", *["Bound"] * bounds, "Holds"],

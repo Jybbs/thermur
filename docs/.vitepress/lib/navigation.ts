@@ -1,4 +1,4 @@
-import fs   from 'node:fs'
+import fs from 'node:fs'
 import path from 'node:path'
 
 import type { DefaultTheme } from 'vitepress'
@@ -24,9 +24,9 @@ function titleOf(file: string): string {
  */
 export function navOf(sections: readonly Section[] = SECTIONS): DefaultTheme.NavItemWithLink[] {
   return sections.map(section => ({
-    activeMatch : `^/${section.name}/`,
-    link        : `/${section.name}/`,
-    text        : labelOf(section)
+    activeMatch: `^/${section.name}/`,
+    link: `/${section.name}/`,
+    text: labelOf(section)
   }))
 }
 
@@ -40,14 +40,17 @@ export function navOf(sections: readonly Section[] = SECTIONS): DefaultTheme.Nav
  *   sections : The registry each folder is read from.
  */
 export function sidebarOf(pages: string, sections: readonly Section[] = SECTIONS): DefaultTheme.SidebarMulti {
-  return Object.fromEntries(sections.map(section => {
-    const folder = path.join(pages, section.name)
-    const items  = fs.globSync('*.md', { cwd: folder, exclude: ['index.md'] })
-      .map(file => ({
-        link : `/${section.name}/${path.basename(file, '.md')}`,
-        text : titleOf(path.join(folder, file))
-      }))
-      .toSorted((left, right) => left.text.localeCompare(right.text))
-    return [`/${section.name}/`, [{ items, link: `/${section.name}/`, text: labelOf(section) }]]
-  }))
+  return Object.fromEntries(
+    sections.map(section => {
+      const folder = path.join(pages, section.name)
+      const items = fs
+        .globSync('*.md', { cwd: folder, exclude: ['index.md'] })
+        .map(file => ({
+          link: `/${section.name}/${path.basename(file, '.md')}`,
+          text: titleOf(path.join(folder, file))
+        }))
+        .toSorted((left, right) => left.text.localeCompare(right.text))
+      return [`/${section.name}/`, [{ items, link: `/${section.name}/`, text: labelOf(section) }]]
+    })
+  )
 }

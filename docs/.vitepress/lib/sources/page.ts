@@ -1,4 +1,4 @@
-import type { Box }                     from '../common.ts'
+import type { Box } from '../common.ts'
 import { type Bird, type Scene, flock } from './drawing.ts'
 
 /**
@@ -6,15 +6,14 @@ import { type Bird, type Scene, flock } from './drawing.ts'
  * missing.
  */
 interface Citation {
-  cite   : HTMLElement | null
-  source : HTMLElement | null
+  cite: HTMLElement | null
+  source: HTMLElement | null
 }
 
 /**
  * Finds the element of `page` whose id is `id`, and none for an empty `id`.
  */
-const byId = (page: Document, id: string): HTMLElement | null =>
-  id ? page.querySelector(`#${CSS.escape(id)}`) : null
+const byId = (page: Document, id: string): HTMLElement | null => (id ? page.querySelector(`#${CSS.escape(id)}`) : null)
 
 /**
  * Lists the source and the citation `target` names: a marker names itself and
@@ -70,30 +69,30 @@ function sceneOf(section: HTMLElement): Scene {
   const frame = section.getBoundingClientRect()
   const scale = frame.width / section.offsetWidth || 1
   const boxOf = (rect: DOMRect): Box => ({
-    x0 : (rect.left - frame.left) / scale,
-    x1 : (rect.right - frame.left) / scale,
-    y0 : (rect.top - frame.top) / scale,
-    y1 : (rect.bottom - frame.top) / scale
+    x0: (rect.left - frame.left) / scale,
+    x1: (rect.right - frame.left) / scale,
+    y0: (rect.top - frame.top) / scale,
+    y1: (rect.bottom - frame.top) / scale
   })
   const sources = [...section.querySelectorAll<HTMLElement>('.source')]
-  const cells   = sources.map(each => boxOf(each.querySelector('.source-number')!.getBoundingClientRect()))
+  const cells = sources.map(each => boxOf(each.querySelector('.source-number')!.getBoundingClientRect()))
   const heading = section.querySelector('.sources-title')!
-  const words   = section.ownerDocument.createRange()
+  const words = section.ownerDocument.createRange()
   words.selectNodeContents(heading)
   return {
-    row   : boxOf(heading.getBoundingClientRect()),
-    title : boxOf(words.getBoundingClientRect()),
-    width : section.offsetWidth,
+    row: boxOf(heading.getBoundingClientRect()),
+    title: boxOf(words.getBoundingClientRect()),
+    width: section.offsetWidth,
 
     anchors: sources.map(source => ({
-      box     : boxOf(source.querySelector('.source-numeral')!.getBoundingClientRect()),
-      current : 'current' in source.dataset
+      box: boxOf(source.querySelector('.source-numeral')!.getBoundingClientRect()),
+      current: 'current' in source.dataset
     })),
 
     rail: {
       ...cells[0]!,
-      y0 : Math.min(...cells.map(cell => cell.y0)),
-      y1 : Math.max(...cells.map(cell => cell.y1))
+      y0: Math.min(...cells.map(cell => cell.y0)),
+      y1: Math.max(...cells.map(cell => cell.y1))
     }
   }
 }
@@ -106,15 +105,11 @@ function sceneOf(section: HTMLElement): Scene {
  * current. Returns the function that releases every listener, observer, and
  * frame it holds.
  */
-export function watchSources(
-  section : HTMLElement,
-  glyphs  : number,
-  drawn   : (birds: Bird[]) => void
-): () => void {
-  const page  = section.ownerDocument
+export function watchSources(section: HTMLElement, glyphs: number, drawn: (birds: Bird[]) => void): () => void {
+  const page = section.ownerDocument
   const abort = new AbortController()
-  let queued  = 0
-  const soon  = (): void => {
+  let queued = 0
+  const soon = (): void => {
     cancelAnimationFrame(queued)
     queued = requestAnimationFrame(() => drawn(flock(sceneOf(section), glyphs)))
   }
@@ -127,10 +122,14 @@ export function watchSources(
     if (target?.matches('a.cite, .source:not([data-current])')) follow(citationOf(target))
   }
   const resize = new ResizeObserver(soon)
-  page.addEventListener('click', event => {
-    const link = event.target instanceof Element ? event.target.closest<HTMLElement>('a.cite, a.back') : null
-    if (link) follow(citationOf(link))
-  }, { signal: abort.signal })
+  page.addEventListener(
+    'click',
+    event => {
+      const link = event.target instanceof Element ? event.target.closest<HTMLElement>('a.cite, a.back') : null
+      if (link) follow(citationOf(link))
+    },
+    { signal: abort.signal }
+  )
   page.defaultView?.addEventListener('hashchange', arrive, { signal: abort.signal })
   resize.observe(section)
   arrive()

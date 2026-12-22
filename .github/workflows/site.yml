@@ -14,7 +14,7 @@ jobs:
     steps:
       - name : Provision the tools the site's tasks run
         uses : $/.github/actions/provision
-        with : { tools: bun lychee node }
+        with : { tools: bun hk lychee node ripgrep }
 
       - name : Run the row's task
         env  : { TASK: "${{ matrix.task }}" }
@@ -52,7 +52,7 @@ jobs:
     steps:
       - name : Provision the tools the link check runs
         uses : $/.github/actions/provision
-        with : { tools: bun lychee node }
+        with : { tools: bun hk lychee node ripgrep }
 
       - name : Install the site's packages
         run  : mise run site:install
@@ -81,7 +81,7 @@ jobs:
     steps:
       - name : Provision the tools the site is pressed with
         uses : $/.github/actions/provision
-        with : { tools: bun lychee node }
+        with : { tools: bun hk lychee node ripgrep }
 
       - name : Press the site
         env  : { TASK: "${{ matrix.task }}" }
@@ -108,7 +108,7 @@ jobs:
     steps:
       - name : Provision the tools the gate runs on
         uses : $/.github/actions/provision
-        with : { tools: python uv }
+        with : { tools: python ripgrep uv }
 
       - name : Brief the workflow run and exit with its verdict
         env  : { COMMIT: "${{ github.event.pull_request.head.sha || github.sha }}", NEEDS: "${{ toJSON(needs) }}" }
@@ -118,7 +118,7 @@ jobs:
 
 on:
   pull_request:
-    paths : [.github/CONTRIBUTING.md, .github/README.md, .github/actions/provision/**, .github/workflows/site.yml, .gitignore, .mise/config.toml, .mise/mise.lock, .mise/tasks/site/**, docs/**, pyproject.toml, src/thermur/identity/fonts/**]
+    paths : [.github/CONTRIBUTING.md, .github/README.md, .github/actions/provision/**, .github/workflows/site.yml, .gitignore, .mise/config.toml, .mise/mise.lock, .mise/tasks/site/**, docs/**, hk.pkl, pyproject.toml, src/thermur/identity/fonts/**, tests/kit/**, tests/site/**]
     types : [opened, synchronize, reopened, ready_for_review]
 
   workflow_dispatch:

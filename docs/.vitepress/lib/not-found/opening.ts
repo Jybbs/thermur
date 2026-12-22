@@ -1,11 +1,11 @@
-import type { Marks }                from '../canvas/marks.ts'
-import * as part                     from '../canvas/part.ts'
-import type { Tones }                from '../canvas/tones.ts'
-import { clamp, mulberry }           from '../common.ts'
-import type { Identity }             from '../identity.ts'
-import { EasedPointer }              from './eased.ts'
-import { Links }                     from './links.ts'
-import { Numerals }                  from './numerals.ts'
+import type { Marks } from '../canvas/marks.ts'
+import * as part from '../canvas/part.ts'
+import type { Tones } from '../canvas/tones.ts'
+import { clamp, mulberry } from '../common.ts'
+import type { Identity } from '../identity.ts'
+import { EasedPointer } from './eased.ts'
+import { Links } from './links.ts'
+import { Numerals } from './numerals.ts'
 import { type Oval, passing, rimOf } from './passing.ts'
 
 /**
@@ -17,17 +17,17 @@ import { type Oval, passing, rimOf } from './passing.ts'
  * have made it so far, `lit`.
  */
 interface Birds {
-  angle  : Float32Array
-  far    : Float32Array
-  glow   : Float32Array
-  glyph  : Uint8Array
-  length : Float32Array
-  lit    : Float32Array
-  phase  : Float32Array
-  size   : Float32Array
-  tone   : Float32Array
-  x      : Float32Array
-  y      : Float32Array
+  angle: Float32Array
+  far: Float32Array
+  glow: Float32Array
+  glyph: Uint8Array
+  length: Float32Array
+  lit: Float32Array
+  phase: Float32Array
+  size: Float32Array
+  tone: Float32Array
+  x: Float32Array
+  y: Float32Array
 }
 
 /**
@@ -37,14 +37,14 @@ interface Birds {
  * and cools, in rates a second.
  */
 const SEVEN = {
-  alpha : 0.45,
-  fall  : 8,
-  grow  : 0.12,
-  hue   : 0.55,
-  line  : 0.7,
-  rest  : 0.4,
-  rise  : 14,
-  warm  : 0.55
+  alpha: 0.45,
+  fall: 8,
+  grow: 0.12,
+  hue: 0.55,
+  line: 0.7,
+  rest: 0.4,
+  rise: 14,
+  warm: 0.55
 } as const
 /**
  * The murmuration: `count` birds over a drawing 1100 pixels wide, scaled with
@@ -60,17 +60,17 @@ const STREAM = { count: 1500, pick: 90, seed: 404, speed: 24 } as const
 function flock(count: number): Birds {
   const floats = (): Float32Array => new Float32Array(count)
   return {
-    angle  : floats(),
-    far    : floats(),
-    glow   : floats(),
-    glyph  : new Uint8Array(count),
-    length : floats(),
-    lit    : floats(),
-    phase  : floats(),
-    size   : floats(),
-    tone   : floats(),
-    x      : floats(),
-    y      : floats()
+    angle: floats(),
+    far: floats(),
+    glow: floats(),
+    glyph: new Uint8Array(count),
+    length: floats(),
+    lit: floats(),
+    phase: floats(),
+    size: floats(),
+    tone: floats(),
+    x: floats(),
+    y: floats()
   }
 }
 
@@ -87,23 +87,23 @@ function flock(count: number): Birds {
  * made when the drawing fits its box, so a frame makes nothing new.
  */
 export class Opening implements part.Part {
-  readonly #aim      = new EasedPointer()
-  #birds             = flock(0)
-  #burst             = 0
-  #calm              = 0
-  #chosen            = -1
-  #last              = 0
-  readonly #links    = new Links()
-  readonly #marks    : Marks
-  readonly #numerals : Numerals
-  readonly #oval     : Oval = { a: 0, b: 0, cx: 0, cy: 0 }
-  readonly #rested   = [0, 0]
-  readonly #tones    : Tones
+  readonly #aim = new EasedPointer()
+  #birds = flock(0)
+  #burst = 0
+  #calm = 0
+  #chosen = -1
+  #last = 0
+  readonly #links = new Links()
+  readonly #marks: Marks
+  readonly #numerals: Numerals
+  readonly #oval: Oval = { a: 0, b: 0, cx: 0, cy: 0 }
+  readonly #rested = [0, 0]
+  readonly #tones: Tones
 
   constructor(marks: Marks, tones: Tones, face: Identity['faces']['display']) {
-    this.#marks    = marks
+    this.#marks = marks
     this.#numerals = new Numerals(face)
-    this.#tones    = tones
+    this.#tones = tones
   }
 
   /**
@@ -113,9 +113,9 @@ export class Opening implements part.Part {
    */
   #draw(ctx: CanvasRenderingContext2D, g: part.Geometry, dpr: number, birds: Birds): void {
     const { angle, glyph, lit, size, tone, x, y } = birds
-    const marks                                   = this.#marks
-    const tones                                   = this.#tones
-    const alpha                                   = g.scheme === 'dark' ? 0.78 : 0.7
+    const marks = this.#marks
+    const tones = this.#tones
+    const alpha = g.scheme === 'dark' ? 0.78 : 0.7
     for (let i = 0; i < x.length; i++) {
       if (lit[i]! >= 0.01) continue
       const color = tones.flock(g.scheme, tone[i]!, alpha)
@@ -124,14 +124,14 @@ export class Opening implements part.Part {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.globalAlpha = SEVEN.alpha
     ctx.strokeStyle = tones.flock(g.scheme, SEVEN.hue, 1)
-    ctx.lineWidth   = SEVEN.line
+    ctx.lineWidth = SEVEN.line
     this.#links.paint(ctx, x, y)
     for (let i = 0; i < x.length; i++) {
       const light = lit[i]!
       if (light < 0.01) continue
-      const warm      = Math.max(tone[i]!, SEVEN.warm * (0.3 + 0.7 * Math.min(1, light / 0.8)))
+      const warm = Math.max(tone[i]!, SEVEN.warm * (0.3 + 0.7 * Math.min(1, light / 0.8)))
       ctx.globalAlpha = alpha + (1 - alpha) * Math.min(1, light / 0.3)
-      const length    = size[i]! * (1 + SEVEN.grow * light)
+      const length = size[i]! * (1 + SEVEN.grow * light)
       marks.bird(ctx, dpr, glyph[i]!, x[i]!, y[i]!, angle[i]!, length, tones.flock(g.scheme, warm, 1))
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -146,15 +146,15 @@ export class Opening implements part.Part {
    */
   #pick(birds: Birds, g: part.Geometry): number {
     const { on, x, y } = this.#aim.frame(g)
-    const reach        = STREAM.pick ** 2
-    const count        = on > 0.02 ? birds.x.length : 0
-    let pick           = -1
-    let nearest        = reach
+    const reach = STREAM.pick ** 2
+    const count = on > 0.02 ? birds.x.length : 0
+    let pick = -1
+    let nearest = reach
     for (let bird = 0; bird < count; bird++) {
       const distance = (birds.x[bird]! - x) ** 2 + (birds.y[bird]! - y) ** 2
       if (distance >= nearest) continue
       nearest = distance
-      pick    = bird
+      pick = bird
     }
     const chosen = this.#chosen
     if (chosen >= 0 && pick >= 0) {
@@ -171,24 +171,24 @@ export class Opening implements part.Part {
    * line, and warmer and longer the nearer the rim it flies.
    */
   #place(birds: Birds, g: part.Geometry): void {
-    const oval  = this.#oval
+    const oval = this.#oval
     const swell = this.#burst > 0 ? 1 + 0.55 * Math.sin(Math.PI * Math.min(1, (1 - this.#burst) * 1.4)) : 1
-    const sway  = g.still ? 0 : 1.2
+    const sway = g.still ? 0 : 1.2
 
-    oval.a  = (this.#numerals.width / 2 + 36) * swell
-    oval.b  = (this.#numerals.height / 2 + 34) * swell
+    oval.a = (this.#numerals.width / 2 + 36) * swell
+    oval.b = (this.#numerals.height / 2 + 34) * swell
     oval.cx = this.#numerals.cx
     oval.cy = this.#numerals.cy
     for (let i = 0; i < birds.x.length; i++) {
-      const x        = birds.x[i]!
-      const far      = birds.far[i]!
-      const y        = passing(x, far, oval) + sway * Math.sin(g.t * 0.6 + birds.phase[i]!)
-      const rim      = rimOf(oval, x, y)
-      const warm     = Math.min(1, Math.exp(-(rim - 1) * 5))
-      birds.y[i]     = y
+      const x = birds.x[i]!
+      const far = birds.far[i]!
+      const y = passing(x, far, oval) + sway * Math.sin(g.t * 0.6 + birds.phase[i]!)
+      const rim = rimOf(oval, x, y)
+      const warm = Math.min(1, Math.exp(-(rim - 1) * 5))
+      birds.y[i] = y
       birds.angle[i] = Math.atan2(passing(x + 3, far, oval) - passing(x - 3, far, oval), 6)
-      birds.size[i]  = birds.length[i]! * (1 + 0.15 * warm)
-      birds.tone[i]  = 0.05 + 0.9 * warm
+      birds.size[i] = birds.length[i]! * (1 + 0.15 * warm)
+      birds.tone[i] = 0.05 + 0.9 * warm
     }
   }
 
@@ -199,18 +199,18 @@ export class Opening implements part.Part {
    */
   #settle(birds: Birds, g: part.Geometry, dt: number, pick: number): void {
     const { x, y } = this.#aim
-    const rested   = this.#rested
-    const moved    = Math.hypot(x - rested[0]!, y - rested[1]!)
-    this.#calm     = g.still ? SEVEN.rest : moved < dt * 30 ? this.#calm + dt : 0
-    rested[0]      = x
-    rested[1]      = y
-    const out      = pick >= 0 && g.pointer !== null && this.#calm >= SEVEN.rest
+    const rested = this.#rested
+    const moved = Math.hypot(x - rested[0]!, y - rested[1]!)
+    this.#calm = g.still ? SEVEN.rest : moved < dt * 30 ? this.#calm + dt : 0
+    rested[0] = x
+    rested[1] = y
+    const out = pick >= 0 && g.pointer !== null && this.#calm >= SEVEN.rest
     if (pick >= 0) this.#links.pick(pick, birds.x, birds.y, dt, g.still)
     this.#links.reachOn(dt, out, g.still)
     this.#links.fade(dt, out, g.still)
     const { glow, lit } = birds
-    const rise          = 1 - Math.exp(-dt * SEVEN.rise)
-    const fall          = 1 - Math.exp(-dt * SEVEN.fall)
+    const rise = 1 - Math.exp(-dt * SEVEN.rise)
+    const fall = 1 - Math.exp(-dt * SEVEN.fall)
     glow.fill(0)
     if (pick >= 0) glow[pick] = this.#links.anchor.w
     this.#links.glow(glow)
@@ -225,20 +225,20 @@ export class Opening implements part.Part {
    * numerals at its middle, letting every link go.
    */
   fit({ h, w }: part.Geometry): void {
-    const draw   = mulberry(STREAM.seed)
-    const birds  = flock(Math.round(clamp(w / 1100, 0.45, 1.1) * STREAM.count))
+    const draw = mulberry(STREAM.seed)
+    const birds = flock(Math.round(clamp(w / 1100, 0.45, 1.1) * STREAM.count))
     const shrunk = w < part.NARROW ? 3.4 : 3.9
     for (let i = 0; i < birds.x.length; i++) {
-      const x         = draw() * w
-      const middle    = h * (0.5 + 0.07 * Math.sin(x / w * Math.PI * 2 + 0.6) + 0.03 * Math.sin(x / 61))
-      const half      = h * (0.2 + 0.08 * Math.sin(x / w * Math.PI * 3 + 1.4) + 0.04 * Math.sin(x / 37))
-      birds.x[i]      = x
-      birds.far[i]    = middle + (draw() + draw() + draw() - 1.5) / 1.5 * half
+      const x = draw() * w
+      const middle = h * (0.5 + 0.07 * Math.sin((x / w) * Math.PI * 2 + 0.6) + 0.03 * Math.sin(x / 61))
+      const half = h * (0.2 + 0.08 * Math.sin((x / w) * Math.PI * 3 + 1.4) + 0.04 * Math.sin(x / 37))
+      birds.x[i] = x
+      birds.far[i] = middle + ((draw() + draw() + draw() - 1.5) / 1.5) * half
       birds.length[i] = shrunk + 2.8 * draw() ** 1.7
-      birds.glyph[i]  = Math.floor(draw() * this.#marks.count)
-      birds.phase[i]  = draw() * Math.PI * 2
+      birds.glyph[i] = Math.floor(draw() * this.#marks.count)
+      birds.phase[i] = draw() * Math.PI * 2
     }
-    this.#birds  = birds
+    this.#birds = birds
     this.#chosen = -1
     this.#numerals.fit(w, h)
     this.#links.reset()
@@ -250,8 +250,8 @@ export class Opening implements part.Part {
    */
   paint(ctx: CanvasRenderingContext2D, g: part.Geometry, dpr: number): void {
     const birds = this.#birds
-    const dt    = g.still ? 1 : g.t - this.#last
-    this.#last  = g.t
+    const dt = g.still ? 1 : g.t - this.#last
+    this.#last = g.t
     this.#place(birds, g)
     this.#settle(birds, g, dt, this.#pick(birds, g))
     this.#draw(ctx, g, dpr, birds)
