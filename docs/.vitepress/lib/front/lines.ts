@@ -1,9 +1,9 @@
-import type { Marks }           from '../canvas/marks.ts'
-import type { Geometry, Part }  from '../canvas/part.ts'
-import type { Tones }           from '../canvas/tones.ts'
-import { cached, clamp }        from '../common.ts'
-import type { Scheme }          from '../identity.ts'
-import * as flight              from './flight.ts'
+import type { Marks } from '../canvas/marks.ts'
+import type { Geometry, Part } from '../canvas/part.ts'
+import type { Tones } from '../canvas/tones.ts'
+import { cached, clamp } from '../common.ts'
+import type { Scheme } from '../identity.ts'
+import * as flight from './flight.ts'
 import { type Sky, groundPath } from './sky.ts'
 
 /**
@@ -12,9 +12,9 @@ import { type Sky, groundPath } from './sky.ts'
  * the page's own coordinates.
  */
 interface Fitted {
-  clip   : Path2D
-  ground : Path2D
-  run    : flight.Run
+  clip: Path2D
+  ground: Path2D
+  run: flight.Run
 }
 
 /**
@@ -26,22 +26,22 @@ interface Fitted {
  * heat it felt.
  */
 export class Lines implements Part {
-  readonly #column    = { h: 0, w: 0, x: 0, y: 0 }
-  readonly #fades     = new Map<Scheme, CanvasGradient>()
-  readonly #fire      : number
-  #fitted             : Fitted | null = null
-  readonly #mark      = { fire: 0, half: 36, scheme: 'light' as Scheme, x: 0, y: 0 }
-  readonly #marks     : Marks
-  #pace               = 0
-  #shown              = 0
-  readonly #sky       : Sky
-  readonly #tones     : Tones
+  readonly #column = { h: 0, w: 0, x: 0, y: 0 }
+  readonly #fades = new Map<Scheme, CanvasGradient>()
+  readonly #fire: number
+  #fitted: Fitted | null = null
+  readonly #mark = { fire: 0, half: 36, scheme: 'light' as Scheme, x: 0, y: 0 }
+  readonly #marks: Marks
+  #pace = 0
+  #shown = 0
+  readonly #sky: Sky
+  readonly #tones: Tones
 
   constructor(sky: Sky, marks: Marks, tones: Tones, fire: number) {
-    this.#sky       = sky
-    this.#marks     = marks
-    this.#tones     = tones
-    this.#fire      = fire
+    this.#sky = sky
+    this.#marks = marks
+    this.#tones = tones
+    this.#fire = fire
     this.#mark.fire = fire
   }
 
@@ -52,18 +52,18 @@ export class Lines implements Part {
    */
   #heads(ctx: CanvasRenderingContext2D, g: Geometry, dpr: number, run: flight.Run): void {
     const { hs, xs, ys } = run
-    const k              = clamp(Math.round(this.#shown), 1, xs[0]!.length - 1)
-    const landed         = k >= xs[0]!.length - 2
-    const bob            = g.still ? 0 : 1
-    const back           = Math.max(0, k - 6)
+    const k = clamp(Math.round(this.#shown), 1, xs[0]!.length - 1)
+    const landed = k >= xs[0]!.length - 2
+    const bob = g.still ? 0 : 1
+    const back = Math.max(0, k - 6)
     for (let i = 0; i < flight.EIGHT; i++) {
       const angle = landed ? 0 : Math.atan2(ys[i]![k]! - ys[i]![back]!, xs[i]![k]! - xs[i]![back]!)
-      let felt    = 0
+      let felt = 0
       for (let q = Math.max(0, k - flight.samplesPerSecond * 3); q <= k; q += 2) {
         felt = Math.max(felt, hs[i]![q]!)
       }
-      const hx   = xs[i]![k]! + bob * 1.2 * Math.sin(g.t * 1.3 + i * 1.7)
-      const hy   = ys[i]![k]! - g.dy + (landed ? 0 : bob * 1.4 * Math.cos(g.t * 1.1 + i * 2.3))
+      const hx = xs[i]![k]! + bob * 1.2 * Math.sin(g.t * 1.3 + i * 1.7)
+      const hy = ys[i]![k]! - g.dy + (landed ? 0 : bob * 1.4 * Math.cos(g.t * 1.1 + i * 2.3))
       const tone = this.#tones.flock(g.scheme, 0.14 + 0.86 * Math.min(1, felt * 2.6), 0.92)
       this.#marks.bird(ctx, dpr, (i * 5 + 3) % this.#marks.count, hx, hy, angle, 9, tone)
     }
@@ -105,14 +105,7 @@ export class Lines implements Part {
    * where the page has a reading column, the line inside the column at less
    * than half the opacity it has outside.
    */
-  #stroke(
-    ctx   : CanvasRenderingContext2D,
-    g     : Geometry,
-    run   : flight.Run,
-    from  : number,
-    to    : number,
-    alpha : number
-  ): void {
+  #stroke(ctx: CanvasRenderingContext2D, g: Geometry, run: flight.Run, from: number, to: number, alpha: number): void {
     if (to <= from) return
     const column = this.#column
     const passes = g.doc === null ? 1 : 2
@@ -128,7 +121,9 @@ export class Lines implements Part {
       ctx.strokeStyle = this.#tones.ink(g.scheme, inside ? alpha * 0.45 : alpha)
       for (let i = 0; i < flight.EIGHT; i++) {
         ctx.beginPath()
-        let pen = false, px = 0, py = 0
+        let pen = false,
+          px = 0,
+          py = 0
         for (let k = from; k <= to; k++) {
           const x = run.xs[i]![k]!
           const y = run.ys[i]![k]! - g.dy
@@ -155,8 +150,10 @@ export class Lines implements Part {
   #target(g: Geometry, run: flight.Run): number {
     const pen = flight.penAt(g, g.dy)
     const end = flight.penAt(g, Math.max(0, g.page - g.h))
-    return clamp((pen - run.y0) / Math.max(1, end - run.y0)) * (run.xs[0]!.length - 1)
-         + 6 * (1 - clamp((pen - run.y0) / 200))
+    return (
+      clamp((pen - run.y0) / Math.max(1, end - run.y0)) * (run.xs[0]!.length - 1) +
+      6 * (1 - clamp((pen - run.y0) / 200))
+    )
   }
 
   /**
@@ -170,10 +167,10 @@ export class Lines implements Part {
     ctx.clip(clip)
     ctx.translate(0, g.dy)
     ctx.lineWidth = 1
-    ctx.lineJoin  = 'round'
-    const dark    = g.scheme === 'dark'
-    const fresh   = Math.max(0, last - flight.samplesPerSecond * 9)
-    const width   = Math.max(1, Math.floor((last - fresh) / 4))
+    ctx.lineJoin = 'round'
+    const dark = g.scheme === 'dark'
+    const fresh = Math.max(0, last - flight.samplesPerSecond * 9)
+    const width = Math.max(1, Math.floor((last - fresh) / 4))
     this.#stroke(ctx, g, run, 0, fresh, dark ? 0.09 : 0.1)
     for (let s = 0; s < 4; s++) {
       const end = Math.min(last, fresh + (s + 1) * width + 1)
@@ -203,14 +200,14 @@ export class Lines implements Part {
    * they land on, and sets the pen at the sample the page's scroll points to.
    */
   fit(g: Geometry): void {
-    const run    = flight.plan(g, this.#sky.horizon, this.#fire)
+    const run = flight.plan(g, this.#sky.horizon, this.#fire)
     this.#fitted = {
-      clip   : groundPath(g.page + 10, x => this.#sky.ridge(x) + 4, g.w),
-      ground : groundPath(g.page + 10, run.ridge, g.w),
-      run    : run
+      clip: groundPath(g.page + 10, x => this.#sky.ridge(x) + 4, g.w),
+      ground: groundPath(g.page + 10, run.ridge, g.w),
+      run: run
     }
     this.#shown = this.#target(g, run)
-    this.#pace  = 0
+    this.#pace = 0
   }
 
   /**
@@ -235,8 +232,8 @@ export class Lines implements Part {
     const fy = run.fire.y + 30 - g.dy
     if (fy > -120 && fy < g.h + 120) {
       this.#mark.scheme = g.scheme
-      this.#mark.x      = run.fire.x
-      this.#mark.y      = fy
+      this.#mark.x = run.fire.x
+      this.#mark.y = fy
       this.#marks.fire(ctx, this.#mark)
     }
     this.#heads(ctx, g, dpr, run)
@@ -248,13 +245,13 @@ export class Lines implements Part {
    */
   step(dt: number, g: Geometry): void {
     if (this.#fitted === null) return
-    const want   = this.#target(g, this.#fitted.run)
-    const omega  = 4.2
-    this.#pace  += (omega * omega * (want - this.#shown) - 2 * omega * this.#pace) * dt
+    const want = this.#target(g, this.#fitted.run)
+    const omega = 4.2
+    this.#pace += (omega * omega * (want - this.#shown) - 2 * omega * this.#pace) * dt
     this.#shown += this.#pace * dt
     if (Math.abs(want - this.#shown) < 0.05 && Math.abs(this.#pace) < 0.5) {
       this.#shown = want
-      this.#pace  = 0
+      this.#pace = 0
     }
   }
 }

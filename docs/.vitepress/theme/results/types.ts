@@ -1,51 +1,54 @@
+import type { Capture } from '../../lib/results/ribbons.ts'
 import { STATISTICS } from '../../lib/results/still-air.ts'
 
 /**
- * Pointer reticle state for 2D magnetic ribbon capture on the desktop stage.
- */
-export interface Reticle {
-  active : boolean
-  sIdx   : number
-  x      : number
-  y      : number
-}
-
-/**
  * Shared render context passed from `ResultsScaling` to its pure VNode view
- * functions.
+ * functions, `panel` naming the element the pillar tabs control.
  */
 export interface StageState {
-  activeAxis   : number
-  activeSize   : number | null
-  fixedOn      : boolean
-  pinnedSize   : number | null
-  reticle      : Reticle
-  scrollOffset : number
-  springAxis   : number
-  width        : number
+  activeAxis: number
+  activeSize: number | null
+  capture: Capture | null
+  fixedOn: boolean
+  panel: string
+  pinnedSize: number | null
+  scrollOffset: number
+  springAxis: number
+  width: number
 }
 
 /**
  * Callbacks linking pure stage views back to `ResultsScaling` state transitions.
  */
 export interface StageActions {
-  onAxisChange   : (index: number) => void
-  onHoverSize    : (index: number | null) => void
-  onPointerLeave : () => void
-  onPointerMove  : (reticle: Reticle, hoveredSize: number | null, nearestAxis: number) => void
-  onStageClick   : () => void
-  onTogglePin    : (index: number) => void
+  onAxisChange: (index: number) => void
+  onHoverSize: (index: number | null) => void
+  onPointerLeave: () => void
+  onPointerMove: (capture: Capture) => void
+  onPress: (capture: Capture) => void
+  onTogglePin: (index: number) => void
 }
 
 /**
- * Moves focus between metric pillar tabs with the left and right arrow keys.
+ * Moves the selection between metric pillar tabs with the arrow keys along the
+ * row or column they stand in, and to either end with Home and End.
  */
-export const handleTabKey = (event: KeyboardEvent, index: number, onAxisChange: (axis: number) => void): void => {
-  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+export const handleTabKey = (
+  event: KeyboardEvent,
+  index: number,
+  vertical: boolean,
+  onAxisChange: (axis: number) => void
+): void => {
+  const count = STATISTICS.length
+  const next = {
+    End: count - 1,
+    Home: 0,
+    [vertical ? 'ArrowDown' : 'ArrowRight']: (index + 1) % count,
+    [vertical ? 'ArrowUp' : 'ArrowLeft']: (index + count - 1) % count
+  }[event.key]
+  if (next === undefined) return
   event.preventDefault()
-  const next   = (index + (event.key === 'ArrowRight' ? 1 : STATISTICS.length - 1)) % STATISTICS.length
   onAxisChange(next)
   const target = event.currentTarget as HTMLElement | null
-  const tabs   = target?.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')
-  tabs?.[next]?.focus()
+  target?.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus()
 }

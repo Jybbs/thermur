@@ -1,40 +1,40 @@
 import { formatHex, rgb, wcagContrast } from 'culori'
-import { describe, expect, it }         from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import type { Scheme } from '../../../../docs/.vitepress/lib/identity.ts'
 
-import { Tones }         from '../../../../docs/.vitepress/lib/canvas/tones.ts'
-import { NEIGHBORS }     from '../../../../docs/.vitepress/lib/common.ts'
-import { seriesOf }      from '../../../../docs/.vitepress/lib/identity.ts'
+import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
+import { NEIGHBORS } from '../../../../docs/.vitepress/lib/common.ts'
+import { seriesOf } from '../../../../docs/.vitepress/lib/identity.ts'
 import { ALONG, RANGED } from '../../../../docs/.vitepress/lib/rules/falcon.ts'
-import { Strips }        from '../../../../docs/.vitepress/lib/rules/paint.ts'
-import { FLOORS, laid }  from '../../common/contrast.ts'
-import { geometry }      from '../../common/front.ts'
+import { Strips } from '../../../../docs/.vitepress/lib/rules/paint.ts'
+import { FLOORS, laid } from '../../common/contrast.ts'
+import { geometry } from '../../common/front.ts'
 
 /**
  * One fill a paint lays down: its color and the opacity it is laid at.
  */
 interface Fill {
-  alpha : number
-  style : string
+  alpha: number
+  style: string
 }
 
 /**
  * One word a paint writes, filled over the halo stroked under it.
  */
 interface Word extends Fill {
-  halo    : string
-  spacing : string
-  text    : string
-  x       : number
+  halo: string
+  spacing: string
+  text: string
+  x: number
 }
 
 /**
  * What one paint of the strips lays down: every rectangle and every word.
  */
 interface Painted {
-  rects : Fill[]
-  words : Word[]
+  rects: Fill[]
+  words: Word[]
 }
 
 /**
@@ -47,8 +47,8 @@ const SCHEMES = ['dark', 'light'] as const
  * counting four inside the range and three by rank; in capitals.
  */
 const HELD: Record<Scheme, string[]> = {
-  dark  : ['4 S AGO', 'NOW', 'BY RANK, 3', 'WITHIN RANGE, 4'],
-  light : ['4 S AGO', 'NOW', 'BY RANK, 3', 'WITHIN RANGE, 4']
+  dark: ['4 S AGO', 'NOW', 'BY RANK, 3', 'WITHIN RANGE, 4'],
+  light: ['4 S AGO', 'NOW', 'BY RANK, 3', 'WITHIN RANGE, 4']
 }
 
 /**
@@ -69,26 +69,26 @@ function strips(tones: Tones): Strips {
  */
 function painted(built: Strips, scheme: Scheme, ranged: string, seven: string): Painted {
   const laidDown: Painted = { rects: [], words: [] }
-  const pen               = {
-    fillStyle     : '',
-    globalAlpha   : 1,
-    letterSpacing : '',
-    strokeStyle   : '',
-    fillRect      : (): void => {
+  const pen = {
+    fillStyle: '',
+    globalAlpha: 1,
+    letterSpacing: '',
+    strokeStyle: '',
+    fillRect: (): void => {
       laidDown.rects.push({ alpha: pen.globalAlpha, style: pen.fillStyle })
     },
-    fillText      : (text: string, x: number): void => {
+    fillText: (text: string, x: number): void => {
       laidDown.words.push({
-        alpha   : pen.globalAlpha,
-        halo    : pen.strokeStyle,
-        spacing : pen.letterSpacing,
-        style   : pen.fillStyle,
+        alpha: pen.globalAlpha,
+        halo: pen.strokeStyle,
+        spacing: pen.letterSpacing,
+        style: pen.fillStyle,
         text,
         x
       })
     },
-    measureText   : (): Partial<TextMetrics> => ({ width: pen.letterSpacing === '0.1em' ? 60 : 0 }),
-    strokeText    : (): void => undefined
+    measureText: (): Partial<TextMetrics> => ({ width: pen.letterSpacing === '0.1em' ? 60 : 0 }),
+    strokeText: (): void => undefined
   }
   built.paint(pen as unknown as CanvasRenderingContext2D, geometry({ scheme }), ranged, seven)
   return laidDown
@@ -105,23 +105,22 @@ function over(under: string, { alpha, style }: Fill): string {
 
 describe('Strips', () => {
   it.each([
-    ['dark', 3, 0.6 + 0.4 * 3 / NEIGHBORS],
+    ['dark', 3, 0.6 + (0.4 * 3) / NEIGHBORS],
     ['dark', 0, 0.6],
-    ['light', 3, 0.9 + 0.1 * 3 / NEIGHBORS],
+    ['light', 3, 0.9 + (0.1 * 3) / NEIGHBORS],
     ['light', 0, 0.9]
-  ] as const)('labels the senders ranked in %s by their newest count, %i, shading it from the floor and the range from 0.8', (
-    scheme,
-    ranked,
-    newest
-  ) => {
-    const built = strips(new Tones())
-    built.sample(4, ranked)
-    const { rects, words } = painted(built, scheme, 'ranged', 'seven')
-    const shades           = (style: string): number[] => rects.filter(rect => rect.style === style).map(rect => rect.alpha)
-    expect(words.map(word => word.text)).toEqual(expect.arrayContaining([`BY RANK, ${ranked}`, 'WITHIN RANGE, 4']))
-    expect(shades('seven')).toEqual([1, 1, 1, newest].map(alpha => expect.closeTo(alpha, 6)))
-    expect(shades('ranged')).toEqual([5, 5, 5, 4].map(count => expect.closeTo(0.8 + 0.2 * count / NEIGHBORS, 6)))
-  })
+  ] as const)(
+    'labels the senders ranked in %s by their newest count, %i, shading it from the floor and the range from 0.8',
+    (scheme, ranked, newest) => {
+      const built = strips(new Tones())
+      built.sample(4, ranked)
+      const { rects, words } = painted(built, scheme, 'ranged', 'seven')
+      const shades = (style: string): number[] => rects.filter(rect => rect.style === style).map(rect => rect.alpha)
+      expect(words.map(word => word.text)).toEqual(expect.arrayContaining([`BY RANK, ${ranked}`, 'WITHIN RANGE, 4']))
+      expect(shades('seven')).toEqual([1, 1, 1, newest].map(alpha => expect.closeTo(alpha, 6)))
+      expect(shades('ranged')).toEqual([5, 5, 5, 4].map(count => expect.closeTo(0.8 + (0.2 * count) / NEIGHBORS, 6)))
+    }
+  )
 
   it('writes each count’s word unchanged on a repeated paint at an unchanged count, and the new count’s once it changes', () => {
     const built = strips(new Tones())
@@ -172,21 +171,24 @@ describe('the strips’ labels', () => {
 })
 
 describe.for(SCHEMES)('the strips under the %s scheme', scheme => {
-  const tones  = new Tones()
-  const sky    = tones.sky(scheme)
+  const tones = new Tones()
+  const sky = tones.sky(scheme)
   const ranged = seriesOf(RANGED, scheme)
-  const seven  = tones.flock(scheme, ALONG.seven, 1)
+  const seven = tones.flock(scheme, ALONG.seven, 1)
 
-  it.for(Array.from({ length: NEIGHBORS + 1 }, (_, count) => count))('hold a count of %i at a graphic’s contrast against the panel', count => {
-    const built = strips(tones)
-    built.sample(count, count)
-    const [panel, ...rects] = painted(built, scheme, ranged, seven).rects
-    const under             = over(sky.bands.at(-1)!, panel!)
-    for (const style of [ranged, seven]) {
-      const newest = rects.findLast(rect => rect.style === style)!
-      expect(wcagContrast(over(under, newest), under)).toBeGreaterThanOrEqual(FLOORS.mark)
+  it.for(Array.from({ length: NEIGHBORS + 1 }, (_, count) => count))(
+    'hold a count of %i at a graphic’s contrast against the panel',
+    count => {
+      const built = strips(tones)
+      built.sample(count, count)
+      const [panel, ...rects] = painted(built, scheme, ranged, seven).rects
+      const under = over(sky.bands.at(-1)!, panel!)
+      for (const style of [ranged, seven]) {
+        const newest = rects.findLast(rect => rect.style === style)!
+        expect(wcagContrast(over(under, newest), under)).toBeGreaterThanOrEqual(FLOORS.mark)
+      }
     }
-  })
+  )
 
   it('write every label at a text’s contrast against their halo', () => {
     const built = strips(tones)

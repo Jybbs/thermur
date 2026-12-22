@@ -34,6 +34,7 @@ from thermur.docs.kit              import Piece
 from thermur.docs.measured         import STILL_AIR
 from thermur.docs.outputs          import (
     Outputs,
+    anisotropy_table,
     credited,
     flown,
     markdown_table,
@@ -307,6 +308,13 @@ def test_a_sweep_reports_the_flock_and_its_null_by_rank(checkout: Checkout):
     assert "| 2 | 0.2000 ± 0.0100 (5) |" in text
     assert "| First crossing | 1.33 |" in text
     assert "At 1,000 drones, the flock shows no excess" in text
+
+    sample = {"neighbor": null, "uniform": flock}
+    path.write_text(
+        dumps({"anisotropy": {"flocking": {"1000": sample}}}),
+        encoding = "utf-8"
+    )
+    assert "no excess" not in anisotropy_table(path)
 
 
 def test_a_table_bolds_each_heading_above_its_rows():
@@ -714,7 +722,8 @@ def test_the_rules_page_tables_each_slot_s_default_beside_its_candidates(
         *["centered"] * 3,
         "centroid",
         *["elastic"] * 2,
-        *["fitted"] * 4
+        *["fitted"] * 4,
+        *["projection"] * 5
     ]
     assert [
         row.split("`")[1].partition(".")[0]

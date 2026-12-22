@@ -1,18 +1,18 @@
 // @vitest-environment happy-dom
-import { Slider }                                            from '@thermur/kit'
-import { type VueWrapper, flushPromises }    from '@vue/test-utils'
+import { Slider } from '@thermur/kit'
+import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { DRONES }                 from '../../../docs/.vitepress/lib/lookout/flocks.ts'
-import LookoutFlight              from '../../../docs/.vitepress/theme/lookout.ts'
+import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
+import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
 import { type Browser, RELEASED } from '../common/browser.ts'
-import { charted }                from '../common/rules.ts'
+import { charted } from '../common/rules.ts'
 
 /**
  * Mounts the Lookout 672 pixels across, its frames running, once its first
  * flight is in place.
  */
-async function mounted(): Promise<{ stand: Browser, widget: VueWrapper }> {
+async function mounted(): Promise<{ stand: Browser; widget: VueWrapper }> {
   const { stand, widget } = charted(LookoutFlight, 672)
   await flushPromises()
   stand.see(true)
@@ -37,13 +37,14 @@ async function commit(widget: VueWrapper, count: number): Promise<void> {
  * Answers as `thermur watch` does with a flight of `count` drones two frames
  * long.
  */
-const served = (count: number): Response => Response.json({
-  drones     : count,
-  frame_s    : 0.5,
-  spacing_m  : 15,
-  positions  : Array.from({ length: count * 6 }, (_, at) => at),
-  velocities : Array.from({ length: count * 6 }, () => 1)
-})
+const served = (count: number): Response =>
+  Response.json({
+    drones: count,
+    frame_s: 0.5,
+    spacing_m: 15,
+    positions: Array.from({ length: count * 6 }, (_, at) => at),
+    velocities: Array.from({ length: count * 6 }, () => 1)
+  })
 
 afterEach(() => {
   window.history.replaceState(null, '', '/')
@@ -63,12 +64,12 @@ describe('the Lookout', () => {
   it('names its slider for the flock’s size, marking the default on the track', async () => {
     const { widget } = await mounted()
     expect(widget.get('[role=slider]').attributes()).toMatchObject({
-      'aria-label'     : 'Drones in the flock',
-      'aria-valuemax'  : String(DRONES.max),
-      'aria-valuemin'  : String(DRONES.min),
-      'aria-valuetext' : `${DRONES.value.toLocaleString('en-US')} drones, the default`
+      'aria-label': 'Drones in the flock',
+      'aria-valuemax': String(DRONES.max),
+      'aria-valuemin': String(DRONES.min),
+      'aria-valuetext': `${DRONES.value.toLocaleString('en-US')} drones, the default`
     })
-    const share = 100 * (DRONES.value - DRONES.min) / (DRONES.max - DRONES.min)
+    const share = (100 * (DRONES.value - DRONES.min)) / (DRONES.max - DRONES.min)
     expect(widget.get('.lookout-default').attributes('style')).toContain(`left: ${share}%`)
   })
 
@@ -89,9 +90,13 @@ describe('the Lookout under `thermur watch`', () => {
   it('plays the flight `thermur watch` serves where the page was opened on one, the size let go last winning', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const answers = new Map<string, (answer: Response) => void>()
-    vi.stubGlobal('fetch', (address: string) => new Promise<Response>(resolve => {
-      answers.set(address, resolve)
-    }))
+    vi.stubGlobal(
+      'fetch',
+      (address: string) =>
+        new Promise<Response>(resolve => {
+          answers.set(address, resolve)
+        })
+    )
     const { widget } = charted(LookoutFlight, 672)
     answers.get(`/flight?drones=${DRONES.value}`)!(served(DRONES.value))
     await flushPromises()
@@ -130,9 +135,13 @@ describe('the Lookout before its first flight arrives', () => {
   it('plays the size let go in its place, however late the first flight comes', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const answers = new Map<string, (answer: Response) => void>()
-    vi.stubGlobal('fetch', (address: string) => new Promise<Response>(resolve => {
-      answers.set(address, resolve)
-    }))
+    vi.stubGlobal(
+      'fetch',
+      (address: string) =>
+        new Promise<Response>(resolve => {
+          answers.set(address, resolve)
+        })
+    )
     const { widget } = charted(LookoutFlight, 672)
     widget.getComponent(Slider).vm.$emit('commit', 20)
     await flushPromises()

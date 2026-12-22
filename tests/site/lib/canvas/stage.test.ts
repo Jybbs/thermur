@@ -1,20 +1,20 @@
 // @vitest-environment happy-dom
-import { pause }                    from '@thermur/kit'
+import { pause } from '@thermur/kit'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { Geometry, Part }                         from '../../../../docs/.vitepress/lib/canvas/part.ts'
-import { Stage }                                       from '../../../../docs/.vitepress/lib/canvas/stage.ts'
+import type { Geometry, Part } from '../../../../docs/.vitepress/lib/canvas/part.ts'
+import { Stage } from '../../../../docs/.vitepress/lib/canvas/stage.ts'
 import { type Browser, RELEASED, box, browser, point } from '../../common/browser.ts'
-import { LAYOUT, front }                               from '../../common/front.ts'
+import { LAYOUT, front } from '../../common/front.ts'
 
 /**
  * A stage over the stand-in browser holding one spied part, beside the part and
  * the stand-ins.
  */
 interface Staged {
-  drawn : Part & { painted: Geometry[] }
-  stage : Stage
-  stand : Browser
+  drawn: Part & { painted: Geometry[] }
+  stage: Stage
+  stand: Browser
 }
 
 /**
@@ -29,8 +29,11 @@ const PINNED = { pinned: true } as const
 /**
  * Copies the geometry a paint read, which the stage updates in place.
  */
-const copied = (g: Geometry): Geometry =>
-  ({ ...g, hero: { ...g.hero }, pointer: g.pointer && [g.pointer[0], g.pointer[1]] })
+const copied = (g: Geometry): Geometry => ({
+  ...g,
+  hero: { ...g.hero },
+  pointer: g.pointer && [g.pointer[0], g.pointer[1]]
+})
 
 /**
  * Builds a part whose every call is a spy, holding a copy of the geometry each
@@ -39,10 +42,10 @@ const copied = (g: Geometry): Geometry =>
 function part(): Part & { painted: Geometry[] } {
   const painted: Geometry[] = []
   return {
-    fit     : vi.fn<(g: Geometry) => void>(),
-    paint   : vi.fn<Part['paint']>((_, g) => painted.push(copied(g))),
-    painted : painted,
-    step    : vi.fn<(dt: number, g: Geometry) => void>()
+    fit: vi.fn<(g: Geometry) => void>(),
+    paint: vi.fn<Part['paint']>((_, g) => painted.push(copied(g))),
+    painted: painted,
+    step: vi.fn<(dt: number, g: Geometry) => void>()
   }
 }
 
@@ -63,10 +66,10 @@ describe('the stage’s fit', () => {
     const { drawn, stage } = staged()
     expect(drawn.fit).toHaveBeenCalledOnce()
     expect(drawn.painted[0]).toMatchObject({
-      doc  : { left: LAYOUT.column.left, right: LAYOUT.column.right },
-      hero : { bottom: LAYOUT.hero.height, h: LAYOUT.hero.height, top: 0 },
-      page : LAYOUT.page,
-      w    : 1200
+      doc: { left: LAYOUT.column.left, right: LAYOUT.column.right },
+      hero: { bottom: LAYOUT.hero.height, h: LAYOUT.hero.height, top: 0 },
+      page: LAYOUT.page,
+      w: 1200
     })
     stage.destroy()
   })
@@ -92,7 +95,7 @@ describe('the stage’s fit', () => {
   it('holds its canvas at twice its box on a screen of a higher pixel ratio', () => {
     vi.stubGlobal('devicePixelRatio', 3)
     const { stage } = staged()
-    const canvas    = document.querySelector('canvas')!
+    const canvas = document.querySelector('canvas')!
     expect([canvas.width, canvas.height]).toEqual([2400, 1600])
     stage.destroy()
   })
@@ -161,8 +164,12 @@ describe('the stage standing still', () => {
     window.dispatchEvent(new Event('scroll'))
     document.documentElement.dispatchEvent(new Event('pointerleave'))
     expect(drawn.painted.map(g => [g.dy, g.pointer, g.scheme])).toEqual([
-      [0, null, 'light'], [120, null, 'light'], [120, [40, 170], 'light'], [120, [40, 170], 'dark'],
-      [200, [40, 250], 'dark'], [200, null, 'dark']
+      [0, null, 'light'],
+      [120, null, 'light'],
+      [120, [40, 170], 'light'],
+      [120, [40, 170], 'dark'],
+      [200, [40, 250], 'dark'],
+      [200, null, 'dark']
     ])
     document.documentElement.classList.remove('dark')
     window.scrollTo(0, 0)
@@ -214,7 +221,7 @@ describe('the stage standing still and moving again', () => {
 describe('a stage set in the page’s flow', () => {
   it('reads the pointer over its canvas in the canvas’s own coordinates, until it leaves', () => {
     const { drawn, stage } = staged(FLOWING, true)
-    const canvas           = document.querySelector('canvas')!
+    const canvas = document.querySelector('canvas')!
     window.scrollTo(0, 120)
     point(window, { clientX: 400, clientY: 400 })
     point(canvas, { offsetX: 40, offsetY: 50 })
@@ -257,22 +264,22 @@ describe('a repaint', () => {
 })
 
 describe('the stage’s teardown', () => {
-  it.for([['pinned behind the page', PINNED], ['set in the page’s flow', FLOWING]] as const)(
-    'leaves no listener, observer, frame, or canvas behind once a stage %s is destroyed',
-    ([, mount]) => {
-      const { stage, stand } = staged(mount)
-      stand.see(true)
-      stand.frames.run(2)
-      expect(stand.held().listeners).toBeGreaterThan(0)
-      stage.destroy()
-      expect(stand.held()).toEqual(RELEASED)
-    }
-  )
+  it.for([
+    ['pinned behind the page', PINNED],
+    ['set in the page’s flow', FLOWING]
+  ] as const)('leaves no listener, observer, frame, or canvas behind once a stage %s is destroyed', ([, mount]) => {
+    const { stage, stand } = staged(mount)
+    stand.see(true)
+    stand.frames.run(2)
+    expect(stand.held().listeners).toBeGreaterThan(0)
+    stage.destroy()
+    expect(stand.held()).toEqual(RELEASED)
+  })
 
   it('hands no event to its parts once destroyed', () => {
     browser(true)
-    const drawn  = { ...part(), press: vi.fn<(g: Geometry) => void>() }
-    const stage  = new Stage(document.body, [drawn], FLOWING)
+    const drawn = { ...part(), press: vi.fn<(g: Geometry) => void>() }
+    const stage = new Stage(document.body, [drawn], FLOWING)
     const canvas = document.querySelector('canvas')!
     stage.destroy()
     point(canvas, { offsetX: 40, offsetY: 50 })

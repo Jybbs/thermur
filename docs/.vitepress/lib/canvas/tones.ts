@@ -1,6 +1,6 @@
 import * as common from '../common.ts'
 import { type Identity, type Scheme, heatRamp, seriesOf, shadeOf } from '../identity.ts'
-import source      from '../rendered/identity.json' with { type: 'json' }
+import source from '../rendered/identity.json' with { type: 'json' }
 
 /**
  * The front page's sky in one scheme, each color as a hex or a ready fill
@@ -9,10 +9,10 @@ import source      from '../rendered/identity.json' with { type: 'json' }
  * the roost at the page's foot with the night cleared above them.
  */
 interface SkyTones extends Omit<Way, 'ease' | 'low'> {
-  bands      : readonly string[]
-  ridgeClear : string
-  ridgeSoft  : string
-  roost      : { bands: readonly string[], clear: string }
+  bands: readonly string[]
+  ridgeClear: string
+  ridgeSoft: string
+  roost: { bands: readonly string[]; clear: string }
 }
 
 /**
@@ -22,14 +22,14 @@ interface SkyTones extends Omit<Way, 'ease' | 'low'> {
  * fading heights.
  */
 interface Way {
-  ease       : number
-  fade       : number
-  low        : string
-  ridge      : string
-  shade      : string
-  shadeAlpha : readonly [number, number]
-  solid      : number
-  top        : string
+  ease: number
+  fade: number
+  low: string
+  ridge: string
+  shade: string
+  shadeAlpha: readonly [number, number]
+  solid: number
+  top: string
 }
 
 /**
@@ -54,15 +54,15 @@ export const translucent = (hex: string, alpha: number): string =>
  * strings once per scheme, so a frame builds no string of its own.
  */
 export class Tones {
-  readonly heat      : readonly string[]
-  readonly #flocks   : Record<Scheme, Map<number, readonly string[]>> = { dark: new Map(), light: new Map() }
-  readonly #identity : Identity
-  readonly #inks     : Record<Scheme, Map<number, string>> = { dark: new Map(), light: new Map() }
-  readonly #skies    = new Map<Scheme, SkyTones>()
+  readonly heat: readonly string[]
+  readonly #flocks: Record<Scheme, Map<number, readonly string[]>> = { dark: new Map(), light: new Map() }
+  readonly #identity: Identity
+  readonly #inks: Record<Scheme, Map<number, string>> = { dark: new Map(), light: new Map() }
+  readonly #skies = new Map<Scheme, SkyTones>()
 
   constructor(identity: Identity = source) {
     this.#identity = identity
-    this.heat      = heatRamp(identity)
+    this.heat = heatRamp(identity)
   }
 
   /**
@@ -76,25 +76,25 @@ export class Tones {
       const lit = common.mix(ground, seriesOf(0, 'dark', this.#identity), 0.12)
       const low = common.mix(lit, shadeOf('ground', 'light', this.#identity), 0.035)
       return {
-        ease       : 1.7,
-        fade       : 260,
-        low        : low,
-        ridge      : common.mix(ground, BLACK, 0.32),
-        shade      : common.mix(ground, BLACK, 0.48),
-        shadeAlpha : [0.55, 0.95],
-        solid      : 0,
-        top        : ground
+        ease: 1.7,
+        fade: 260,
+        low: low,
+        ridge: common.mix(ground, BLACK, 0.32),
+        shade: common.mix(ground, BLACK, 0.48),
+        shadeAlpha: [0.55, 0.95],
+        solid: 0,
+        top: ground
       }
     }
     return {
-      ease       : 1.5,
-      fade       : 48,
-      low        : common.mix(ground, this.heat[0]!, 0.42),
-      ridge      : common.mix(this.ink('light'), this.heat[5]!, 0.22),
-      shade      : this.ink('light'),
-      shadeAlpha : [0.42, 0.85],
-      solid      : 22,
-      top        : ground
+      ease: 1.5,
+      fade: 48,
+      low: common.mix(ground, this.heat[0]!, 0.42),
+      ridge: common.mix(this.ink('light'), this.heat[5]!, 0.22),
+      shade: this.ink('light'),
+      shadeAlpha: [0.42, 0.85],
+      solid: 22,
+      top: ground
     }
   }
 
@@ -108,7 +108,8 @@ export class Tones {
     const steps = common.cached(this.#flocks[scheme], alpha, () => {
       const [foot, head] = [this.ink(scheme), seriesOf(0, scheme, this.#identity)]
       return Array.from({ length: 33 }, (_, k) =>
-        translucent(common.mix(foot, head, common.smoothstep(0, 0.8, k / 32)), alpha))
+        translucent(common.mix(foot, head, common.smoothstep(0, 0.8, k / 32)), alpha)
+      )
     })
     return steps[Math.round(common.clamp(t) * 32)]!
   }
@@ -117,8 +118,7 @@ export class Tones {
    * Reads the ink of `scheme`, at `alpha` where one is given.
    */
   ink(scheme: Scheme, alpha = 1): string {
-    return common.cached(this.#inks[scheme], alpha, () =>
-      translucent(shadeOf('ink', scheme, this.#identity), alpha))
+    return common.cached(this.#inks[scheme], alpha, () => translucent(shadeOf('ink', scheme, this.#identity), alpha))
   }
 
   /**
@@ -127,16 +127,16 @@ export class Tones {
   sky(scheme: Scheme): SkyTones {
     return common.cached(this.#skies, scheme, () => {
       const { ease, low, ...kept } = this.#way(scheme)
-      const tone                   = (u: number): string => common.mix(kept.top, low, u ** ease)
+      const tone = (u: number): string => common.mix(kept.top, low, u ** ease)
       return {
         ...kept,
-        bands      : Array.from({ length: BANDS }, (_, k) => tone(k / (BANDS - 1))),
-        ridgeClear : translucent(kept.ridge, 0),
-        ridgeSoft  : translucent(kept.ridge, 0.85),
+        bands: Array.from({ length: BANDS }, (_, k) => tone(k / (BANDS - 1))),
+        ridgeClear: translucent(kept.ridge, 0),
+        ridgeSoft: translucent(kept.ridge, 0.85),
 
         roost: {
-          bands : [1, 2, 3, 4].map(k => common.mix(kept.top, low, (k / 4) ** ease * 0.75)),
-          clear : translucent(kept.top, 0)
+          bands: [1, 2, 3, 4].map(k => common.mix(kept.top, low, (k / 4) ** ease * 0.75)),
+          clear: translucent(kept.top, 0)
         }
       }
     })

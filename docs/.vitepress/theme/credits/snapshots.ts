@@ -15,21 +15,29 @@ const BAND = { dot: 2.6, step: 7 } as const
 export default defineComponent({
   name: 'CreditsSnapshots',
   setup() {
-    const fill  = useId()
+    const fill = useId()
     const width = credit.snapshots * BAND.step
-    return () => h('svg', {
-      'aria-hidden' : 'true',
-      'class'       : 'credits-snapshots',
-      'style'       : { aspectRatio: `${width} / ${BAND.step}` },
-      'viewBox'     : `0 0 ${width} ${BAND.step}`
-    }, [
-      h('defs', [
-        h('linearGradient', { gradientUnits: 'userSpaceOnUse', id: fill, x1: 0, x2: width },
-          ['cool', 'mid', 'hot'].map((tone, place) =>
-            h('stop', { class: `credits-${tone}`, offset: place / 2 })))
-      ]),
-      ...Array.from({ length: credit.snapshots }, (_, place) =>
-        h('circle', { cx: (place + 0.5) * BAND.step, cy: BAND.step / 2, fill: `url(#${fill})`, r: BAND.dot }))
-    ])
+    return () =>
+      h(
+        'svg',
+        {
+          'aria-hidden': 'true',
+          class: 'credits-snapshots',
+          style: { aspectRatio: `${width} / ${BAND.step}` },
+          viewBox: `0 0 ${width} ${BAND.step}`
+        },
+        [
+          h('defs', [
+            h(
+              'linearGradient',
+              { gradientUnits: 'userSpaceOnUse', id: fill, x1: 0, x2: width },
+              ['cool', 'mid', 'hot'].map((tone, place) => h('stop', { class: `credits-${tone}`, offset: place / 2 }))
+            )
+          ]),
+          ...Array.from({ length: credit.snapshots }, (_, place) =>
+            h('circle', { cx: (place + 0.5) * BAND.step, cy: BAND.step / 2, fill: `url(#${fill})`, r: BAND.dot })
+          )
+        ]
+      )
   }
 })

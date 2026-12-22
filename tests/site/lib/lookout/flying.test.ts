@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { FLIGHT }  from '../../../../docs/.vitepress/lib/front/flock.ts'
-import { Flown }   from '../../../../docs/.vitepress/lib/front/flown.ts'
-import { Flying }  from '../../../../docs/.vitepress/lib/lookout/flying.ts'
-import model       from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
+import { FLIGHT } from '../../../../docs/.vitepress/lib/front/flock.ts'
+import { Flown } from '../../../../docs/.vitepress/lib/front/flown.ts'
+import { Flying } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
+import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 
 describe('Flying', () => {
   it('flies the package composite from the seed it is given under no push', () => {
     const flying = new Flying(40, 2)
-    const flown  = new Flown(40, 2)
+    const flown = new Flown(40, 2)
     flown.launch()
     for (let step = 0; step < 10; step++) {
       flying.play(model.plan.step_s + 1e-9)

@@ -1,18 +1,18 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import fs                          from 'node:fs'
-import os                          from 'node:os'
-import path                        from 'node:path'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 
 import { resolveConfig } from 'vitepress'
-import { expect, it }    from 'vitest'
+import { expect, it } from 'vitest'
 
-import ignored      from '../../.gitignore?raw'
-import vitest       from '../../docs/.vitepress/config/vitest.config.ts'
+import ignored from '../../.gitignore?raw'
+import vitest from '../../docs/.vitepress/config/vitest.config.ts'
 import { repoRoot } from '../../docs/.vitepress/lib/paths.ts'
-import { test }     from './common/repository.ts'
+import { test } from './common/repository.ts'
 
-const root     = repoRoot(import.meta.url)
-const site     = await resolveConfig(path.join(root, 'docs'), 'build')
+const root = repoRoot(import.meta.url)
+const site = await resolveConfig(path.join(root, 'docs'), 'build')
 const triggers = vitest.test!.forceRerunTriggers!
 
 /**
@@ -22,18 +22,21 @@ const triggers = vitest.test!.forceRerunTriggers!
  * change to one selects this test.
  */
 import.meta.glob('../../docs/.vitepress/config.ts')
-import.meta.glob([
-  '../../pyproject.toml',
-  '../../src/thermur/identity/fonts/**',
-  '../../docs/pages/**/*.md',
-  '../../docs/pages/public/*'
-], { query: '?raw' })
+import.meta.glob(
+  [
+    '../../pyproject.toml',
+    '../../src/thermur/identity/fonts/**',
+    '../../docs/pages/**/*.md',
+    '../../docs/pages/public/*'
+  ],
+  { query: '?raw' }
+)
 
 test.for(['cacheDir', 'outDir', 'tempDir'] as const)(
   'git ignores the whole %s VitePress resolves',
   (folder, { repository }) => {
     const held = path.relative(root, site[folder])
-    const git  = (...args: string[]): number | null =>
+    const git = (...args: string[]): number | null =>
       // Blanks `core.excludesFile`, whose patterns otherwise count toward `check-ignore`.
       spawnSync('git', ['-c', 'core.excludesFile=', ...args], { cwd: repository.root }).status
 
@@ -91,11 +94,15 @@ function copied(folder: string): (file: string) => Set<string> {
   return file => {
     fs.appendFileSync(path.join(folder, file), '\n')
     git('commit', '--all', '--message=Change', '--quiet')
-    return new Set(run(
-      path.join(folder, 'docs', 'node_modules', '.bin', 'vitest'),
-      ['list', '--changed', 'main', '--filesOnly', '--config', '.vitepress/config/vitest.config.ts'],
-      path.join(folder, 'docs')
-    ).split('\n').filter(Boolean))
+    return new Set(
+      run(
+        path.join(folder, 'docs', 'node_modules', '.bin', 'vitest'),
+        ['list', '--changed', 'main', '--filesOnly', '--config', '.vitepress/config/vitest.config.ts'],
+        path.join(folder, 'docs')
+      )
+        .split('\n')
+        .filter(Boolean)
+    )
   }
 }
 
@@ -124,11 +131,7 @@ test.for([
   ],
   [
     'docs/pages/reference/kit.md',
-    [
-      '../tests/site/config.test.ts',
-      '../tests/site/lib/kit/pieces.test.ts',
-      '../tests/site/lib/site.test.ts'
-    ]
+    ['../tests/site/config.test.ts', '../tests/site/lib/kit/pieces.test.ts', '../tests/site/lib/site.test.ts']
   ],
   [
     'docs/.vitepress/theme/crop.ts',

@@ -8,13 +8,13 @@ import { type Ref, type ShallowRef, computed, onBeforeUnmount, onMounted, ref, s
  * one otherwise.
  */
 export class Walk {
-  readonly keys     : readonly string[]
-  readonly picked   : Ref<string>
+  readonly keys: readonly string[]
+  readonly picked: Ref<string>
   readonly pointing = ref<string>()
-  readonly shown    = computed(() => this.pointing.value ?? this.picked.value)
+  readonly shown = computed(() => this.pointing.value ?? this.picked.value)
 
   constructor(keys: readonly string[]) {
-    this.keys   = keys
+    this.keys = keys
     this.picked = ref(keys[0]!)
   }
 
@@ -31,7 +31,7 @@ export class Walk {
    * one.
    */
   step(by: number): void {
-    this.picked.value   = this.keys[(this.place + by + this.keys.length) % this.keys.length]!
+    this.picked.value = this.keys[(this.place + by + this.keys.length) % this.keys.length]!
     this.pointing.value = undefined
   }
 
@@ -66,18 +66,18 @@ export const pieceAt = (event: Event): string | undefined =>
  * constructs none, and is released once it unmounts.
  */
 export function useGuide(stage: Ref<HTMLElement | undefined>, key: () => string): ShallowRef<markup.Spot | undefined> {
-  const spot     = shallowRef<markup.Spot>()
-  const measure  = (): void => {
+  const spot = shallowRef<markup.Spot>()
+  const measure = (): void => {
     const piece = stage.value?.querySelector(`[data-piece="${key()}"]`)
     if (!stage.value || !piece) {
       spot.value = undefined
       return
     }
     const framed = stage.value.getBoundingClientRect()
-    const box    = piece.getBoundingClientRect()
-    spot.value   = { height: box.height, left: box.left - framed.left, top: box.top - framed.top, width: box.width }
+    const box = piece.getBoundingClientRect()
+    spot.value = { height: box.height, left: box.left - framed.left, top: box.top - framed.top, width: box.width }
   }
-  let release    = idle
+  let release = idle
   onMounted(() => {
     const observer = new ResizeObserver(measure)
     observer.observe(stage.value!)

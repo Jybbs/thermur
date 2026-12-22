@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { flushPromises, mount }                from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SOURCES, lineOf, pieceOf } from '../../../../docs/.vitepress/lib/kit/pieces.ts'
-import { PieceCard }                from '../../../../docs/.vitepress/theme/kit/card.ts'
-import { browser }                  from '../../common/browser.ts'
+import { PieceCard } from '../../../../docs/.vitepress/theme/kit/card.ts'
+import { browser } from '../../common/browser.ts'
 
 afterEach(() => {
   document.documentElement.style.removeProperty('--th-settle')
@@ -18,7 +18,7 @@ const READERS = { slider: ['.vitepress/theme/one.ts', '.vitepress/theme/two.ts']
 describe('PieceCard', () => {
   it('stacks every piece in one slot, the shown one alone seen and reachable', () => {
     const widget = mount(PieceCard, { props: { readers: READERS, shown: 'slider' } })
-    const stack  = widget.get('.kit-card-main .kit-card-stack').findAll(':scope > div')
+    const stack = widget.get('.kit-card-main .kit-card-stack').findAll(':scope > div')
     expect(stack.filter(one => one.attributes('data-shown') === '').map(one => one.text())).toEqual(['Slider'])
     expect(stack.filter(one => one.attributes('inert') !== undefined)).toHaveLength(stack.length - 1)
     expect(stack.filter(one => one.attributes('aria-hidden') !== 'true').map(one => one.text())).toEqual(['Slider'])
@@ -33,7 +33,7 @@ describe('PieceCard', () => {
   })
 
   it('eases its count of readers to the shown piece’s', async () => {
-    const stand  = browser()
+    const stand = browser()
     document.documentElement.style.setProperty('--th-settle', '100ms')
     vi.spyOn(performance, 'now').mockReturnValue(0)
     const widget = mount(PieceCard, { props: { readers: READERS, shown: 'slider' } })
@@ -56,7 +56,7 @@ describe('PieceCard’s fold', () => {
   })
 
   it('sets out each example of the piece at work beside what it does', () => {
-    const widget  = mount(PieceCard, { attachTo: document.body, props: { readers: {}, shown: 'radios' } })
+    const widget = mount(PieceCard, { attachTo: document.body, props: { readers: {}, shown: 'radios' } })
     const example = widget.get('.kit-card-fold [data-shown] .kit-card-example')
     expect(example.get('.kit-card-caps').text()).toBe(pieceOf('radios').examples[0]!.name)
     expect(example.find('[role=radiogroup]').exists()).toBe(true)
@@ -64,14 +64,14 @@ describe('PieceCard’s fold', () => {
 
   it('copies the line taking the piece up', async () => {
     const widget = mount(PieceCard, { attachTo: document.body, props: { readers: {}, shown: 'toggle' } })
-    const write  = vi.spyOn(navigator.clipboard, 'writeText')
+    const write = vi.spyOn(navigator.clipboard, 'writeText')
     await widget.get('.kit-card-fold [data-shown] .kit-card-fact:last-child .kit-catalog-row button').trigger('click')
     await write.mock.results[0]!.value
     expect(await navigator.clipboard.readText()).toBe(lineOf(pieceOf('toggle')))
   })
 
   it('loads the piece’s source once a reader opens it, and once alone', async () => {
-    const load   = vi.spyOn(SOURCES, 'motion/timing.ts')
+    const load = vi.spyOn(SOURCES, 'motion/timing.ts')
     const widget = mount(PieceCard, { props: { readers: {}, shown: 'timing' } })
     const source = widget.get('.kit-card-fold [data-shown] .kit-card-source')
     expect(source.get('pre').text()).toBe('Loading the source')

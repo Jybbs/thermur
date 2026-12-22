@@ -1,6 +1,6 @@
-import { Radios }        from '@thermur/kit'
+import { Radios } from '@thermur/kit'
 import { type Mock, vi } from 'vitest'
-import { createApp, h }  from 'vue'
+import { createApp, h } from 'vue'
 
 /**
  * The stand-ins a drawing's suite runs on in place of the browser's own, each
@@ -8,18 +8,18 @@ import { createApp, h }  from 'vue'
  * behind.
  */
 export interface Browser {
-  built   : () => Built
-  context : Record<string, Mock>
-  fonts   : { load: Mock<(font: string) => Promise<FontFace[]>> }
-  frames  : Frames
-  held    : () => Held
-  motion  : { listeners: Set<() => void>, matches: boolean }
-  mutate  : (attribute?: string) => void
-  pen     : CanvasRenderingContext2D
-  reflow  : (target?: Element, width?: number) => void
-  resize  : (width: number, height: number) => void
-  see     : (seen: boolean) => void
-  wrote   : (key: string) => unknown[]
+  built: () => Built
+  context: Record<string, Mock>
+  fonts: { load: Mock<(font: string) => Promise<FontFace[]>> }
+  frames: Frames
+  held: () => Held
+  motion: { listeners: Set<() => void>; matches: boolean }
+  mutate: (attribute?: string) => void
+  pen: CanvasRenderingContext2D
+  reflow: (target?: Element, width?: number) => void
+  resize: (width: number, height: number) => void
+  see: (seen: boolean) => void
+  wrote: (key: string) => unknown[]
 }
 
 /**
@@ -27,9 +27,9 @@ export interface Browser {
  * created, and the gradients and paths the canvas built.
  */
 interface Built {
-  elements  : number
-  gradients : number
-  paths     : number
+  elements: number
+  gradients: number
+  paths: number
 }
 
 /**
@@ -37,7 +37,7 @@ interface Built {
  * scheduled frame `count` times, `step` milliseconds apart.
  */
 interface Frames {
-  run : (count: number, step?: number) => void
+  run: (count: number, step?: number) => void
 }
 
 /**
@@ -46,17 +46,14 @@ interface Frames {
  * canvas, the reduced-motion listeners, and the observers watching.
  */
 interface Held {
-  canvases  : number
-  frames    : number
-  listeners : number
-  motion    : number
-  observed  : number
+  canvases: number
+  frames: number
+  listeners: number
+  motion: number
+  observed: number
 }
 
-/**
- * A pointer's place as a pointer event carries it, in the client's coordinates
- * or in the offset from its target.
- */
+/** A pointer's place as a pointer event carries it, in the client's coordinates or in the offset from its target. */
 type Place = Partial<Record<'clientX' | 'clientY' | 'offsetX' | 'offsetY', number>>
 
 /**
@@ -64,10 +61,10 @@ type Place = Partial<Record<'clientX' | 'clientY' | 'offsetX' | 'offsetY', numbe
  * 120 pixels above its baseline and dropping 4 below it.
  */
 const METRICS = {
-  actualBoundingBoxAscent  : 120,
-  actualBoundingBoxDescent : 4,
-  actualBoundingBoxLeft    : 100,
-  actualBoundingBoxRight   : 100
+  actualBoundingBoxAscent: 120,
+  actualBoundingBoxDescent: 4,
+  actualBoundingBoxLeft: 100,
+  actualBoundingBoxRight: 100
 } as const
 
 /**
@@ -77,13 +74,13 @@ const METRICS = {
  */
 class Watcher {
   static readonly active = new Set<Watcher>()
-  readonly callback : (entries: unknown[]) => void
-  filter            : readonly string[] | undefined
-  readonly kind     : string
-  readonly targets  = new Set<Element>()
+  readonly callback: (entries: unknown[]) => void
+  filter: readonly string[] | undefined
+  readonly kind: string
+  readonly targets = new Set<Element>()
 
   constructor(kind: string, callback: (entries: unknown[]) => void) {
-    this.kind     = kind
+    this.kind = kind
     this.callback = callback
   }
 
@@ -104,15 +101,10 @@ class Watcher {
   }
 }
 
-/**
- * What a drawing holds once its teardown has released everything.
- */
+/** What a drawing holds once its teardown has released everything. */
 export const RELEASED: Held = { canvases: 0, frames: 0, listeners: 0, motion: 0, observed: 0 }
 
-/**
- * Reports whether a listener added with `options` was released through the
- * abort signal it was added with.
- */
+/** Reports whether a listener added with `options` was released through the abort signal it was added with. */
 const aborted = (options: unknown): boolean =>
   (options as AddEventListenerOptions | undefined)?.signal?.aborted === true
 
@@ -124,25 +116,25 @@ const aborted = (options: unknown): boolean =>
  * and path built.
  */
 function canvas(): Pick<Browser, 'built' | 'context' | 'pen' | 'resize' | 'wrote'> {
-  let gradients                      = 0
-  let paths                          = 0
-  let size                           = { height: 800, width: 1200 }
+  let gradients = 0
+  let paths = 0
+  let size = { height: 800, width: 1200 }
   const written: [string, unknown][] = []
-  const gradient                     = (): { addColorStop: Mock } => {
+  const gradient = (): { addColorStop: Mock } => {
     gradients++
     return { addColorStop: vi.fn<() => void>() }
   }
   const context: Record<string, Mock> = {
-    createLinearGradient : vi.fn<typeof gradient>(gradient),
-    createRadialGradient : vi.fn<typeof gradient>(gradient),
-    measureText          : vi.fn<() => Partial<TextMetrics>>(() => METRICS)
+    createLinearGradient: vi.fn<typeof gradient>(gradient),
+    createRadialGradient: vi.fn<typeof gradient>(gradient),
+    measureText: vi.fn<() => Partial<TextMetrics>>(() => METRICS)
   }
   const proxy = new Proxy(context, {
-    get : (held, key: string) => held[key] ??= vi.fn<() => void>(),
-    set : (_, key: string, value: unknown) => written.push([key, value]) > 0
+    get: (held, key: string) => (held[key] ??= vi.fn<() => void>()),
+    set: (_, key: string, value: unknown) => written.push([key, value]) > 0
   })
   const { prototype } = HTMLCanvasElement
-  const made          = vi.spyOn(document, 'createElement')
+  const made = vi.spyOn(document, 'createElement')
   vi.spyOn(prototype, 'getContext').mockReturnValue(proxy as unknown as CanvasRenderingContext2D)
   vi.spyOn(prototype, 'getBoundingClientRect').mockImplementation(function measured(this: HTMLCanvasElement) {
     return (this.isConnected ? size : { height: 0, width: 0 }) as DOMRect
@@ -152,11 +144,11 @@ function canvas(): Pick<Browser, 'built' | 'context' | 'pen' | 'resize' | 'wrote
     return { closePath: (): void => {}, lineTo: (): void => {}, moveTo: (): void => {} }
   })
   return {
-    built   : () => ({ elements: made.mock.calls.length, gradients, paths }),
-    context : context,
-    pen     : proxy as unknown as CanvasRenderingContext2D,
-    wrote   : key => written.filter(([set]) => set === key).map(([, value]) => value),
-    resize  : (width, height) => {
+    built: () => ({ elements: made.mock.calls.length, gradients, paths }),
+    context: context,
+    pen: proxy as unknown as CanvasRenderingContext2D,
+    wrote: key => written.filter(([set]) => set === key).map(([, value]) => value),
+    resize: (width, height) => {
       size = { height, width }
     }
   }
@@ -169,8 +161,8 @@ function canvas(): Pick<Browser, 'built' | 'context' | 'pen' | 'resize' | 'wrote
  */
 function frames(): Frames & { pending: Map<number, FrameRequestCallback> } {
   const pending = new Map<number, FrameRequestCallback>()
-  let   next    = 0
-  let   clock   = 0
+  let next = 0
+  let clock = 0
   vi.spyOn(performance, 'now').mockImplementation(() => clock)
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     pending.set(++next, callback)
@@ -178,8 +170,8 @@ function frames(): Frames & { pending: Map<number, FrameRequestCallback> } {
   })
   vi.stubGlobal('cancelAnimationFrame', (id: number) => pending.delete(id))
   return {
-    pending : pending,
-    run     : (count, step = 16) => {
+    pending: pending,
+    run: (count, step = 16) => {
       for (let k = 0; k < count; k++) {
         const due = [...pending.values()]
         pending.clear()
@@ -197,12 +189,16 @@ function frames(): Frames & { pending: Map<number, FrameRequestCallback> } {
  */
 function listeners(): () => number {
   const spied = [window, document.documentElement, HTMLCanvasElement.prototype].map(target => ({
-    added   : vi.spyOn(target, 'addEventListener'),
-    removed : vi.spyOn(target, 'removeEventListener')
+    added: vi.spyOn(target, 'addEventListener'),
+    removed: vi.spyOn(target, 'removeEventListener')
   }))
-  return () => spied.flatMap(({ added, removed }) => added.mock.calls.filter(([type, listener, options]) =>
-    !aborted(options)
-    && !removed.mock.calls.some(([gone, held]) => gone === type && held === listener))).length
+  return () =>
+    spied.flatMap(({ added, removed }) =>
+      added.mock.calls.filter(
+        ([type, listener, options]) =>
+          !aborted(options) && !removed.mock.calls.some(([gone, held]) => gone === type && held === listener)
+      )
+    ).length
 }
 
 /**
@@ -214,15 +210,13 @@ function notify(kind: string, entries: unknown[], target?: Element, attribute?: 
   for (const watcher of Watcher.active) {
     const watching = target === undefined || watcher.targets.has(target)
     const filtered = attribute === undefined || watcher.filter?.includes(attribute) !== false
-    const boxes    = width === undefined ? entries : [...watcher.targets].map(watched => ({ contentRect: { width }, target: watched }))
+    const boxes =
+      width === undefined ? entries : [...watcher.targets].map(watched => ({ contentRect: { width }, target: watched }))
     if (watcher.kind === kind && watching && filtered) watcher.callback(boxes)
   }
 }
 
-/**
- * Writes `before` and then a box of the class `name` into the document's body,
- * and returns the box.
- */
+/** Writes `before` and then a box of the class `name` into the document's body, and returns the box. */
 export function box(name: string, before = ''): HTMLElement {
   document.body.innerHTML = `${before}<div class="${name}"></div>`
   return document.querySelector<HTMLElement>(`.${name}`)!
@@ -258,15 +252,17 @@ export function browser(reduced = false): Browser {
       return new Watcher(kind, callback)
     })
   }
-  const fonts  = { load: vi.fn<(font: string) => Promise<FontFace[]>>(() => Promise.resolve([])) }
+  const fonts = { load: vi.fn<(font: string) => Promise<FontFace[]>>(() => Promise.resolve([])) }
   const motion = { listeners: new Set<() => void>(), matches: reduced }
   tracked()
-  const live   = listeners()
-  const drawn  = canvas()
+  const live = listeners()
+  const drawn = canvas()
   const queued = frames()
   Object.defineProperty(document, 'fonts', { configurable: true, value: fonts })
   vi.stubGlobal('matchMedia', () => ({
-    get matches() { return motion.matches },
+    get matches() {
+      return motion.matches
+    },
 
     addEventListener: (_: string, listener: () => void, options?: AddEventListenerOptions) => {
       motion.listeners.add(listener)
@@ -275,18 +271,18 @@ export function browser(reduced = false): Browser {
   }))
   return {
     ...drawn,
-    fonts  : fonts,
-    frames : queued,
-    motion : motion,
-    mutate : attribute => notify('MutationObserver', [], undefined, attribute),
-    reflow : (target, width = 0) => notify('ResizeObserver', [], target, undefined, width),
-    see    : seen => notify('IntersectionObserver', [{ isIntersecting: seen }]),
-    held   : () => ({
-      canvases  : document.querySelectorAll('canvas').length,
-      frames    : queued.pending.size,
-      listeners : live(),
-      motion    : motion.listeners.size,
-      observed  : Watcher.active.size
+    fonts: fonts,
+    frames: queued,
+    motion: motion,
+    mutate: attribute => notify('MutationObserver', [], undefined, attribute),
+    reflow: (target, width = 0) => notify('ResizeObserver', [], target, undefined, width),
+    see: seen => notify('IntersectionObserver', [{ isIntersecting: seen }]),
+    held: () => ({
+      canvases: document.querySelectorAll('canvas').length,
+      frames: queued.pending.size,
+      listeners: live(),
+      motion: motion.listeners.size,
+      observed: Watcher.active.size
     })
   }
 }

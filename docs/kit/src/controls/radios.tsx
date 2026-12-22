@@ -1,4 +1,4 @@
-import * as radio                     from '@zag-js/radio-group'
+import * as radio from '@zag-js/radio-group'
 import { normalizeProps, useMachine } from '@zag-js/vue'
 import { type PropType, type SlotsType, type StyleValue, computed, defineComponent, useId } from 'vue'
 
@@ -7,10 +7,10 @@ import { type PropType, type SlotsType, type StyleValue, computed, defineCompone
  * caller sets them, its title and where it stands over a drawing.
  */
 export interface Option {
-  value  : string
-  words  : string
-  style? : StyleValue
-  title? : string
+  value: string
+  words: string
+  style?: StyleValue
+  title?: string
 }
 
 /**
@@ -22,26 +22,31 @@ export interface Option {
  * no choice of its own, showing whatever `value` the caller passes back.
  */
 export const Radios = defineComponent({
-  name  : 'Radios',
-  props : {
-    label   : { required: true, type: String },
-    options : { required: true, type: Array as PropType<readonly Option[]> },
-    value   : { required: true, type: String }
+  name: 'Radios',
+  props: {
+    label: { required: true, type: String },
+    options: { required: true, type: Array as PropType<readonly Option[]> },
+    value: { required: true, type: String }
   },
-  emits : { change: (value: string) => typeof value === 'string' },
-  slots : Object as SlotsType<{ item?: Option }>,
+  emits: { change: (value: string) => typeof value === 'string' },
+  slots: Object as SlotsType<{ item?: Option }>,
   setup(props, { emit, slots }) {
-    const id      = useId()
-    const service = useMachine(radio.machine, computed(() => ({
-      id,
-      onValueChange : ({ value }: radio.ValueChangeDetails) => emit('change', value!),
-      orientation   : 'horizontal' as const,
-      value         : props.value
-    })))
-    const api     = computed(() => radio.connect(service, normalizeProps))
+    const id = useId()
+    const service = useMachine(
+      radio.machine,
+      computed(() => ({
+        id,
+        onValueChange: ({ value }: radio.ValueChangeDetails) => emit('change', value!),
+        orientation: 'horizontal' as const,
+        value: props.value
+      }))
+    )
+    const api = computed(() => radio.connect(service, normalizeProps))
     return () => (
       <div {...api.value.getRootProps()} class="kit-radios">
-        <span {...api.value.getLabelProps()} class="visually-hidden">{props.label}</span>
+        <span {...api.value.getLabelProps()} class="visually-hidden">
+          {props.label}
+        </span>
         <span {...api.value.getIndicatorProps()} class="kit-radios-thumb" />
         {props.options.map(option => (
           <label {...api.value.getItemProps(option)} class="kit-radios-item" style={option.style} title={option.title}>

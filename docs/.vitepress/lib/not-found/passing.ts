@@ -3,10 +3,10 @@
  * from its middle at `cx` and `cy`.
  */
 export interface Oval {
-  a  : number
-  b  : number
-  cx : number
-  cy : number
+  a: number
+  b: number
+  cx: number
+  cy: number
 }
 
 /**
@@ -21,15 +21,15 @@ export function passing(x: number, far: number, oval: Oval): number {
   const across = (x - oval.cx) / oval.a
   const target = (far - oval.cy) / oval.b
   const square = across * across
-  const goal   = Math.abs(target)
-  let low      = Math.sqrt(Math.max(0, 1 - square))
-  let high     = goal + 2
+  const goal = Math.abs(target)
+  let low = Math.sqrt(Math.max(0, 1 - square))
+  let high = goal + 2
   for (let halving = 0; halving < 22; halving++) {
     const middle = (low + high) / 2
     if (middle - middle / (square + middle * middle) < goal) low = middle
     else high = middle
   }
-  return oval.cy + (target < 0 ? -1 : 1) * oval.b * (low + high) / 2
+  return oval.cy + ((target < 0 ? -1 : 1) * oval.b * (low + high)) / 2
 }
 
 /**

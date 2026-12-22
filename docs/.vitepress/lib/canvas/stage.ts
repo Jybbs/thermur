@@ -1,6 +1,6 @@
 import { Frames, still } from '@thermur/kit'
 
-import type { Scheme }                from '../identity.ts'
+import type { Scheme } from '../identity.ts'
 import type { Geometry, Mount, Part } from './part.ts'
 
 /**
@@ -9,9 +9,9 @@ import type { Geometry, Mount, Part } from './part.ts'
  * and the page's body change size.
  */
 interface Observers {
-  intersection : IntersectionObserver
-  mutation     : MutationObserver
-  resize       : ResizeObserver
+  intersection: IntersectionObserver
+  mutation: MutationObserver
+  resize: ResizeObserver
 }
 
 /**
@@ -29,51 +29,51 @@ const STALL = 0.05
  * observer, and frame the stage holds, together with its canvas.
  */
 export class Stage {
-  readonly #abort    = new AbortController()
-  readonly #canvas   : HTMLCanvasElement
-  readonly #client   : [number, number] = [0, 0]
-  readonly #context  : CanvasRenderingContext2D
-  #dpr               = 1
-  readonly #g        : Geometry
-  readonly #loop     : Frames
-  readonly #observed : Observers
-  readonly #parts    : readonly Part[]
-  readonly #pinned   : boolean
-  readonly #pointer  : [number, number] = [0, 0]
-  #size              = { h: 0, page: 0, w: 0 }
-  #visible           = false
+  readonly #abort = new AbortController()
+  readonly #canvas: HTMLCanvasElement
+  readonly #client: [number, number] = [0, 0]
+  readonly #context: CanvasRenderingContext2D
+  #dpr = 1
+  readonly #g: Geometry
+  readonly #loop: Frames
+  readonly #observed: Observers
+  readonly #parts: readonly Part[]
+  readonly #pinned: boolean
+  readonly #pointer: [number, number] = [0, 0]
+  #size = { h: 0, page: 0, w: 0 }
+  #visible = false
 
   constructor(host: HTMLElement, parts: readonly Part[], { pinned }: Mount) {
-    this.#parts   = parts
-    this.#pinned  = pinned
-    this.#canvas  = document.createElement('canvas')
+    this.#parts = parts
+    this.#pinned = pinned
+    this.#canvas = document.createElement('canvas')
     this.#context = this.#canvas.getContext('2d')!
-    this.#g       = {
-      doc     : null,
-      dy      : 0,
-      h       : 0,
-      hero    : { bottom: 0, h: 0, top: 0 },
-      page    : 0,
-      pointer : null,
-      scheme  : this.#scheme,
-      still   : false,
-      t       : 0,
-      w       : 0
+    this.#g = {
+      doc: null,
+      dy: 0,
+      h: 0,
+      hero: { bottom: 0, h: 0, top: 0 },
+      page: 0,
+      pointer: null,
+      scheme: this.#scheme,
+      still: false,
+      t: 0,
+      w: 0
     }
     host.append(this.#canvas)
-    this.#loop     = new Frames(seconds => this.#step(Math.min(STALL, seconds)), this.#onRoot)
+    this.#loop = new Frames(seconds => this.#step(Math.min(STALL, seconds)), this.#onRoot)
     this.#observed = {
-      intersection : new IntersectionObserver(this.#onSeen),
-      mutation     : new MutationObserver(this.#onRoot),
-      resize       : new ResizeObserver(this.#onResize)
+      intersection: new IntersectionObserver(this.#onSeen),
+      mutation: new MutationObserver(this.#onRoot),
+      resize: new ResizeObserver(this.#onResize)
     }
     this.#observed.intersection.observe(this.#canvas)
     this.#observed.mutation.observe(document.documentElement, { attributeFilter: ['class'] })
     this.#observed.resize.observe(this.#canvas)
     this.#observed.resize.observe(document.body)
-    const { signal }                 = this.#abort
+    const { signal } = this.#abort
     const moves: GlobalEventHandlers = pinned ? window : this.#canvas
-    const leaves                     = pinned ? document.documentElement : this.#canvas
+    const leaves = pinned ? document.documentElement : this.#canvas
     window.addEventListener('scroll', this.#onScroll, { passive: true, signal })
     moves.addEventListener('pointermove', this.#onPointer, { passive: true, signal })
     leaves.addEventListener('pointerleave', this.#onLeave, { signal })
@@ -100,13 +100,13 @@ export class Stage {
    * pointer of a pinned stage on the page as it is now scrolled.
    */
   #geometry(): Geometry {
-    const g          = this.#g
-    g.w              = this.#size.w
-    g.h              = this.#size.h
-    g.dy             = window.scrollY
-    g.page           = this.#size.page
-    g.scheme         = this.#scheme
-    g.still          = still()
+    const g = this.#g
+    g.w = this.#size.w
+    g.h = this.#size.h
+    g.dy = window.scrollY
+    g.page = this.#size.page
+    g.scheme = this.#scheme
+    g.still = still()
     this.#pointer[0] = this.#client[0]
     this.#pointer[1] = this.#client[1] + (this.#pinned ? g.dy : 0)
     return g
@@ -125,18 +125,21 @@ export class Stage {
    * moves only when the page is resized or reflows.
    */
   #measure(): void {
-    const g       = this.#g
-    const hero    = document.querySelector('.VPHero')?.getBoundingClientRect()
-    const column  = document.querySelector('.VPHomeContent')?.getBoundingClientRect()
-    g.hero.top    = (hero?.top ?? 0) + window.scrollY
-    g.hero.h      = hero?.height ?? 0
+    const g = this.#g
+    const hero = document.querySelector('.VPHero')?.getBoundingClientRect()
+    const column = document.querySelector('.VPHomeContent')?.getBoundingClientRect()
+    g.hero.top = (hero?.top ?? 0) + window.scrollY
+    g.hero.h = hero?.height ?? 0
     g.hero.bottom = g.hero.top + g.hero.h
-    g.doc         = column === undefined ? null : {
-      bottom : column.bottom + window.scrollY,
-      left   : column.left,
-      right  : column.right,
-      top    : column.top + window.scrollY
-    }
+    g.doc =
+      column === undefined
+        ? null
+        : {
+            bottom: column.bottom + window.scrollY,
+            left: column.left,
+            right: column.right,
+            top: column.top + window.scrollY
+          }
   }
 
   /**
@@ -177,9 +180,9 @@ export class Stage {
    */
   readonly #onResize = (): void => {
     const { height, width } = this.#canvas.getBoundingClientRect()
-    this.#dpr               = Math.min(2, window.devicePixelRatio)
-    this.#canvas.width      = Math.round(width * this.#dpr)
-    this.#canvas.height     = Math.round(height * this.#dpr)
+    this.#dpr = Math.min(2, window.devicePixelRatio)
+    this.#canvas.width = Math.round(width * this.#dpr)
+    this.#canvas.height = Math.round(height * this.#dpr)
     this.#refit(Math.round(width), Math.round(height))
   }
 
@@ -213,7 +216,7 @@ export class Stage {
   #paint(): void {
     if (this.#size.w === 0) return
     const ctx = this.#context
-    const g   = this.#geometry()
+    const g = this.#geometry()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, this.#canvas.width, this.#canvas.height)
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, 0, 0)
@@ -238,7 +241,7 @@ export class Stage {
    */
   #step(dt: number): void {
     this.#g.t += dt
-    const g    = this.#geometry()
+    const g = this.#geometry()
     for (const part of this.#parts) part.step?.(dt, g)
     this.#paint()
   }

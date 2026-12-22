@@ -7,10 +7,11 @@ the second drone's action as it stands.
 from common.drones import flock_of, still_air, viewed
 from equinox       import filter_jit, tree_at
 from jax           import Array, lax, tree, vmap
-from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, linalg, linspace, newaxis, sqrt, zeros
+from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, isfinite, linalg, linspace, newaxis, sqrt
+from jax.numpy     import zeros
 from jax.random    import key, normal, split
 from numpy.testing import assert_allclose
-from pytest        import mark, param
+from pytest        import mark, param, raises
 
 from thermur.controller.components import (
     Anisotropic,
@@ -32,6 +33,7 @@ from thermur.controller.components import (
     Nonmutual,
     Overdamped,
     Persistent,
+    Projection,
     Quartic,
     Salient,
     Vectorial,
@@ -46,6 +48,7 @@ from thermur.controller.schemas import (
     Noise,
     Observation,
     across,
+    fibonacci_sphere,
     nearest,
     unit
 )
@@ -898,45 +901,52 @@ def test_a_zig_copies_no_neighbor_short_of_its_push(
         param(
             (1000.0, 1500.0, 150.0),
             (10.0, 0.0, 0.0),
-            (0.0, -0.94 * 10.0**2 / 671_600**0.5, 0.0),
-            id = "inside"
+            (0.0, 0.0, 0.0),
+            id = "inside-free-disk"
         ),
         param(
             (2500.0, 1000.0, 150.0),
             (0.0, 10.0, 0.0),
-            (-5.0, 0.0, 0.0),
-            id = "outside"
-        ),
-        param(
-            (2500.0, 1000.0, 150.0),
-            (10.0, 10.0, 0.0),
-            (-5.0 / 2**0.5, 5.0 / 2**0.5, 0.0),
-            id = "outside-slanted"
+            (-5.0 / 1.25**0.5, 0.0, 0.0),
+            id = "outside-ccw-orbit"
         ),
         param(
             (2500.0, 1000.0, 150.0),
             (10.0, 0.0, 0.0),
-            (-5.0, 0.0, 0.0),
-            id = "outside-radial"
+            (0.0, 5.0 / 2**0.5, 0.0),
+            id = "outside-radial-outward"
         ),
         param(
-            (1900.0, 1900.0, 150.0),
-            (6.0, 6.0, 0.0),
-            (-5.0 / 2**0.5, -5.0 / 2**0.5, 0.0),
-            id = "outside-radial-diagonal"
+            (2500.0, 1000.0, 150.0),
+            (-10.0, 0.0, 0.0),
+            (0.0, 0.0, 0.0),
+            id = "outside-radial-inward"
         ),
-        param((1000.0, 1999.9, 150.0), (10.0, 0.0, 0.0), (0.0, -5.0, 0.0), id="bounded")
+        param(
+            (1000.0, 1768.0, 150.0),
+            (0.0, 10.0, 0.0),
+            (-1.25 / 2**0.5, 0.0, 0.0),
+            id = "midpoint-of-orbital-annulus"
+        ),
+        param(
+            (1000.0, 1060.0, 150.0),
+            (60.0, 0.0, 0.0),
+            (0.0, -5.0 / 1.25**0.5, 0.0),
+            id = "past-the-turning-reach"
+        )
     ]
 )
-def test_home_turns_a_drone_from_the_rim_by_its_time_to_reach_it(
+def test_home_orbits_coherently_outside_its_inner_free_disk(
     expected : tuple[float, float, float],
     position : tuple[float, float, float],
     velocity : tuple[float, float, float]
 ):
     """
-    Asserts that the roost turns a drone across its heading away from the
-    rim it would reach, by the turn times its speed over the time to reach
-    the rim, at most the bound, and by the bound outside the disk.
+    Asserts that the roost leaves a drone horizontally free inside its inner
+    free disk, ramps a chiral inward-orbital acceleration quadratically
+    across the outer annulus up to `bound_m_s2` at and beyond the turning
+    radius, and removes tangential swirl for a drone already returning
+    radially inward.
     """
     assert_allclose(
         Home()(viewed([[1.0, 0.0, 0.0]], velocity=velocity, position=array(position))),
@@ -946,27 +956,32 @@ def test_home_turns_a_drone_from_the_rim_by_its_time_to_reach_it(
     )
 
 
-@mark.parametrize(
-    ("outward", "ground", "expected"),
-    [
-        param((0.0, 0.0), (10.0, 0.0), 96.0, id="center"),
-        param((500.0, 0.0), (10.0, 0.0), 46.0, id="ahead"),
-        param((500.0, 0.0), (-10.0, 0.0), 146.0, id="behind"),
-        param((0.0, 0.0), (0.0, 0.0), 0.0, id="still"),
-        param((0.0, 0.0), (60.0, 0.0), 0.0, id="past-the-turning-reach")
-    ]
-)
-def test_the_time_to_reach_the_rim_follows_the_course_to_the_circle(
-    expected : float,
-    ground   : tuple[float, float],
-    outward  : tuple[float, float]
-):
+def test_home_banks_both_sides_of_a_radial_approach_in_one_direction():
     """
-    Asserts that the time to reach the rim is the distance along the ground
-    course to the circle, which sits the turning distance inside `radius_m`,
-    over the ground speed, and zero for a drone holding still.
+    Asserts that two drones approaching the western rim slightly north
+    and slightly south of the exact radial axis both bank southward
+    (counterclockwise) with matching sign rather than flipping across the
+    axis and bisecting the flock.
     """
-    assert_allclose(Home().rim_s(array(ground), array(outward)), expected, rtol=1e-6)
+    home  = Home()
+    north = home(
+        viewed(
+            [[1.0, 0.0, 0.0]],
+            velocity = (-10.0, 0.0, 0.0),
+            position = array([200.0, 1015.0, 150.0])
+        )
+    )
+    south = home(
+        viewed(
+            [[1.0, 0.0, 0.0]],
+            velocity = (-10.0, 0.0, 0.0),
+            position = array([200.0, 985.0, 150.0])
+        )
+    )
+
+    assert float(north[1]) < -0.5
+    assert float(south[1]) < -0.5
+    assert_allclose(north[1], south[1], rtol=0.05)
 
 
 def test_home_defaults_to_the_launch_s_center():
@@ -979,6 +994,46 @@ def test_home_defaults_to_the_launch_s_center():
 
     assert home.center_m == Plan().center_m[:2]
     assert home.height_m is None
+
+
+def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
+    """
+    Asserts that a drone the roost alone moves, lifted 30 m above the top
+    of the roost's band at the drone scale, settles back to within a meter
+    of it in ten minutes without ever falling below it, the pull setting the
+    rate of the command and the velocity following the command through the
+    plant's lag, as a flight steps them.
+    """
+    plant = Plant()
+    roost = Composite.from_settings(Settings()).roost
+    top   = roost.height_m + roost.band_m / 2
+    alone = viewed([[1.0, 0.0, 0.0]])
+
+    def step(state: Array, *_: None) -> tuple[Array, Array]:
+        """
+        Advances the height, the commanded climb, and the climb by a tenth
+        of a second under the roost's vertical pull.
+        """
+        height, command, climb = state
+        pull = roost.vertical(
+            tree_at(
+                lambda seen: (seen.position, seen.velocity),
+                alone,
+                (array([1000.0, 1000.0, height]), array([10.0, 0.0, climb]))
+            )
+        )
+        rate = plant.tracked(array([10.0, 0.0, command]), array([10.0, 0.0, climb]))
+        return (
+            array([height + climb * 0.1, command + pull * 0.1, climb + rate[2] * 0.1]),
+            height
+        )
+
+    _, heights = lax.scan(
+        step, array([top + 30.0, 0.0, 0.0]), length=6000
+    )
+
+    assert heights.min() >= top - 1e-3
+    assert_allclose(heights[-1], top, atol=1.0)
 
 
 @mark.parametrize(
@@ -1047,44 +1102,19 @@ def test_home_without_a_band_pulls_by_the_full_height_away(
     )
 
 
-def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
+def test_inertial_spin_and_quartic_defaults_match_the_three_dimensional_dispersion():
     """
-    Asserts that a drone the roost alone moves, lifted 30 m above the top
-    of the roost's band at the drone scale, settles back to within a meter
-    of it in ten minutes without ever falling below it, the pull setting the
-    rate of the command and the velocity following the command through the
-    plant's lag, as a flight steps them.
+    Asserts that `InertialSpin` and its subclasses default to the
+    three-dimensional spin inertia `7 * 0.904 * 1.264**2 / (6 * 30**2)` and
+    that `Quartic` carries its calibrated soliton defaults.
     """
-    plant = Plant()
-    roost = Composite.from_settings(Settings()).roost
-    top   = roost.height_m + roost.band_m / 2
-    alone = viewed([[1.0, 0.0, 0.0]])
+    expected_inertia = 7 * 0.904 * 1.264**2 / (6 * 30**2)
 
-    def step(state: Array, *_: None) -> tuple[Array, Array]:
-        """
-        Advances the height, the commanded climb, and the climb by a tenth
-        of a second under the roost's vertical pull.
-        """
-        height, command, climb = state
-        pull = roost.vertical(
-            tree_at(
-                lambda seen: (seen.position, seen.velocity),
-                alone,
-                (array([1000.0, 1000.0, height]), array([10.0, 0.0, climb]))
-            )
-        )
-        rate = plant.tracked(array([10.0, 0.0, command]), array([10.0, 0.0, climb]))
-        return (
-            array([height + climb * 0.1, command + pull * 0.1, climb + rate[2] * 0.1]),
-            height
-        )
+    for heading in (InertialSpin(), Conserved(), Nonmutual(), Quartic()):
+        assert_allclose(heading.inertia_s, expected_inertia, rtol=2e-3)
 
-    _, heights = lax.scan(
-        step, array([top + 30.0, 0.0, 0.0]), length=6000
-    )
-
-    assert heights.min() >= top - 1e-3
-    assert_allclose(heights[-1], top, atol=1.0)
+    assert_allclose(Quartic().friction, 0.08)
+    assert_allclose(Quartic().quartic, 35.0)
 
 
 @mark.parametrize(
@@ -1163,6 +1193,23 @@ def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
             id = "persistent"
         ),
         param(
+            Projection(
+                edge_m_s2         = 8.0,
+                homeostasis_m_s2  = 40.0,
+                opacity_scale     = 3.0,
+                radius_m          = 0.25,
+                target_visibility = 0.44
+            ),
+            Projection(
+                edge_m_s2         = 2.0,
+                homeostasis_m_s2  = 10.0,
+                opacity_scale     = 3.0,
+                radius_m          = 1.0,
+                target_visibility = 0.44
+            ),
+            id = "projection"
+        ),
+        param(
             Vectorial(amplitude=4.0, floor=0.3),
             Vectorial(amplitude=2.0, floor=0.3),
             id = "vectorial"
@@ -1229,16 +1276,83 @@ def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
     assert_allclose(tree.leaves(component.scaled(4.0)), tree.leaves(expected))
 
 
-def test_inertial_spin_and_quartic_defaults_match_the_three_dimensional_dispersion():
+def test_projection_stays_finite_for_far_empty_and_overlapping_senders():
     """
-    Asserts that `InertialSpin` and its subclasses default to the
-    three-dimensional spin inertia `7 * 0.904 * 1.264**2 / (6 * 30**2)` and
-    that `Quartic` carries its calibrated soliton defaults.
+    Asserts that `Projection` returns finite accelerations for distant
+    senders where `d / radius_m` exceeds float32 cancellation thresholds,
+    for an empty sender table, and for an overlapping sender at zero offset,
+    and that `fibonacci_sphere` rejects odd or non-positive ray counts.
     """
-    expected_inertia = 7 * 0.904 * 1.264**2 / (6 * 30**2)
+    projection = Projection()
+    overlap    = projection(viewed([[0.0, 0.0, 0.0]]))
+    empty      = projection(
+        tree_at(
+            lambda seen: (seen.heard_distances, seen.heard_offsets),
+            viewed([[1.0, 0.0, 0.0]]),
+            (zeros(0), zeros((0, 3)))
+        )
+    )
 
-    for heading in (InertialSpin(), Conserved(), Nonmutual(), Quartic()):
-        assert_allclose(heading.inertia_s, expected_inertia, rtol=2e-3)
+    assert isfinite(projection(viewed([[2000.0, 0.0, 0.0]]))).all()
+    assert isfinite(projection.scaled(34.36)(viewed([[1e5, 0.0, 0.0]]))).all()
+    assert isfinite(overlap).all()
+    assert isfinite(empty).all()
+    assert_allclose(overlap, 0.0)
+    assert_allclose(empty, 0.0)
+    for bad in (0, -4, 63):
+        with raises(ValueError):
+            fibonacci_sphere(bad)
 
-    assert_allclose(Quartic().friction, 0.08)
-    assert_allclose(Quartic().quartic, 35.0)
+
+def test_projection_steers_toward_silhouette_edges_and_regulates_opacity():
+    """
+    Asserts that `Projection` pulls a sparse peripheral drone inward toward
+    a single neighbor or one-sided flock silhouette, cancels on a symmetric
+    shell, and reverses its homeostatic term outward when local visibility
+    drops below `target_visibility`.
+    """
+    projection = Projection()
+    alone      = projection(viewed([[1.0, 0.0, 0.0]]))
+    assert float(alone[0]) > 0.0
+    assert float(unit(alone)[0]) > 0.99
+
+    symmetric = projection(
+        viewed(
+            [
+                [1.0, 0.0, 0.0],
+                [-1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, -1.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [0.0, 0.0, -1.0]
+            ]
+        )
+    )
+    assert float(linalg.norm(symmetric)) < 0.02 * float(linalg.norm(alone))
+
+    pure_homeostasis = Projection(
+        edge_m_s2         = 0.0,
+        homeostasis_m_s2  = 40.0,
+        target_visibility = 0.5
+    )
+    sparse_border = pure_homeostasis(
+        viewed([[1.2, 0.2, 0.0], [1.2, -0.2, 0.0], [1.2, 0.0, 0.2]])
+    )
+    dense_core = pure_homeostasis(
+        viewed(
+            [
+                [0.35, 0.0, 0.0],
+                [0.35, 0.15, 0.0],
+                [0.35, -0.15, 0.0],
+                [0.35, 0.0, 0.15],
+                [0.35, 0.0, -0.15],
+                [0.0, 0.35, 0.0],
+                [0.0, -0.35, 0.0],
+                [0.0, 0.0, 0.35],
+                [0.0, 0.0, -0.35],
+                [-0.6, 0.0, 0.0]
+            ]
+        )
+    )
+    assert float(sparse_border[0]) > 0.0
+    assert float(dense_core[0]) < 0.0

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 
-import RulesReach  from '../../../../docs/.vitepress/theme/rules/reach.ts'
+import RulesReach from '../../../../docs/.vitepress/theme/rules/reach.ts'
 import { charted } from '../../common/rules.ts'
 
 describe('the names on the heading chart', () => {

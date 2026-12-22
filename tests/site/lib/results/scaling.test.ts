@@ -6,18 +6,18 @@ import * as scaling from '../../../../docs/.vitepress/lib/results/scaling.ts'
  * A statistic measured at three sizes, its control unmeasured at the largest.
  */
 const CHART: scaling.Scaling = {
-  fixed    : [
+  fixed: [
     { error: 0.01, mean: 0.5, size: 10 },
     { error: 0.01, mean: 0.4, size: 100 },
     { error: null, mean: null, size: 1000 }
   ],
-  flocking : [
+  flocking: [
     { error: 0.02, mean: 0.9, size: 10 },
     { error: 0.02, mean: 0.8, size: 100 },
     { error: 0.02, mean: 0.7, size: 1000 }
   ],
-  label    : 'Share',
-  title    : 'Share by Flock Size'
+  label: 'Share',
+  title: 'Share by Flock Size'
 }
 
 /**
@@ -74,7 +74,7 @@ describe('a figure of a statistic by flock size', () => {
 
   it('draws a positive statistic spanning decades on a logarithmic axis, keeping small values apart', () => {
     const drawn = plotted([0.2, 1.2, 8e5])
-    const rows  = new Set([...drawn.matchAll(/<circle[^>]* cy="([^"]+)"/gu)].map(match => match[1]))
+    const rows = new Set([...drawn.matchAll(/<circle[^>]* cy="([^"]+)"/gu)].map(match => match[1]))
 
     expect(rows.size).toBe(3)
     expect(drawn).toContain('>100K</text>')
@@ -82,7 +82,7 @@ describe('a figure of a statistic by flock size', () => {
 
   it('spaces a tick below the lowest bar by its own logarithm', () => {
     const drawn = plotted([0.22, 2.2, 22])
-    const row   = (words: string) => Number(drawn.match(new RegExp(`y="([^"]+)"[^>]*>${words}</text>`, 'u'))![1])
+    const row = (words: string) => Number(drawn.match(new RegExp(`y="([^"]+)"[^>]*>${words}</text>`, 'u'))![1])
 
     expect(row('0.2') - row('2')).toBeCloseTo(row('2') - row('20'), 0)
   })
@@ -103,7 +103,8 @@ describe('a figure of a statistic by flock size', () => {
 
 describe('the figures The Flock in Still Air embeds', () => {
   it.for(Object.keys(scaling.FIGURES))('writes %s by size', async name => {
-    await expect(scaling.scaling(scaling.FIGURES[name]!, 'light'))
-      .toMatchFileSnapshot(`../../../../docs/pages/figures/${name}_by_size.svg`)
+    await expect(scaling.scaling(scaling.FIGURES[name]!, 'light')).toMatchFileSnapshot(
+      `../../../../docs/pages/figures/${name}_by_size.svg`
+    )
   })
 })
