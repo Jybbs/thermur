@@ -5,10 +5,10 @@ import type { ProjectFacts } from '../../../docs/.vitepress/lib/manifest.ts'
  * suites that hand the facts in rather than read a manifest take them.
  */
 export const FACTS: ProjectFacts = {
-  base        : '/',
-  description : 'Flies a flock.',
-  homepage    : 'https://example.org/',
-  host        : 'example.org',
-  repository  : 'https://github.com/example/flock',
-  version     : '2.7.1'
+  base: '/',
+  description: 'Flies a flock.',
+  homepage: 'https://example.org/',
+  host: 'example.org',
+  repository: 'https://github.com/example/flock',
+  version: '2.7.1'
 }

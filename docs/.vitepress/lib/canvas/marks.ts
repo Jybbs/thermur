@@ -1,6 +1,6 @@
-import { cached }                  from '../common.ts'
-import type { Identity, Scheme }   from '../identity.ts'
-import { glyphsOf }                from '../scene.ts'
+import { cached } from '../common.ts'
+import type { Identity, Scheme } from '../identity.ts'
+import { glyphsOf } from '../scene.ts'
 import { type Tones, translucent } from './tones.ts'
 
 /**
@@ -10,21 +10,21 @@ import { type Tones, translucent } from './tones.ts'
  * fire's strength, which also sets how opaque both are.
  */
 export interface Flame {
-  fire   : number
-  half   : number
-  scheme : Scheme
-  x      : number
-  y      : number
-  glow?  : number
+  fire: number
+  half: number
+  scheme: Scheme
+  x: number
+  y: number
+  glow?: number
 }
 
 /**
  * The text of each SVG the public folder holds, by its path from here.
  */
 const publicSvgs = import.meta.glob<string>('../../../pages/public/*.svg', {
-  eager  : true,
-  import : 'default',
-  query  : '?raw'
+  eager: true,
+  import: 'default',
+  query: '?raw'
 })
 
 /**
@@ -40,15 +40,15 @@ export const tracedGlyphs = (identity: Identity): string[] =>
  * faded every frame rather than drawn through a gradient.
  */
 export class Marks {
-  readonly count    : number
-  readonly #glows   = new Map<Scheme, HTMLCanvasElement>()
-  readonly #glyphs  : readonly Path2D[]
-  readonly #tones   : Tones
+  readonly count: number
+  readonly #glows = new Map<Scheme, HTMLCanvasElement>()
+  readonly #glyphs: readonly Path2D[]
+  readonly #tones: Tones
 
   constructor(glyphs: readonly string[], tones: Tones) {
-    this.count   = glyphs.length
+    this.count = glyphs.length
     this.#glyphs = glyphs.map(d => new Path2D(d))
-    this.#tones  = tones
+    this.#tones = tones
   }
 
   /**
@@ -66,12 +66,12 @@ export class Marks {
   #glow(scheme: Scheme): HTMLCanvasElement {
     return cached(this.#glows, scheme, () => {
       const [ember, kindle] = [this.#tones.heat[1]!, this.#tones.heat[0]!]
-      const strong          = scheme === 'dark' ? [0.2, 0.07] : [0.14, 0.05]
-      const glow            = document.createElement('canvas')
-      glow.width            = 256
-      glow.height           = 256
-      const context         = glow.getContext('2d')!
-      const gradient        = context.createRadialGradient(128, 128, 0, 128, 128, 128)
+      const strong = scheme === 'dark' ? [0.2, 0.07] : [0.14, 0.05]
+      const glow = document.createElement('canvas')
+      glow.width = 256
+      glow.height = 256
+      const context = glow.getContext('2d')!
+      const gradient = context.createRadialGradient(128, 128, 0, 128, 128, 128)
       gradient.addColorStop(0, translucent(ember, strong[0]!))
       gradient.addColorStop(0.5, translucent(kindle, strong[1]!))
       gradient.addColorStop(1, translucent(kindle, 0))
@@ -86,14 +86,14 @@ export class Marks {
    * and `length` pixels long, in `color`, leaving the transform set.
    */
   bird(
-    ctx    : CanvasRenderingContext2D,
-    dpr    : number,
-    glyph  : number,
-    x      : number,
-    y      : number,
-    angle  : number,
-    length : number,
-    color  : string
+    ctx: CanvasRenderingContext2D,
+    dpr: number,
+    glyph: number,
+    x: number,
+    y: number,
+    angle: number,
+    length: number,
+    color: string
   ): void {
     const c = Math.cos(angle) * length * dpr
     const s = Math.sin(angle) * length * dpr
@@ -112,17 +112,17 @@ export class Marks {
     ctx.save()
     ctx.globalAlpha = fire
     ctx.drawImage(this.#glow(scheme), x - radius, y - radius, radius * 2, radius * 2)
-    ctx.lineCap     = 'round'
+    ctx.lineCap = 'round'
     ctx.globalAlpha = 0.35 * fire
     ctx.strokeStyle = this.#tones.heat[1]!
-    ctx.lineWidth   = 5
+    ctx.lineWidth = 5
     ctx.beginPath()
     ctx.moveTo(x - half, y)
     ctx.quadraticCurveTo(x, y - 5, x + half, y)
     ctx.stroke()
     ctx.globalAlpha = 0.55 + 0.4 * fire
     ctx.strokeStyle = this.#tones.heat[0]!
-    ctx.lineWidth   = 1.5
+    ctx.lineWidth = 1.5
     ctx.beginPath()
     ctx.moveTo(x - half * 0.9, y)
     ctx.quadraticCurveTo(x, y - 5, x + half * 0.9, y)

@@ -6,10 +6,10 @@ import { type Pair, mulberry } from './common.ts'
  * `rise` returns where a plume rises through it.
  */
 interface Bands {
-  edges : readonly number[]
-  rise  : (x: number, y: number) => number
-  tones : readonly string[]
-  width : number
+  edges: readonly number[]
+  rise: (x: number, y: number) => number
+  tones: readonly string[]
+  width: number
 }
 
 /**
@@ -18,12 +18,12 @@ interface Bands {
  * `fill`.
  */
 interface Bird {
-  angle : number
-  fill  : string
-  glyph : number
-  size  : number
-  x     : number
-  y     : number
+  angle: number
+  fill: string
+  glyph: number
+  size: number
+  x: number
+  y: number
 }
 
 /**
@@ -36,15 +36,15 @@ interface Bird {
  * place along the ribbon is kept at the share it returns there.
  */
 interface Murmuration {
-  color    : (along: number, edge: number, x: number, y: number) => string
-  count    : number
-  gap      : (x: number, y: number) => number
-  glyphs   : number
-  seed     : number
-  size     : (along: number, draw: number) => number
-  spine    : (along: number) => Pair
-  width    : (along: number) => number
-  density? : (along: number) => number
+  color: (along: number, edge: number, x: number, y: number) => string
+  count: number
+  gap: (x: number, y: number) => number
+  glyphs: number
+  seed: number
+  size: (along: number, draw: number) => number
+  spine: (along: number) => Pair
+  width: (along: number) => number
+  density?: (along: number) => number
 }
 
 /**
@@ -59,8 +59,8 @@ export const steps = (x1: number, step: number): number[] =>
  * `height` percent of its height, centered on it.
  */
 export const blur = (id: string, deviation: number, height: number): string =>
-    `<filter id="${id}" x="-50%" y="${(100 - height) / 2}%" width="200%" height="${height}%">`
-  + `<feGaussianBlur stdDeviation="${deviation}"/></filter>`
+  `<filter id="${id}" x="-50%" y="${(100 - height) / 2}%" width="200%" height="${height}%">` +
+  `<feGaussianBlur stdDeviation="${deviation}"/></filter>`
 
 /**
  * Measures how deep in a heat a point `reach` from it sits, 2 inside `edge`,
@@ -82,8 +82,7 @@ export const glyphDefs = (glyphs: readonly string[]): string =>
  * Reads the path data of each traced bird a mark's SVG draws, in the order the
  * mark draws them.
  */
-export const glyphsOf = (svg: string): string[] =>
-  [...svg.matchAll(/<path\b[^>]*?\sd="([^"]+)"/gu)].map(([, d]) => d!)
+export const glyphsOf = (svg: string): string[] => [...svg.matchAll(/<path\b[^>]*?\sd="([^"]+)"/gu)].map(([, d]) => d!)
 
 /**
  * Lays a murmuration out as traced birds along a bent ribbon, drawing up to
@@ -92,26 +91,26 @@ export const glyphsOf = (svg: string): string[] =>
  * parting, turned away from it and lifted, as `parted` places it.
  */
 export function murmuration(flock: Murmuration): string {
-  const draw            = mulberry(flock.seed)
-  const density         = flock.density ?? ((): number => 1)
+  const draw = mulberry(flock.seed)
+  const density = flock.density ?? ((): number => 1)
   const birds: string[] = []
   for (let tries = 0; birds.length < flock.count && tries < flock.count * 40; tries++) {
     const along = draw()
     if (draw() > density(along)) continue
     const [sx, sy] = flock.spine(along)
     const [ax, ay] = flock.spine(Math.min(1, along + 0.01))
-    const length   = Math.hypot(ax - sx, ay - sy) || 1
+    const length = Math.hypot(ax - sx, ay - sy) || 1
     const [tx, ty] = [(ax - sx) / length, (ay - sy) / length]
-    const offset   = (draw() + draw() + draw() - 1.5) / 1.5 * flock.width(along)
-    const slide    = (draw() - 0.5) * 18
-    const x        = sx - ty * offset + tx * slide
-    const y        = sy + tx * offset + ty * slide
-    const heat     = flock.gap(x, y)
+    const offset = ((draw() + draw() + draw() - 1.5) / 1.5) * flock.width(along)
+    const slide = (draw() - 0.5) * 18
+    const x = sx - ty * offset + tx * slide
+    const y = sy + tx * offset + ty * slide
+    const heat = flock.gap(x, y)
     if (heat > 1) continue
-    const edge  = Math.max(0, heat)
+    const edge = Math.max(0, heat)
     const angle = Math.atan2(ty, tx) + (draw() - 0.5) * 0.5
     const glyph = Math.floor(draw() * flock.glyphs)
-    const fill  = flock.color(along, edge, x, y)
+    const fill = flock.color(along, edge, x, y)
     birds.push(parted({ angle, fill, glyph, size: flock.size(along, draw()), x, y }, edge))
   }
   return birds.join('')
@@ -123,9 +122,10 @@ export function murmuration(flock: Murmuration): string {
  * `edge`, how deep in the heat it sits, passes 0.35.
  */
 export function parted({ angle, fill, glyph, size, x, y }: Bird, edge: number): string {
-  const turn  = edge > 0.35 ? edge : 0
-  const place = `translate(${tenths(x)} ${tenths(y - 6 * turn)}) `
-              + `rotate(${tenths((angle - 0.8 * turn) * 180 / Math.PI)}) scale(${tenths(size)})`
+  const turn = edge > 0.35 ? edge : 0
+  const place =
+    `translate(${tenths(x)} ${tenths(y - 6 * turn)}) ` +
+    `rotate(${tenths(((angle - 0.8 * turn) * 180) / Math.PI)}) scale(${tenths(size)})`
   return `<use href="#g${glyph}" fill="${fill}" transform="${place}"/>`
 }
 
@@ -140,11 +140,11 @@ export const polyline = (points: readonly Pair[]): string =>
  * Draws a sky's bands as SVG paths, each edge traced every eight pixels.
  */
 export function skyBands({ edges, rise, tones, width }: Bands): string {
-  const xs   = steps(width, 8)
-  const edge = (y: number, across: readonly number[]): string =>
-    polyline(across.map(x => [x, y - rise(x, y)]))
-  return tones.map((tone, k) =>
-    `<path d="M${edge(edges[k]!, xs)}L${edge(edges[k + 1]!, xs.toReversed())}Z" fill="${tone}"/>`).join('')
+  const xs = steps(width, 8)
+  const edge = (y: number, across: readonly number[]): string => polyline(across.map(x => [x, y - rise(x, y)]))
+  return tones
+    .map((tone, k) => `<path d="M${edge(edges[k]!, xs)}L${edge(edges[k + 1]!, xs.toReversed())}Z" fill="${tone}"/>`)
+    .join('')
 }
 
 /**

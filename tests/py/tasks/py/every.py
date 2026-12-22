@@ -9,7 +9,7 @@ from common.stand_ins import StandIn
 from pytest           import Config, MonkeyPatch, mark, param
 from subprocess       import run
 
-FOLDERS = [".mise/tasks", "src", "tests"]
+FOLDERS = [".mise/lib", ".mise/tasks", "src", "tests"]
 
 
 @mark.parametrize(

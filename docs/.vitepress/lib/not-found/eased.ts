@@ -1,5 +1,5 @@
 import type { Geometry } from '../canvas/part.ts'
-import type { Pair }     from '../common.ts'
+import type { Pair } from '../common.ts'
 
 /**
  * The reader's pointer as the drawing reads it, eased toward where the pointer
@@ -8,8 +8,8 @@ import type { Pair }     from '../common.ts'
  */
 export class EasedPointer {
   on = 0
-  x  = 0
-  y  = 0
+  x = 0
+  y = 0
 
   /**
    * Moves the eased pointer straight to a pointer at `x` and `y`.
@@ -41,8 +41,8 @@ export class EasedPointer {
     }
     if (this.on < 0.02) this.#jump(pointer)
     const ease = 1 - Math.exp(-dt * 8)
-    this.x    += (pointer[0] - this.x) * ease
-    this.y    += (pointer[1] - this.y) * ease
-    this.on   += (1 - this.on) * (1 - Math.exp(-dt * 5))
+    this.x += (pointer[0] - this.x) * ease
+    this.y += (pointer[1] - this.y) * ease
+    this.on += (1 - this.on) * (1 - Math.exp(-dt * 5))
   }
 }

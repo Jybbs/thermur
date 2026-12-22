@@ -156,7 +156,8 @@ def test_a_broken_checkout_fails_naming_each_finding(
         checkout,
         warm,
         new = "",
-        old = "          - name  : 🎒 Kit · Workflows\n            tools : zizmor\n"
+        old = "          - name  : 🎒 Kit · Workflows\n"
+            "            tools : actionlint hk taplo zizmor\n"
     )
     edit(checkout, warm, new="]", old=", .mise/mise.lock]")
     append(

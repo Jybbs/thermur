@@ -22,7 +22,6 @@ from collections.abc import Iterable, Iterator
 from common.served   import Served
 from contextlib      import closing, suppress
 from http.client     import HTTPException, RemoteDisconnected
-from io              import BytesIO
 from math            import prod
 from numpy           import arange, full, int16
 from pathlib         import Path
@@ -310,13 +309,23 @@ def test_a_selection_requests_one_range_per_record_it_covers(
     ]
 
 
-def test_a_file_in_another_format_is_refused_naming_its_magic_number():
+def test_a_file_in_another_format_is_refused_naming_its_magic_number(
+    monkeypatch : MonkeyPatch,
+    remote      : Remote,
+    served      : Served
+):
     """
     Asserts that a file opening on another magic number than the classic or
-    the 64-bit offset format's, such as HDF5's, is refused naming it.
+    the 64-bit offset format's, such as HDF5's, is refused naming it and the
+    backend closes the connection.
     """
+    served.path.write_bytes(b"\x89HDF\r\n\x1a\n")
+    monkeypatch.setattr(Remote, "from_url", lambda _: remote)
+
     with raises(ValueError, match=r"opens on b'\\x89HDF'"):
-        Header.from_file(BytesIO(b"\x89HDF\r\n\x1a\n"))
+        RangedBackend().open_dataset(remote.url)
+
+    assert remote.idle.empty()
 
 
 def test_a_file_served_over_http_reads_as_the_netcdf4_engine_reads_it(written: Path):

@@ -1,5 +1,5 @@
-import * as slider                                         from '@zag-js/slider'
-import { mergeProps, normalizeProps, useMachine }          from '@zag-js/vue'
+import * as slider from '@zag-js/slider'
+import { mergeProps, normalizeProps, useMachine } from '@zag-js/vue'
 import { type PropType, computed, defineComponent, useId } from 'vue'
 
 /**
@@ -21,9 +21,8 @@ const ON_STOP = 1e-6
  * none lies past it, `stops` sorted from the least.
  */
 export function stepped(stops: readonly number[], value: number, direction: -1 | 1): number {
-  const ahead = direction > 0
-    ? stops.find(stop => stop > value + ON_STOP)
-    : stops.findLast(stop => stop < value - ON_STOP)
+  const ahead =
+    direction > 0 ? stops.find(stop => stop > value + ON_STOP) : stops.findLast(stop => stop < value - ON_STOP)
   return ahead ?? (direction > 0 ? stops.at(-1)! : stops[0]!)
 }
 
@@ -39,42 +38,45 @@ export function stepped(stops: readonly number[], value: number, direction: -1 |
  * `kit-slider-over`.
  */
 export const Slider = defineComponent({
-  name  : 'Slider',
-  props : {
-    label  : { required: true, type: String },
-    max    : { required: true, type: Number },
-    min    : { required: true, type: Number },
-    spoken : { default: undefined, type: Function as PropType<(value: number) => string> },
-    step   : { default: 1, type: Number },
-    stops  : { default: () => [], type: Array as PropType<readonly number[]> },
-    value  : { required: true, type: Number }
+  name: 'Slider',
+  props: {
+    label: { required: true, type: String },
+    max: { required: true, type: Number },
+    min: { required: true, type: Number },
+    spoken: { default: undefined, type: Function as PropType<(value: number) => string> },
+    step: { default: 1, type: Number },
+    stops: { default: () => [], type: Array as PropType<readonly number[]> },
+    value: { required: true, type: Number }
   },
-  emits : {
-    change : (value: number) => typeof value === 'number',
-    commit : (value: number) => typeof value === 'number'
+  emits: {
+    change: (value: number) => typeof value === 'number',
+    commit: (value: number) => typeof value === 'number'
   },
   setup(props, { emit }) {
-    const id        = useId()
+    const id = useId()
     let moved: number | undefined
-    const service   = useMachine(slider.machine, computed(() => ({
-      'aria-label'       : [props.label],
-      'getAriaValueText' : props.spoken && (({ value }: slider.ValueTextDetails) => props.spoken!(value)),
-      'id'               : id,
-      'max'              : props.max,
-      'min'              : props.min,
-      'onValueChange'    : ({ value }: slider.ValueChangeDetails) => emit('change', moved = value[0]!),
-      'onValueChangeEnd' : ({ value }: slider.ValueChangeDetails) => {
-        emit('commit', moved ?? value[0]!)
-        moved = undefined
-      },
-      'step'             : props.step,
-      'thumbAlignment'   : 'center' as const,
-      'value'            : [props.value]
-    })))
-    const api       = computed(() => slider.connect(service, normalizeProps))
+    const service = useMachine(
+      slider.machine,
+      computed(() => ({
+        'aria-label': [props.label],
+        getAriaValueText: props.spoken && (({ value }: slider.ValueTextDetails) => props.spoken!(value)),
+        id: id,
+        max: props.max,
+        min: props.min,
+        onValueChange: ({ value }: slider.ValueChangeDetails) => emit('change', (moved = value[0]!)),
+        onValueChangeEnd: ({ value }: slider.ValueChangeDetails) => {
+          emit('commit', moved ?? value[0]!)
+          moved = undefined
+        },
+        step: props.step,
+        thumbAlignment: 'center' as const,
+        value: [props.value]
+      }))
+    )
+    const api = computed(() => slider.connect(service, normalizeProps))
     const onKeydown = (event: KeyboardEvent): void => {
       const direction = ARROWS[event.key]
-      const across    = ACROSS[event.key]
+      const across = ACROSS[event.key]
       if (props.stops.length > 0 && direction !== undefined) {
         event.preventDefault()
         emit('commit', stepped(props.stops, props.value, direction))

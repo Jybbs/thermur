@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { type Broadcast, type Draw, Radio, SENT } from '../../../../docs/.vitepress/lib/front/radio.ts'
-import model                                      from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
-import parity                                     from '../../../../docs/.vitepress/lib/rendered/parity.json' with { type: 'json' }
+import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
+import parity from '../../../../docs/.vitepress/lib/rendered/parity.json' with { type: 'json' }
 
 /**
  * The run of the package's radio `parity` holds.
@@ -29,10 +29,10 @@ const DRAWS = new Map(RUN.packets.map((step, packet) => [step, RUN.draws[packet]
 function carried(flock: typeof RUN.flock, last: number, draws: Map<number, number[][]> = new Map()): Radio {
   const { forces, positions, velocities } = flock
   const link = new Radio(positions.length, model)
-  let step   = 0
+  let step = 0
   const broadcast: Broadcast = (index, into, at) => {
     for (let axis = 0; axis < 3; axis++) {
-      into[at + axis]     = positions[index]![axis]! + step * model.plan.step_s * velocities[index]![axis]!
+      into[at + axis] = positions[index]![axis]! + step * model.plan.step_s * velocities[index]![axis]!
       into[at + 3 + axis] = velocities[index]![axis]!
     }
     into[at + 6] = forces[index]![0]!
@@ -51,26 +51,32 @@ function carried(flock: typeof RUN.flock, last: number, draws: Map<number, numbe
 function held(link: Radio): number[][] {
   const slots = model.radio.slots
   return Array.from({ length: link.senders.length / slots }, (_, receiver) =>
-    [...link.senders.subarray(receiver * slots, (receiver + 1) * slots)].filter(sender => sender >= 0)
-      .toSorted((a, b) => a - b))
+    [...link.senders.subarray(receiver * slots, (receiver + 1) * slots)]
+      .filter(sender => sender >= 0)
+      .toSorted((a, b) => a - b)
+  )
 }
 
 /**
  * Reads the slot of `receiver`'s table in `link` holding `sender`.
  */
 const slotOf = (link: Radio, receiver: number, sender: number): number =>
-  receiver * model.radio.slots
-  + link.senders.subarray(receiver * model.radio.slots, (receiver + 1) * model.radio.slots).indexOf(sender)
+  receiver * model.radio.slots +
+  link.senders.subarray(receiver * model.radio.slots, (receiver + 1) * model.radio.slots).indexOf(sender)
 
 describe('Radio.hear', () => {
   it.for(RUN.packets.map((step, packet) => [step, packet] as const))(
     'hears by the packet at step %i what the package’s radio hears from the same draws, within a thousandth',
     ([step, packet]) => {
-      const link   = carried(RUN.flock, step, DRAWS)
+      const link = carried(RUN.flock, step, DRAWS)
       const tables = RUN.held[packet]!
-      const apart  = tables.flatMap((senders, receiver) => senders.flatMap((sender, slot) =>
-        RUN.positions[packet]![receiver]![slot]!.map((value, axis) =>
-          Math.abs(link.inbox[slotOf(link, receiver, sender) * SENT + axis]! - value))))
+      const apart = tables.flatMap((senders, receiver) =>
+        senders.flatMap((sender, slot) =>
+          RUN.positions[packet]![receiver]![slot]!.map((value, axis) =>
+            Math.abs(link.inbox[slotOf(link, receiver, sender) * SENT + axis]! - value)
+          )
+        )
+      )
       expect(held(link)).toEqual(tables)
       expect(Math.max(...apart)).toBeLessThan(1e-3)
     }

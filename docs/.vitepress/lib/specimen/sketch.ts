@@ -1,6 +1,6 @@
 import { type Pair, clamp } from '../common.ts'
-import { pathThrough }        from '../curve.ts'
-import { steps }              from '../scene.ts'
+import { pathThrough } from '../curve.ts'
+import { steps } from '../scene.ts'
 
 /**
  * The readings a flight's panel shows at a time into the flight, made up for
@@ -8,9 +8,9 @@ import { steps }              from '../scene.ts'
  * share of the flock split away, in percent.
  */
 export interface PanelReadings {
-  air      : number
-  altitude : number
-  split    : number
+  air: number
+  altitude: number
+  split: number
 }
 
 /**
@@ -36,10 +36,7 @@ export const LEVELS = { critical: 475, warning: 400 } as const
  */
 export const LOG: readonly (readonly [number, string, string, string])[] = [
   [0, 'The flock lifts off the ridge ', 'in one body', '.'],
-  [
-    41, 'The drones nearest the plume meet its heat ', 'and turn away',
-    ', and their neighbors turn with them.'
-  ],
+  [41, 'The drones nearest the plume meet its heat ', 'and turn away', ', and their neighbors turn with them.'],
   [96, 'The flock splits around the plume ', 'the way a murmuration splits around a falcon', '.'],
   [180, 'Past the plume, the two halves ', 'find each other and close again', '.']
 ]
@@ -69,13 +66,12 @@ const traced = (series: number, placed: (second: number, kelvin: number) => Pair
 /**
  * Finds the flight chart's distance across for a second into the flight.
  */
-export const chartX = (second: number): number => 34 + second / SPAN * (CHART.width - 46)
+export const chartX = (second: number): number => 34 + (second / SPAN) * (CHART.width - 46)
 
 /**
  * Finds the flight chart's height for a temperature in kelvin.
  */
-export const chartY = (kelvin: number): number =>
-  CHART.height - 26 - (kelvin - FLOOR) / 210 * (CHART.height - 40)
+export const chartY = (kelvin: number): number => CHART.height - 26 - ((kelvin - FLOOR) / 210) * (CHART.height - 40)
 
 /**
  * Finds the line of the flight's log in force at `second`.
@@ -103,22 +99,22 @@ export const profilePath = (): string =>
  */
 export function profileX(kelvin: number): number {
   const [cool, hot] = PROFILE.kelvins
-  return 30 + (kelvin - cool) / (hot - cool) * (PROFILE.width - 46)
+  return 30 + ((kelvin - cool) / (hot - cool)) * (PROFILE.width - 46)
 }
 
 /**
  * Finds the heat profile's height for a height in meters.
  */
 export const profileY = (height: number): number =>
-  PROFILE.height - 22 - height / PROFILE.rise * (PROFILE.height - 34)
+  PROFILE.height - 22 - (height / PROFILE.rise) * (PROFILE.height - 34)
 
 /**
  * Reads the flight's panel at `second`.
  */
 export const readingsAt = (second: number): PanelReadings => ({
-  air      : 300 + 140 * Math.exp(-(((second - 96) / 40) ** 2)),
-  altitude : 120 + 40 * Math.sin(second / 40),
-  split    : 100 * Math.exp(-(((second - 120) / 46) ** 2))
+  air: 300 + 140 * Math.exp(-(((second - 96) / 40) ** 2)),
+  altitude: 120 + 40 * Math.sin(second / 40),
+  split: 100 * Math.exp(-(((second - 120) / 46) ** 2))
 })
 
 /**
@@ -142,7 +138,7 @@ export const sparkPath = (series: number): string =>
  */
 export function stepAt(kelvin: number, count: number): number {
   const [cool, hot] = PROFILE.kelvins
-  return clamp(Math.round((hot - kelvin) / (hot - cool) * (count - 1)), 0, count - 1)
+  return clamp(Math.round(((hot - kelvin) / (hot - cool)) * (count - 1)), 0, count - 1)
 }
 
 /**
@@ -151,8 +147,7 @@ export function stepAt(kelvin: number, count: number): number {
  * the one before it.
  */
 export const temperatureAt = (series: number, second: number): number =>
-  300 + series * 4
-  + 150 * (1 - series * 0.13) * Math.exp(-(((second - 90 - series * 22) / (34 + series * 4)) ** 2))
+  300 + series * 4 + 150 * (1 - series * 0.13) * Math.exp(-(((second - 90 - series * 22) / (34 + series * 4)) ** 2))
 
 /**
  * Finds the air's temperature `height` meters over the fire, in kelvin, cooling

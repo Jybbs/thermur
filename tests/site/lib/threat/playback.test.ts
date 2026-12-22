@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { Front }    from '../../../../docs/.vitepress/lib/threat/front.ts'
+import { Front } from '../../../../docs/.vitepress/lib/threat/front.ts'
 import { Playback } from '../../../../docs/.vitepress/lib/threat/playback.ts'
 
 /**
@@ -76,7 +76,10 @@ describe('a reader’s move on the rail', () => {
     expect(ran(playback, 0.3).target).toBeGreaterThan(30)
   })
 
-  it.for([[-10, 0], [500, 120]])('holds a time of %i inside the run, at %i', ([seconds, held]) => {
+  it.for([
+    [-10, 0],
+    [500, 120]
+  ])('holds a time of %i inside the run, at %i', ([seconds, held]) => {
     const playback = run()
     playback.seek(seconds!)
     expect(playback.target).toBe(held)

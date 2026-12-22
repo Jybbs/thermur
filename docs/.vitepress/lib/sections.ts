@@ -3,8 +3,8 @@
  * in the registry, counting from one.
  */
 export interface Placed {
-  label : string
-  place : number
+  label: string
+  place: number
 }
 
 /**
@@ -13,8 +13,8 @@ export interface Placed {
  * missing address sets beside its label.
  */
 export interface Section {
-  name     : string
-  question : string
+  name: string
+  question: string
 }
 
 /**
@@ -50,6 +50,6 @@ export const numeralOf = (place: number): string => String(place).padStart(2, '0
  */
 export function sectionOf(relativePath: string, sections: readonly Section[] = SECTIONS): Placed | undefined {
   const folder = relativePath.split('/', 2)
-  const index  = folder.length === 2 ? sections.findIndex(section => section.name === folder[0]) : -1
+  const index = folder.length === 2 ? sections.findIndex(section => section.name === folder[0]) : -1
   return index === -1 ? undefined : { label: labelOf(sections[index]!), place: index + 1 }
 }

@@ -6,11 +6,11 @@ import type { Heat } from './heat.ts'
  * the ground, and how strong it is at its core.
  */
 interface Rise {
-  core   : number
-  gain   : number
-  lean   : number
-  reach  : number
-  spread : number
+  core: number
+  gain: number
+  lean: number
+  reach: number
+  spread: number
 }
 
 /**
@@ -24,11 +24,11 @@ export const RISE = { core: 22, gain: 1.7, lean: 0.42, reach: 300, spread: 0.24 
  * strength the fire's.
  */
 export class Plume implements Heat {
-  fire   = 0
-  t      = 0
-  x      = 0
-  y      = 0
-  readonly rise : Rise
+  fire = 0
+  t = 0
+  x = 0
+  y = 0
+  readonly rise: Rise
 
   constructor(rise: Rise) {
     this.rise = rise
@@ -37,10 +37,15 @@ export class Plume implements Heat {
   heat(px: number, py: number): number {
     if (this.fire <= 0 || py > this.y + 10) return 0
     const { core, gain, lean, reach, spread } = this.rise
-    const rise                                = Math.max(0, this.y - py)
-    const center                              = this.x + lean * rise + 10 * Math.sin(rise / 70 + this.t * 0.5)
-    const width                               = core * (0.6 + 0.6 * this.fire) + spread * rise
-    return gain * this.fire * Math.exp(-((px - center) ** 2) / (2 * width * width))
-         * Math.exp(-rise / reach) * Math.sqrt(core / width)
+    const rise = Math.max(0, this.y - py)
+    const center = this.x + lean * rise + 10 * Math.sin(rise / 70 + this.t * 0.5)
+    const width = core * (0.6 + 0.6 * this.fire) + spread * rise
+    return (
+      gain *
+      this.fire *
+      Math.exp(-((px - center) ** 2) / (2 * width * width)) *
+      Math.exp(-rise / reach) *
+      Math.sqrt(core / width)
+    )
   }
 }

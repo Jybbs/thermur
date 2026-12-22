@@ -1,4 +1,4 @@
-import * as common    from '../common.ts'
+import * as common from '../common.ts'
 import type { Front } from './front.ts'
 
 /**
@@ -6,12 +6,12 @@ import type { Front } from './front.ts'
  * the plot, and the value of each chip beneath it.
  */
 export interface Readout {
-  aim   : { value: number }
-  first : HTMLElement
-  front : HTMLElement
-  last  : HTMLElement
-  rail  : HTMLElement
-  time  : HTMLElement
+  aim: { value: number }
+  first: HTMLElement
+  front: HTMLElement
+  last: HTMLElement
+  rail: HTMLElement
+  time: HTMLElement
 }
 
 /**
@@ -27,22 +27,22 @@ export const spoken = (front: Front, seconds: number): string =>
  * into the rail, each only as it changes and each chip's string built once.
  */
 export class Readings {
-  #first            = ''
-  readonly #front   : Front
-  readonly #fronts  : readonly string[]
+  #first = ''
+  readonly #front: Front
+  readonly #fronts: readonly string[]
   readonly #kelvins = new Map<number, string>()
-  readonly #out     : Readout
-  #second           = -1
-  #target           = -1
-  readonly #times   : readonly string[]
+  readonly #out: Readout
+  #second = -1
+  #target = -1
+  readonly #times: readonly string[]
 
   constructor(front: Front, out: Readout) {
-    this.#front   = front
-    this.#out     = out
+    this.#front = front
+    this.#out = out
     const seconds = Array.from({ length: Math.round(front.span) + 1 }, (_, second) => second)
-    const meters  = seconds.map(second => Math.round(front.at(second)))
-    this.#times   = seconds.map(second => `${second} s`)
-    this.#fronts  = meters.map(reach => `${reach} m`)
+    const meters = seconds.map(second => Math.round(front.at(second)))
+    this.#times = seconds.map(second => `${second} s`)
+    this.#fronts = meters.map(reach => `${reach} m`)
   }
 
   /**
@@ -59,21 +59,21 @@ export class Readings {
    */
   write(seconds: number, target: number): void {
     const { aim, first, front, last, time } = this.#out
-    const aimed  = Math.round(target)
+    const aimed = Math.round(target)
     const second = Math.round(seconds)
-    const air    = this.#kelvin(seconds, this.#front.center(0))
+    const air = this.#kelvin(seconds, this.#front.center(0))
     if (aimed !== this.#target) {
       this.#target = aimed
-      aim.value    = aimed
+      aim.value = aimed
     }
     if (second !== this.#second) {
-      this.#second      = second
-      time.textContent  = this.#times[second]!
+      this.#second = second
+      time.textContent = this.#times[second]!
       front.textContent = this.#fronts[second]!
-      last.textContent  = this.#kelvin(seconds, this.#front.far)
+      last.textContent = this.#kelvin(seconds, this.#front.far)
     }
     if (air !== this.#first) {
-      this.#first       = air
+      this.#first = air
       first.textContent = air
     }
   }

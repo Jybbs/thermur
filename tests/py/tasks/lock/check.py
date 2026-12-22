@@ -24,7 +24,7 @@ FROZEN  = "error: lockfile had changes, but lockfile is frozen"
 LOCK    = ".mise/mise.lock"
 LYCHEE  = '[tools.lychee."platforms.macos-x64"]'
 MISSING = "No lockfile URL found for uv@0.12.22 on platform macos-arm64 (--locked mode)"
-PIN     = "uv  0.13.8 (missing)  .mise/config.toml  0.13.8"
+PIN     = quote('{"uv":[{"installed":false,"version":"0.13.8"}]}')
 STALE   = "zizmor@0.0.1 is not in the lockfile"
 UNLISTED = (
     "which mise ls-remote does not list as a release older than the"
@@ -54,6 +54,7 @@ def test_a_current_lock_passes(
     and `mise ls-remote` lists the version each pin names, while the task
     prints nothing and leaves `.mise/mise.lock` the file it found.
     """
+    (lock_copy / CONFIG).write_text('[tools]\nuv = "0.13.8"\n')
     manifest = lock_copy / "pyproject.toml"
     manifest.write_text(sub(r'"P3D"', '"P5D"', manifest.read_text()))
     monkeypatch.setenv("MISE_LOCKED_SCOPES", "global")
@@ -62,7 +63,7 @@ def test_a_current_lock_passes(
     mise = stand_in(
         "mise",
         '[ "$1" = install ] && echo "$MISE_LOCKED_SCOPES" > scopes\n'
-        f'[ "$1" = ls ] && echo "{PIN}"\n'
+        f'[ "$1" = ls ] && echo {PIN}\n'
         '[ "$1" = ls-remote ] && printf "0.13.7\\n0.13.8\\n"\n'
         "exit 0"
     )
@@ -74,8 +75,8 @@ def test_a_current_lock_passes(
     assert ((lock_copy / "scopes").read_text(), mise.commands) == (
         "project\n",
         [
-            "mise lock --check", "mise install --dry-run --force --locked",
-            "mise ls --no-header --project",
+            "mise lock --check --json", "mise install --dry-run --force --locked",
+            "mise ls --project --json",
             "mise ls-remote -q --minimum-release-age 432000s uv"
         ]
     )
@@ -119,7 +120,7 @@ def test_a_failing_uv_check_stops_before_mise_runs(
         ),
         param(
             "mise",
-            f'[ "$1" = ls ] && echo "{PIN}"\n'
+            f'[ "$1" = ls ] && echo {PIN}\n'
             f'[ "$1" = ls-remote ] && echo "{UNREACHABLE}" >&2 && exit 1\n'
             "exit 0",
             UNREACHABLE,
@@ -127,7 +128,7 @@ def test_a_failing_uv_check_stops_before_mise_runs(
         ),
         param(
             "mise",
-            f'[ "$1" = ls ] && echo "{PIN}"\nexit 0',
+            f'[ "$1" = ls ] && echo {PIN}\nexit 0',
             "mise ls-remote lists no version of uv older than the exclude-newer window,"
             " as when mise runs offline or the tool has no release that old",
             id = "no-version-list"
@@ -151,6 +152,7 @@ def test_the_check_fails_printing_what_each_program_reports(
     that a `mise ls-remote` listing no version at all, as it does offline
     before it caches a list, fails the task naming the tool.
     """
+    (lock_copy / CONFIG).write_text('[tools]\nuv = "0.13.8"\n')
     stand_in(program, script)
 
     result = run_lock(lock_copy)
@@ -167,10 +169,13 @@ def test_each_pin_mise_ls_remote_does_not_list_fails_naming_it(
     lists no line of its own, naming each tool and its version, rather than
     stopping at the first or passing a version that only opens a listed one.
     """
+    (lock_copy / CONFIG).write_text(
+        '[tools]\nlychee = "0.99.9"\nbun = "1.4.4"\nzizmor = "1.32"\n'
+    )
     mise = stand_in(
         "mise",
-        '[ "$1" = ls ] && printf "%s\\n" "lychee  0.99.9"'
-        ' "bun  1.4.4" "zizmor  1.32"\n'
+        """[ "$1" = ls ] && echo '{"lychee":[{"version":"0.99.9"}],"""
+        """"bun":[{"version":"1.4.4"}],"zizmor":[{"version":"1.32"}]}'\n"""
         '[ "$1" = ls-remote ] && printf "0.99.90\\n1.4.4\\n1.32.0\\n"\n'
         "exit 0"
     )
