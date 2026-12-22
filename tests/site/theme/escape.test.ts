@@ -4,6 +4,7 @@ import { wcagContrast } from 'culori'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { frameAt, peakShare, peakTime, pulseProfile } from '../../../docs/.vitepress/lib/escape/data.ts'
+import { HEAT_K } from '../../../docs/.vitepress/lib/escape/drawing.ts'
 import * as sweep from '../../../docs/.vitepress/lib/escape/sweep.ts'
 import escapeCss from '../../../docs/.vitepress/theme/styles/escape.css?raw'
 import ResultsEscape from '../../../docs/.vitepress/theme/escape.ts'
@@ -77,6 +78,22 @@ describe('the escape elevation layout', () => {
     await widget.get('[role="slider"]').trigger('keydown', { key })
     const { aheadM } = frameAt(sweep.SPEEDS.at(-1)!, time)
     expect(widget.get('.escape-clear-tag').text()).toBe(`CENTER ${Math.abs(aheadM)}M ${side}`)
+  })
+})
+
+describe('the escape drawing', () => {
+  it('names each heat edge below the badges laid over the top of the sky', async () => {
+    const { stand, widget } = mounted(true)
+    stand.resize(340, 262)
+    stand.context.fillText!.mockClear()
+    await widget.get('[role="slider"]').trigger('keydown', { key: 'Home' })
+
+    const baselines = stand.context
+      .fillText!.mock.calls.filter(([text]) => /^\+\d+K$/u.test(text as string))
+      .map(([, , y]) => y as number)
+    expect(baselines).toHaveLength(HEAT_K.length)
+    // The badges reach 36 px down the sky, and the 9 px lettering rises above its baseline.
+    expect(Math.min(...baselines) - 9).toBeGreaterThan(36)
   })
 })
 

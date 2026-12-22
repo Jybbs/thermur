@@ -51,6 +51,12 @@ interface PaintContext {
 export const HEAT_K = [2, 6, 12] as const
 
 /**
+ * The baseline of the highest heat edge's label, in pixels below the top of the
+ * drawing, which clears the badges laid over the sky.
+ */
+const HEAT_LABEL_Y = 46
+
+/**
  * Indices of the widest-winged traced starling glyphs from Thermur's brand
  * mark so every bird silhouette reads cleanly in the side-elevation view.
  */
@@ -205,7 +211,7 @@ function drawHeat(ctx: CanvasRenderingContext2D, frontX: number, pc: PaintContex
     ctx.stroke()
     ctx.setLineDash([])
     ctx.globalAlpha = 0.9 * aHeat
-    ctx.fillText(`+${kelvin}K`, edge + 2, 24 + (HEAT_K.length - 1 - index) * 11)
+    ctx.fillText(`+${kelvin}K`, edge + 2, HEAT_LABEL_Y + (HEAT_K.length - 1 - index) * 11)
   })
   ctx.globalAlpha = 1
 }
