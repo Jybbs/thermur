@@ -8,7 +8,7 @@ One run of `thermur fly calibration` at `seed = 0` flew 144 candidates (9 vector
 
 ### Fitted Values
 
-Each fitted parameter sits beside its hand-chosen default and its declared search bounds, all at a starling's scale.
+Each fitted parameter sits beside its default and its declared search bounds, all at a starling's scale.
 
 | **Field** | **Default** | **Fitted** | **Bounds** |
 |---|---|---|---|
@@ -17,12 +17,14 @@ Each fitted parameter sits beside its hand-chosen default and its declared searc
 | `noise.amplitude` | `2.455` | `2.3061` | `[0.0, 10.0]` |
 | `speed.relaxation_s` | `1.0` | `2.3118` | `(0.0, 10.0]` |
 
-At the calibration flock size of 100 drones over 4 seeds, the fitted composite came within one norm spread of both targets, below each norm's figure:
+The search ran all 8 generations it was allowed. At the calibration flock size of 100 drones over 4 seeds, the fitted composite came within one norm spread of both targets, below each norm's figure:
 
 | **Target** | **Fitted Mean ± SE** | **Norm** |
 |---|---|---|
 | `polarization` | `0.9479 ± 0.0037` | $`0.96 \pm 0.03`$[^cavagna2010] |
 | `spacing_m` | `19.10 ± 1.14 m` | $`21 \pm 9`$ m[^vasarhelyi2018] |
+
+At 300 and 1,000 drones the composite's polarization falls more than two spreads below the norm, and at 1,000 drones its spacing falls below the norm's 12 to 30 m.
 
 ### Held-Out Results
 
@@ -40,7 +42,7 @@ The fitted composite then flew 4 seeds at each of 30, 100, 300, and 1,000 drones
 
 ### Verdict
 
-**Rejected.** Neither held-out criterion passed, so the fitted values were not written as component defaults and the results pages remain on the baseline composite.
+**Rejected.** Neither held-out criterion passed, so the component defaults stay as they were and no other results page was regenerated.
 
 ## Reduced Fit
 

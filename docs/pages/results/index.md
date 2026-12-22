@@ -5,4 +5,4 @@ The pages in this section set what the flock does when it flies beside what was 
 - [The Flock in Still Air](still-air.md) flies the flock at six sizes from 10 to 3,000 drones through air with neither fire nor wind, setting each statistic beside its norm and each scaling against the flock's size
 - [The Calibration](calibration.md) records the fitted component values and the held-out measurements across flock sizes
 
-`thermur fly sweep` flies the sweep and records it under `data/runs/`, `thermur fly calibration` (or `thermur fly reduced_calibration`) runs the calibration, and `mise measure` writes the means the figures draw out of a run.
+`thermur fly sweep` flies the sweep and records it under `data/runs/`, and `mise measure` writes the means the figures draw out of that run. `thermur fly calibration` (or `thermur fly reduced_calibration`) runs the calibration.
