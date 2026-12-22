@@ -22,7 +22,7 @@ from numpy.testing       import assert_allclose
 from pathlib             import Path
 from pydantic            import ValidationError
 from pytest              import MonkeyPatch, mark, param, raises
-from tempfile            import NamedTemporaryFile
+from tempfile            import TemporaryDirectory
 from unittest.mock       import Mock
 from urllib.error        import URLError
 from urllib.request      import Request, urlopen
@@ -109,18 +109,16 @@ def test_a_fetch_downloads_into_a_temporary_file_beside_its_target(
     tmp_path    : Path
 ):
     """
-    Asserts that a fetch writes its download into a temporary file in the
-    folder the file lands in.
+    Asserts that a fetch writes its download into a temporary folder made
+    in the folder the file lands in, so the move into place stays on one
+    filesystem.
     """
-    spy = Mock(wraps=NamedTemporaryFile)
-    monkeypatch.setattr("thermur.pipeline.files.NamedTemporaryFile", spy)
+    spy = Mock(wraps=TemporaryDirectory)
+    monkeypatch.setattr("thermur.pipeline.files.TemporaryDirectory", spy)
 
     served(b"CDF", tmp_path / "bucket").fetch(tmp_path / "clone")
 
-    spy.assert_called_once_with(
-        delete_on_close = False,
-        dir             = tmp_path / "clone/data/samples"
-    )
+    spy.assert_called_once_with(dir=tmp_path / "clone/data/samples")
 
 
 def test_a_fetch_moves_a_file_matching_its_digest_into_place(tmp_path: Path):
