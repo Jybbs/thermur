@@ -36,6 +36,16 @@ const SUMMARY = [
   'A triangle marks a value past either end of the axis.'
 ].join(' ')
 
+/**
+ * Unpins the flock size, moving focus to the fixed-speed toggle beside the
+ * pressed button, which hides itself once no size is pinned.
+ */
+const showAll = (event: Event, pinnedSize: Ref<number | null>): void => {
+  const beside = (event.currentTarget as HTMLElement).previousElementSibling as HTMLElement
+  beside.focus()
+  pinnedSize.value = null
+}
+
 const renderHeader = (fixedOn: Ref<boolean>, pinnedSize: Ref<number | null>) =>
   h('header', { class: 'sb-head' }, [
     h('div', { class: 'sb-head-copy' }, [
@@ -58,7 +68,7 @@ const renderHeader = (fixedOn: Ref<boolean>, pinnedSize: Ref<number | null>) =>
         {
           class: 'sb-toggle sb-reset',
           disabled: pinnedSize.value === null,
-          onClick: () => (pinnedSize.value = null),
+          onClick: (event: Event) => showAll(event, pinnedSize),
           type: 'button'
         },
         'Show all 6'

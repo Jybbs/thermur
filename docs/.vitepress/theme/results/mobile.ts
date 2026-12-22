@@ -93,6 +93,7 @@ const renderMobileTabs = (state: StageState, onAxisChange: (index: number) => vo
         'button',
         {
           'aria-controls': state.panel,
+          'aria-label': stat.name,
           'aria-selected': String(state.activeAxis === index),
           class: 'sb-m-tab',
           onClick: () => onAxisChange(index),

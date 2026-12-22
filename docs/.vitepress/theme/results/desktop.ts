@@ -21,6 +21,7 @@ const renderPillarRail = (state: StageState, axisX: (i: number) => number, actio
         'button',
         {
           'aria-controls': state.panel,
+          'aria-label': stat.name,
           'aria-selected': String(state.activeAxis === index),
           class: 'sb-pillar-tab',
           onClick: () => actions.onAxisChange(index),
@@ -185,7 +186,7 @@ export const renderDesktopStage = (state: StageState, actions: StageActions): VN
         }),
         renderGridlines(state.width),
         renderAxes(state.activeAxis, axisX),
-        renderNormLabel(axisX(0) + 10),
+        renderNormLabel(axisX(0) + 3),
         renderRibbons(ribbons, state, false, WEIGHT),
         renderReticle(state.capture, LEFT - 4, state.width - RIGHT + 4)
       ]

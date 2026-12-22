@@ -68,7 +68,7 @@ const renderCard = (stat: Statistic, index: number, state: StageState, actions: 
       h('div', { class: 'sb-db-top' }, [
         h('span', { class: 'sb-db-id' }, [
           h('span', { 'aria-hidden': 'true', class: 'sb-db-dot' }),
-          h('span', counted(SIZES[index]!))
+          h('span', [counted(SIZES[index]!), h('span', { class: 'visually-hidden' }, ' drones')])
         ]),
         h('span', { class: 'sb-db-ratio' }, mean === null ? '—' : `${ratio(mean)}×`)
       ]),
@@ -206,6 +206,16 @@ const renderMiniValue = (label: string, x: number, y: number): VNode =>
   )
 
 /**
+ * Names a companion chart by its statistic and its mean at each flock size.
+ */
+const miniName = ({ name, over }: Unnormed, value: Companion['value']): string => {
+  const readings = over.map(
+    ({ mean }, size) => `${counted(SIZES[size]!)} drones ${mean === null ? 'not measured' : value(mean)}`
+  )
+  return `${name} across six flock sizes: ${readings.join(', ')}`
+}
+
+/**
  * Renders one companion chart for an unnormed statistic (`group_speed_m_s` or
  * `connected`), synchronized with the hovered or pinned flock size.
  */
@@ -233,7 +243,7 @@ export const renderCompanionChart = (
     h(
       'svg',
       {
-        'aria-label': `${stat.name} across six flock sizes`,
+        'aria-label': miniName(stat, companion.value),
         class: 'sb-mini-svg',
         role: 'img',
         viewBox: `0 0 ${MINI.width} 84`
