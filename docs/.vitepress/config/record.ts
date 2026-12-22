@@ -44,6 +44,7 @@ const SOURCES = [
   '.vitepress/lib/front/drawing.ts',
   '.vitepress/lib/front/flight.ts',
   '.vitepress/lib/front/flock.ts',
+  '.vitepress/lib/front/flown.ts',
   '.vitepress/lib/front/heat.ts',
   '.vitepress/lib/front/launch.ts',
   '.vitepress/lib/front/lines.ts',
@@ -57,6 +58,7 @@ const SOURCES = [
   '.vitepress/lib/rendered/composite.json',
   '.vitepress/lib/rendered/identity.json',
   '.vitepress/lib/roost/*.ts',
+  '.vitepress/lib/scene.ts',
   '.vitepress/theme/roost.ts',
   '.vitepress/theme/styles/roost.css'
 ]
@@ -199,7 +201,7 @@ async function record(browser: string, origin: string, scheme: 'dark' | 'light')
       '--force-color-profile=srgb',
       '--hide-scrollbars',
       '--remote-debugging-port=0',
-      `--user-data-dir=${mkdtempSync(join(tmpdir(), 'thermur-68-chrome-'))}`,
+      `--user-data-dir=${mkdtempSync(join(tmpdir(), 'thermur-record-'))}`,
       'about:blank'
     ],
     /ws:\/\/127\.0\.0\.1:(\d+)\//u

@@ -13,7 +13,7 @@ jobs:
     steps:
       - name : Provision the package environment
         uses : $/.github/actions/provision
-        with : { jax: 'true', tools: python uv }
+        with : { jax: 'true', tools: python ripgrep uv }
 
       - name : Measure package coverage
         id   : measure

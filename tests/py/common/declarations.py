@@ -19,6 +19,7 @@ DECLARED = (
     "docs/.vitepress/lib/common.ts", "docs/.vitepress/lib/front/composite.ts",
     "docs/.vitepress/lib/front/curve.ts", "docs/.vitepress/lib/front/drawing.ts",
     "docs/.vitepress/lib/front/flight.ts", "docs/.vitepress/lib/front/flock.ts",
+    "docs/.vitepress/lib/front/flown.ts",
     "docs/.vitepress/lib/front/heat.ts", "docs/.vitepress/lib/front/launch.ts",
     "docs/.vitepress/lib/front/lines.ts", "docs/.vitepress/lib/front/plume.ts",
     "docs/.vitepress/lib/front/pointer-heat.ts", "docs/.vitepress/lib/front/radio.ts",
@@ -27,7 +28,7 @@ DECLARED = (
     "docs/.vitepress/lib/measured/still-air.json",
     "docs/.vitepress/lib/rendered/composite.json",
     "docs/.vitepress/lib/rendered/identity.json",
-    "docs/.vitepress/lib/roost/*.ts",
+    "docs/.vitepress/lib/roost/*.ts", "docs/.vitepress/lib/scene.ts",
     "docs/.vitepress/theme/roost.ts",
     "docs/.vitepress/theme/styles/roost.css"
 )

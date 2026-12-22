@@ -10,7 +10,7 @@
 
 </div>
 
-*Thermur* simulates a flock of drones that steer by their [neighbors and the air around them](https://thermur.fyi/methods/rules). Heat plays the part of a hawk approaching a flock of starlings.
+*Thermur* simulates a flock of drones in which each one reads only [its own state, its nearest neighbors, and the air where it flies](https://thermur.fyi/methods/rules). The aim is for wildfire heat to play the part a hawk plays for a flock of starlings.
 
 <a href="https://thermur.fyi/roost"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/pages/public/readme/flight-dark.webp"><img src="../docs/pages/public/readme/flight-light.webp" alt="Drones circle the roost as their alignment, spacing, and height change." width="100%"></picture></a>
 
