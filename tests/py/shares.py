@@ -13,10 +13,42 @@ from pathlib         import Path
 from pytest          import (
     Config, MonkeyPatch, TempPathFactory, fixture, mark, param, raises
 )
+from re         import findall
 from subprocess import CompletedProcess, run
 from sys        import executable
 
 CASES = [f"test_{number}" for number in range(5)]
+
+
+def dealt(
+    source           : str,
+    folder           : Path,
+    tmp_path_factory : TempPathFactory
+) -> list[set[str]]:
+    """
+    Writes `source` as one test module under `folder`, beside a conftest
+    registering `common.shares`, and runs each of two shares of it.
+
+    Returns:
+        The names of the tests each share passed, in share order.
+    """
+    (folder / "conftest.py").write_text(
+        'pytest_plugins = ["common.shares"]\n',
+        encoding = "utf-8"
+    )
+    (folder / "test_dealt.py").write_text(
+        f"from pytest import mark\n\n{source}",
+        encoding = "utf-8"
+    )
+    return [
+        set(
+            findall(
+                r"::(\w+) PASSED",
+                ran(folder, tmp_path_factory, f"--share={index}/2", check=True).stdout
+            )
+        )
+        for index in (1, 2)
+    ]
 
 
 @fixture
@@ -173,6 +205,59 @@ def test_the_shares_combine_into_one_entry_for_each_source_file(
     combined.read()
 
     assert sorted(combined.measured_files()) == ["src/thermur/flock.py"]
+
+
+@mark.parametrize(
+    "names",
+    [
+        param(("a", "c", "b", "d"), id="heaviest-two-apart-by-name"),
+        param(("b", "a", "c", "d"), id="heaviest-two-adjacent-by-name"),
+        param(("d", "a", "b", "c"), id="heaviest-last-by-name")
+    ]
+)
+def test_the_two_heaviest_tests_run_in_different_shares_under_any_name(
+    names            : tuple[str, ...],
+    tmp_path         : Path,
+    tmp_path_factory : TempPathFactory
+):
+    """
+    Asserts that the two tests carrying the largest `slow` weights run in
+    different shares whatever names they and the lighter tests carry.
+    """
+    weighted = dict(zip(names, (300, 200, 100, 1), strict=True))
+    heaviest = {f"test_{name}" for name in names[:2]}
+    passed   = dealt(
+        "".join(
+            f"@mark.slow({weight})\ndef test_{name}():\n    pass\n\n"
+            for name, weight in weighted.items()
+        ),
+        tmp_path,
+        tmp_path_factory
+    )
+
+    assert [len(share & heaviest) for share in passed] == [1, 1]
+
+
+def test_the_tests_of_one_group_run_in_one_share(
+    tmp_path         : Path,
+    tmp_path_factory : TempPathFactory
+):
+    """
+    Asserts that the tests sharing an `xdist_group` run in one share together,
+    so the module fixture they share is built in that share alone.
+    """
+    grouped = {f"test_grouped_{index}" for index in range(3)}
+    passed  = dealt(
+        "".join(
+            f"@mark.xdist_group('flight')\ndef {name}():\n    pass\n\n"
+            for name in sorted(grouped)
+        )
+        + "def test_alone():\n    pass\n\n",
+        tmp_path,
+        tmp_path_factory
+    )
+
+    assert passed == [grouped, {"test_alone"}]
 
 
 @mark.parametrize("text", ["0/2", "3/2", "1", "one/two"])

@@ -5,7 +5,8 @@ every test outside the share it names. The `-p` option in `addopts` loads
 this module as a plugin, and `tests/py/shares.py` checks it.
 """
 
-from pytest import Config, Item, Parser, mark
+from common.scheduling import group_name, slow_weight
+from pytest            import Config, Item, Parser, mark
 
 
 def pytest_addoption(parser: Parser):
@@ -23,19 +24,30 @@ def pytest_addoption(parser: Parser):
 
 def pytest_collection_modifyitems(config: Config, items: list[Item]):
     """
-    Skips every test outside the share `--share` names. A share takes every
-    `count`-th test from the one at `index` in node ID order, which every
-    machine computes alike under any `pytest-randomly` seed. A skip leaves
-    syrupy reading every test as selected, so it still reports a snapshot no
-    test reads, while it reads a skipped test's snapshots as still in use.
+    Skips every test outside the share `--share` names. The tests of one
+    `xdist_group` form one unit and every other test is a unit of its own.
+    The units are ranked by descending `slow` weight and then by name, and
+    dealt to the shares from the first to the last and back again, so the two
+    heaviest land in different shares and every machine computes the same
+    split under any `pytest-randomly` seed. A skip leaves syrupy reading
+    every test as selected, so it still reports a snapshot no test reads,
+    while it reads a skipped test's snapshots as still in use.
     """
     if picked := config.getoption("share"):
         index, count = picked
-        kept         = set(sorted(item.nodeid for item in items)[index - 1 :: count])
-        skip         = mark.skip(reason=f"Runs in another share than {index}/{count}")
+        units: dict[str, list[Item]] = {}
         for item in items:
-            if item.nodeid not in kept:
-                item.add_marker(skip)
+            units.setdefault(group_name(item) or item.nodeid, []).append(item)
+        ranked = sorted(
+            units,
+            key = lambda name: (-max(map(slow_weight, units[name])), name)
+        )
+        turns = [*range(1, count + 1), *range(count, 0, -1)]
+        skip  = mark.skip(reason=f"Runs in another share than {index}/{count}")
+        for position, name in enumerate(ranked):
+            if turns[position % len(turns)] != index:
+                for item in units[name]:
+                    item.add_marker(skip)
 
 
 def share(text: str) -> tuple[int, int]:

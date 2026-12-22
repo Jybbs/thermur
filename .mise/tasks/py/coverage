@@ -1,7 +1,13 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "coverage"
-#MISE description = "Run the test suite under coverage, passing any further arguments to `pytest`, then write the HTML report and the terminal report from the data every worker wrote, failing below `fail_under`"
+#MISE description = "Run the test suite under coverage, passing any further arguments to `pytest`, then write the HTML report and the terminal report from the data every worker wrote, failing below `fail_under`, or under `--share` write that data alone for `py:combine` to report"
 #MISE sources     = ["@group:py"]
+
+for argument in "$@"; do
+  if [[ "$argument" == --share || "$argument" == --share=* ]]; then
+    exec pytest --cov --cov-fail-under=0 --cov-report= "$@"
+  fi
+done
 
 pytest --cov --cov-fail-under=0 --cov-report= "$@" || measured=$?
 coverage html --fail-under=0

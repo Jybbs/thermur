@@ -45,3 +45,28 @@ def test_the_coverage_reports_whatever_the_suite_returns(
         status,
         ["coverage html --fail-under=0", "coverage report"]
     )
+
+
+@mark.parametrize(
+    "arguments",
+    [param(["--share=1/2"], id="joined"), param(["--share", "1/2"], id="apart")]
+)
+def test_a_share_writes_its_data_and_leaves_the_report(
+    arguments    : list[str],
+    pytestconfig : Config,
+    stand_in     : Callable[[str, str], StandIn]
+):
+    """
+    Asserts that `py:coverage` under `--share` exits with the status of the
+    suite and reports nothing, so no share fails on the part of the package
+    another share covers.
+    """
+    stand_in("pytest", "exit 1")
+    coverage = stand_in("coverage", "exit 0")
+    ran      = run(
+        [pytestconfig.rootpath / ".mise/tasks/py/coverage", *arguments],
+        capture_output = True,
+        cwd            = pytestconfig.rootpath
+    )
+
+    assert (ran.returncode, coverage.log.exists()) == (1, False)

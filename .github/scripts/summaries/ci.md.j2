@@ -1,6 +1,6 @@
 {% extends "base.md.j2" %}
 {% block details %}
-{% for name, url in needs.check.outputs | items if url %}
+{% for name, url in needs.coverage.outputs | items if url %}
  Attached the coverage report as [`{{ name }}`]({{ url }}).
 {%- endfor %}
 {% endblock %}

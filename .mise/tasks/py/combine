@@ -1,0 +1,6 @@
+#!/usr/bin/env -S bash -euo pipefail
+#MISE description = "Combine the coverage data every share of the suite wrote, each in a file named `data` under `.cache/coverage/shares`, then write the HTML report and the terminal report, failing below `fail_under`"
+
+find .cache/coverage/shares -name data -type f -exec coverage combine {} +
+coverage html --fail-under=0
+coverage report

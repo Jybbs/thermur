@@ -8,7 +8,6 @@ jobs:
   check:
     name    : ${{ matrix.name }}
     if      : ${{ !github.event.pull_request.draft }}
-    outputs : { coverage: "${{ steps.attach.outputs.artifact-url }}" }
     runs-on : &image ubuntu-26.04
 
     steps:
@@ -17,14 +16,13 @@ jobs:
         with : { jax: "${{ matrix.task == 'py:coverage' }}", tools: "${{ matrix.tools }}" }
 
       - name : Run the row's task
-        env  : { GITHUB_TOKEN: "${{ github.token }}", TASK: "${{ matrix.task }}" }
-        run  : mise run "$TASK"
+        env  : { GITHUB_TOKEN: "${{ github.token }}", SHARE: "${{ matrix.share }}", TASK: "${{ matrix.task }}" }
+        run  : mise run "$TASK" ${SHARE:+--share="$SHARE"}
 
-      - name : Attach the coverage report
-        id   : attach
-        if   : ${{ !cancelled() && matrix.report }}
+      - name : Hand the share's coverage data to the combining job
+        if   : ${{ !cancelled() && matrix.share }}
         uses : actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with : { if-no-files-found: error, name: "${{ matrix.report }}", path: .cache/coverage/html, retention-days: 14 }
+        with : { if-no-files-found: error, name: "coverage-data-${{ strategy.job-index }}", overwrite: true, path: .cache/coverage/data, retention-days: 14 }
 
     strategy:
       fail-fast: false
@@ -40,10 +38,14 @@ jobs:
           - name  : 🪻 Prose
             task  : py:check
             tools : &package python ripgrep uv
-          - name   : ☂️ Coverage
-            report : coverage
-            task   : py:coverage
-            tools  : *package
+          - name  : ☂️ Coverage · 1
+            share : 1/2
+            task  : py:coverage
+            tools : *package
+          - name  : ☂️ Coverage · 2
+            share : 2/2
+            task  : py:coverage
+            tools : *package
           - name  : 🧯 Audit
             task  : repo:audit
             tools : *package
@@ -53,10 +55,45 @@ jobs:
 
     timeout-minutes : &timeout 15
 
+  coverage:
+    name    : ${{ matrix.name }}
+    if      : ${{ !cancelled() && !github.event.pull_request.draft }}
+    needs   : [check]
+    outputs : { coverage: "${{ steps.attach.outputs.artifact-url }}" }
+    runs-on : *image
+
+    steps:
+      - name : Provision the tools the row's task runs
+        uses : $/.github/actions/provision
+        with : { tools: "${{ matrix.tools }}" }
+
+      - name : Fetch each share's coverage data
+        uses : actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with : { path: .cache/coverage/shares, pattern: coverage-data-* }
+
+      - name : Run the row's task
+        env  : { TASK: "${{ matrix.task }}" }
+        run  : mise run "$TASK"
+
+      - name : Attach the coverage report
+        id   : attach
+        if   : ${{ !cancelled() }}
+        uses : actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with : { if-no-files-found: error, name: coverage, overwrite: true, path: .cache/coverage/html, retention-days: 14 }
+
+    strategy:
+      matrix:
+        include:
+          - name  : ☂️ Coverage
+            task  : py:combine
+            tools : *package
+
+    timeout-minutes : *timeout
+
   gate:
     name    : 📡 Readout
     if      : ${{ always() && !github.event.pull_request.draft }}
-    needs   : [check]
+    needs   : [check, coverage]
     runs-on : *image
 
     steps:
