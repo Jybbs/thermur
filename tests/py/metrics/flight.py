@@ -1284,15 +1284,17 @@ def test_a_split_counts_once_and_an_alarm_reads_the_radius_over_its_own_frames(
     front: Air
 ):
     """
-    Asserts that one drone breaking away adds one split. A firing passing
-    over the flock before that split reads the earlier radius alone, and a
-    seed without a firing records no front speed or alarm radius.
+    Asserts that one drone breaking away adds one split. The alarm radius
+    averages the frames of a firing that passes over the flock before the
+    split and of one alarm after it, and a seed with neither records no
+    front speed or alarm radius.
     """
     positions               = zeros((2, short().frames, 3, 3))
     positions[..., 0]       = [0.0, 3.0, 6.0]
     positions[:, 12:, 2, 0] = 60.0
     alarms = zeros(positions.shape)
     alarms[0, arange(3), arange(3), 0] = 2
+    alarms[0, 12, 0, 0]                = 1
     flight = laid(positions, [10.0, 0.0, 0.0])
     flight = replace(flight, frames=replace(flight.frames, alarms=alarms))
 
@@ -1300,7 +1302,10 @@ def test_a_split_counts_once_and_an_alarm_reads_the_radius_over_its_own_frames(
 
     assert_array_equal(table.splits, [1, 1])
     assert_array_equal(table.firing_pulses, [1, 0])
-    assert_allclose(table.alarm_radius_m, [sqrt(6), float("nan")])
+    assert_allclose(
+        table.alarm_radius_m,
+        [(3 * sqrt(6) + sqrt(762)) / 4, float("nan")]
+    )
     assert_allclose(table.front_speed_m_s, [30.0, float("nan")])
     assert_allclose(table.front_r2, [1.0, float("nan")])
     assert_allclose(table.excess_k, [10 * 1.05 + 2 / 3] * 2, rtol=1e-6)

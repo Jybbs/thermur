@@ -110,7 +110,7 @@ def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
             return Dataset({"hottest_k": ("seed", [10 + arm, 10 - arm])})
 
         return SimpleNamespace(
-            alarmed           = windows[-1],
+            alarmed           = windows[-1] if arm == 0 else array([0]),
             escape_statistics = scored,
             recording         = lambda: Dataset({"firing": ("time_s", [arm])})
         )

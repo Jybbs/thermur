@@ -1906,7 +1906,7 @@ def stepped(
       otherwise the stepped command's part along the drone's last command
     - The plant's bounds on each command and a lower bound of zero on
       height above the ground
-    - The step of the noise slot's state
+    - The step of the states the noise and escape slots hold on each drone
 
     Args:
         air: The channels each drone reads.

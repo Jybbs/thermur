@@ -34,11 +34,13 @@ The table also holds three readings of each flight as a whole, so the `fire` pat
 | `end_radius_m` | The root mean square distance of the drones from the flock's center at the last saved frame, in meters |
 | `end_polarization` | The flock's polarization averaged over the last 30 s, from 0 with headings scattered to 1 with every drone heading the same way |
 
+In the recorded sweep the flock ends wider with the escape turn than with the thermal response alone, on every seed at 5 and 10 m/s.
+
 ## How Fast the Alarm Spreads
 
 For the first continuous pulse, *Thermur* measures each firing drone's distance from the nearest drone that fired first, using their positions at the start of the pulse. It fits that distance against the time each drone first fired. The slope in `front_speed_m_s` gives meters per second, and `front_r2` measures how closely the points follow a straight line. Fewer than three distinct firing times leave both values blank.
 
-A straight line is consistent with a steady spread. The fire itself can set several drones off independently, so the fit alone cannot show that one drone passed its alarm to another. The default plan keeps a frame every half second. It misses a firing that begins and ends between frames and cannot resolve the order in which drones first seen firing together began.
+In the recorded sweep a straight line explains 32 to 42% of the variance at 5 m/s and 19 to 31% at 10 m/s, so the flights do not show the alarm spreading at a constant speed, and the first pulse's speed in the view is only the slope of that fit. The fire itself can set several drones off independently, so the fit alone cannot show that one drone passed its alarm to another. The default plan keeps a frame every half second, so it cannot resolve the order in which drones first seen firing together began.
 
 ## What the View Replays
 
