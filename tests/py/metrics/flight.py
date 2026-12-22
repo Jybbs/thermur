@@ -47,6 +47,7 @@ from pytest                 import CaptureFixture, FixtureRequest, MonkeyPatch, 
 from scipy.signal           import lfilter
 from scipy.spatial          import ConvexHull, KDTree, QhullError
 from scipy.spatial.distance import pdist
+from xarray.testing         import assert_allclose as assert_datasets_close
 
 from thermur.controller.components import (
     Centered,
@@ -1458,6 +1459,42 @@ def test_each_seed_of_the_batch_flies_as_it_does_alone(
 
     assert_allclose(flight.frames.positions[1], alone.positions, atol=1e-3)
     assert_allclose(flight.frames.velocities[1], alone.velocities, atol=1e-4)
+
+
+@mark.parametrize("seed", range(3))
+def test_each_seed_reads_the_same_metrics_alone_as_in_a_batch(
+    composite   : Composite,
+    monkeypatch : MonkeyPatch,
+    seed        : int
+):
+    """
+    Asserts that a turning flight gives each seed the initiators and the
+    flock statistics a flight of that seed's key gives with no seed beside
+    it, leaving out the uniform null, which draws by the seed's row.
+    """
+    turning = {
+        "drones"      : 13,
+        "turn_at_s"   : 1.06,
+        "turn_deg"    : 90.0,
+        "turn_ramp_s" : 0.0
+    }
+    batched = Flight.flown(AIR, composite, short(seeds=3, **turning))
+    keys    = split(key(batched.plan.seed), batched.plan.seeds)
+    monkeypatch.setattr(
+        flights,
+        "split",
+        lambda held, count=2:
+            keys[seed : seed + 1] if count == 1 else split(held, count)
+    )
+    alone = Flight.flown(AIR, composite, short(seeds=1, **turning))
+    drawn = ["uniform_anisotropy", "uniform_cosine_sq"]
+
+    assert_array_equal(alone.turn.initiators[0], batched.turn.initiators[seed])
+    assert_datasets_close(
+        alone.statistics.drop_vars(drawn),
+        batched.statistics.isel(seed=[seed]).drop_vars(drawn),
+        atol = 1e-3
+    )
 
 
 @mark.parametrize(

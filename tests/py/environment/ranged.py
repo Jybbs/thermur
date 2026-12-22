@@ -317,7 +317,6 @@ def test_a_selection_requests_one_range_per_record_it_covers(
 
 def test_a_file_in_another_format_is_refused_naming_its_magic_number(
     monkeypatch : MonkeyPatch,
-    remote      : Remote,
     served      : Served
 ):
     """
@@ -326,12 +325,13 @@ def test_a_file_in_another_format_is_refused_naming_its_magic_number(
     backend closes the connection.
     """
     served.path.write_bytes(b"\x89HDF\r\n\x1a\n")
-    monkeypatch.setattr(Remote, "from_url", lambda _: remote)
 
-    with raises(ValueError, match=r"opens on b'\\x89HDF'"):
-        RangedBackend().open_dataset(remote.url)
+    with served.serving() as address, closing(Remote.from_url(address)) as remote:
+        monkeypatch.setattr(Remote, "from_url", lambda _: remote)
+        with raises(ValueError, match=r"opens on b'\\x89HDF'"):
+            RangedBackend().open_dataset(remote.url)
 
-    assert remote.idle.empty()
+        assert remote.idle.empty()
 
 
 def test_a_file_served_over_http_reads_as_the_netcdf4_engine_reads_it(written: Path):

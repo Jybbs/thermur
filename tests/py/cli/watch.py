@@ -8,15 +8,16 @@ from concurrent.futures import CancelledError, ThreadPoolExecutor
 from json               import loads
 from numpy              import arange
 from pathlib            import Path
-from pytest             import CaptureFixture, MonkeyPatch, fixture, mark, raises
+from pytest             import CaptureFixture, MonkeyPatch, fixture, mark, param, raises
 from socket             import socketpair
 from threading          import Event
 from xarray             import Dataset
 
-from thermur.cli               import app, watch
-from thermur.pipeline.graph    import Graph
-from thermur.pipeline.settings import Settings
-from thermur.repo.checkout     import Checkout
+from thermur.cli                import app, watch
+from thermur.controller.schemas import Radio
+from thermur.pipeline.graph     import Graph
+from thermur.pipeline.settings  import Settings
+from thermur.repo.checkout      import Checkout
 
 
 @fixture
@@ -143,15 +144,60 @@ def test_only_the_latest_waiting_flight_runs(monkeypatch: MonkeyPatch):
     assert calls == [20, 3000]
 
 
+@mark.parametrize(
+    ("neighbors", "superseded", "status"),
+    [
+        param(25, False, b"400", id="refused-by-the-plan"),
+        param(7, True, b"409", id="superseded")
+    ]
+)
+def test_the_server_answers_a_flight_it_cannot_fly_with_its_status(
+    graph       : list[Graph],
+    monkeypatch : MonkeyPatch,
+    neighbors   : int,
+    status      : bytes,
+    superseded  : bool,
+    tmp_path    : Path
+):
+    """
+    Asserts that a size inside the server's limits is answered with a 400
+    where the plan refuses the flock, and with a 409 where a newer request
+    supersedes it, computing no graph either way.
+    """
+    flights = watch.Flights()
+
+    def obsolete(drones: int, graph: Graph) -> bytes:
+        """
+        Cancels the flight as a newer request does.
+        """
+        raise CancelledError
+
+    if superseded:
+        monkeypatch.setattr(flights, "run", obsolete)
+    settings = Settings(
+        plan  = Settings().plan.changed(drones=50, neighbors=neighbors),
+        radio = Radio(slots=32)
+    )
+
+    assert served(
+        flights   = flights,
+        handler   = watch.Watching,
+        directory = str(tmp_path),
+        request   = b"GET /flight?drones=20 HTTP/1.0\r\n\r\n",
+        graph     = Graph(settings=settings)
+    ).startswith(b"HTTP/1.0 " + status)
+    assert not graph
+
+
 def test_the_server_answers_the_flight_a_file_and_a_clean_address(
     graph    : list[Graph],
     tmp_path : Path
 ):
     """
     Asserts that the server answers `/flight` with the flight of the size
-    its `drones` names as JSON, a 400 where `drones` names no positive whole
-    number or a flock the plan refuses, a file of the site with that file,
-    and a page's address without its `.html` with that page.
+    its `drones` names as JSON, a 400 where `drones` names no one whole
+    number from 20 to 3,000, a file of the site with that file, and a page's
+    address without its `.html` with that page.
     """
     (tmp_path / "methods").mkdir()
     (tmp_path / "methods/lookout.html").write_text("<p>Lookout</p>")
