@@ -45,11 +45,14 @@ const box = (element: Element, height: number, top: number): void => {
   })
 }
 
-const narrow = async (wrapper: VueWrapper): Promise<void> => {
-  Object.defineProperty(wrapper.find('.sb-svg-host').element, 'clientWidth', { configurable: true, value: 360 })
+const resize = async (wrapper: VueWrapper, column: number, host: number): Promise<void> => {
+  Object.defineProperty(wrapper.element, 'clientWidth', { configurable: true, value: column })
+  Object.defineProperty(wrapper.find('.sb-svg-host').element, 'clientWidth', { configurable: true, value: host })
   resizeCallback?.([], {} as ResizeObserver)
   await wrapper.vm.$nextTick()
 }
+
+const narrow = (wrapper: VueWrapper): Promise<void> => resize(wrapper, 390, 360)
 
 const dockName = (wrapper: VueWrapper): string => wrapper.find('.sb-dock-name').text()
 
@@ -237,8 +240,22 @@ describe('ResultsScaling magnetic reticle', () => {
   })
 })
 
-describe('ResultsScaling narrow stage and motion', () => {
-  it('rotates into the vertical stage below 620 px, its tabs stepping down the column', async () => {
+describe('ResultsScaling narrow stage', () => {
+  it.each([
+    { column: 624, upright: false },
+    { column: 620, upright: false },
+    { column: 619, upright: true }
+  ])('turns vertical by its own width, not its canvas’s: $column px', async ({ column, upright }) => {
+    const wrapper = mount(ResultsScaling, { attachTo: document.body })
+
+    await resize(wrapper, column, column - 30)
+
+    expect(wrapper.find('.sb-mobile-stage').exists()).toBe(upright)
+    expect(wrapper.find('.sb-stage').exists()).toBe(!upright)
+    wrapper.unmount()
+  })
+
+  it('steps its tabs down the column once vertical', async () => {
     const wrapper = mount(ResultsScaling, { attachTo: document.body })
     await narrow(wrapper)
     const tabs = wrapper.findAll('.sb-m-tab')

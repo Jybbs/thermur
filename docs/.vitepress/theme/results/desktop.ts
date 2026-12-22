@@ -67,34 +67,28 @@ const renderGridline = (tick: number, width: number): VNode => {
   ])
 }
 
-const renderNormLabel = (x: number): VNode => {
-  const y = ratioY(1)
-  return h('g', { 'aria-hidden': 'true' }, [
-    h('rect', { fill: 'var(--vp-c-bg-soft)', height: 16, rx: 4, width: 136, x: x - 68, y: y - 8 }),
-    h(
-      'text',
-      {
-        fill: 'var(--th-lead)',
-        'font-family': 'var(--vp-font-family-mono)',
-        'font-size': 9,
-        'font-weight': 600,
-        'text-anchor': 'middle',
-        x,
-        y: y + 3
-      },
-      '1.00× STARLING NORM'
-    )
-  ])
-}
+const renderNormLabel = (x: number): VNode =>
+  h(
+    'text',
+    {
+      'aria-hidden': 'true',
+      class: 'sb-norm-label',
+      fill: 'var(--th-lead)',
+      'font-family': 'var(--vp-font-family-mono)',
+      'font-size': 9,
+      'font-weight': 600,
+      x,
+      y: ratioY(1) - 6
+    },
+    '1.00× STARLING NORM'
+  )
 
-const renderGridlines = (width: number, axisX: (i: number) => number): VNode[] => [
+const renderGridlines = (width: number): VNode =>
   h(
     'g',
     { 'aria-hidden': 'true' },
     RATIO_TICKS.map(tick => renderGridline(tick, width))
-  ),
-  renderNormLabel((axisX(3) + axisX(4)) / 2)
-]
+  )
 
 const renderAxes = (activeAxis: number, axisX: (i: number) => number): VNode =>
   h(
@@ -189,8 +183,9 @@ export const renderDesktopStage = (state: StageState, actions: StageActions): VN
           x: axisX(state.springAxis) - spotWidth / 2,
           y: 11
         }),
-        ...renderGridlines(state.width, axisX),
+        renderGridlines(state.width),
         renderAxes(state.activeAxis, axisX),
+        renderNormLabel(axisX(0) + 10),
         renderRibbons(ribbons, state, false, WEIGHT),
         renderReticle(state.capture, LEFT - 4, state.width - RIGHT + 4)
       ]

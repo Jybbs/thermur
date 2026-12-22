@@ -350,6 +350,7 @@
 .sb-db-bar-fill {
   background    : var(--sb-swatch);
   border-radius : 999px;
+  display       : block;
   height        : 100%;
   transition    : width var(--th-settle) var(--th-settle-curve);
 }
@@ -392,7 +393,7 @@
   width    : 100%;
 }
 
-@container (width >= 40rem) {
+@container (width >= 620px) {
   .sb-canvas { padding : 16px 14px 10px; }
 
   .sb-dock { padding : 13px 14px 15px; }

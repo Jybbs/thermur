@@ -25,6 +25,11 @@ import type { StageActions, StageState } from './results/types.ts'
  */
 const ELSEWHERE = STATISTICS.filter(stat => stat.system !== 'starlings')
 
+/**
+ * The widget width, in pixels, below which the stage turns vertical.
+ */
+const STACKED = 620
+
 const SUMMARY = [
   'Each axis sets one statistic over its norm, so 1.00× is the norm’s own figure.',
   ...ELSEWHERE.map(stat => `The norm for ${stat.name.toLowerCase()} was measured on ${stat.system}.`),
@@ -65,6 +70,7 @@ const bindObservers = (
   rootRef: Ref<HTMLElement | undefined>,
   hostRef: Ref<HTMLElement | undefined>,
   width: Ref<number>,
+  narrow: Ref<boolean>,
   scrollOffset: Ref<number>,
   spring: { stop: () => void; sync: () => void }
 ): void => {
@@ -85,6 +91,8 @@ const bindObservers = (
     const measure = (): void => {
       const measured = hostRef.value?.clientWidth ?? 0
       if (measured > 120) width.value = Math.round(measured)
+      const column = rootRef.value?.clientWidth ?? 0
+      narrow.value = column > 0 && column < STACKED
     }
     measure()
     resizing = new ResizeObserver(measure)
@@ -118,7 +126,7 @@ const renderShell = (
       h('div', { class: 'sb-frame' }, [
         h('div', { class: 'sb-canvas' }, [
           h('div', { class: 'sb-svg-host', ref: hostRef }, [
-            state.width < 620 ? renderMobileStage(state, actions) : renderDesktopStage(state, actions)
+            state.narrow ? renderMobileStage(state, actions) : renderDesktopStage(state, actions)
           ])
         ]),
         renderDock(state, actions)
@@ -170,6 +178,7 @@ export default defineComponent({
     const rootRef = ref<HTMLElement>()
     const hostRef = ref<HTMLElement>()
     const width = ref(688)
+    const narrow = ref(false)
     const dockHover = ref<number | null>(null)
     const capture = shallowRef<Capture | null>(null)
     const pinnedSize = ref<number | null>(null)
@@ -181,7 +190,7 @@ export default defineComponent({
     const activeSize = computed(() => dockHover.value ?? capture.value?.ribbon ?? pinnedSize.value)
     const spring = createSpring({ held: still, position: springAxis, target: activeAxis })
 
-    bindObservers(rootRef, hostRef, width, scrollOffset, spring)
+    bindObservers(rootRef, hostRef, width, narrow, scrollOffset, spring)
 
     const selectAxis = (index: number): void => {
       if (activeAxis.value === index) return
@@ -201,6 +210,7 @@ export default defineComponent({
           activeSize: activeSize.value,
           capture: capture.value,
           fixedOn: fixedOn.value,
+          narrow: narrow.value,
           panel,
           pinnedSize: pinnedSize.value,
           scrollOffset: scrollOffset.value,

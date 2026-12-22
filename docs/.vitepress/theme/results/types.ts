@@ -10,6 +10,7 @@ export interface StageState {
   activeSize: number | null
   capture: Capture | null
   fixedOn: boolean
+  narrow: boolean
   panel: string
   pinnedSize: number | null
   scrollOffset: number
