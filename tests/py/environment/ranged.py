@@ -26,12 +26,14 @@ from http.client     import HTTPException, RemoteDisconnected
 from math            import prod
 from numpy           import arange, full, int16
 from pathlib         import Path
-from pytest          import CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param, raises
-from socket          import SOL_SOCKET, SO_LINGER
-from struct          import pack
-from time            import sleep
-from xarray          import Dataset, open_dataset
-from xarray.testing  import assert_identical
+from pytest          import (
+    CaptureFixture, FixtureRequest, MonkeyPatch, fixture, mark, param, raises
+)
+from socket         import SOL_SOCKET, SO_LINGER
+from socketserver   import _SocketWriter
+from struct         import pack
+from xarray         import Dataset, open_dataset
+from xarray.testing import assert_identical
 
 from thermur.environment         import ranged
 from thermur.environment.ranged  import Header, RangedBackend, Remote
@@ -50,24 +52,31 @@ against one sending neither.
 """
 
 
-class Lagging[T](list[T]):
+class Ordered[T](list[T]):
     """
-    The entries a server records, pausing for 0.3 s before each record, as a
-    loaded runner holds back the thread serving a request.
+    The entries a server records, logging each record to `order` as it
+    lands.
     """
+
+    def __init__(self, order: list[str]):
+        """
+        Starts an empty list that logs each record to `order`.
+        """
+        super().__init__()
+        self.order = order
 
     def append(self, entry: T):
         """
-        Records `entry` after the pause.
+        Logs a record to `order`, then records `entry`.
         """
-        sleep(0.3)
+        self.order.append("recorded")
         super().append(entry)
 
     def extend(self, entries: Iterable[T]):
         """
-        Records `entries` after the pause.
+        Logs a record to `order`, then records `entries`.
         """
-        sleep(0.3)
+        self.order.append("recorded")
         super().extend(entries)
 
 
@@ -486,16 +495,32 @@ def test_a_range_cannot_change_the_pinned_revision(remote: Remote, served: Serve
     assert served.validators == [remote.etag or None] * 2
 
 
-def test_a_range_is_recorded_before_its_answer_is_read(remote: Remote, served: Served):
+def test_a_range_is_recorded_before_its_answer_is_written(
+    monkeypatch : MonkeyPatch,
+    remote      : Remote,
+    served      : Served
+):
     """
-    Asserts that `Served.requests` and `Served.sent` hold a range once the
-    client has read its answer, even where the server pauses before each
-    record.
+    Asserts that `Served.requests` and `Served.sent` each log their record
+    after the server writes the headers of the answer and before it writes
+    the body.
     """
-    served.requests = Lagging()
-    served.sent     = Lagging()
+    order: list[str] = []
+    write            = _SocketWriter.write
+
+    def logged(writer: _SocketWriter, *data: bytes) -> int:
+        """
+        Logs a write to `order`, then writes `data` to the client.
+        """
+        order.append("written")
+        return write(writer, *data)
+
+    monkeypatch.setattr(_SocketWriter, "write", logged)
+    served.requests = Ordered(order)
+    served.sent     = Ordered(order)
 
     assert remote.fetch([(0, 4)]) == b"CDF\x02"
+    assert order == ["written", "recorded", "recorded", "written"]
     assert (served.requests, served.sent) == (["bytes=0-3"], [(0, 4)])
 
 
@@ -517,15 +542,35 @@ def test_a_server_ignoring_the_range_is_refused(
     assert capsys.readouterr() == ("", "")
 
 
-def test_a_stalled_read_is_requested_again_over_a_new_connection(threat: Path):
+def test_a_stalled_read_fails_on_the_timeout(threat: Path):
+    """
+    Asserts that a request whose answer stalls past `Remote.timeout_s`
+    fails on the timeout rather than on a body cut short, where it has one
+    attempt.
+    """
+    with Served(faults=["stalled"], path=threat).serving() as address:
+        remote = Remote.from_url(address).model_copy(
+            update = {"attempts": 1, "timeout_s": 0.2}
+        )
+        with closing(remote), raises(TimeoutError):
+            remote.fetch([(0, 4)])
+
+
+def test_a_stalled_read_is_requested_again_over_a_new_connection(
+    capsys : CaptureFixture[str],
+    threat : Path
+):
     """
     Asserts that a request whose answer stalls past `Remote.timeout_s` is
-    sent again over its connection opened anew, and read whole.
+    sent again over its connection opened anew, and read whole, with the
+    server printing nothing.
     """
     with Served(faults=["stalled"], path=threat).serving() as address:
         remote = Remote.from_url(address).model_copy(update={"timeout_s": 0.2})
         with closing(remote):
             assert remote.fetch([(0, 4)]) == b"CDF\x02"
+
+    assert capsys.readouterr().err == ""
 
 
 def test_a_truncated_array_is_refused_before_decoding(threat: Path):

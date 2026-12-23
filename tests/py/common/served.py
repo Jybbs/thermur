@@ -13,7 +13,6 @@ from http.server     import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib         import Path
 from pydantic        import BaseModel
 from threading       import Thread
-from time            import sleep
 from typing          import Literal
 
 
@@ -41,7 +40,9 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
         ]
     ] = []
     """
-    Faults to serve in successive GET responses.
+    Faults to serve in successive GET responses, where `stalled` sends only
+    the first byte of the body and holds the connection open until the client
+    closes it, failing the case where `timeout` passes first.
     """
 
     fragment: int = 0
@@ -197,7 +198,13 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 if fault == "stalled":
                     self.wfile.write(body[:1])
                     self.wfile.flush()
-                    sleep(1.0)
+                    try:
+                        self.connection.recv(1)
+                    except TimeoutError as error:
+                        raise AssertionError(
+                            "The client held a stalled connection open past "
+                            f"{self.timeout} s"
+                        ) from error
                     self.close_connection = True
                     return
 
