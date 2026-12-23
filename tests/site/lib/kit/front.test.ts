@@ -42,8 +42,8 @@ describe('Front', () => {
   })
 
   it('lays itself out at the width it stands at, writing every other ruler label where two would crowd', () => {
-    const front  = new Front()
-    const shown  = (): (string | null)[] => front.labels.map(label => label.getAttribute('display'))
+    const front = new Front()
+    const shown = (): (string | null)[] => front.labels.map(label => label.getAttribute('display'))
     front.draw(150)
     expect(shown().filter(display => display !== 'inline')).toStrictEqual([])
     front.fit(300)

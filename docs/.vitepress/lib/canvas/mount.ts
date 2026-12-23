@@ -8,8 +8,8 @@ import type { Stage } from './stage.ts'
  * site moves between pages without a reload.
  */
 export function useStage(draw: (host: HTMLElement) => Pick<Stage, 'destroy'>): Ref<HTMLElement | undefined> {
-  const host  = ref<HTMLElement>()
-  let drawing : Pick<Stage, 'destroy'> | undefined
+  const host = ref<HTMLElement>()
+  let drawing: Pick<Stage, 'destroy'> | undefined
   onMounted(() => {
     drawing = draw(host.value!)
   })

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Box }      from '../../../../docs/.vitepress/lib/common.ts'
+import type { Box } from '../../../../docs/.vitepress/lib/common.ts'
 import { FLIGHT, Flock } from '../../../../docs/.vitepress/lib/front/flock.ts'
-import type { Heat }     from '../../../../docs/.vitepress/lib/front/heat.ts'
-import { Ring }          from '../../../../docs/.vitepress/lib/front/ring.ts'
-import model             from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
+import type { Heat } from '../../../../docs/.vitepress/lib/front/heat.ts'
+import { Ring } from '../../../../docs/.vitepress/lib/front/ring.ts'
+import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 
 /**
  * The region the case's flock is drawn in, 600 by 300 pixels.
@@ -34,8 +34,7 @@ const mean = (values: Float32Array): number => values.reduce((sum, value) => sum
 /**
  * Counts the birds within 40 pixels of the middle of the region.
  */
-const near = (flock: Flock): number =>
-  [...flock.x].filter((x, i) => Math.hypot(x - 300, flock.y[i]! - 150) < 40).length
+const near = (flock: Flock): number => [...flock.x].filter((x, i) => Math.hypot(x - 300, flock.y[i]! - 150) < 40).length
 
 /**
  * Reads `values` in ascending order, joined.
@@ -54,7 +53,7 @@ describe('Flock', () => {
   })
 
   it('holds every bird inside its region under the roost while the flock wanders off the middle', () => {
-    const flock  = flown(STILL, 2, 30)
+    const flock = flown(STILL, 2, 30)
     let farthest = 0
     for (let lap = 0; lap < 6; lap++) {
       flock.settle(10, STILL)
@@ -79,15 +78,15 @@ describe('Flock', () => {
   })
 
   it('reads the distance between two birds in three dimensions, in the drawing’s pixels', () => {
-    const flock   = flown()
+    const flock = flown()
     const offsets = [0, 1, 2].map(axis => flock.positions[3 + axis]! - flock.positions[axis]!)
     expect(flock.apart(0, 1)).toBeCloseTo(Math.hypot(...offsets) * flock.scale, 6)
     expect(flock.apart(1, 0)).toBe(flock.apart(0, 1))
   })
 
   it('writes the senders each bird’s last step ranked, and how many, which for some birds are not its nearest seven', () => {
-    const flock  = flown(STILL, 2, 60)
-    const into   = new Int32Array(model.plan.neighbors)
+    const flock = flown(STILL, 2, 60)
+    const into = new Int32Array(model.plan.neighbors)
     const missed = [...flock.x.keys()].filter(index => {
       expect(flock.heard(index, into)).toBe(into.filter(sender => sender >= 0).length)
       expect(into).not.toContain(index)
@@ -117,14 +116,14 @@ describe('Flock’s birds', () => {
   })
 
   it('moves its middle with its region', () => {
-    const flock  = flown()
+    const flock = flown()
     const before = flock.x[0]!
     flock.region({ x0: 100, x1: 700, y0: 0, y1: 300 })
     expect(flock.x[0]).toBeCloseTo(before + 100, 3)
   })
 
   it('flies no more than the flight’s stretch in one frame, however long the frame', () => {
-    const long  = flown()
+    const long = flown()
     const short = flown()
     long.step(1, STILL)
     short.step(FLIGHT.stretch, STILL)
@@ -132,7 +131,7 @@ describe('Flock’s birds', () => {
   })
 
   it('flies whole steps of the plan, carrying what is left of a frame to the next one', () => {
-    const flock  = flown()
+    const flock = flown()
     const before = [...flock.positions]
     flock.step(model.plan.step_s / 2, STILL)
     expect([...flock.positions]).toEqual(before)

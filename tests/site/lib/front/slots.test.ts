@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
 import { home } from '../../../../docs/.vitepress/lib/front/slots.ts'
-import model    from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
+import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 
 /**
  * Reads the roost acceleration for a drone at `position` commanding `velocity`.
  */
 function at(
-  position : [number, number, number],
-  velocity : [number, number, number],
-  radius   = 1000,
-  roost    = model.roost,
-  height   = 150
+  position: [number, number, number],
+  velocity: [number, number, number],
+  radius = 1000,
+  roost = model.roost,
+  height = 150
 ): Float64Array {
   const into = new Float64Array(3)
   home(
@@ -56,11 +56,14 @@ describe('home', () => {
     expect(into[1]).toBeCloseTo(-model.roost.bound_m_s2 / Math.sqrt(1.25), 9)
   })
 
-  it.for([[100, 0], [102, 0], [98, 0], [106, -1], [94, 1]] as const)(
-    'pulls a level drone at %d m back to the band by %d m/s²',
-    ([height, expected]) => {
-      const band = { ...model.roost, band_m: 4, stiffness_per_s2: 0.25 }
-      expect(at([1000, 1000, height], [10, 0, 0], 1000, band, 100)[2]).toBeCloseTo(expected, 9)
-    }
-  )
+  it.for([
+    [100, 0],
+    [102, 0],
+    [98, 0],
+    [106, -1],
+    [94, 1]
+  ] as const)('pulls a level drone at %d m back to the band by %d m/s²', ([height, expected]) => {
+    const band = { ...model.roost, band_m: 4, stiffness_per_s2: 0.25 }
+    expect(at([1000, 1000, height], [10, 0, 0], 1000, band, 100)[2]).toBeCloseTo(expected, 9)
+  })
 })

@@ -1,7 +1,7 @@
-import source                   from '../rendered/composite.json' with { type: 'json' }
+import source from '../rendered/composite.json' with { type: 'json' }
 import type { Playing, Watched } from './flight.ts'
-import { Flying }                from './flying.ts'
-import { Replayed }              from './replayed.ts'
+import { Flying } from './flying.ts'
+import { Replayed } from './replayed.ts'
 
 /**
  * The flock sizes the Lookout's slider sets: from a few tens of drones to
@@ -10,34 +10,35 @@ import { Replayed }              from './replayed.ts'
  * arrow key steps between.
  */
 export const DRONES = {
-  max   : 3000,
-  min   : 20,
-  step  : 10,
-  stops : [20, 50, 100, 200, 500, 1000, 2000, 3000],
-  value : source.plan.drones
+  max: 3000,
+  min: 20,
+  step: 10,
+  stops: [20, 50, 100, 200, 500, 1000, 2000, 3000],
+  value: source.plan.drones
 } as const
 
 /**
  * Builds the flight of `count` drones the Lookout plays, flown in the page from
  * the plan's seed where `served` is `null`, and otherwise the flight `thermur
  * watch` flies through the package's graph at the address `served`, rejecting
- * where that address answers with an error. A flight set `fire` asks the
- * address for the flock flown through the fire, which the page flies only once
- * the composite reads heat from the air. A cancelled `signal` stops the
- * transfer and discards a late answer before decoding or replaying it.
+ * where that address answers with an error. A flight set `fire` requests from
+ * the address the flock flown through the fire, whereas the page flies the same
+ * flight with it or without, since its composite reads no heat from the air. A
+ * canceled `signal` stops the transfer and discards a late answer before
+ * decoding or replaying it.
  */
 export async function played(
-  count   : number,
-  served  : string | null,
-  fire    = false,
-  signal? : AbortSignal
+  count: number,
+  served: string | null,
+  fire = false,
+  signal?: AbortSignal
 ): Promise<Playing> {
   if (served === null) return new Flying(count, source.plan.seed)
-  const asked  = new URLSearchParams({ drones: String(count), ...fire && { fire: '1' } })
+  const asked = new URLSearchParams({ drones: String(count), ...(fire && { fire: '1' }) })
   const answer = await fetch(`${served}?${asked}`, { signal })
   signal?.throwIfAborted()
   if (!answer.ok) throw new Error(`${served} answered ${answer.status} for ${count} drones`)
-  const frames = await answer.json() as Watched
+  const frames = (await answer.json()) as Watched
   signal?.throwIfAborted()
   return new Replayed(frames)
 }

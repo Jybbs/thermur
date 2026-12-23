@@ -5,9 +5,9 @@ import { type Kept, MOST_M } from './kept.ts'
  * `[tool.thermur.crop]`, none for a default, and the words it reads as.
  */
 interface Choice {
-  apply : () => void
-  line  : string | null
-  name  : string
+  apply: () => void
+  line: string | null
+  name: string
 }
 
 /**
@@ -15,8 +15,8 @@ interface Choice {
  * gives it.
  */
 export interface Menu {
-  choices : readonly Choice[]
-  label   : string
+  choices: readonly Choice[]
+  label: string
 }
 
 /**
@@ -52,9 +52,9 @@ export function linesOf(menus: readonly Menu[], picks: readonly number[]): strin
  */
 export function menusOf(kept: Kept): readonly Menu[] {
   const { east, first, model, reach, top, west } = kept
-  const half                                     = (model.length_m / 2).toFixed(1)
-  const last                                     = model.times_s.length - 1
-  const whole                                    = model.length_m.toFixed(1)
+  const half = (model.length_m / 2).toFixed(1)
+  const last = model.times_s.length - 1
+  const whole = model.length_m.toFixed(1)
   const along = (from: number, to: number) => (): void => {
     west.target = from
     east.target = to
@@ -62,33 +62,33 @@ export function menusOf(kept: Kept): readonly Menu[] {
   const since = (snapshot: number) => (): void => {
     first.target = snapshot
   }
-  const up    = (height: number) => (): void => {
+  const up = (height: number) => (): void => {
     top.target = height
   }
   const levels = (height: number): string => `levels = ${(height - model.floor_m) / model.spacing_m + 1}`
   return [
     {
-      label   : 'Where along the ground',
-      choices : [
+      label: 'Where along the ground',
+      choices: [
         { apply: along(0, 1), line: null, name: 'the whole sample' },
         { apply: along(0, 0.5), line: `x_m = [0.0, ${half}]`, name: 'the western half' },
         { apply: along(0.5, 1), line: `x_m = [${half}, ${whole}]`, name: 'the eastern half' }
       ]
     },
     {
-      label   : 'When',
-      choices : [
+      label: 'When',
+      choices: [
         { apply: since(0), line: null, name: 'every snapshot' },
         {
-          apply : since(last - 1),
-          line  : `window_s = [${model.times_s[last - 1]!.toFixed(1)}, ${model.times_s[last]!.toFixed(1)}]`,
-          name  : 'the last two snapshots'
+          apply: since(last - 1),
+          line: `window_s = [${model.times_s[last - 1]!.toFixed(1)}, ${model.times_s[last]!.toFixed(1)}]`,
+          name: 'the last two snapshots'
         }
       ]
     },
     {
-      label   : 'How high',
-      choices : [
+      label: 'How high',
+      choices: [
         { apply: up(reach), line: null, name: meters(reach) },
         { apply: up(LOWEST_M), line: levels(LOWEST_M), name: meters(LOWEST_M) },
         { apply: up(MOST_M), line: levels(MOST_M), name: meters(MOST_M) }

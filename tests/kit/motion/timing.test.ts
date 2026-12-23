@@ -27,7 +27,7 @@ describe('a transition', () => {
     { scale: 2, value: '0.12s' }
   ])('eases over $value times $scale, slowing into its end', ({ scale, value }) => {
     const stand = browser()
-    const step  = vi.fn<(share: number) => void>()
+    const step = vi.fn<(share: number) => void>()
     vi.spyOn(performance, 'now').mockReturnValue(0)
     settling(value)
     timing.tween(step, scale)
@@ -40,7 +40,7 @@ describe('a transition', () => {
 
   it('starts from no share at all on a first frame stamped before it began', () => {
     const stand = browser()
-    const step  = vi.fn<(share: number) => void>()
+    const step = vi.fn<(share: number) => void>()
     settling('240ms')
     vi.mocked(performance.now).mockReturnValueOnce(100)
     timing.tween(step)

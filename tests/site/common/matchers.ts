@@ -4,8 +4,8 @@ import { CONTROL_LABEL, labeled } from './sheets.ts'
 
 declare module 'vitest' {
   interface Matchers<R> {
-    toReadAsPublished   : () => R
-    toSetAsControlLabel : () => R
+    toReadAsPublished: () => R
+    toSetAsControlLabel: () => R
   }
 }
 
@@ -24,16 +24,16 @@ expect.extend({
   toReadAsPublished(received: string) {
     const broken = BANNED.filter(([pattern]) => pattern.test(received)).map(([, name]) => name)
     return {
-      message : () => `${JSON.stringify(received)} carries ${broken.join(' and ') || 'nothing banned'}`,
-      pass    : broken.length === 0
+      message: () => `${JSON.stringify(received)} carries ${broken.join(' and ') || 'nothing banned'}`,
+      pass: broken.length === 0
     }
   },
 
   toSetAsControlLabel(received: SVGElement) {
     const read = labeled(received)
     return {
-      message : () => `${received.textContent} is set in ${JSON.stringify(read)}`,
-      pass    : this.equals(read, CONTROL_LABEL)
+      message: () => `${received.textContent} is set in ${JSON.stringify(read)}`,
+      pass: this.equals(read, CONTROL_LABEL)
     }
   }
 })

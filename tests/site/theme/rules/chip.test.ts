@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { Tones }      from '../../../../docs/.vitepress/lib/canvas/tones.ts'
-import { ALONG }      from '../../../../docs/.vitepress/lib/rules/falcon.ts'
+import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
+import { ALONG } from '../../../../docs/.vitepress/lib/rules/falcon.ts'
 import RulesNeighbors from '../../../../docs/.vitepress/theme/rules/neighbors.ts'
-import { charted }    from '../../common/rules.ts'
+import { charted } from '../../common/rules.ts'
 
 afterEach(() => {
   document.documentElement.classList.remove('dark')

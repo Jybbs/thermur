@@ -1,10 +1,10 @@
 import { glob, readFile } from 'node:fs/promises'
-import path               from 'node:path'
+import path from 'node:path'
 
 import type { PageData } from 'vitepress'
-import { parseSync }     from 'vite'
+import { parseSync } from 'vite'
 
-import manifest         from '../../../kit/package.json' with { type: 'json' }
+import manifest from '../../../kit/package.json' with { type: 'json' }
 import type { Readers } from './pieces.ts'
 
 /**
@@ -18,7 +18,7 @@ export const KIT_PAGE = 'reference/kit.md'
  * modules it draws through, which set every piece out.
  */
 const READING = ['.vitepress/theme/**/*.ts', '.vitepress/lib/**/*.ts']
-const LEFT    = ['.vitepress/lib/kit/**', '.vitepress/theme/kit/**']
+const LEFT = ['.vitepress/lib/kit/**', '.vitepress/theme/kit/**']
 
 /**
  * The key of each piece the kit declares under `docs/kit/src/`, beside the
@@ -41,9 +41,10 @@ async function declaredIn(docs: string): Promise<Map<string, readonly string[]>>
  */
 function readIn(file: string, source: string, declared: Map<string, readonly string[]>): string[] {
   const { program } = parseSync(file, source)
-  return program.body.flatMap((node) => {
-    if (node.type !== 'ImportDeclaration' || node.importKind === 'type' || node.source.value !== manifest.name) return []
-    return node.specifiers.flatMap((specifier) => {
+  return program.body.flatMap(node => {
+    if (node.type !== 'ImportDeclaration' || node.importKind === 'type' || node.source.value !== manifest.name)
+      return []
+    return node.specifiers.flatMap(specifier => {
       if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') return []
       const name = specifier.imported.type === 'Identifier' ? specifier.imported.name : specifier.imported.value
       return [...declared].filter(([, exports]) => exports.includes(name)).map(([key]) => key)
@@ -61,7 +62,7 @@ function readIn(file: string, source: string, declared: Map<string, readonly str
  */
 export async function readersOf(docs: string): Promise<Readers> {
   const declared = await declaredIn(docs)
-  const readers  = new Map([...declared.keys()].map(key => [key, new Set<string>()]))
+  const readers = new Map([...declared.keys()].map(key => [key, new Set<string>()]))
   for await (const file of glob(READING, { cwd: docs, exclude: LEFT })) {
     for (const key of readIn(file, await readFile(path.join(docs, file), 'utf8'), declared)) readers.get(key)!.add(file)
   }
@@ -77,8 +78,8 @@ export async function readersOf(docs: string): Promise<Readers> {
  *   docs : The folder holding the site.
  */
 export async function kitData(
-  page : Pick<PageData, 'frontmatter' | 'relativePath'>,
-  docs : string
+  page: Pick<PageData, 'frontmatter' | 'relativePath'>,
+  docs: string
 ): Promise<Partial<PageData> | undefined> {
   if (page.relativePath !== KIT_PAGE) return undefined
   return { frontmatter: { ...page.frontmatter, kit: await readersOf(docs) } }

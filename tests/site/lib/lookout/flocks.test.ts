@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DRONES, played, spoken } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
-import { Flying }                 from '../../../../docs/.vitepress/lib/lookout/flying.ts'
-import { Replayed }               from '../../../../docs/.vitepress/lib/lookout/replayed.ts'
-import model                      from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
+import { Flying } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
+import { Replayed } from '../../../../docs/.vitepress/lib/lookout/replayed.ts'
+import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 
 /**
  * Stands in for `fetch` with a one-drone flight answering each address.
  */
-const serving = () => vi.fn<(address: string, options: RequestInit) => Promise<Response>>(() =>
-  Promise.resolve(Response.json({ drones: 1, frame_s: 0.5, positions: [1, 2, 3], velocities: [0, 0, 0] }))
-)
+const serving = () =>
+  vi.fn<(address: string, options: RequestInit) => Promise<Response>>(() =>
+    Promise.resolve(Response.json({ drones: 1, frame_s: 0.5, positions: [1, 2, 3], velocities: [0, 0, 0] }))
+  )
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -35,7 +36,7 @@ describe('played', () => {
 
   it('flies the flock in the page from the plan’s seed, whatever its size', async () => {
     const flight = await played(30, null)
-    const twin   = new Flying(30, model.plan.seed)
+    const twin = new Flying(30, model.plan.seed)
     flight.play(1)
     twin.play(1)
     expect(Array.from(flight.positions)).toEqual(Array.from(twin.positions))
@@ -45,7 +46,7 @@ describe('played', () => {
     const fetched = serving()
     vi.stubGlobal('fetch', fetched)
     const { signal } = new AbortController()
-    const flight     = await played(1, '/flight', false, signal)
+    const flight = await played(1, '/flight', false, signal)
     expect(fetched).toHaveBeenCalledWith('/flight?drones=1', { signal })
     expect(flight).toBeInstanceOf(Replayed)
     expect(Array.from(flight.positions)).toEqual([1, 2, 3])
@@ -53,7 +54,7 @@ describe('played', () => {
 
   it('drops the frames if the flight is cancelled while its answer is being read', async () => {
     const request = new AbortController()
-    const answer  = Response.json({})
+    const answer = Response.json({})
     vi.spyOn(answer, 'json').mockImplementation(() => {
       request.abort()
       return Promise.resolve({})

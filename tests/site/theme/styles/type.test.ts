@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import typeset      from '../../../../docs/.vitepress/theme/styles/type.css?raw'
+import typeset from '../../../../docs/.vitepress/theme/styles/type.css?raw'
 import { computed } from '../../common/sheets.ts'
 
 /**

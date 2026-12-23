@@ -1,18 +1,19 @@
 // @vitest-environment happy-dom
-import { Slider }                                            from '@thermur/kit'
-import { type VueWrapper, flushPromises }    from '@vue/test-utils'
+import { Slider } from '@thermur/kit'
+import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { DRONES }                 from '../../../docs/.vitepress/lib/lookout/flocks.ts'
-import LookoutFlight              from '../../../docs/.vitepress/theme/lookout.ts'
+import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
+import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
 import { type Browser, RELEASED } from '../common/browser.ts'
-import { charted }                from '../common/rules.ts'
+import { refusal, served } from '../common/lookout.ts'
+import { charted } from '../common/rules.ts'
 
 /**
  * Mounts the Lookout 672 pixels across, its frames running, once its first
  * flight is in place.
  */
-async function mounted(): Promise<{ stand: Browser, widget: VueWrapper }> {
+async function mounted(): Promise<{ stand: Browser; widget: VueWrapper }> {
   const { stand, widget } = charted(LookoutFlight, 672)
   await flushPromises()
   stand.see(true)
@@ -34,16 +35,30 @@ async function commit(widget: VueWrapper, count: number): Promise<void> {
 }
 
 /**
- * Answers as `thermur watch` does with a flight of `count` drones two frames
- * long.
+ * Presses the fire button.
  */
-const served = (count: number): Response => Response.json({
-  drones     : count,
-  frame_s    : 0.5,
-  spacing_m  : 15,
-  positions  : Array.from({ length: count * 6 }, (_, at) => at),
-  velocities : Array.from({ length: count * 6 }, () => 1)
-})
+const fired = (widget: VueWrapper): Promise<void> => widget.get('.lookout-fire').trigger('click')
+
+/**
+ * Lets go of the slider at the fewest drones it sets.
+ */
+const resized = (widget: VueWrapper): Promise<void> => commit(widget, DRONES.min)
+
+/**
+ * Stubs `fetch` to hold each request until a case answers it, returning the
+ * resolver of each answer under the address requested.
+ */
+function unanswered(): Map<string, (answer: Response) => void> {
+  const answers = new Map<string, (answer: Response) => void>()
+  vi.stubGlobal(
+    'fetch',
+    (address: string) =>
+      new Promise<Response>(resolve => {
+        answers.set(address, resolve)
+      })
+  )
+  return answers
+}
 
 afterEach(() => {
   window.history.replaceState(null, '', '/')
@@ -63,12 +78,12 @@ describe('the Lookout', () => {
   it('names its slider for the flock’s size, marking the default on the track', async () => {
     const { widget } = await mounted()
     expect(widget.get('[role=slider]').attributes()).toMatchObject({
-      'aria-label'     : 'Drones in the flock',
-      'aria-valuemax'  : String(DRONES.max),
-      'aria-valuemin'  : String(DRONES.min),
-      'aria-valuetext' : `${DRONES.value.toLocaleString('en-US')} drones, the default`
+      'aria-label': 'Drones in the flock',
+      'aria-valuemax': String(DRONES.max),
+      'aria-valuemin': String(DRONES.min),
+      'aria-valuetext': `${DRONES.value.toLocaleString('en-US')} drones, the default`
     })
-    const share = 100 * (DRONES.value - DRONES.min) / (DRONES.max - DRONES.min)
+    const share = (100 * (DRONES.value - DRONES.min)) / (DRONES.max - DRONES.min)
     expect(widget.get('.lookout-default').attributes('style')).toContain(`left: ${share}%`)
   })
 
@@ -88,10 +103,7 @@ describe('the Lookout', () => {
 describe('the Lookout under `thermur watch`', () => {
   it('plays the flight `thermur watch` serves where the page was opened on one, the size let go last winning', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
-    const answers = new Map<string, (answer: Response) => void>()
-    vi.stubGlobal('fetch', (address: string) => new Promise<Response>(resolve => {
-      answers.set(address, resolve)
-    }))
+    const answers = unanswered()
     const { widget } = charted(LookoutFlight, 672)
     answers.get(`/flight?drones=${DRONES.value}`)!(served(DRONES.value))
     await flushPromises()
@@ -111,8 +123,8 @@ describe('the Lookout’s fire', () => {
   it('names its button for the fire, off to begin with', async () => {
     const { widget } = await mounted()
     expect(widget.get('.lookout-fire').attributes()).toMatchObject({
-      'aria-label'   : 'Fire beneath the flock',
-      'aria-pressed' : 'false'
+      'aria-label': 'Fire beneath the flock',
+      'aria-pressed': 'false'
     })
   })
 
@@ -160,7 +172,7 @@ describe('the Lookout’s fire under `thermur watch`', () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const answers = new Map<string, Response>([
       [`/flight?drones=${DRONES.value}`, served(DRONES.value)],
-      [`/flight?drones=${DRONES.value}&fire=1`, new Response(null, { status: 400 })]
+      [`/flight?drones=${DRONES.value}&fire=1`, refusal()]
     ])
     vi.stubGlobal('fetch', (address: string) => Promise.resolve(answers.get(address)))
     const { widget } = charted(LookoutFlight, 672)
@@ -174,7 +186,7 @@ describe('the Lookout’s fire under `thermur watch`', () => {
 describe('the Lookout where `thermur watch` refuses a size', () => {
   it('keeps the flight playing and the slider at its size, at the first flight and at a size let go', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
-    const answers = new Map<string, Response>([[`/flight?drones=${DRONES.value}`, new Response(null, { status: 400 })]])
+    const answers = new Map<string, Response>([[`/flight?drones=${DRONES.value}`, refusal()]])
     vi.stubGlobal('fetch', (address: string) => Promise.resolve(answers.get(address)))
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
@@ -182,7 +194,7 @@ describe('the Lookout where `thermur watch` refuses a size', () => {
     answers.set('/flight?drones=40', served(40))
     await commit(widget, 40)
     expect(chips(widget)[0]).toBe('Drones40')
-    answers.set('/flight?drones=20', new Response(null, { status: 400 }))
+    answers.set('/flight?drones=20', refusal())
     widget.getComponent(Slider).vm.$emit('change', 20)
     await commit(widget, 20)
     expect(chips(widget)[0]).toBe('Drones40')
@@ -191,37 +203,40 @@ describe('the Lookout where `thermur watch` refuses a size', () => {
 })
 
 describe('the Lookout before its first flight arrives', () => {
+  const lit = `/flight?drones=${DRONES.value}&fire=1`
+  const plan = `Drones${DRONES.value.toLocaleString('en-US')}`
+  const small = `/flight?drones=${DRONES.min}`
+
   it.for([
-    { retry: served(DRONES.value), reading: `Drones${DRONES.value.toLocaleString('en-US')}` },
-    { retry: new Response(null, { status: 400 }), reading: 'Drones' }
-  ])('retries the default once after a refused fire, reading “$reading”', async ({ reading, retry }) => {
+    { change: 'fire', press: fired, refused: lit, retried: served(DRONES.value), reading: plan },
+    { change: 'fire', press: fired, refused: lit, retried: refusal(), reading: 'Drones' },
+    { change: 'size', press: resized, refused: small, retried: served(DRONES.value), reading: plan }
+  ])('retries the default once after a refused $change, reading “$reading”', async row => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const first = Promise.withResolvers<Response>()
-    const fire  = Promise.withResolvers<Response>()
-    const asked = vi.fn<(address: string) => Promise<Response>>()
+    const changed = Promise.withResolvers<Response>()
+    const asked = vi
+      .fn<(address: string) => Promise<Response>>()
       .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(fire.promise)
-      .mockResolvedValueOnce(retry)
+      .mockReturnValueOnce(changed.promise)
+      .mockResolvedValueOnce(row.retried)
       .mockReturnValue(Promise.withResolvers<Response>().promise)
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
-    await widget.get('.lookout-fire').trigger('click')
+    await row.press(widget)
     first.resolve(served(DRONES.value))
     await flushPromises()
-    fire.resolve(new Response(null, { status: 400 }))
+    changed.resolve(refusal())
     await flushPromises()
     const address = `/flight?drones=${DRONES.value}`
-    expect(asked.mock.calls.map(([path]) => path)).toEqual([address, `${address}&fire=1`, address])
+    expect(asked.mock.calls.map(([path]) => path)).toEqual([address, row.refused, address])
     expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('false')
-    expect(chips(widget)[0]).toBe(reading)
+    expect(chips(widget)[0]).toBe(row.reading)
   })
 
   it('plays the size let go in its place, however late the first flight comes', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
-    const answers = new Map<string, (answer: Response) => void>()
-    vi.stubGlobal('fetch', (address: string) => new Promise<Response>(resolve => {
-      answers.set(address, resolve)
-    }))
+    const answers = unanswered()
     const { widget } = charted(LookoutFlight, 672)
     widget.getComponent(Slider).vm.$emit('commit', 20)
     await flushPromises()
@@ -237,8 +252,9 @@ describe('the Lookout’s teardown', () => {
   it('cancels a replaced flight and the last one on leaving, reading neither late answer', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const first = Promise.withResolvers<Response>()
-    const next  = Promise.withResolvers<Response>()
-    const asked = vi.fn<(address: string, options: RequestInit) => Promise<Response>>()
+    const next = Promise.withResolvers<Response>()
+    const asked = vi
+      .fn<(address: string, options: RequestInit) => Promise<Response>>()
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(next.promise)
     vi.stubGlobal('fetch', asked)
@@ -249,7 +265,7 @@ describe('the Lookout’s teardown', () => {
     widget.unmount()
     expect(signals[1]!.aborted).toBe(true)
     const clear = served(DRONES.value)
-    const fire  = served(DRONES.value)
+    const fire = served(DRONES.value)
     first.resolve(clear)
     next.resolve(fire)
     await flushPromises()

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { Kept }      from '../../../../docs/.vitepress/lib/crop/kept.ts'
+import { Kept } from '../../../../docs/.vitepress/lib/crop/kept.ts'
 import * as sentence from '../../../../docs/.vitepress/lib/crop/sentence.ts'
-import model         from '../../../../docs/.vitepress/lib/rendered/crop.json' with { type: 'json' }
+import model from '../../../../docs/.vitepress/lib/rendered/crop.json' with { type: 'json' }
 
 describe('the menus', () => {
   const menus = sentence.menusOf(new Kept())
@@ -19,12 +19,12 @@ describe('the menus', () => {
     expect(menus.map(({ label }) => label)).toEqual(['Where along the ground', 'When', 'How high'])
   })
 
-  it.each([
-    sentence.DEFAULTS,
-    ...menus.flatMap(({ choices, label }) => [label, ...choices.map(({ name }) => name)])
-  ])('read %j as published', text => {
-    expect(text).toReadAsPublished()
-  })
+  it.each([sentence.DEFAULTS, ...menus.flatMap(({ choices, label }) => [label, ...choices.map(({ name }) => name)])])(
+    'read %j as published',
+    text => {
+      expect(text).toReadAsPublished()
+    }
+  )
 
   it.each([
     { lines: ['x_m = [0.0, 2500.0]'], picks: [1, 0, 0] },
@@ -50,7 +50,7 @@ describe('a choice of a menu', () => {
     { menu: 2, pick: 1, want: { east: 1, first: 0, top: 200, west: 0 } },
     { menu: 2, pick: 2, want: { east: 1, first: 0, top: 1000, west: 0 } }
   ])('sets what choice $pick of menu $menu moves, and the first takes it back', ({ menu, pick, want }) => {
-    const kept    = new Kept()
+    const kept = new Kept()
     const choices = sentence.menusOf(kept)[menu]!.choices
     const targets = (): Record<string, number> => {
       const { east, first, top, west } = kept

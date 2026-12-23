@@ -1,8 +1,8 @@
 import type { MarkdownRenderer } from 'vitepress'
 
 import { footnoteRules } from './footnotes.ts'
-import { mathRules }     from './math.ts'
-import { widgetRules }   from './widgets.ts'
+import { mathRules } from './math.ts'
+import { widgetRules } from './widgets.ts'
 
 /**
  * Sets the site's own rules on the renderer VitePress builds each page with:

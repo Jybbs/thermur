@@ -1,5 +1,5 @@
 import { createMarkdownRenderer, disposeMdItInstance } from 'vitepress'
-import { afterAll, beforeAll, describe, expect, it }   from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { mathRules } from '../../../docs/.vitepress/lib/math.ts'
 

@@ -1,4 +1,4 @@
-import { withBase }      from 'vitepress'
+import { withBase } from 'vitepress'
 import { type VNode, h } from 'vue'
 
 import credit from '../../lib/rendered/credit.json' with { type: 'json' }

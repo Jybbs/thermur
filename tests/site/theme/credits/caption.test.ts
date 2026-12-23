@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { createMarkdownRenderer, disposeMdItInstance } from 'vitepress'
-import { afterAll, describe, expect, it, vi }          from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 
-import page         from '../../../../docs/pages/data/index.md?raw'
-import credit       from '../../../../docs/.vitepress/lib/rendered/credit.json' with { type: 'json' }
-import caption      from '../../../../docs/.vitepress/theme/styles/credits/caption.css?raw'
+import page from '../../../../docs/pages/data/index.md?raw'
+import credit from '../../../../docs/.vitepress/lib/rendered/credit.json' with { type: 'json' }
+import caption from '../../../../docs/.vitepress/theme/styles/credits/caption.css?raw'
 import { declared } from '../../common/sheets.ts'
 
 vi.resetModules()
@@ -31,7 +31,7 @@ it('closes the caption’s own words on a link to the Data page’s credits, nam
 
 it('reaches the page’s last heading, over the lines naming the record’s dataset and its license', async () => {
   disposeMdItInstance()
-  const html    = await (await createMarkdownRenderer(process.cwd())).renderAsync(page)
+  const html = await (await createMarkdownRenderer(process.cwd())).renderAsync(page)
   const section = html.slice(html.lastIndexOf('<h2 '))
   expect(section).toMatch(/^<h2 id="credits"/u)
   expect(section).toContain(`>${credit.title}</a>`)
