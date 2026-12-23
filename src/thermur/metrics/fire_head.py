@@ -20,8 +20,9 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     """
     The flight of the sample with the roost's disk and the launch centered
     where its fire front arrives 60 s into a flight of 120 s, flown through
-    the fire's air and through the same winds with no fire, each scored over
-    the drone-time inside the band the air is regridded onto.
+    the fire's air and through the same winds with no fire, both paths scored
+    in the fire's air over the drone-time inside the band it is regridded
+    onto.
     """
 
     center_m: tuple[float, float] = (1700.0, 5460.0)
@@ -56,11 +57,12 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         """
         Flies the flock from the launch at `center_m` through `air` and
         through `quiet`, the same winds with no fire, over the same seeds,
-        and scores each flight.
+        and scores both paths in `air`, so the two differ by the heat that
+        flying through the fire's air spares.
 
         Returns:
-            The scores `scored` lays out, by `air`, either `fire` or
-            `quiet`.
+            The scores `scored` lays out, by `air`, the air each path was
+            flown through, either `fire` or `quiet`.
 
         Raises:
             ValueError: Where `center_m` falls outside the ground `air`
@@ -89,7 +91,7 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         housing = self.composite_at(composite)
         return concat(
             [
-                self.scored(sky, Flight.flown(sky, housing, launch))
+                self.scored(air, Flight.flown(sky, housing, launch))
                 for sky in (air, quiet)
             ],
             DataArray(["fire", "quiet"], dims="air")

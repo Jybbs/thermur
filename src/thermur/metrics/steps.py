@@ -27,7 +27,7 @@ def fire_head(
 ) -> Dataset:
     """
     Flies the flock from the fire head through the air and through the same
-    winds with no fire, and scores each flight.
+    winds with no fire, and scores both paths in the air with the fire.
     """
     return FireHead().flown(air, composite, settings.plan, quiet_air)
 

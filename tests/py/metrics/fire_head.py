@@ -3,7 +3,7 @@ Pins `FireHead`, meaning that the launch and the roost move to the fire
 head, that a flock held in air of known values scores the heat, the dose,
 the warm seconds, the rising air, and the time outside the data those
 values give, and that the sample's air and the air with no fire are flown
-over the same seeds.
+over the same seeds, both paths scored in the fire's air.
 """
 
 from common.declarations import PACKAGED
@@ -239,9 +239,9 @@ def test_the_dose_sums_each_drones_excess_over_its_flight(composite: Composite):
 
 def test_the_fire_and_the_air_with_no_fire_are_flown_over_the_same_seeds():
     """
-    Asserts that the scores come by the fire's air and the air with none and
-    by seed, that no fire leaves no heat, and that the default composite,
-    which reads no fire, flies both flights alike.
+    Asserts that the scores come by the air flown through and by seed, and
+    that the default composite, which reads no fire, flies both paths alike,
+    so each takes the same heat and dose in the fire's air.
     """
     settings = small()
     output   = WrfOutput.from_settings(settings)
@@ -255,8 +255,9 @@ def test_the_fire_and_the_air_with_no_fire_are_flown_over_the_same_seeds():
 
     assert scores.air.values.tolist() == ["fire", "quiet"]
     assert scores.sizes["seed"] == settings.plan.seeds
-    assert_allclose(scores.heat_k.sel(air="quiet"), 0.0)
-    assert_allclose(scores.dose_k_s.sel(air="quiet"), 0.0)
+    assert (scores.heat_k.sel(air="quiet") > 0).any()
+    assert_allclose(scores.heat_k.sel(air="quiet"), scores.heat_k.sel(air="fire"))
+    assert_allclose(scores.dose_k_s.sel(air="quiet"), scores.dose_k_s.sel(air="fire"))
     assert_allclose(
         scores.polarization.sel(air="fire"),
         scores.polarization.sel(air="quiet")
@@ -269,7 +270,8 @@ def test_the_flock_flies_from_the_fire_head_under_the_moved_roost(
 ):
     """
     Asserts that both flights fly the launch and the roost moved to the fire
-    head, through the fire's air and then the air with none.
+    head, through the fire's air and then the air with none, and that both
+    are scored in the fire's air.
     """
     head   = FireHead(center_m=(10.0, 20.0))
     fire   = banded(excess=2.0, temperature=330.0, w=0.0)
@@ -283,7 +285,9 @@ def test_the_flock_flies_from_the_fire_head_under_the_moved_roost(
         )
     )
 
-    head.flown(fire, composite, short(), quiet)
+    scores = head.flown(fire, composite, short(), quiet)
+
+    assert_allclose(scores.heat_k, 2.0, rtol=1e-6)
 
     assert [sky for sky, _, _ in flown] == [fire, quiet]
     assert {housing.roost.center_m for _, housing, _ in flown} == {(10.0, 20.0)}
