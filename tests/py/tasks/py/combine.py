@@ -46,7 +46,8 @@ def test_the_combined_report_takes_the_data_of_every_share(
     Asserts that `py:combine` passes where every share's data together
     reaches `fail_under`, fails where the total falls short, and fails where
     a share's data is missing or unreadable, even where another share alone
-    covers every line, and that a second run reads the same data to the
+    covers every line, that data an earlier run left in the data file adds
+    nothing to the total, and that a second run reads the same data to the
     same status.
     """
     stand_in("coverage", f'exec "{executable}" -m coverage "$@"')
@@ -54,10 +55,14 @@ def test_the_combined_report_takes_the_data_of_every_share(
     source = tmp_path / "src/thermur/flock.py"
     source.parent.mkdir(parents=True)
     source.write_text("flown = True\n" * LINES, encoding="utf-8")
+    written = {
+        f".cache/coverage/shares/{position}/{name}/data": held
+        for position, (name, held) in enumerate(shares.items())
+    } | {".cache/coverage/data": range(1, LINES + 1)}
 
-    for position, (name, held) in enumerate(shares.items()):
-        data = tmp_path / f".cache/coverage/shares/{position}/{name}/data"
-        data.parent.mkdir(parents=True)
+    for path, held in written.items():
+        data = tmp_path / path
+        data.parent.mkdir(exist_ok=True, parents=True)
         if isinstance(held, bytes):
             data.write_bytes(held)
             continue
