@@ -7,7 +7,7 @@ each statistic against the size.
 from common.drones import short
 from numpy         import array, isnan, nan
 from numpy.testing import assert_allclose
-from pytest        import MonkeyPatch, mark
+from pytest        import MonkeyPatch, mark, param
 from types         import SimpleNamespace
 from xarray        import DataTree, Dataset
 
@@ -181,24 +181,43 @@ def test_a_tree_reads_its_sizes_in_ascending_order_by_flight():
     assert Sweep.sized(tree, CONTROL)[10].read.item() == -10.0
 
 
-def test_undefined_pilot_times_do_not_set_the_run_length(monkeypatch: MonkeyPatch):
+@mark.parametrize(
+    ("autocorrelation_s", "rearrangement_s", "past_settling_s"),
+    [
+        param([nan, 4.0], [nan, nan], 8.0, id="no-rearrangement"),
+        param([nan, nan], [nan, 4.0], 8.0, id="no-autocorrelation"),
+        param([nan, nan], [nan, nan], 3.0, id="neither")
+    ]
+)
+def test_undefined_pilot_times_do_not_set_the_run_length(
+    autocorrelation_s : list[float],
+    monkeypatch       : MonkeyPatch,
+    past_settling_s   : float,
+    rearrangement_s   : list[float]
+):
     """
     Asserts that a relaxation time no seed of the pilot measures stays
-    undefined and leaves the run length to the one time measured.
+    undefined, and leaves the run length to the time measured, or to
+    `pilot_s` where neither is.
     """
-    plan = short()
+    plan  = short()
+    times = {
+        "autocorrelation_s" : array(autocorrelation_s),
+        "rearrangement_s"   : array(rearrangement_s)
+    }
     monkeypatch.setattr(
         Flight,
         "flown",
         lambda air, composite, run: SimpleNamespace(
-            autocorrelation_s = array([nan, 4.0]),
-            rearrangement_s   = array([nan, nan]),
-            still_statistics  = Dataset()
+            **times,
+            still_statistics = Dataset()
         )
     )
     tree = Sweep(pilot_s=3.0, sizes=(8,), spans=2.0).flown(
         Composite.from_settings(Settings(plan=plan)),
         plan
     )
-    assert tree["8"].attrs["duration_s"] == plan.settled_s + 8.0
-    assert isnan(tree["8"].attrs["rearrangement_s"])
+    assert tree["8"].attrs["duration_s"] == plan.settled_s + past_settling_s
+    assert [isnan(tree["8"].attrs[name]) for name in times] == [
+        isnan(read).all() for read in times.values()
+    ]

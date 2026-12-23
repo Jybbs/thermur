@@ -261,6 +261,47 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
     assert answer("/methods/lookout")[1] == page[1]
 
 
+@mark.parametrize(
+    ("drones", "status", "queued"),
+    [
+        param(19, b"400", [], id="below-the-limits"),
+        param(20, b"200", [20], id="the-fewest"),
+        param(3000, b"200", [3000], id="the-most"),
+        param(3001, b"400", [], id="above-the-limits")
+    ]
+)
+def test_the_server_queues_only_a_size_inside_its_limits(
+    drones      : int,
+    monkeypatch : MonkeyPatch,
+    queued      : list[int],
+    status      : bytes,
+    tmp_path    : Path
+):
+    """
+    Asserts that a size from 20 to 3,000 reaches the flight, and that one
+    outside them is refused before any flight is queued.
+    """
+    sizes: list[int] = []
+
+    def recorded(drones: int, graph: Graph) -> bytes:
+        """
+        Records the size in place of flying it.
+        """
+        sizes.append(drones)
+        return b"{}"
+
+    monkeypatch.setattr(watch, "flown", recorded)
+
+    assert served(
+        directory = str(tmp_path),
+        flights   = watch.Flights(),
+        graph     = Graph(),
+        handler   = watch.Watching,
+        request   = f"GET /flight?drones={drones} HTTP/1.0\r\n\r\n".encode()
+    ).startswith(b"HTTP/1.0 " + status)
+    assert sizes == queued
+
+
 def test_watching_opens_the_lookout_on_the_served_flight(
     capsys      : CaptureFixture[str],
     clone       : Path,
