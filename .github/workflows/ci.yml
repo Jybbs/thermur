@@ -16,13 +16,15 @@ jobs:
         with : { jax: "${{ matrix.task == 'py:coverage' }}", tools: "${{ matrix.tools }}" }
 
       - name : Run the row's task
-        env  : { GITHUB_TOKEN: "${{ github.token }}", SHARE: "${{ matrix.share }}", TASK: "${{ matrix.task }}" }
-        run  : mise run "$TASK" ${SHARE:+--share="$SHARE"}
+        env  : { DOMAIN: "${{ matrix.domain }}", GITHUB_TOKEN: "${{ github.token }}", TASK: "${{ matrix.task }}", TESTS: "${{ matrix.tests }}" }
+        run: |
+          read -ra tests <<< "$TESTS"
+          mise run "$TASK" ${DOMAIN:+--domain="$DOMAIN"} "${tests[@]}"
 
-      - name : Hand the share's coverage data to the combining job
-        if   : ${{ !cancelled() && matrix.share }}
+      - name : Hand the domain's coverage data to the combining job
+        if   : ${{ !cancelled() && matrix.domain }}
         uses : actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with : { if-no-files-found: error, name: "coverage-data-${{ strategy.job-index }}", overwrite: true, path: .cache/coverage/shares, retention-days: 14 }
+        with : { if-no-files-found: error, name: "coverage-data-${{ matrix.domain }}", overwrite: true, path: .cache/coverage/domains, retention-days: 14 }
 
     strategy:
       fail-fast: false
@@ -38,14 +40,16 @@ jobs:
           - name  : 🪻 Prose
             task  : py:check
             tools : &package python ripgrep uv
-          - name  : ☂️ Coverage · 1
-            share : 1/2
-            task  : py:coverage
-            tools : *package
-          - name  : ☂️ Coverage · 2
-            share : 2/2
-            task  : py:coverage
-            tools : *package
+          - name   : 🕊️ Flight
+            domain : flight
+            task   : py:coverage
+            tests  : tests/py/cli tests/py/controller tests/py/environment tests/py/metrics tests/py/pipeline tests/py/startup
+            tools  : *package
+          - name   : 🧰 Tooling
+            domain : tooling
+            task   : py:coverage
+            tests  : tests/py/docs tests/py/identity tests/py/isolation.py tests/py/repo tests/py/scheduling.py tests/py/tasks
+            tools  : *package
           - name  : 🧯 Audit
             task  : repo:audit
             tools : *package
@@ -67,13 +71,15 @@ jobs:
         uses : $/.github/actions/provision
         with : { tools: "${{ matrix.tools }}" }
 
-      - name : Fetch each share's coverage data
+      - name : Fetch each domain's coverage data
         uses : actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with : { path: .cache/coverage/shares, pattern: coverage-data-* }
+        with : { path: .cache/coverage/domains, pattern: coverage-data-* }
 
       - name : Run the row's task
-        env  : { TASK: "${{ matrix.task }}" }
-        run  : mise run "$TASK"
+        env  : { DOMAINS: "${{ matrix.domains }}", TASK: "${{ matrix.task }}" }
+        run: |
+          read -ra domains <<< "$DOMAINS"
+          mise run "$TASK" "${domains[@]}"
 
       - name : Attach the coverage report
         id   : attach
@@ -84,9 +90,10 @@ jobs:
     strategy:
       matrix:
         include:
-          - name  : ☂️ Coverage
-            task  : py:combine
-            tools : *package
+          - name    : ☂️ Coverage
+            domains : flight tooling
+            task    : py:combine
+            tools   : *package
 
     timeout-minutes : *timeout
 

@@ -37,7 +37,7 @@ jobs:
             task : site:typecheck
           - name : 🪓 Cruft
             task : site:cruft
-          - name   : 🦺 Coverage
+          - name   : 🦺 Site Tests
             report : site-coverage
             task   : site:coverage
 

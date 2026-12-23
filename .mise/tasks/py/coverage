@@ -1,19 +1,22 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "coverage"
-#MISE description = "Run the test suite under coverage, passing any further arguments to `pytest`, then write the HTML report and the terminal report from the data every worker wrote, failing below `fail_under`, or under `--share` copy that data alone to where `py:combine` reads it"
+#MISE description = "Run the test suite under coverage, passing any further arguments to `pytest`, then write the HTML report and the terminal report from the data every worker wrote, failing below `fail_under`, or under `--domain=<name>` copy that data alone to where `py:combine` reads it"
 #MISE sources     = ["@group:py"]
 
-previous=
-share=
+domain=
+arguments=()
 for argument in "$@"; do
-  [[ "$previous" != --share ]] || share=$argument
-  [[ "$argument" != --share=* ]] || share=${argument#--share=}
-  previous=$argument
+  if [[ "$argument" == --domain=* ]]; then
+    domain=${argument#--domain=}
+  else
+    arguments+=("$argument")
+  fi
 done
 
-pytest --cov --cov-fail-under=0 --cov-report= "$@" || measured=$?
-if [[ -n "$share" ]]; then
-  folder=.cache/coverage/shares/${share%/*}-of-${share#*/}
+pytest --cov --cov-fail-under=0 --cov-report= ${arguments[@]+"${arguments[@]}"} ||
+  measured=$?
+if [[ -n "$domain" ]]; then
+  folder=.cache/coverage/domains/$domain
   mkdir -p "$folder"
   cp .cache/coverage/data "$folder/data"
 else
