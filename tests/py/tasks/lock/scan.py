@@ -182,7 +182,7 @@ def test_the_scan_reports_each_tool_finding_and_limits_the_exception(
         "aliases" : [],
         "fixed"   : []
     }
-    findings = [pending, pending | {"id": "PSF-2026-56"} | change]
+    findings = [pending | {"id": "PSF-2026-56"} | change, pending]
     response = dumps({"vulnerabilities": findings, "unchecked": []})
     stand_in("mise", listing + f"echo '{response}'\nexit 1")
 
