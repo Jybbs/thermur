@@ -28,14 +28,19 @@ async function imported(file: string): Promise<string[]> {
 async function reached(file: string, seen: Set<string> = new Set()): Promise<Set<string>> {
   if (seen.has(file)) return seen
   seen.add(file)
-  if (file.endsWith('.ts')) for (const next of await imported(file)) await reached(next, seen)
+  if (file.endsWith('.ts')) await Promise.all((await imported(file)).map(next => reached(next, seen)))
   return seen
 }
 
 describe('the flight stamp', () => {
   it('holds every file the roost view loads', async () => {
     const stamp = readFileSync(join(root, 'docs/pages/public/readme/flight.stamp'), 'utf8')
-    const stamped = new Set(stamp.trim().split('\n').map(line => line.split('  ')[1]))
+    const stamped = new Set(
+      stamp
+        .trim()
+        .split('\n')
+        .map(line => line.split('  ')[1])
+    )
     const view = await reached('docs/.vitepress/theme/roost.ts')
     expect([...view].filter(file => !stamped.has(file))).toEqual([])
   })
