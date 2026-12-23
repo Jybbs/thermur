@@ -77,6 +77,16 @@ describe('played', () => {
   })
 })
 
+describe('the fire in the page', () => {
+  it('flies the same flight in the page with the fire set or not', async () => {
+    const clear = await played(30, null)
+    const burning = await played(30, null, true)
+    clear.play(1)
+    burning.play(1)
+    expect(Array.from(burning.positions)).toEqual(Array.from(clear.positions))
+  })
+})
+
 describe('spoken', () => {
   it.for([
     { count: 20, said: '20 drones' },
