@@ -73,8 +73,9 @@ class Settings(
 
     escape: Excitable = Excitable()
     """
-    The excitable states a drone moves through near the fire, and the turn it
-    takes down the alertness its neighbors report.
+    The excitable states a drone moves through near the fire, and the zig a
+    firing drone runs toward the side the alertness its neighbors report
+    falls to.
     """
 
     heading: Consensus = Consensus()

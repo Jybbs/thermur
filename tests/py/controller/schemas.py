@@ -117,8 +117,8 @@ def test_a_bare_component_declares_no_action(act: Callable[[Observation], object
     [
         param(lambda view: Escape()(view), [0.0] * 3, id="escape"),
         param(
-            lambda view: Escape().excited(array([0.0, 0.0]), view, 0.1),
-            [2.0, 1.0, 0.3],
+            lambda view: Escape().excited(0.0, array([0.0, 0.0]), view, 0.1),
+            [2.0, 1.0, 0.3, 1.0],
             id = "escape-state"
         ),
         param(lambda view: Thermal()(view), [0.0] * 3, id="thermal"),
@@ -139,7 +139,7 @@ def test_a_bare_escape_and_thermal_response_leave_the_flock_as_it_stands(
             viewed(
                 [[1.0, 0.0, 0.0]] * 2,
                 excess = 30.0,
-                alarm  = array([2.0, 1.0, 0.3])
+                alarm  = array([2.0, 1.0, 0.3, 1.0])
             )
         ),
         expected
@@ -264,12 +264,12 @@ def test_a_drone_senses_a_neighbor_s_alarm_only_as_its_radio_last_heard_it():
         still_air(),
         1,
         10.0,
-        flock_of(positions, velocities, alarms=[[0.0] * 3, [2.0, 1.0, 0.3]]),
+        flock_of(positions, velocities, alarms=[[0.0] * 4, [2.0, 1.0, 0.3, 1.0]]),
         Inbox.from_broadcast(heard, Radio(range_m=50.0), heard),
         0.0
     )
 
-    assert_allclose(sensed.alarms[0, 0], [0.0] * 3)
+    assert_allclose(sensed.alarms[0, 0], [0.0] * 4)
 
 
 def test_a_fixed_speed_leaves_no_acceleration_along_the_velocity():
@@ -642,15 +642,19 @@ def test_exciting_the_flock_counts_down_and_starts_a_zig_at_the_rim():
 
 def test_exciting_the_flock_sets_off_a_drone_hearing_a_firing_neighbor():
     """
-    Asserts that a resting drone hearing a firing neighbor over the radio,
-    under a branching that sets it off for certain, fires, while the firing
-    neighbor counts down by the step and the noise slot's state holds.
+    Asserts that a resting drone hearing a firing neighbor over the radio
+    waits its reaction time less the radio's delay on that neighbor's side,
+    while the firing neighbor counts down by the step and the noise slot's
+    state holds.
     """
-    built = composite(escape=Excitable(branching=1.0, firing_s=0.5, refractory_s=1.0))
+    built = composite(
+        escape = Excitable(firing_s=0.5, reaction_s=1.0, refractory_s=1.0),
+        radio  = Radio(delay_s=0.3)
+    )
     flock = flock_of(
         array([[1000.0, 1000.0, 100.0], [1000.0, 1005.0, 100.0]]),
         array([[10.0, 0.0, 0.0]] * 2),
-        alarms = [[0.0] * 3, [2.0, 1.0, 0.3]]
+        alarms = [[0.0] * 4, [2.0, 1.0, 0.3, -1.0]]
     )
 
     excited = built.excited(
@@ -667,7 +671,11 @@ def test_exciting_the_flock_sets_off_a_drone_hearing_a_firing_neighbor():
         0.1
     )
 
-    assert_allclose(excited.alarms[:, [0, 2]], [[2.0, 0.5], [2.0, 0.2]], rtol=1e-6)
+    assert_allclose(
+        excited.alarms[:, [0, 2, 3]],
+        [[0.0, 0.7, -1.0], [2.0, 0.2, -1.0]],
+        rtol = 1e-6
+    )
     assert_allclose(excited.forces, flock.forces, rtol=1e-6)
 
 
@@ -1006,7 +1014,7 @@ def test_the_composite_adds_the_escape_and_the_thermal_response_to_its_sum():
     view = viewed(
         [[20.0, 0.0, 0.0]] * 7,
         excess   = 8.0,
-        alarm    = array([2.0, 1.0, 0.3]),
+        alarm    = array([2.0, 1.0, 0.3, 1.0]),
         position = array([-10.0, 1700.0, 130.0])
     )
     escape  = Excitable(firing_s=0.5)
@@ -1179,7 +1187,7 @@ def test_the_radio_carries_each_sender_s_alarm_to_the_drones_hearing_it():
     flock = flock_of(
         array([[0.0, 0.0, 100.0], [5.0, 0.0, 100.0], [10.0, 0.0, 100.0]]),
         array([[10.0, 0.0, 0.0]] * 3),
-        alarms = [[0.0] * 3, [2.0, 1.0, 0.3], [3.0, 0.5, 0.2]]
+        alarms = [[0.0] * 4, [2.0, 1.0, 0.3, 1.0], [3.0, 0.5, 0.2, -1.0]]
     )
     sensed = Observation.sensed(
         still_air(),
@@ -1192,7 +1200,7 @@ def test_the_radio_carries_each_sender_s_alarm_to_the_drones_hearing_it():
 
     assert_allclose(
         concatenate([sensed.alarm[:1], sensed.alarms[0]]),
-        [[0.0] * 3, [2.0, 1.0, 0.3], [3.0, 0.5, 0.2]]
+        [[0.0] * 4, [2.0, 1.0, 0.3, 1.0], [3.0, 0.5, 0.2, -1.0]]
     )
 
 
@@ -1209,7 +1217,7 @@ def test_the_radio_delivers_each_broadcast_its_delay_late_at_each_packet():
             flock_of(
                 full((3, 3), step),
                 full((3, 3), 10.0 * step),
-                alarms = full((3, 3), step)
+                alarms = full((3, 4), step)
             ),
             spins = full((3, 3), 0.1 * step)
         )

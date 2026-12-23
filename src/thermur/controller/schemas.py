@@ -98,19 +98,22 @@ class Alarm(IntEnum):
 
 class Flock(Module):
     """
-    The state of every drone, each array laid out as `(..., n_drones, 3)`,
-    so a property reads one flock, a flight's frames, or a batch of seeds
-    alike.
+    The state of every drone, each array laid out as `(..., n_drones, 3)`
+    but the four columns of `alarms`, so a property reads one flock, a
+    flight's frames, or a batch of seeds alike.
     """
 
     alarms: Array
     """
     The state the escape slot holds on each drone, all zero under a slot
-    holding none, in three columns:
+    holding none, in four columns:
 
     - Its `Alarm`
     - Its alertness
-    - The seconds left in its state
+    - The seconds left in its state, which under an alarm at rest or
+      building counts down to a copied firing
+    - The side its zig pushes toward, one to the left of the heading and
+      minus one to the right
     """
 
     commands: Array
@@ -883,13 +886,20 @@ class Escape(Component):
         """
         return zeros_like(observation.velocity)
 
-    def excited(self, draws: Array, observation: Observation, step_s: float) -> Array:
+    def excited(
+        self,
+        delay_s     : float,
+        draws       : Array,
+        observation : Observation,
+        step_s      : float
+    ) -> Array:
         """
         Computes the escape state one drone holds after one step of
         `step_s`, leaving it as it stands for a slot whose state no step
         updates.
 
         Args:
+            delay_s: The age of a radio broadcast as it arrives, in seconds.
             draws: Two numbers drawn uniformly between zero and one.
             observation: What the drone senses at the step's start.
             step_s: The step of the integrator, in seconds.
@@ -1069,8 +1079,9 @@ class Composite(Module):
 
     escape: Escape
     """
-    The excitable states a drone moves through near the fire, and the turn it
-    takes down the alertness its neighbors report.
+    The excitable states a drone moves through near the fire, and the zig a
+    firing drone runs toward the side the alertness its neighbors report
+    falls to.
     """
 
     heading: Heading
@@ -1224,9 +1235,17 @@ class Composite(Module):
             lambda held: (held.alarms, held.forces),
             flock,
             (
-                vmap(partial(self.escape.excited, step_s=step_s))(
-                    uniform(fold_in(key, 1), (*flock.alarms.shape[:-1], 2)),
-                    observation
+                vmap(
+                    partial(
+                        self.escape.excited,
+                        delay_s = self.radio.delay_s,
+                        step_s  = step_s
+                    )
+                )(
+                    draws = uniform(
+                        fold_in(key, 1), (*flock.alarms.shape[:-1], 2)
+                    ),
+                    observation = observation
                 ),
                 vmap(
                     partial(

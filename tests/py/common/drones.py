@@ -30,7 +30,7 @@ def flock_of(
     """
     shape = asarray(positions).shape
     return Flock(
-        alarms     = zeros((*shape[:-1], 3)) if alarms is None else asarray(alarms),
+        alarms     = zeros((*shape[:-1], 4)) if alarms is None else asarray(alarms),
         commands   = asarray(velocities if commands is None else commands),
         forces     = zeros(shape),
         positions  = asarray(positions),
@@ -129,8 +129,8 @@ def viewed(
             "air": {"excess": asarray(excess)}
             | dict.fromkeys("uvw", asarray(0.0)),
 
-            "alarm"  : zeros(3),
-            "alarms" : zeros((len(offsets), 3)),
+            "alarm"  : zeros(4),
+            "alarms" : zeros((len(offsets), 4)),
 
             "centrality": linalg.norm(unit(spots).sum(0))
             / max(int((distances > 0).sum()), 1),
