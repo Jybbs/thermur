@@ -68,7 +68,8 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
     etag: str = ""
     """
     The strong entity tag every range must match, or empty where the server
-    sends none and `size` alone pins the file.
+    sends none and the caller checks what it reads against a digest of its
+    own.
     """
 
     piece_bytes: Count = 4 * 2**20
@@ -221,13 +222,20 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         return b"".join(found)
 
     @classmethod
-    def from_url(cls, url: str) -> Self:
+    def from_url(cls, url: str, *, pinned: bool = False) -> Self:
         """
         Follows at most five redirects with HEAD and pins the final address
         and size, beside the strong validator where the server sends one,
-        before any worker can request a range. A file served with no `ETag`
-        is held to that size alone, so a replacement of the same size goes
-        unnoticed.
+        before any worker can request a range.
+
+        Args:
+            url: The address the file is served at.
+            pinned: Whether the caller checks what it reads against a digest
+                    of its own, which a file served with no `ETag` takes.
+
+        Raises:
+            ValueError: Where the file is served with a weak tag or several,
+                        or with none while `pinned` is false.
         """
         for _ in range(6):
             status, headers, _ = cls(url=url).request()
@@ -237,6 +245,13 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
                     len(tags) != 1 or not fullmatch(r'"[!#-~\x80-\xff]*"', tags[0])
                 ):
                     raise ValueError("Ranged reads accept only one strong ETag")
+                if not tags and not pinned:
+                    raise ValueError(
+                        f"'{url}' sends no entity tag and no digest pins what is read "
+                        "from it, so a replacement would go unnoticed. To pin it, cut "
+                        "from a whole copy matching its publisher's checksum and "
+                        "record the digest that cut prints as `Sample.window_digest`"
+                    )
                 return cls(etag="".join(tags), url=url, size=content_length(headers))
             if not headers.get("Location"):
                 raise ValueError("Missing redirect location")
@@ -633,13 +648,15 @@ class RangedBackend(BackendEntrypoint):
         self,
         filename_or_obj : str,
         *,
-        drop_variables  : str | Iterable[str] | None = None
+        drop_variables  : str | Iterable[str] | None = None,
+        pinned          : bool = False
     ) -> Dataset:
         """
-        Opens the file at the address `filename_or_obj` names, reading its
-        header and leaving every value unread until a caller reads it.
+        Opens the file at the address `filename_or_obj` names, reading
+        its header and leaving every value unread until a caller reads it,
+        taking `pinned` as `Remote.from_url` does.
         """
-        remote = Remote.from_url(filename_or_obj)
+        remote = Remote.from_url(filename_or_obj, pinned=pinned)
         try:
             header  = remote.header
             dataset = decode_cf(

@@ -86,7 +86,9 @@ def remote(served: Served) -> Iterator[Remote]:
     Opens `served` as a `Remote` for the length of the case, through the
     redirect its address answers with.
     """
-    with served.serving() as address, closing(Remote.from_url(address)) as remote:
+    with served.serving() as address, closing(
+        Remote.from_url(address, pinned=True)
+    ) as remote:
         yield remote
 
 
@@ -238,7 +240,7 @@ def test_a_crop_across_columns_requests_each_row_in_one_multipart_request(
     size        = layout.dtype.itemsize
     with (
         served.serving() as address,
-        open_dataset(address, engine=RangedBackend) as ranged,
+        open_dataset(address, engine=RangedBackend, pinned=True) as ranged,
         open_dataset(threat, engine="netcdf4") as local
     ):
         served.requests.clear()
@@ -345,7 +347,7 @@ def test_a_selection_requests_one_range_per_record_it_covers(
     plane = prod(layout.shape[2:]) * layout.dtype.itemsize
     with (
         served.serving() as address,
-        open_dataset(address, engine=RangedBackend) as dataset
+        open_dataset(address, engine=RangedBackend, pinned=True) as dataset
     ):
         served.sent.clear()
         dataset.T.isel(selection).load()
@@ -370,8 +372,10 @@ def test_a_file_in_another_format_is_refused_naming_its_magic_number(
     """
     served.path.write_bytes(b"\x89HDF\r\n\x1a\n")
 
-    with served.serving() as address, closing(Remote.from_url(address)) as remote:
-        monkeypatch.setattr(Remote, "from_url", lambda _: remote)
+    with served.serving() as address, closing(
+        Remote.from_url(address, pinned=True)
+    ) as remote:
+        monkeypatch.setattr(Remote, "from_url", lambda _, pinned: remote)
         with raises(ValueError, match=r"opens on b'\\x89HDF'"):
             RangedBackend().open_dataset(remote.url)
 
@@ -389,7 +393,7 @@ def test_a_file_served_over_http_reads_as_the_netcdf4_engine_reads_it(
     """
     with (
         Served(path=written, **server).serving() as address,
-        open_dataset(address, engine=RangedBackend) as ranged,
+        open_dataset(address, engine=RangedBackend, pinned=True) as ranged,
         open_dataset(written, engine="netcdf4") as local
     ):
         assert_identical(ranged.load(), local.load())
@@ -535,7 +539,9 @@ def test_a_server_ignoring_the_range_is_refused(
     prints nothing once the client closes or resets the connection.
     """
     served.faults[:] = ["whole"]
-    with served.serving() as address, closing(Remote.from_url(address)) as remote:
+    with served.serving() as address, closing(
+        Remote.from_url(address, pinned=True)
+    ) as remote:
         with raises(ValueError, match="status 200 rather than 206"):
             remote.fetch([(0, 4)])
 
@@ -648,7 +654,7 @@ def test_an_untagged_file_is_refused_once_its_size_changes(change: int, threat: 
     """
     with (
         Served(etag=None, path=threat, totals=False).serving() as address,
-        closing(Remote.from_url(address)) as remote
+        closing(Remote.from_url(address, pinned=True)) as remote
     ):
         assert remote.read([(0, 4)]) == b"CDF\x02"
 
@@ -679,6 +685,21 @@ def test_only_a_strong_tag_can_pin_ranges(served: Served, tag: str):
     assert served.sent == []
 
 
+@mark.parametrize("served", [param({"etag": None}, id="no-tag-or-time")], indirect=True)
+def test_an_untagged_file_no_digest_pins_is_refused(served: Served):
+    """
+    Asserts that a file served with neither an entity tag nor a time, and
+    read by a caller holding no digest, is refused before any range is
+    requested, naming how to pin it.
+    """
+    with (
+        served.serving() as address,
+        raises(ValueError, match=r"record the digest .* `Sample\.window_digest`")
+    ):
+        Remote.from_url(address)
+    assert served.validators == []
+
+
 def test_closing_twice_never_starts_a_pool(monkeypatch: MonkeyPatch):
     """
     Asserts that closing a file twice before any read starts no pool of
@@ -701,7 +722,7 @@ def test_failed_decoding_closes_the_remote(monkeypatch: MonkeyPatch, remote: Rem
         """
         raise ValueError("decoding")
 
-    monkeypatch.setattr(Remote, "from_url", lambda address: remote)
+    monkeypatch.setattr(Remote, "from_url", lambda address, pinned: remote)
     monkeypatch.setattr(ranged, "decode_cf", failed)
     with raises(ValueError, match="decoding"):
         RangedBackend().open_dataset(remote.url)

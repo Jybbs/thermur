@@ -6,10 +6,13 @@ The `wrf_output` step builds the record and the `air` step reads it.
 """
 
 from concurrent.futures import ThreadPoolExecutor
-from functools          import cached_property
+from functools          import cached_property, partial
+from hashlib            import sha256
+from json               import dumps
 from math               import prod
 from netCDF4            import default_fillvals
 from numpy              import arange, full, inf, int32, interp, ndarray, zeros
+from operator           import methodcaller
 from pathlib            import Path, PurePosixPath
 from pydantic           import BaseModel, InstanceOf
 from scipy.ndimage      import distance_transform_edt
@@ -143,6 +146,29 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
             ValueError: Where `GRNHFX` holds a missing or fill value.
         """
         return unfilled(self.dataset.GRNHFX) > 0
+
+    @property
+    def digest(self) -> str:
+        """
+        Hashes with SHA-256 the global attributes of the cropped output and,
+        for each variable in order of its name, its name, dimensions, type,
+        shape, attributes, and values in little-endian order, so equal data
+        hashes alike whichever engine read it.
+        """
+        laid   = partial(dumps, default=methodcaller("tolist"), sort_keys=True)
+        digest = sha256(laid(self.dataset.attrs).encode())
+        for name, variable in sorted(self.dataset.variables.items()):
+            values = variable.values
+            digest.update(
+                laid(
+                    [
+                        name, variable.dims, values.dtype.name,
+                        values.shape, variable.attrs
+                    ]
+                ).encode()
+            )
+            digest.update(values.astype(values.dtype.newbyteorder("<")).tobytes())
+        return digest.hexdigest()
 
     @property
     def excess(self) -> DataArray:
@@ -364,12 +390,14 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         the rectangle `sample` holds, loads the window whole, reading the
         variables in parallel only over HTTP, closes `source`, and checks
         the figures it measures there through `Sample.check` against a
-        flight lasting `settings.plan.duration_s`.
+        flight lasting `settings.plan.duration_s`, and holds the `digest` of
+        what was read to the one `sample` pins through `Sample.confirm`.
 
         Raises:
             ValueError: Where `source` names another output than
-                        `sample.simulation`, or the window misses a figure
-                        `Sample.check` holds it to.
+                        `sample.simulation`, the window misses a figure
+                        `Sample.check` holds it to, or `Sample.confirm`
+                        refuses its digest.
         """
         address = urlsplit(source)
         remote  = address.scheme in ("http", "https")
@@ -379,9 +407,14 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                 f"`{name}` is not `{sample.simulation}`, the output the sample is cut "
                 "from"
             )
-        with open_dataset(
-            source,
-            engine = RangedBackend if remote else "netcdf4"
+        with (
+            open_dataset(
+                source,
+                engine = RangedBackend,
+                pinned = sample.window_digest is not None
+            )
+            if remote
+            else open_dataset(source, engine="netcdf4")
         ) as full:
             output = cls.from_dataset(
                 full,
@@ -399,6 +432,7 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                     variable.load()
 
         sample.check(output.plume, duration_s=settings.plan.duration_s)
+        sample.confirm(output.digest)
         return output
 
     @classmethod

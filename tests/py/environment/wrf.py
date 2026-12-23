@@ -15,9 +15,10 @@ the dataset a parametric threat builds:
 """
 
 from common.served  import Served
-from contextlib     import AbstractContextManager, nullcontext
+from contextlib     import AbstractContextManager, closing, nullcontext
 from itertools      import count
-from numpy          import arange, array, inf, isfinite, isnan, nan, sqrt, zeros
+from netCDF4        import Dataset as NetcdfFile
+from numpy          import arange, array, float32, inf, isfinite, isnan, nan, sqrt, zeros
 from numpy.testing  import assert_allclose
 from pathlib        import Path
 from pytest         import MonkeyPatch, fixture, mark, param, raises
@@ -110,15 +111,19 @@ def developing(tmp_path: Path) -> Path:
 
 
 @fixture
-def sample() -> Sample:
+def sample(crop: Crop, developing: Path) -> Sample:
     """
     Pins the sample `developing` holds over its last 9 snapshots, at the
-    figures the window measures under `crop`.
+    figures and the digest the window has under `crop`.
     """
-    return Sample(
-        burning_m2 = (4800.0, 33600.0),
-        hottest_k  = 319.8,
-        times_s    = tuple(15.0 * snapshot for snapshot in range(1, 10))
+    return digest_pinned(
+        sample = Sample(
+            burning_m2 = (4800.0, 33600.0),
+            hottest_k  = 319.8,
+            times_s    = tuple(15.0 * snapshot for snapshot in range(1, 10))
+        ),
+        crop   = crop,
+        source = developing
     )
 
 
@@ -128,6 +133,22 @@ def output(crop: Crop, threat: ParametricThreat) -> WrfOutput:
     Wraps the dataset `threat` builds, cropped through `crop`.
     """
     return WrfOutput.from_threat(threat, crop=crop)
+
+
+def digest_pinned(sample: Sample, *, crop: Crop, source: Path) -> Sample:
+    """
+    Pins `sample` to the digest of its window of the output at `source`,
+    read from disk under `crop`.
+    """
+    output = WrfOutput.from_path(
+        source,
+        crop = crop.model_copy(
+            update = sample.model_dump(include={"x_m", "y_m"})
+            | {"window_s": sample.window_s}
+        )
+    )
+    with closing(output.dataset):
+        return sample.model_copy(update={"window_digest": output.digest})
 
 
 def exner(heights: DataArray) -> DataArray:
@@ -343,6 +364,24 @@ def test_a_cut_writes_its_snapshots_at_a_fixed_size(
         assert not written.encoding["unlimited_dims"]
 
 
+def test_a_digest_keeps_the_form_its_pins_are_taken_under(crop: Crop):
+    """
+    Pins the digest of one variable and one global attribute, since a digest
+    `Sample` records holds only while the bytes hashed stay the same.
+    """
+    output = WrfOutput(
+        crop    = crop,
+        dataset = Dataset(
+            {"T": ("x", arange(3, dtype="float32"), {"units": "K"})},
+            attrs = {"DX": float32(40.0)}
+        )
+    )
+
+    assert output.digest == (
+        "0c81f255ba1536cd82022d485ce0560d9dba8369da5aa7bc4745f133a7257a89"
+    )
+
+
 def test_a_failed_close_keeps_the_previous_sample(
     crop        : Crop,
     monkeypatch : MonkeyPatch,
@@ -371,25 +410,20 @@ def test_a_failed_close_keeps_the_previous_sample(
     assert list(tmp_path.iterdir()) == [target]
 
 
-def test_a_failed_crop_closes_the_local_handle(crop: Crop, monkeypatch: MonkeyPatch):
-    """
-    Asserts that a failed crop closes the full output it opened.
-    """
-    closed = []
-    full   = Dataset()
-    full.set_close(lambda: closed.append(True))
-    monkeypatch.setattr(wrf, "open_dataset", lambda path, engine: full)
-    with raises(KeyError):
-        WrfOutput.from_path(Path("missing"), crop=crop)
-    assert closed == [True]
-
-
 @mark.enable_socket
 @mark.allow_hosts(["127.0.0.1"])
+@mark.parametrize(
+    "server",
+    [
+        param({}, id="tagged"),
+        param({"etag": None, "totals": False}, id="no-tag-or-time")
+    ]
+)
 def test_a_sample_cut_over_http_writes_the_file_a_cut_from_disk_writes(
     crop       : Crop,
     developing : Path,
     sample     : Sample,
+    server     : dict[str, object],
     tmp_path   : Path
 ):
     """
@@ -398,7 +432,7 @@ def test_a_sample_cut_over_http_writes_the_file_a_cut_from_disk_writes(
     the output on disk writes, requesting no range twice and less of the
     output than it holds.
     """
-    served   = Served(fragment=97, path=developing)
+    served   = Served(fragment=97, path=developing, **server)
     settings = Settings(crop=crop)
     with served.serving() as address:
         ranged = WrfOutput.from_sample(address, sample=sample, settings=settings).write(
@@ -420,30 +454,17 @@ def test_a_sample_cut_over_http_writes_the_file_a_cut_from_disk_writes(
     assert served.bytes_sent < developing.stat().st_size
 
 
-def test_a_local_crop_reads_on_the_calling_thread(
-    crop        : Crop,
-    developing  : Path,
-    monkeypatch : MonkeyPatch,
-    sample      : Sample
-):
+def test_a_failed_crop_closes_the_local_handle(crop: Crop, monkeypatch: MonkeyPatch):
     """
-    Asserts that a cut from disk loads every variable on the calling thread,
-    so the netCDF4 handle is never shared across threads.
+    Asserts that a failed crop closes the full output it opened.
     """
-    calls = []
-    load  = Variable.load
-
-    def tracked(self: Variable, **kwargs: object) -> Variable:
-        """
-        Records which thread loads the variable.
-        """
-        calls.append(get_ident())
-        return load(self, **kwargs)
-
-    monkeypatch.setattr(Variable, "load", tracked)
-    WrfOutput.from_sample(str(developing), sample=sample, settings=Settings(crop=crop))
-    assert len(calls) >= len(WrfOutput.variables) - 1
-    assert set(calls) == {get_ident()}
+    closed = []
+    full   = Dataset()
+    full.set_close(lambda: closed.append(True))
+    monkeypatch.setattr(wrf, "open_dataset", lambda path, engine: full)
+    with raises(KeyError):
+        WrfOutput.from_path(Path("missing"), crop=crop)
+    assert closed == [True]
 
 
 @mark.enable_socket
@@ -477,6 +498,32 @@ def test_a_remote_crop_loads_variables_at_once(
     assert next(arrivals) >= 2
 
 
+def test_a_local_crop_reads_on_the_calling_thread(
+    crop        : Crop,
+    developing  : Path,
+    monkeypatch : MonkeyPatch,
+    sample      : Sample
+):
+    """
+    Asserts that a cut from disk loads every variable on the calling thread,
+    so the netCDF4 handle is never shared across threads.
+    """
+    calls = []
+    load  = Variable.load
+
+    def tracked(self: Variable, **kwargs: object) -> Variable:
+        """
+        Records which thread loads the variable.
+        """
+        calls.append(get_ident())
+        return load(self, **kwargs)
+
+    monkeypatch.setattr(Variable, "load", tracked)
+    WrfOutput.from_sample(str(developing), sample=sample, settings=Settings(crop=crop))
+    assert len(calls) >= len(WrfOutput.variables) - 1
+    assert set(calls) == {get_ident()}
+
+
 def test_a_sample_is_cut_over_its_window_and_checked(
     crop       : Crop,
     developing : Path,
@@ -497,6 +544,79 @@ def test_a_sample_is_cut_over_its_window_and_checked(
     assert cut.dataset.sizes["west_east"] == 20
 
 
+@mark.enable_socket
+@mark.allow_hosts(["127.0.0.1"])
+def test_a_replacement_of_the_same_size_in_the_middle_of_a_cut_is_refused(
+    crop        : Crop,
+    developing  : Path,
+    monkeypatch : MonkeyPatch,
+    sample      : Sample
+):
+    """
+    Asserts that an output replaced by another of the same size between the
+    reads of a cut, on a server sending neither an entity tag nor a time, is
+    refused by its digest, though every figure the window is held to still
+    matches.
+    """
+    cropped  = WrfOutput.from_dataset
+    original = developing.read_bytes()
+
+    def replaced(dataset: Dataset, *, crop: Crop) -> WrfOutput:
+        """
+        Rewrites the vertical wind, which no figure reads, once the header
+        of `dataset` is read, then crops it.
+        """
+        with NetcdfFile(developing, "r+") as written:
+            written["W"][:] = 1.0
+        return cropped(dataset, crop=crop)
+
+    monkeypatch.setattr(WrfOutput, "from_dataset", replaced)
+    with (
+        Served(etag=None, path=developing, totals=False).serving() as address,
+        raises(ValueError, match=f"rather than the pinned `{sample.window_digest}`")
+    ):
+        WrfOutput.from_sample(address, sample=sample, settings=Settings(crop=crop))
+    assert developing.read_bytes() != original
+    assert len(developing.read_bytes()) == len(original)
+
+
+@mark.enable_socket
+@mark.allow_hosts(["127.0.0.1"])
+@mark.parametrize(
+    ("server", "refusal"),
+    [
+        param(None, "record {} as", id="from-disk"),
+        param({}, "record {} as", id="tagged"),
+        param({"etag": None}, "sends no entity tag", id="no-tag-or-time")
+    ]
+)
+def test_a_cut_no_digest_pins_is_refused_naming_how_to_pin_it(
+    crop       : Crop,
+    developing : Path,
+    refusal    : str,
+    sample     : Sample,
+    server     : dict[str, object] | None
+):
+    """
+    Asserts that a cut from a sample pinning no digest is refused, naming
+    the digest it read where a path or an entity tag holds the output to one
+    revision, and before any range is read where neither does.
+    """
+    with (
+        (
+            nullcontext(str(developing))
+            if server is None
+            else Served(path=developing, **server).serving()
+        ) as source,
+        raises(ValueError, match=refusal.format(sample.window_digest))
+    ):
+        WrfOutput.from_sample(
+            source,
+            sample   = sample.model_copy(update={"window_digest": None}),
+            settings = Settings(crop=crop)
+        )
+
+
 def test_a_sample_s_run_record_reloads_to_the_rectangle_it_was_cut_to(
     crop       : Crop,
     developing : Path,
@@ -508,12 +628,16 @@ def test_a_sample_s_run_record_reloads_to_the_rectangle_it_was_cut_to(
     the crop sets, and that the run record of a flight through the written
     file reloads to the grid the cut wrote.
     """
-    sample = Sample(
-        burning_m2 = (3200.0, 22400.0),
-        hottest_k  = 319.8,
-        times_s    = tuple(15.0 * snapshot for snapshot in range(1, 10)),
-        x_m        = (0.0, 400.0),
-        y_m        = (0.0, 80.0)
+    sample = digest_pinned(
+        sample = Sample(
+            burning_m2 = (3200.0, 22400.0),
+            hottest_k  = 319.8,
+            times_s    = tuple(15.0 * snapshot for snapshot in range(1, 10)),
+            x_m        = (0.0, 400.0),
+            y_m        = (0.0, 80.0)
+        ),
+        crop   = crop,
+        source = developing
     )
     path = WrfOutput.from_sample(
         str(developing),

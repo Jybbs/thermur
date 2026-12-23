@@ -484,7 +484,8 @@ def test_a_sample_requests_its_file_naming_the_package_alone():
     "field",
     [
         param({"digest": "6f97"}, id="a-short-digest"),
-        param({"digest": "E" * 64}, id="an-uppercase-digest")
+        param({"digest": "E" * 64}, id="an-uppercase-digest"),
+        param({"window_digest": "6f97"}, id="a-short-window-digest")
     ]
 )
 def test_a_sample_refuses_a_pin_outside_its_form(field: dict[str, str]):

@@ -518,6 +518,15 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
     started.
     """
 
+    window_digest: Annotated[str, Field(
+        pattern = r"^[0-9a-f]{64}$"
+    )] | None = "6603d83b830a2f7693543517c8b68490d23a9385581a753fa1213bfd8e3a25d8"
+    """
+    The SHA-256 digest of what a cut reads from `simulation`, over the values
+    and the attributes of each variable, which every cut is checked against
+    before it is written. A cut is refused where it is `None`.
+    """
+
     x_m: Range = (0.0, 5000.0)
     """
     The westernmost and the easternmost mass point the sample keeps, in
@@ -654,6 +663,29 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         ]
         if failures:
             raise ValueError(f"The window {', and '.join(failures)}")
+
+    def confirm(self, digest: str):
+        """
+        Holds `digest`, the one a cut computes over what it read, to
+        `window_digest`.
+
+        Raises:
+            ValueError: Where no digest is pinned or the two differ, naming
+                        `digest`.
+        """
+        if self.window_digest is None:
+            raise ValueError(
+                f"No digest pins what is read from `{self.simulation}`. To pin it, cut "
+                "from a whole copy matching its publisher's checksum and record "
+                f"{digest} as `Sample.window_digest`"
+            )
+        if digest != self.window_digest:
+            raise ValueError(
+                f"The window read from `{self.simulation}` hashes to `{digest}` rather "
+                f"than the pinned `{self.window_digest}`. Either the output was "
+                "replaced or changed, or `[tool.thermur.crop]` keeps other heights "
+                "than those the digest was taken under"
+            )
 
     def fetch(self, root: Path) -> Path:
         """
