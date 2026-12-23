@@ -38,7 +38,7 @@ def main():
         pending = (
             finding["tool"]        == "python"
             and finding["version"] == "3.15.3"
-            and finding["id"]      in {"CVE-2026-147483", "CVE-2026-19552"}
+            and {finding["id"], *finding["aliases"]} & {"PSF-2026-54", "PSF-2026-56"}
             and finding["fixed"]   == []
         )
         print(
