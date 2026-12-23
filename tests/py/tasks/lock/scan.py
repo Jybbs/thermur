@@ -156,6 +156,7 @@ def test_an_incomplete_tool_scan_fails(
     [
         param({}, 0, id="pending"),
         param({"fixed": ["3.15.4"]}, 1, id="fixed"),
+        param({"id": "CVE-2026-19552", "aliases": ["PSF-2026-56"]}, 0, id="renamed"),
         param({"id": "CVE-2026-0000"}, 1, id="new-advisory"),
         param({"version": "3.15.4"}, 1, id="new-version"),
         param({"tool": "bun"}, 1, id="other-tool")
@@ -170,16 +171,18 @@ def test_the_scan_reports_each_tool_finding_and_limits_the_exception(
 ):
     """
     Asserts that a fixed release, another tool, another pin or another
-    advisory fails the scan even when the other finding has no fix.
+    advisory fails the scan even when the other finding has no fix, while an
+    excepted advisory reported under another identifier still passes.
     """
     pending = {
-        "id"      : "CVE-2026-147483",
+        "id"      : "PSF-2026-54",
         "tool"    : "python",
         "url"     : "https://osv.dev/",
         "version" : "3.15.3",
+        "aliases" : [],
         "fixed"   : []
     }
-    findings = [pending, pending | {"id": "CVE-2026-19552"} | change]
+    findings = [pending, pending | {"id": "PSF-2026-56"} | change]
     response = dumps({"vulnerabilities": findings, "unchecked": []})
     stand_in("mise", listing + f"echo '{response}'\nexit 1")
 
