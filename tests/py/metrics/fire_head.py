@@ -1,9 +1,9 @@
 """
-Pins `Escape`, meaning that the launch and the roost move to the fire head,
-that a flock held in air of known values scores the heat, the dose, the warm
-seconds, the rising air, and the time outside the data those values give,
-and that the sample's air and the air with no fire are flown over the same
-seeds.
+Pins `FireHead`, meaning that the launch and the roost move to the fire
+head, that a flock held in air of known values scores the heat, the dose,
+the warm seconds, the rising air, and the time outside the data those
+values give, and that the sample's air and the air with no fire are flown
+over the same seeds.
 """
 
 from common.declarations import PACKAGED
@@ -17,7 +17,7 @@ from xarray              import Dataset
 from thermur.controller.schemas import Composite
 from thermur.environment.air    import Air
 from thermur.environment.wrf    import WrfOutput
-from thermur.metrics.escape     import Escape
+from thermur.metrics.fire_head  import FireHead
 from thermur.metrics.flight     import Flight
 from thermur.pipeline.settings  import Settings
 
@@ -96,7 +96,7 @@ def test_a_drone_above_the_band_is_outside_the_data(composite: Composite):
     """
     air = banded(excess=2.0, temperature=330.0, w=4.0)
 
-    scores = Escape().scored(air, held(composite, {0: 101.0}))
+    scores = FireHead().scored(air, held(composite, {0: 101.0}))
 
     assert_allclose(scores.outside_share, 1 / DRONES)
     assert_allclose(scores.heat_k, 2.0, rtol=1e-6)
@@ -120,7 +120,7 @@ def test_a_drone_warm_for_part_of_its_flight_counts_as_ever_warm(composite: Comp
         flight.frames.positions.at[:, FRAMES // 2 :, 0, 2].set(100.0)
     )
 
-    scores = Escape().scored(air, climbed)
+    scores = FireHead().scored(air, climbed)
 
     assert_allclose(scores.hot_s.isel(drone=0), 1.0, rtol=1e-6)
     assert_allclose(scores.hot_share, 1 / DRONES)
@@ -136,7 +136,7 @@ def test_a_flock_in_air_of_known_values_scores_them(composite: Composite):
     """
     air = banded(excess=2.0, temperature=330.0, w=4.0)
 
-    scores = Escape().scored(air, held(composite))
+    scores = FireHead().scored(air, held(composite))
 
     assert_allclose(scores.heat_k, 2.0, rtol=1e-6)
     assert_allclose(scores.dose_k_s, 4.0, rtol=1e-6)
@@ -158,7 +158,8 @@ def test_a_flock_wholly_above_the_band_scores_no_air(composite: Composite):
     """
     air = banded(excess=2.0, temperature=330.0, w=4.0)
 
-    scores = Escape().scored(air, held(composite, dict.fromkeys(range(DRONES), 500.0)))
+    above  = dict.fromkeys(range(DRONES), 500.0)
+    scores = FireHead().scored(air, held(composite, above))
 
     assert_allclose(scores.outside_share, 1.0)
     assert_allclose(scores.heat_k, 0.0)
@@ -180,7 +181,7 @@ def test_air_under_each_bound_is_not_warm_or_rising(composite: Composite):
         w           = composite.plant.descent_m_s - 0.5
     )
 
-    scores = Escape().scored(air, held(composite))
+    scores = FireHead().scored(air, held(composite))
 
     assert_allclose(scores.rising_share, 0.0)
     assert_allclose(scores.hot_s, 0.0)
@@ -196,7 +197,7 @@ def test_each_frame_reads_the_air_at_its_own_time(composite: Composite):
     air   = tree_at(lambda sky: sky.channels, still, still.channels.at[:, 1].set(100.0))
 
     assert_allclose(
-        Escape().read(air, held(composite))["excess"],
+        FireHead().read(air, held(composite))["excess"],
         broadcast_to(short().times[:, None], (2, FRAMES, DRONES)),
         rtol = 1e-5
     )
@@ -211,7 +212,7 @@ def test_the_dose_sums_each_drones_excess_over_its_flight(composite: Composite):
     """
     air = banded(excess=[0.0, 2.0, 4.0], temperature=300.0, w=0.0)
 
-    scores = Escape().scored(air, held(composite, {0: 75.0, 1: 75.0}))
+    scores = FireHead().scored(air, held(composite, {0: 75.0, 1: 75.0}))
 
     assert_allclose(scores.dose_k_s.isel(drone=slice(0, 2)), 6.0, rtol=1e-6)
     assert_allclose(scores.dose_k_s.isel(drone=slice(2, None)), 4.0, rtol=1e-6)
@@ -228,7 +229,7 @@ def test_the_fire_and_the_air_with_no_fire_are_flown_over_the_same_seeds():
     settings = small()
     output   = WrfOutput.from_settings(settings)
 
-    scores = Escape(center_m=(160.0, 40.0)).flown(
+    scores = FireHead(center_m=(160.0, 40.0)).flown(
         output.air,
         Composite.from_settings(settings),
         settings.plan,
@@ -253,7 +254,7 @@ def test_the_flock_flies_from_the_fire_head_under_the_moved_roost(
     Asserts that both flights fly the launch and the roost moved to the fire
     head, through the fire's air and then the air with none.
     """
-    escape = Escape(center_m=(10.0, 20.0))
+    head   = FireHead(center_m=(10.0, 20.0))
     fire   = banded(excess=2.0, temperature=330.0, w=0.0)
     quiet  = banded(excess=0.0, temperature=300.0, w=0.0)
     flown  = []
@@ -265,11 +266,11 @@ def test_the_flock_flies_from_the_fire_head_under_the_moved_roost(
         )
     )
 
-    escape.flown(fire, composite, short(), quiet)
+    head.flown(fire, composite, short(), quiet)
 
     assert [sky for sky, _, _ in flown] == [fire, quiet]
     assert {housing.roost.center_m for _, housing, _ in flown} == {(10.0, 20.0)}
-    assert {launch for _, _, launch in flown} == {escape.plan_at(short())}
+    assert {launch for _, _, launch in flown} == {head.plan_at(short())}
 
 
 def test_the_launch_and_the_roost_move_to_the_fire_head(composite: Composite):
@@ -277,12 +278,12 @@ def test_the_launch_and_the_roost_move_to_the_fire_head(composite: Composite):
     Asserts that the plan keeps its launch height at the new center, and
     that the composite keeps every slot but the roost's center.
     """
-    escape = Escape(center_m=(10.0, 20.0))
-    plan   = short(center_m=(1.0, 2.0, 30.0))
+    head = FireHead(center_m=(10.0, 20.0))
+    plan = short(center_m=(1.0, 2.0, 30.0))
 
-    moved = escape.composite_at(composite)
+    moved = head.composite_at(composite)
 
-    assert escape.plan_at(plan).center_m == (10.0, 20.0, 30.0)
+    assert head.plan_at(plan).center_m == (10.0, 20.0, 30.0)
     assert moved.roost.center_m == (10.0, 20.0)
     assert moved.roost.radius_m == composite.roost.radius_m
     assert moved.cohesion is composite.cohesion

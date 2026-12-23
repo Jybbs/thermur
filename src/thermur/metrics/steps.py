@@ -11,14 +11,14 @@ from xarray import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.environment.air    import Air
-from thermur.metrics.escape     import Escape
+from thermur.metrics.fire_head  import FireHead
 from thermur.metrics.flight     import Flight
 from thermur.metrics.sweep      import Sweep
 from thermur.metrics.trials     import Trial
 from thermur.pipeline.settings  import Settings
 
 
-def escape(
+def fire_head(
     air            : Air,
     composite      : Composite,
     metrics_digest : str,
@@ -29,7 +29,7 @@ def escape(
     Flies the flock from the fire head through the air and through the same
     winds with no fire, and scores each flight.
     """
-    return Escape().flown(air, composite, settings.plan, quiet_air)
+    return FireHead().flown(air, composite, settings.plan, quiet_air)
 
 
 def flight(

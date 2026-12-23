@@ -1,7 +1,7 @@
 """
-Holds `Escape`, the flight the roost and the launch make where the sample's
-fire front arrives mid-flight, beside the scores read off the air each drone
-flew through, which the `escape` step reads.
+Holds `FireHead`, the flight the roost and the launch make where the
+sample's fire front arrives mid-flight, beside the scores read off the air
+each drone flew through, which the `fire_head` step reads.
 """
 
 from dataclasses import replace
@@ -16,7 +16,7 @@ from thermur.metrics.flight     import Flight
 from thermur.metrics.schemas    import Plan
 
 
-class Escape(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
     """
     The flight of the sample with the roost's disk and the launch centered
     where its fire front arrives 60 s into a flight of 120 s, flown through
