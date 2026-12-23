@@ -11,7 +11,7 @@ from common.drones       import flock_of, short, small
 from equinox             import tree_at
 from numpy               import arange, asarray, broadcast_to, full, inf, ones
 from numpy.testing       import assert_allclose
-from pytest              import MonkeyPatch, fixture, mark
+from pytest              import MonkeyPatch, fixture, mark, raises
 from xarray              import Dataset
 
 from thermur.controller.schemas import Composite
@@ -124,6 +124,23 @@ def test_a_drone_warm_for_part_of_its_flight_counts_as_ever_warm(composite: Comp
 
     assert_allclose(scores.hot_s.isel(drone=0), 1.0, rtol=1e-6)
     assert_allclose(scores.hot_share, 1 / DRONES)
+
+
+def test_a_fire_head_outside_the_air_is_refused():
+    """
+    Asserts that the default fire head, which the sample covers, is refused
+    over the smaller ground the parametric threat covers, naming the setting.
+    """
+    settings = small()
+    output   = WrfOutput.from_settings(settings)
+
+    with raises(ValueError, match="set `simulation`"):
+        FireHead().flown(
+            output.air,
+            Composite.from_settings(settings),
+            settings.plan,
+            output.quiet
+        )
 
 
 def test_a_flock_in_air_of_known_values_scores_them(composite: Composite):

@@ -61,7 +61,30 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         Returns:
             The scores `scored` lays out, by `air`, either `fire` or
             `quiet`.
+
+        Raises:
+            ValueError: Where `center_m` falls outside the ground `air`
+                        covers, past which `Air.sampled` holds the edge's
+                        values.
         """
+        east, north = (
+            (
+                air.origin[axis],
+                air.origin[axis]
+                + air.spacing[axis] * (air.channels.shape[axis + 1] - 1)
+            )
+            for axis in (3, 2)
+        )
+        if not all(
+            low <= point <= high
+            for point, (low, high) in zip(self.center_m, (east, north), strict=True)
+        ):
+            raise ValueError(
+                f"The fire head at {self.center_m} m falls outside the air, which "
+                f"covers {east} m east and {north} m north, so set `simulation` to "
+                "the sample"
+            )
+
         launch  = self.plan_at(plan)
         housing = self.composite_at(composite)
         return concat(
