@@ -72,7 +72,7 @@ The fit is accepted only where both held-out checks pass. On acceptance, the fit
 
 ## Running the Calibration
 
-`thermur fly calibration` runs the full search and held-out evaluation and saves the resulting `DataTree` to `calibration.nc` under `data/runs/`. For a faster check that runs in under three minutes, `thermur fly reduced_calibration` runs `Calibration.reduced()` at 30 drones, 2 seeds, 3 generations (`popsize=3`, 12 candidates per generation), and held-out sizes of 30, 100, and 300 drones over 2 seeds.
+`thermur fly calibration` runs the full search and held-out evaluation and saves the resulting `DataTree` to `calibration.nc` under `data/runs/`. For a faster check that runs in about three minutes, `thermur fly reduced_calibration` runs `Calibration.reduced()` at 30 drones, 2 seeds, 3 generations (`popsize=3`, 12 candidates per generation), and held-out sizes of 30, 100, and 300 drones over 2 seeds.
 
 [^metz2021]: Metz et al. 2021. "Gradients are Not All You Need." arXiv:2111.05803 [cs.LG]. <https://doi.org/10.48550/arXiv.2111.05803>
 
