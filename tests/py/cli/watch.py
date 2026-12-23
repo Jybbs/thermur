@@ -75,12 +75,14 @@ def served(handler: type, request: bytes, **keywords: object) -> bytes:
         The bytes the handler wrote back, headers and body.
     """
     asking, answering = socketpair()
-    with asking, answering:
+    received          = []
+    with asking, ThreadPoolExecutor(1) as reader, answering:
         asking.sendall(request)
         asking.shutdown(1)
+        # An answer past the socket's buffer blocks the handler until it is read.
+        reader.submit(received.extend, iter(lambda: asking.recv(65536), b""))
         handler(answering, ("watch", 0), None, **keywords)
-        answering.close()
-        return b"".join(iter(lambda: asking.recv(65536), b""))
+    return b"".join(received)
 
 
 def test_a_browser_leaving_before_its_flight_raises_nothing(

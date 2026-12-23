@@ -546,6 +546,47 @@ def test_a_drone_points_at_each_neighbor_by_rank():
     assert_allclose(linalg.norm(found, axis=-1), 1.0)
 
 
+def test_a_field_only_the_host_reads_compiles_nothing(
+    composite   : Composite,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that changing the seed and every field only a statistic or a
+    setting reads flies on the compiled launch and scan, and that the flight
+    keeps the changed plan.
+    """
+    plan   = short(drones=43)
+    traces = []
+
+    def launched(*args: object) -> State:
+        """
+        Counts traces at launch.
+        """
+        traces.append("launch")
+        return opened(*args)
+
+    def scanned(**kwargs: object) -> tuple[State, Flock]:
+        """
+        Counts traces of the scan.
+        """
+        traces.append("scan")
+        return kept(**kwargs)
+
+    monkeypatch.setattr(flights, "opened", launched)
+    monkeypatch.setattr(flights, "kept", scanned)
+    Flight.flown(AIR, composite, plan)
+    changed = plan.changed(
+        airspeeds_m_s    = (6.0, 16.0),
+        seed             = 1,
+        settled_s        = 0.6,
+        shape_every_s    = 0.7,
+        turning_deg_s    = 3.0,
+        turning_window_s = 0.6
+    )
+    assert Flight.flown(AIR, composite, changed).plan == changed
+    assert traces == ["launch", "scan"]
+
+
 def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
     """
     Asserts that noise strong enough to carry a command past the plant's

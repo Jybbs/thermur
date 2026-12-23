@@ -852,8 +852,16 @@ class Flight(Module):
         """
         keys    = split(seeded(plan.seed), plan.seeds)
         turning = array([True, False]) if plan.turn_deg else array([True])
-        # Only the keys depend on the seed. Keep it out of the static plan.
-        fixed = plan.model_copy(update={"seed": 0})
+        # Neither `opened` nor `kept` reads these, so reset them in the static plan.
+        fixed = plan.model_copy(
+            update = {
+                name: Plan.model_fields[name].default
+                for name in (
+                    "airspeeds_m_s", "seed", "settled_s",
+                    "shape_every_s", "turning_deg_s", "turning_window_s"
+                )
+            }
+        )
         state = launched_batch(
             composite = composite,
             keys      = keys,
