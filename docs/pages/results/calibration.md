@@ -24,7 +24,7 @@ The search ran all 8 generations it was allowed. At the calibration flock size o
 | `polarization` | `0.9479 ± 0.0037` | $`0.96 \pm 0.03`$[^cavagna2010] |
 | `spacing_m` | `19.10 ± 1.14 m` | $`21 \pm 9`$ m[^vasarhelyi2018] |
 
-At 300 and 1,000 drones the composite's polarization falls more than two spreads below the norm, and at 1,000 drones its spacing falls below the norm's 12 to 30 m.
+At 300 and 1,000 drones, the composite's polarization falls more than two spreads below the norm, and at 1,000 drones its spacing falls below the norm's 12 to 30 m.
 
 ### Held-Out Results
 
@@ -37,12 +37,12 @@ The fitted composite then flew 4 seeds at each of 30, 100, 300, and 1,000 drones
 | 300 | `859.72 ± 53.40` | `166.82 ± 5.78` | `0.1971 ± 0.0177` | `0.18 ± 0.05` | `0.8879 ± 0.0032` | `13.99 ± 0.32` |
 | 1,000 | `1216.53 ± 29.46` | `227.37 ± 5.59` | `0.1870 ± 0.0035` | `0.07 ± 0.03` | `0.7973 ± 0.0054` | `11.34 ± 0.28` |
 
-- **Speed correlation slope against extent** (`linregress`, $`n = 16`$ flights): slope $`0.150 \pm 0.015`$, 95% confidence interval $`[0.118, 0.182]`$, below the starling norm of $`0.36`$[^cavagna2010][^cavagna2022], so the check **failed**
-- **Border denser than the center** (`border_density` above 1 across sizes, as in starling flocks[^ballerini2008b]): overall mean $`0.29 \pm 0.06`$, below 1 at 30, 100, 300, and 1,000 drones, so the core is denser than the border at every size and the check **failed**
+- **Speed correlation slope against extent** (`linregress`, $`n = 16`$ flights): slope $`0.150 \pm 0.015`$, 95% confidence interval $`[0.118, 0.182]`$, below the starling norm of $`0.36`$[^cavagna2010][^cavagna2022], so the check failed
+- **Border denser than the center** (`border_density` above 1 across sizes, as in starling flocks[^ballerini2008b]): overall mean $`0.29 \pm 0.06`$, below 1 at 30, 100, 300, and 1,000 drones, so the core is denser than the border at every size and the check failed
 
 ### Verdict
 
-**Rejected.** Neither held-out criterion passed, so the component defaults stay as they were and no other results page was regenerated.
+The fit is rejected. Neither held-out criterion passed, so the component defaults stay as they were and no other results page was regenerated.
 
 ## Reduced Fit
 
@@ -55,7 +55,7 @@ One run of `thermur fly reduced_calibration` at `seed = 0` (48 candidates in 4 v
 | `noise.amplitude` | `2.455` | `4.7255` |
 | `speed.relaxation_s` | `1.0` | `8.6149` |
 
-At 30 drones over 2 seeds, the reduced fit reached `polarization = 0.9577 ± 0.0079` and `spacing_m = 18.54 ± 8.31 m`. On its 6 held-out flights across 30, 100, and 300 drones, the `linregress` slope was $`0.089 \pm 0.028`$ (95% confidence interval $`[0.010, 0.167]`$, missing $`0.36`$) and `border_density` read `0.64`, `0.30`, and `0.43` (mean $`0.46 \pm 0.12`$, below 1 at every size), so the reduced fit was **rejected**.
+At 30 drones over 2 seeds, the reduced fit reached `polarization = 0.9577 ± 0.0079` and `spacing_m = 18.54 ± 8.31 m`. On its 6 held-out flights across 30, 100, and 300 drones, the `linregress` slope was $`0.089 \pm 0.028`$ (95% confidence interval $`[0.010, 0.167]`$, missing $`0.36`$) and `border_density` read `0.64`, `0.30`, and `0.43` (mean $`0.46 \pm 0.12`$, below 1 at every size), so the reduced fit was rejected.
 
 [^cavagna2010]: Cavagna et al. 2010. "Scale-free correlations in starling flocks." *Proceedings of the National Academy of Sciences* 107(26): 11865–11870. <https://doi.org/10.1073/pnas.1005766107>
 

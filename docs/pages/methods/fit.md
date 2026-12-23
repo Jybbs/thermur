@@ -68,7 +68,7 @@ After the search returns its fitted settings, `Calibration.evaluated` flies the 
 - **Scale-free speed correlation** (`speed_correlation_ratio`): the first zero of the speed-fluctuation correlation $`C_{\mathrm{sp}}(r)`$ grows linearly with the flock's linear extent $`L`$ at a slope of $`0.36`$ across starling flocks[^cavagna2010][^cavagna2022]. `Calibration.verdict` regresses the correlation zero in meters ($`L \cdot \xi_{\mathrm{sp}} / L`$) on the flock's extent $`L`$ across every finite seed and held-out size through SciPy's [`linregress`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.linregress.html) and checks whether the two-sided $`t`$ interval at `confidence` (95% by default) holds $`0.36`$
 - **Border denser than the center** (`border_density`): starling flocks are denser at their border than in their interior, so the nearest-neighbor distance grows from the border to the center[^ballerini2008b]. `Calibration.verdict` checks that the mean `border_density` exceeds $`1`$ at every held-out flock size
 
-The fit is accepted only where both held-out checks pass. On acceptance, the fitted values replace the component defaults and the results pages are regenerated; on rejection, the defaults remain unchanged and [The Calibration](../results/calibration.md) records the fitted values and held-out measurements as found.
+The fit is accepted only where both held-out checks pass. On acceptance, the fitted values replace the component defaults and the results pages are regenerated. On rejection, the defaults remain unchanged and [The Calibration](../results/calibration.md) records the fitted values and held-out measurements as found.
 
 ## Running the Calibration
 
