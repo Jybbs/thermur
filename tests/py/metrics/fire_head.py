@@ -105,6 +105,7 @@ def test_a_drone_above_the_band_is_outside_the_data(composite: Composite):
     assert_allclose(scores.hot_share, (DRONES - 1) / DRONES)
     assert_allclose(scores.rising_share, 1.0)
     assert_allclose(scores.largest_share, (DRONES - 1) / DRONES)
+    assert_allclose(scores.polarization, 1.0)
 
 
 def test_a_drone_warm_for_part_of_its_flight_counts_as_ever_warm(composite: Composite):
@@ -304,6 +305,7 @@ def test_the_launch_and_the_roost_move_to_the_fire_head(composite: Composite):
 
     moved = head.composite_at(composite)
 
+    assert FireHead().center_m == (1700.0, 5460.0)
     assert head.plan_at(plan).center_m == (10.0, 20.0, 30.0)
     assert moved.roost.center_m == (10.0, 20.0)
     assert moved.roost.radius_m == composite.roost.radius_m
