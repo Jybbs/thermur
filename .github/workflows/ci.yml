@@ -43,7 +43,12 @@ jobs:
           - name   : 🕊️ Flight
             domain : flight
             task   : py:coverage
-            tests  : tests/py/cli tests/py/controller tests/py/environment tests/py/metrics tests/py/pipeline tests/py/startup
+            tests  : tests/py/cli tests/py/controller tests/py/environment tests/py/pipeline tests/py/startup
+            tools  : *package
+          - name   : 🌡️ Metrics
+            domain : metrics
+            task   : py:coverage
+            tests  : tests/py/metrics
             tools  : *package
           - name   : 🧰 Tooling
             domain : tooling
@@ -91,7 +96,7 @@ jobs:
       matrix:
         include:
           - name    : ☂️ Coverage
-            domains : flight tooling
+            domains : flight metrics tooling
             task    : py:combine
             tools   : *package
 
