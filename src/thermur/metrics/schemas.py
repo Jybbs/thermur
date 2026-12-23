@@ -368,6 +368,7 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
             forces     = zeros_like(offsets),
             positions  = positions.at[:, 2].max(0.0),
             spins      = zeros_like(offsets),
+            strains    = zeros(self.drones),
             velocities = velocities
         )
 

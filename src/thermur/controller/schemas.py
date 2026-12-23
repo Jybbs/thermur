@@ -139,6 +139,12 @@ class Flock(Module):
     radians per second, zero under a heading slot holding none.
     """
 
+    strains: Array
+    """
+    Each drone's heat strain, the rise of its body temperature the heat it
+    has stored makes, in kelvin, `(..., n_drones)`.
+    """
+
     velocities: Array
     """
     Each drone's velocity through the air, in meters per second.
@@ -715,6 +721,11 @@ class Observation(Module):
 
     spins: Array
     """
+    The drone's own heat strain, in kelvin of body temperature.
+    """
+
+    strain: Array
+    """
     Each neighbor's spin as its radio last heard it, `(n_neighbors, 3)`, in
     radians per second, in the order of its rank.
     """
@@ -841,6 +852,7 @@ class Observation(Module):
             position        = positions,
             spin            = flock.spins,
             spins           = told(inbox.spins, flock.spins),
+            strain          = flock.strains,
             velocity        = flock.commands,
             weights         = zeros_like(indices, dtype="float32")
         )
@@ -872,6 +884,13 @@ class Component(Module):
         own as it stands.
         """
         return self
+
+    def strained(self, observation: Observation, step_s: float) -> Array:
+        """
+        Computes the heat strain one drone holds after `step_s`, unchanged
+        for a slot holding none.
+        """
+        return observation.strain
 
 
 class Escape(Component):
@@ -1195,6 +1214,7 @@ class Composite(Module):
                 forces     = force[:, newaxis] * noise,
                 positions  = zeros_like(flock.positions),
                 spins      = spins,
+                strains    = zeros_like(flock.strains),
                 velocities = zeros_like(flock.velocities)
             )
 
@@ -1213,6 +1233,7 @@ class Composite(Module):
             forces     = vmap(self.noise.relaxation)(observation),
             positions  = flock.velocities + observation.wind,
             spins      = spun,
+            strains    = zeros_like(flock.strains),
             velocities = self.plant.tracked(flock.commands, flock.velocities)
         )
 
@@ -1232,9 +1253,10 @@ class Composite(Module):
         reading two uniform draws from a key `fold_in` derives from `key`.
         """
         return tree_at(
-            lambda held: (held.alarms, held.forces),
+            lambda held: (held.strains, held.alarms, held.forces),
             flock,
             (
+                vmap(partial(self.roost.strained, step_s=step_s))(observation),
                 vmap(
                     partial(
                         self.escape.excited,

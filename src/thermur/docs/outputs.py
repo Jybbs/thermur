@@ -681,6 +681,7 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
                 forces     = zeros((120, 3)),
                 positions  = crossing,
                 spins      = zeros((120, 3)),
+                strains    = zeros(120),
                 velocities = velocities
             )
         ),
@@ -812,6 +813,7 @@ def posed(
                     keepdims = True
                 )
             ),
+            strains    = zeros(len(forces)),
             velocities = launch.velocities
         )
     )

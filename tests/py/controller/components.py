@@ -1954,3 +1954,50 @@ def test_projection_steers_toward_silhouette_edges_and_regulates_opacity():
     )
     assert float(sparse_border[0]) > 0.0
     assert float(dense_core[0]) < 0.0
+
+
+@mark.parametrize(
+    ("strain", "share"),
+    [
+        param(0.0, 1.0, id="unstrained"),
+        param(1.425, 0.5, id="half-the-margin"),
+        param(2.85, 0.0, id="margin-spent"),
+        param(5.0, 0.0, id="past-the-margin")
+    ]
+)
+def test_roost_return_weakens_with_heat_strain(share: float, strain: float):
+    """
+    Pins the horizontal roost return to the share of the thermal margin the
+    strain leaves.
+    """
+    outside = tree_at(
+        lambda sensed: sensed.position,
+        viewed([[10.0, 0.0, 0.0]]),
+        array([3000.0, 1000.0, 150.0])
+    )
+    strained = tree_at(lambda sensed: sensed.strain, outside, array(strain))
+    assert_allclose(Home()(strained)[:2], share * Home()(outside)[:2], rtol=1e-6)
+
+
+@mark.parametrize(
+    ("celsius", "held", "expected"),
+    [
+        param(45.0, 0.0, 20.0 * (1 - exp(-1.0)), id="builds-in-hot-air"),
+        param(20.0, 2.0, 2.0 * exp(-1.0), id="fades-in-cool-air")
+    ]
+)
+def test_heat_strain_relaxes_toward_the_load(
+    celsius  : float,
+    expected : float,
+    held     : float
+):
+    """
+    Asserts that one settling time carries the strain all but `1 / e` of the
+    way to the air's excess over the unstrained temperature.
+    """
+    sensed = tree_at(
+        lambda observation: (observation.air, observation.strain),
+        viewed([[10.0, 0.0, 0.0]]),
+        ({"temperature": array(celsius + 273.15)}, array(held))
+    )
+    assert_allclose(Home().strained(sensed, Home().settling_s), expected, rtol=1e-4)

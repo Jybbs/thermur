@@ -755,6 +755,14 @@ class Home(Component):
     drones, a value set here holding as it is.
     """
 
+    margin_k: Positive = 2.85
+    """
+    The heat strain at which the horizontal return ends, in kelvin of body
+    temperature, by default the lowest lethal body temperature reported by
+    Freeman et al. (2020), 46.2 C, less the mean of the two body temperatures
+    Torre-Bueno (1976) reports for starlings in flight, 43.35 C.
+    """
+
     orbit: float = 1.0
     """
     The chiral tangential share of the orbital return relative to the
@@ -767,6 +775,14 @@ class Home(Component):
     The disk's radius, in meters.
     """
 
+    settling_s: Positive = 569.0
+    """
+    The time constant of the heat a bird stores, in seconds, by default its
+    heat capacity over its dry heat loss per kelvin, 80 grams at 3.47 joules
+    per gram and kelvin over the 10.0 watts Ward et al. (1999) measure from a
+    starling across the 20.5 K between its body and air at 22.8 C.
+    """
+
     stiffness_per_s2: NonNegative = 2.5
     """
     The acceleration toward the band per meter outside it, in
@@ -774,6 +790,13 @@ class Home(Component):
     starling model's vertical weight of 0.2 newtons per meter over its
     bird's mass of 80 grams, read per meter since the model multiplies it by
     the height away, although its table of parameters lists it in newtons.
+    """
+
+    unstrained_k: Positive = 298.15
+    """
+    The air temperature past which a bird stores heat, in kelvin, by default
+    25 C, above which Ward et al. (1999) report wind-tunnel starlings
+    reluctant to fly for long.
     """
 
     def __call__(self, observation: Observation) -> Array:
@@ -784,7 +807,9 @@ class Home(Component):
         quadratically up to `bound_m_s2` at the turning radius and beyond,
         combining the inward radial vector with `orbit` times the outward
         alignment along the counterclockwise tangent so radial approaches
-        bank coherently in one direction without sign flips.
+        bank coherently in one direction without sign flips. The horizontal
+        part is weighted by the share of `margin_k` the drone's heat strain
+        has left, so it weakens as the strain grows and returns as it fades.
         """
         ground      = (observation.velocity + observation.wind)[:2]
         outward     = observation.position[:2] - asarray(self.center_m)
@@ -798,7 +823,7 @@ class Home(Component):
         heading     = unit(ground)
         outwardness = 0.5 * (1.0 + radial @ heading)
         direction   = unit(-radial + self.orbit * outwardness * tangent)
-        lateral     = where(
+        lateral     = clip(1 - observation.strain / self.margin_k, 0.0, 1.0) * where(
             radius > free,
             strength * (direction - direction @ heading * heading),
             zeros_like(outward)
@@ -817,6 +842,20 @@ class Home(Component):
             self,
             (self.band_m * factor, self.stiffness_per_s2 / factor**2)
         )
+
+    def strained(self, observation: Observation, step_s: float) -> Array:
+        """
+        Relaxes the drone's heat strain over `step_s` toward the excess of
+        its air over `unstrained_k`, at the rate `settling_s` sets, leaving
+        it as it stands in air holding no temperature.
+
+        Returns:
+            The heat strain, in kelvin of body temperature.
+        """
+        if "temperature" not in observation.air:
+            return observation.strain
+        load = maximum(observation.air["temperature"] - self.unstrained_k, 0.0)
+        return load + (observation.strain - load) * exp(-step_s / self.settling_s)
 
     def turning_m(self, speed_m_s: float | Array) -> float | Array:
         """

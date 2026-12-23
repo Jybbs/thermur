@@ -35,6 +35,7 @@ def flock_of(
         forces     = zeros(shape),
         positions  = asarray(positions),
         spins      = zeros(shape),
+        strains    = zeros(shape[:-1]),
         velocities = asarray(velocities)
     )
 
@@ -142,6 +143,7 @@ def viewed(
             "forces"          : zeros((len(offsets), 3)),
             "heard_distances" : distances,
             "heard_offsets"   : spots,
+            "strain"          : zeros(()),
             "neighbors"       : own * ones((len(offsets), 3)),
             "offsets"         : spots,
             "position"        : array(Plan().center_m),
