@@ -369,6 +369,7 @@ class Elastic(Component):
         )
 
 
+@documented
 class Zigzag(Module):
     """
     The zig of a starling agitation wave, a push to one side across the

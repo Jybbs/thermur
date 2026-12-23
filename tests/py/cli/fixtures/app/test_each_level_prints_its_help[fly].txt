@@ -58,14 +58,24 @@ Flies the flock, or computes the steps of the graph named.
 │ --crop.y-m FLOAT FLOAT        The southernmost and the northernmost mass     │
 │   --crop.empty-y-m            point kept, in meters from the domain's        │
 │                               southern edge, or None to keep every row.      │
+│ --escape.accel-m-s2 FLOAT     The push across the heading, in meters per     │
+│                               second squared, at a starling's scale, by      │
+│                               default the model's zig force of 1 newton over │
+│                               its bird's mass of 80 grams. [default: 12.5]   │
+│ --escape.back-s FLOAT         The time the drone pushes back toward its      │
+│                               first heading, in seconds, at a starling's     │
+│                               scale. [default: 0.3]                          │
+│ --escape.reaction-s FLOAT     The time between a cue and the start of the    │
+│                               zig, in seconds, at a starling's scale, by     │
+│                               default the reaction time of a starling.       │
+│                               [default: 0.076]                               │
+│ --escape.side-s FLOAT         The time the drone pushes to its side, in      │
+│                               seconds, at a starling's scale. [default:      │
+│                               0.25]                                          │
 │ --escape.alarm-m FLOAT        The distance to the burning front within which │
 │                               a drone's alertness settles at or above the    │
 │                               alarm, in meters at a drone's own scale, by    │
 │                               default the radio's range. [default: 50.0]     │
-│ --escape.branching FLOAT      The mean number of drones each firing sets off │
-│                               among the neighbors hearing it, by default the │
-│                               critical branching ratio of an excitable       │
-│                               network. [default: 1.0]                        │
 │ --escape.firing-s FLOAT       The time a drone fires, in seconds, at a       │
 │                               starling's scale, by default half the time a   │
 │                               starling agitation wave lasts per pulse, 3.5 s │
@@ -88,6 +98,20 @@ Flies the flock, or computes the steps of the graph named.
 │                               its alignment strength of 50 per neighbor, so  │
 │                               it carries to any scale the coupling does.     │
 │                               [default: 0.0002]                              │
+│ --noise.accel-m-s2 FLOAT      The push across the heading, in meters per     │
+│                               second squared, at a starling's scale, by      │
+│                               default the model's zig force of 1 newton over │
+│                               its bird's mass of 80 grams. [default: 12.5]   │
+│ --noise.back-s FLOAT          The time the drone pushes back toward its      │
+│                               first heading, in seconds, at a starling's     │
+│                               scale. [default: 0.3]                          │
+│ --noise.reaction-s FLOAT      The time between a cue and the start of the    │
+│                               zig, in seconds, at a starling's scale, by     │
+│                               default the reaction time of a starling.       │
+│                               [default: 0.076]                               │
+│ --noise.side-s FLOAT          The time the drone pushes to its side, in      │
+│                               seconds, at a starling's scale. [default:      │
+│                               0.25]                                          │
 │ --noise.amplitude FLOAT       The amplitude, in meters per second per root   │
 │                               second, at a starling's scale, by default 10 * │
 │                               sqrt(2 * T) at 10 meters per second, the       │
@@ -97,13 +121,6 @@ Flies the flock, or computes the steps of the graph named.
 │                               and of the coupling over the temperature       │
 │                               inferred from starling flocks. [default:       │
 │                               2.455]                                         │
-│ --noise.accel-m-s2 FLOAT      The push across the heading, in meters per     │
-│                               second squared, at a starling's scale, by      │
-│                               default the model's zig force of 1 newton over │
-│                               its bird's mass of 80 grams. [default: 12.5]   │
-│ --noise.back-s FLOAT          The time the drone pushes back toward its      │
-│                               first heading, in seconds, at a starling's     │
-│                               scale. [default: 0.3]                          │
 │ --noise.branching FLOAT       The mean number of drones each zig sets off    │
 │                               among the neighbors hearing it, by default the │
 │                               critical branching ratio of an excitable       │
@@ -111,16 +128,9 @@ Flies the flock, or computes the steps of the graph named.
 │ --noise.cue-s FLOAT           The time a drone takes to recognize a          │
 │                               neighbor's zig, in seconds, at a starling's    │
 │                               scale. [default: 0.05]                         │
-│ --noise.reaction-s FLOAT      The time between a cue and the start of the    │
-│                               zig, in seconds, at a starling's scale, by     │
-│                               default the reaction time of a starling.       │
-│                               [default: 0.076]                               │
 │ --noise.refractory-s FLOAT    The time after a zig during which the drone    │
 │                               starts none, in seconds, at a starling's       │
 │                               scale. [default: 1.0]                          │
-│ --noise.side-s FLOAT          The time the drone pushes to its side, in      │
-│                               seconds, at a starling's scale. [default:      │
-│                               0.25]                                          │
 │ --plan.airspeeds-m-s FLOAT    The slowest and the fastest speed at which a   │
 │   FLOAT                       drone's speed stays stable under one step of   │
 │   --plan.empty-airspeeds-m-s  the integrator, in meters per second, the      │

@@ -5,6 +5,7 @@ the second drone's action as it stands.
 """
 
 from common.drones import flock_of, still_air, viewed
+from dataclasses   import fields
 from equinox       import filter_jit, tree_at
 from jax           import Array, lax, tree, vmap
 from jax.numpy import (
@@ -567,6 +568,16 @@ def test_a_copied_zig_starts_at_once_where_the_radio_s_delay_outlasts_the_cue():
         (5.0, -1.0, 0.0),
         atol = 1e-6
     )
+
+
+@mark.parametrize("kind", [Excitable, Zig])
+def test_a_zigzagging_slot_documents_the_fields_it_inherits(kind: type[Component]):
+    """
+    Asserts that every field of a slot running the zig carries a doc, those
+    it takes from `Zigzag` included, which the rules page's table and the
+    command's help print.
+    """
+    assert all(declared.doc for declared in fields(kind))
 
 
 @mark.parametrize(
