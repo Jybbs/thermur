@@ -118,6 +118,58 @@ def test_calibration_flown_writes_netcdf_and_read_restores_settings(
 
 
 @mark.parametrize(
+    "changes",
+    [
+        param({"drones": 20}, id="size-not-held-out"),
+        param({"seeds": 3}, id="seeds-differ")
+    ]
+)
+def test_calibration_flown_flies_its_targets_where_no_held_out_flight_matches(
+    changes     : dict[str, int],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that `flown` reads the targets from a flight at `drones` and
+    `seeds` where `held_out_sizes` leaves out that size or `held_out_seeds`
+    differs from `seeds`.
+    """
+    cal = Calibration(
+        **{"drones": 30, "seeds": 2} | changes,
+        held_out_seeds = 2,
+        held_out_sizes = (30, 100)
+    )
+    monkeypatch.setattr(
+        Calibration,
+        "searched",
+        lambda self, s: OptimizeResult(
+            fun  = 0.05,
+            nfev = 3,
+            nit  = 2,
+            x    = array([18.0, 2.5, 1.1, 1.8])
+        )
+    )
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        lambda air, composite, run: SimpleNamespace(
+            still_statistics = Dataset(
+                {
+                    name: ("seed", full(run.seeds, float(run.drones * run.seeds)))
+                    for name in (
+                        "border_density", "extent_m", "polarization",
+                        "spacing_m", "speed_correlation_ratio"
+                    )
+                }
+            )
+        )
+    )
+
+    tree = cal.flown(Settings(plan=short()))
+
+    assert_allclose(tree["target_mean"].values, cal.drones * cal.seeds)
+
+
+@mark.parametrize(
     ("changes", "match"),
     [
         param({"fields": ()}, "at least one fitted field", id="empty-fields"),
