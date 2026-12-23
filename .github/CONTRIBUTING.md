@@ -58,7 +58,7 @@ Each workflow ends on a `📡 Readout` gate that waits on every row and fails wh
 
 Run `mise run site:install` once, then `mise x -- hk install` to check staged files before each commit. The hook checks for merge conflicts and large files, validates workflows, checks TOML syntax and formatting, and runs Prose, oxfmt, and Oxlint without rewriting files. Run `mise x -- hk check --all` to check the whole checkout, or `mise x -- hk fix --step oxfmt` to format changed TypeScript files.
 
-The scan reports two advisories on Python 3.15.3, [CVE-2026-147483](https://osv.dev/vulnerability/CVE-2026-147483) and [CVE-2026-19552](https://osv.dev/vulnerability/CVE-2026-19552). The exception in `.mise/lib/audit.py` applies only to that pin while mise lists no fixed release. The site sets aside the picomatch advisory in `AUDIT_IGNORE` only while GitHub lists no fixed version.
+The scan reports two advisories on Python 3.15.3, [PSF-2026-54](https://osv.dev/vulnerability/PSF-2026-54) and [PSF-2026-56](https://osv.dev/vulnerability/PSF-2026-56). The exception in `.mise/lib/audit.py` applies only to that pin while mise lists no fixed release. The site sets aside the picomatch advisory in `AUDIT_IGNORE` only while GitHub lists no fixed version.
 
 ## Labels
 
