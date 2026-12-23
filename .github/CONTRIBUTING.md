@@ -40,9 +40,9 @@ Every pull request runs `🐦‍⬛ CI` except one touching only the site's own 
 | `🪵 Lockfiles` | `mise lockfile` | `uv.lock`, `.mise/mise.lock`, `docs/bun.lock`, or the lockfile beside a task script drifts from its manifest, `.mise/mise.lock` lacks a pinned tool, a platform entry, or a checksum, or `.mise/config.toml` pins a version `mise ls-remote` does not list for its tool as a release older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
 | `⛈️ Advisories` | `mise scan` | A pinned tool or locked package has an advisory outside the exceptions below, an exception has a fixed release, or a scan is incomplete |
 | `🪻 Prose` | `mise check` | *Prose* reports a rewrite or a lint finding, each shown as an annotation on the line it concerns |
-| `☂️ Coverage · 1` | `mise coverage` | A test in the first half of the suite fails under coverage, or the suite fails to collect |
-| `☂️ Coverage · 2` | `mise coverage` | A test in the second half of the suite fails under coverage, or the suite fails to collect |
-| `☂️ Coverage` | `mise run py:combine` | The package's coverage, combined from both halves, falls below 95%, or either half handed over no data |
+| `☂️ Coverage · 1` | `mise coverage` | A test in share 1 of 2 fails under coverage, or the suite fails to collect |
+| `☂️ Coverage · 2` | `mise coverage` | A test in share 2 of 2 fails under coverage, or the suite fails to collect |
+| `☂️ Coverage` | `mise run py:combine` | The package's coverage, combined from both shares, falls below 95%, or either share handed over no data |
 | `🧯 Audit` | `mise inspect` | A check under `src/thermur/repo/` makes a finding at the error level, such as a file restating a value otherwise than its source, or this guide naming a check or a label otherwise than the workflows or `.github/labels.toml` |
 | `🗝️ Workflows` | `mise vet` | Taplo reports invalid TOML or a formatting difference, actionlint rejects a workflow, or [zizmor](https://docs.zizmor.sh/) cannot parse a workflow or the composite action, or finds a hazard in one, such as template injection, an unpinned action, an over-broad permission, checkout credentials left on disk, or a cache a privileged job restores |
 | `🪁 Press` | `mise press` | VitePress fails to build a page, or a link between pages leads nowhere |

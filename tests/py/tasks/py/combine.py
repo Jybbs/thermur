@@ -46,7 +46,8 @@ def test_the_combined_report_takes_the_data_of_every_share(
     Asserts that `py:combine` passes where every share's data together
     reaches `fail_under`, fails where the total falls short, and fails where
     a share's data is missing or unreadable, even where another share alone
-    covers every line.
+    covers every line, and that a second run reads the same data to the
+    same status.
     """
     stand_in("coverage", f'exec "{executable}" -m coverage "$@"')
     copy(pytestconfig.rootpath / "pyproject.toml", tmp_path)
@@ -67,10 +68,13 @@ def test_the_combined_report_takes_the_data_of_every_share(
         )
         measured.write()
 
-    ran = run(
-        [pytestconfig.rootpath / ".mise/tasks/py/combine"],
-        capture_output = True,
-        cwd            = tmp_path
-    )
+    ran = [
+        run(
+            [pytestconfig.rootpath / ".mise/tasks/py/combine"],
+            capture_output = True,
+            cwd            = tmp_path
+        )
+        for _ in range(2)
+    ]
 
-    assert ran.returncode == status, ran.stdout + ran.stderr
+    assert [done.returncode for done in ran] == [status, status], ran[-1].stderr

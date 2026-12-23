@@ -20,7 +20,7 @@ done
 
 coverage erase
 for file in "${files[@]}"; do
-  coverage combine --append "$file"
+  coverage combine --append --keep "$file"
 done
 coverage html --fail-under=0
 coverage report
