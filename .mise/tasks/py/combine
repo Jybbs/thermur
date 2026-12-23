@@ -1,0 +1,26 @@
+#!/usr/bin/env -S bash -euo pipefail
+#MISE description = "Combine the coverage data of every share, each at `<index>-of-<count>/data` under `.cache/coverage/shares`, then write the HTML report and the terminal report, failing where a share has no readable data or the total is below `fail_under`"
+
+shares=.cache/coverage/shares
+count=$(find "$shares" -path '*-of-*/data' | sed 's|.*-of-||; s|/data$||' | sort -u)
+[[ "$count" =~ ^[0-9]+$ ]] || {
+  echo "$shares holds the data of no share, or of more than one split" >&2
+  exit 1
+}
+
+files=()
+for ((index = 1; index <= count; index++)); do
+  file=$(find "$shares" -path "*/$index-of-$count/data" -size +0)
+  [[ -n "$file" ]] || {
+    echo "Share $index/$count has no data under $shares" >&2
+    exit 1
+  }
+  files+=("$file")
+done
+
+coverage erase
+for file in "${files[@]}"; do
+  coverage combine --append --keep "$file"
+done
+coverage html --fail-under=0
+coverage report
