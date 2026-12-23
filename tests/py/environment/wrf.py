@@ -16,11 +16,12 @@ the dataset a parametric threat builds:
 
 from common.served  import Served
 from contextlib     import AbstractContextManager, nullcontext
+from itertools      import count
 from numpy          import arange, array, inf, isfinite, isnan, nan, sqrt, zeros
 from numpy.testing  import assert_allclose
 from pathlib        import Path
 from pytest         import MonkeyPatch, fixture, mark, param, raises
-from threading      import get_ident
+from threading      import Barrier, get_ident
 from xarray         import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
 from xarray.testing import assert_identical
 
@@ -443,6 +444,37 @@ def test_a_local_crop_reads_on_the_calling_thread(
     WrfOutput.from_sample(str(developing), sample=sample, settings=Settings(crop=crop))
     assert len(calls) >= len(WrfOutput.variables) - 1
     assert set(calls) == {get_ident()}
+
+
+@mark.enable_socket
+@mark.allow_hosts(["127.0.0.1"])
+def test_a_remote_crop_loads_variables_at_once(
+    crop        : Crop,
+    developing  : Path,
+    monkeypatch : MonkeyPatch,
+    sample      : Sample
+):
+    """
+    Asserts that a cut over HTTP holds two variable loads open at once off
+    the calling thread, so remote reads stay parallel.
+    """
+    arrivals = count()
+    caller   = get_ident()
+    load     = Variable.load
+    meeting  = Barrier(2, timeout=5)
+
+    def tracked(self: Variable, **kwargs: object) -> Variable:
+        """
+        Holds the first load off the calling thread until a second starts.
+        """
+        if get_ident() != caller and next(arrivals) < 2:
+            meeting.wait()
+        return load(self, **kwargs)
+
+    monkeypatch.setattr(Variable, "load", tracked)
+    with Served(path=developing).serving() as address:
+        WrfOutput.from_sample(address, sample=sample, settings=Settings(crop=crop))
+    assert next(arrivals) >= 2
 
 
 def test_a_sample_is_cut_over_its_window_and_checked(
