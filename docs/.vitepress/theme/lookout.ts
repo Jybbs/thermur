@@ -19,6 +19,12 @@ type Boxes = Record<keyof Readout, Ref<HTMLElement | undefined>>
 const SHARE = `${(100 * (DRONES.value - DRONES.min)) / (DRONES.max - DRONES.min)}%`
 
 /**
+ * The line beside the fire button, naming why a press leaves the flight as it
+ * was.
+ */
+const UNFELT = 'The flock reads no heat yet, so it flies the same with the fire set or not.'
+
+/**
  * Draws the header holding the slider that sets the flock's size at `size`,
  * its default marked on the track, flying the size let go through `fly`, and
  * the button that sets the fire beneath the flock at `fire`, flying the flock
@@ -48,13 +54,15 @@ const bar = (fire: Ref<boolean>, size: Ref<number>, fly: (count: number, burning
     h(
       Toggle,
       {
+        'aria-describedby': 'lookout-fire-note',
         class: 'lookout-fire',
         label: 'Fire beneath the flock',
         onChange: (burning: boolean) => fly(size.value, burning),
         pressed: fire.value
       },
       { default: () => 'Fire' }
-    )
+    ),
+    h('span', { class: 'lookout-note', id: 'lookout-fire-note' }, UNFELT)
   ])
 
 /**

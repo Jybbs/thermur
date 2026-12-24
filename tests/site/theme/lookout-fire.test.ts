@@ -55,6 +55,15 @@ describe('the Lookout left while a fire is in transit', () => {
   })
 })
 
+describe('the fire button', () => {
+  it('is described by the line beside it saying the flock reads no heat', () => {
+    vi.stubGlobal('fetch', vi.fn())
+    const { widget } = charted(LookoutFlight, 672)
+    const id = widget.get('.lookout-fire').attributes('aria-describedby')
+    expect(widget.get(`#${id}`).text()).toContain('reads no heat')
+  })
+})
+
 describe('the fire beneath a served flock', () => {
   it('keeps the fire lit where `thermur watch` refuses a later size', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
