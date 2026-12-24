@@ -577,18 +577,6 @@ def test_a_drone_points_at_each_neighbor_by_rank():
     assert_allclose(linalg.norm(found, axis=-1), 1.0)
 
 
-def test_a_firing_after_a_quiet_frame_starts_a_separate_pulse():
-    """
-    Asserts that three separate pulses cannot pass for one steady wave.
-    """
-    clouds         = zeros((5, 3, 3))
-    clouds[..., 0] = [0.0, 1.0, 2.0]
-    firing         = zeros((5, 3), dtype=bool)
-    firing[::2]    = diag([True, True, True])
-
-    assert isnan(propagated(clouds, firing, 1.0)).all()
-
-
 def test_a_field_only_the_host_reads_compiles_nothing(
     composite   : Composite,
     monkeypatch : MonkeyPatch
@@ -628,6 +616,18 @@ def test_a_field_only_the_host_reads_compiles_nothing(
     )
     assert Flight.flown(AIR, composite, changed).plan == changed
     assert traces == ["launch", "scan"]
+
+
+def test_a_firing_after_a_quiet_frame_starts_a_separate_pulse():
+    """
+    Asserts that three separate pulses cannot pass for one steady wave.
+    """
+    clouds         = zeros((5, 3, 3))
+    clouds[..., 0] = [0.0, 1.0, 2.0]
+    firing         = zeros((5, 3), dtype=bool)
+    firing[::2]    = diag([True, True, True])
+
+    assert isnan(propagated(clouds, firing, 1.0)).all()
 
 
 def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
