@@ -46,17 +46,6 @@ describe('Roost3DPart camera presets', () => {
     }
   })
 
-  it('centers the ringed drone in follow mode, whatever its height', () => {
-    const { part: scene, stand } = part()
-
-    scene.setMode('follow')
-    scene.paint(stand.pen, geometry({ h: 500, w: 1000 }), 1)
-
-    const [x, y] = vi.mocked(stand.pen.arc).mock.calls.at(-1)!
-    expect(x).toBeCloseTo(500, 0)
-    expect(y).toBeCloseTo(260, 0)
-  })
-
   it('applies interactive drag offsets, clamps pitch, and resets offsets on preset switch', () => {
     const { part: scene, stand } = part()
     const g = geometry()
@@ -76,6 +65,19 @@ describe('Roost3DPart camera presets', () => {
     scene.paint(stand.pen, g, 1)
     expect(scene.facing).toBeCloseTo(baseFacing, 6)
     expect(scene.pitch).toBeCloseTo(basePitch, 6)
+  })
+})
+
+describe('Roost3DPart follow framing', () => {
+  it('centers the ringed drone in follow mode, whatever its height', () => {
+    const { part: scene, stand } = part()
+
+    scene.setMode('follow')
+    scene.paint(stand.pen, geometry({ h: 500, w: 1000 }), 1)
+
+    const [x, y] = vi.mocked(stand.pen.arc).mock.calls.at(-1)!
+    expect(x).toBeCloseTo(500, 0)
+    expect(y).toBeCloseTo(260, 0)
   })
 })
 
