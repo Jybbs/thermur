@@ -16,10 +16,8 @@ jobs:
         with : { jax: "${{ matrix.task == 'py:coverage' }}", tools: "${{ matrix.tools }}" }
 
       - name : Run the row's task
-        env  : { DOMAIN: "${{ matrix.domain }}", GITHUB_TOKEN: "${{ github.token }}", TASK: "${{ matrix.task }}", TESTS: "${{ matrix.tests }}" }
-        run: |
-          read -ra tests <<< "$TESTS"
-          mise run "$TASK" ${DOMAIN:+--domain="$DOMAIN"} "${tests[@]}"
+        env  : { DOMAIN: "${{ matrix.domain }}", GITHUB_TOKEN: "${{ github.token }}", TASK: "${{ matrix.task }}" }
+        run  : mise run "$TASK" ${DOMAIN:+--domain="$DOMAIN"}
 
       - name : Hand the domain's coverage data to the combining job
         if   : ${{ !cancelled() && matrix.domain }}
@@ -49,6 +47,11 @@ jobs:
             domain : metrics
             task   : py:coverage
             tests  : tests/py/metrics
+            tools  : *package
+          - name   : 🌌 Scale
+            domain : scale
+            task   : py:coverage
+            tests  : tests/py/scale
             tools  : *package
           - name   : 🧰 Tooling
             domain : tooling
@@ -96,7 +99,7 @@ jobs:
       matrix:
         include:
           - name    : ☂️ Coverage
-            domains : flight metrics tooling
+            domains : flight metrics scale tooling
             task    : py:combine
             tools   : *package
 

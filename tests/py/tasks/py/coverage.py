@@ -7,7 +7,10 @@ from collections.abc  import Callable
 from common.stand_ins import StandIn
 from pathlib          import Path
 from pytest           import Config, fixture, mark, param
+from shlex            import quote
 from subprocess       import run
+from sys              import executable
+from textwrap         import dedent
 
 from thermur.repo.checkout import Checkout
 
@@ -28,16 +31,73 @@ def domains(pytestconfig: Config) -> dict[str, list[str]]:
     }
 
 
+@fixture
+def workflow(stand_in: Callable[[str, str], StandIn], tmp_path: Path) -> Path:
+    """
+    Writes a workflow of two domain rows under `tmp_path`, beside a stand-in
+    `uv` running its Python under the suite's interpreter, which holds
+    `thermur` where `tmp_path` holds no project.
+
+    Returns:
+        The folder to run `py:coverage` from.
+    """
+    path = tmp_path / ".github/workflows/ci.yml"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        dedent(
+            """\
+            name: CI
+            on: { push: {} }
+            jobs:
+              check:
+                runs-on: ubuntu
+                strategy:
+                  matrix:
+                    include:
+                      - { domain: first, tests: tests/py/flock tests/py/air }
+                      - { domain: second, tests: tests/py/wind }
+        """
+        ),
+        encoding = "utf-8"
+    )
+    stand_in("uv", f'shift 4; exec {quote(executable)} "$@"')
+    return tmp_path
+
+
+def test_a_domain_no_row_runs_fails_before_the_suite(
+    pytestconfig : Config,
+    stand_in     : Callable[[str, str], StandIn],
+    workflow     : Path
+):
+    """
+    Asserts that `py:coverage` exits 1 naming a domain that no workflow row
+    runs, without running the suite or writing data under that name.
+    """
+    stand_in("pytest", "mkdir -p .cache/coverage")
+    ran = run(
+        [pytestconfig.rootpath / ".mise/tasks/py/coverage", "--domain=third"],
+        capture_output = True,
+        cwd            = workflow,
+        text           = True
+    )
+
+    assert (ran.returncode, ran.stderr) == (
+        1, "No row of .github/workflows/ci.yml runs the domain third\n"
+    )
+    assert not (workflow / ".cache/coverage").exists()
+
+
 def test_a_domain_s_run_copies_its_data_and_leaves_the_report(
     pytestconfig : Config,
     stand_in     : Callable[[str, str], StandIn],
-    tmp_path     : Path
+    workflow     : Path
 ):
     """
     Asserts that `py:coverage` under `--domain` hands pytest every other
-    argument, exits with the status of the suite, copies the suite's data to
-    the folder naming the domain, and reports nothing, so no domain fails on
-    the part of the package another domain covers.
+    argument and then the test folders of that domain's row, exits with
+    the status of the suite, copies the suite's data to the folder naming
+    the domain, and reports nothing, so no domain fails on the part of the
+    package another domain covers.
     """
     stand_in(
         "pytest",
@@ -47,17 +107,18 @@ def test_a_domain_s_run_copies_its_data_and_leaves_the_report(
     ran      = run(
         [
             pytestconfig.rootpath / ".mise/tasks/py/coverage",
-            "--domain=first", "tests/py/flock"
+            "--domain=first", "--exitfirst"
         ],
         capture_output = True,
-        cwd            = tmp_path
+        cwd            = workflow
     )
-    copied = tmp_path / ".cache/coverage/domains/first/data"
+    copied = workflow / ".cache/coverage/domains/first/data"
 
     assert (ran.returncode, coverage.commands, copied.read_text(encoding="utf-8")) == (
         1,
         [],
-        "--cov --cov-fail-under=0 --cov-report= tests/py/flock\n"
+        "--cov --cov-fail-under=0 --cov-report= --exitfirst "
+        "tests/py/flock tests/py/air\n"
     )
 
 
