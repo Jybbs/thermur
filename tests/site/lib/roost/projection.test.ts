@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { Marks } from '../../../../docs/.vitepress/lib/canvas/marks.ts'
 import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
@@ -44,6 +44,17 @@ describe('Roost3DPart camera presets', () => {
       scene.paint(stand.pen, g, 1)
       expect(scene.facing).toBe(before)
     }
+  })
+
+  it('centers the ringed drone in follow mode, whatever its height', () => {
+    const { part: scene, stand } = part()
+
+    scene.setMode('follow')
+    scene.paint(stand.pen, geometry({ h: 500, w: 1000 }), 1)
+
+    const [x, y] = vi.mocked(stand.pen.arc).mock.calls.at(-1)!
+    expect(x).toBeCloseTo(500, 0)
+    expect(y).toBeCloseTo(260, 0)
   })
 
   it('applies interactive drag offsets, clamps pitch, and resets offsets on preset switch', () => {

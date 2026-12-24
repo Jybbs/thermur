@@ -61,6 +61,7 @@ export class Roost3DPart implements Part {
     dragPitch: 0,
     followX: ROOST.east,
     followY: ROOST.north,
+    followZ: ROOST.height,
     mode: 'orbit',
     orbit: BASE_FACING
   }
@@ -139,6 +140,7 @@ export class Roost3DPart implements Part {
     const p = this.#flock.positions
     this.#rig.followX = p[LED * 3]!
     this.#rig.followY = p[LED * 3 + 1]!
+    this.#rig.followZ = p[LED * 3 + 2]!
   }
 
   #reading(measured: boolean): void {
@@ -264,6 +266,7 @@ export class Roost3DPart implements Part {
     const ease = 1 - Math.exp(-dt / 1.4)
     this.#rig.followX += (p[LED * 3]! - this.#rig.followX) * ease
     this.#rig.followY += (p[LED * 3 + 1]! - this.#rig.followY) * ease
+    this.#rig.followZ += (p[LED * 3 + 2]! - this.#rig.followZ) * ease
     if (this.#trailTick >= 0.08) {
       this.#trailTick = 0
       this.#pushTrail()

@@ -40,6 +40,7 @@ export interface CameraRig {
   dragPitch: number
   followX: number
   followY: number
+  followZ: number
   mode: CameraMode
   orbit: number
 }
@@ -81,7 +82,8 @@ export function aimCamera(c: Camera, rig: CameraRig, w: number, h: number): void
     c.scale = Math.min(w * 0.48, h * 0.85) / half
     c.away = 4 * half
     c.across = w / 2
-    c.down = h * 0.52 + 86 * Math.cos(c.pitch) * c.scale
+    const near = c.away / Math.max(c.away - rig.followZ * Math.sin(c.pitch), c.away * 0.12)
+    c.down = h * 0.52 + rig.followZ * Math.cos(c.pitch) * near * c.scale
     return
   }
   if (rig.mode === 'horizon') {

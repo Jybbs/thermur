@@ -1,8 +1,8 @@
 be9624e6df03d72327b0157531a795d619df64f161e6d2553661dd44c8d5efab  docs/.vitepress/config/record.ts
 cb92edba745fa8b53a7b3937a8091676d107a0766dc9fb100990db3710e325bf  docs/.vitepress/lib/record/webp.ts
 2f7e994807c148edeee1414deca17e2f371beedcdbaeb18b9bc82749f9fec473  docs/pages/roost.md
-9f32ac897029fe5e58fa1667de4580a6d5e512f8324fde75a26287f3e60109d9  docs/pages/public/readme/flight-dark.webp
-cbd8bc34ad312fc4d4926e0e091d478e66267ed0bb315f80159112c5827a368d  docs/pages/public/readme/flight-light.webp
+e5894fc7e6e0cdad44c26b2ffb79acf3b13d457063357111de1a9abd35ccead5  docs/pages/public/readme/flight-dark.webp
+0ae6e6709bf17239318cc8bc54e4d2e437c1434ff6e8f01cc3c10a0003bf2b51  docs/pages/public/readme/flight-light.webp
 e12a6645b40e0809f89c902fb8a031a7fd04628c06f01fb7c87bbbf08c68517e  docs/.vitepress/lib/canvas/marks.ts
 4ca27493551fda4f63654e99d53c5ab04043cfe05b118bd43d7647113ee40e29  docs/.vitepress/lib/canvas/part.ts
 9763806885eeb3e04f6aebc854061e3c6c453ff5aed3747d54470f9b12f92196  docs/.vitepress/lib/canvas/stage.ts
@@ -26,10 +26,10 @@ ed81b01ec54233c6dc9678e45338b4ea215e001d912fddbcd5e279ef17440147  docs/.vitepres
 046d96fb91ec27a7e66e2d37cca5539fbe3cf53638dd5e69a9aea44f2ce854a4  docs/.vitepress/lib/identity.ts
 b0125dfe8c83e07946c4ce24ce369156f59b11b4b308e662257cf948eb5a3963  docs/.vitepress/lib/rendered/composite.json
 7efc4d554bd9dec9878bf702e59d70a3cc23f22203295baa2682ee412d734271  docs/.vitepress/lib/rendered/identity.json
-21ec0a4a8658519479bd6524e43307ee646b64786b5ec6f479a3809969637486  docs/.vitepress/lib/roost/camera.ts
+0fea4048388723f7ac77e135dae1cabf5c8e415a36df6ac108acf2ca9e69c018  docs/.vitepress/lib/roost/camera.ts
 31e6df3c741525cb13ffc8120640a93c3dccba48e3583283a4f27e318d135111  docs/.vitepress/lib/roost/flight.ts
-b8a821ac7e45eb3d88978742e55b4ebb12a0d7c0d8b24fe091a006f707acb18e  docs/.vitepress/lib/roost/projection.ts
+b50d77dcbb62216bb4cf19a40c8c7a287dc414ea5e5959e54b1a7346e1bfbdea  docs/.vitepress/lib/roost/projection.ts
 7c2b7fc496742dea8b4a4b6f58300679807e1ed20a690de693390c35c5766441  docs/.vitepress/lib/roost/stage.ts
 d96a20dee343aabeb42a9adf286aac27815681ae2fe5ec878268b8dc7f4d006b  docs/.vitepress/lib/scene.ts
 222af0c836ab58769c0c64cc8c6b121620264bd39c0238bb73f7e1fac072f3bc  docs/.vitepress/theme/roost.ts
-8ee73dd6414fe92f41eec176231460cbca9e485968cd4a674c0a962a2b8e1be6  docs/.vitepress/theme/styles/roost.css
+7ea7cd13ac4013c684aff8dcf3cc6bdd1b1ecb8592c21fc3a6c52b0efe1fbd98  docs/.vitepress/theme/styles/roost.css

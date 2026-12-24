@@ -40,9 +40,9 @@ When you `cd` into the clone, [mise](https://mise.jdx.dev/) adds `.mise/bin/` to
 ## 🐦‍⬛ Read the Site
 
 <p align="center">
-<a href="https://thermur.fyi/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://thermur.fyi/readme/watch-dark.svg"><img alt="Watch: Thermur" src="https://thermur.fyi/readme/watch-light.svg" width="260" height="116"></picture></a>
-<a href="https://thermur.fyi/data/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://thermur.fyi/readme/fetch-dark.svg"><img alt="Fetch: Data" src="https://thermur.fyi/readme/fetch-light.svg" width="260" height="116"></picture></a>
-<a href="https://thermur.fyi/methods/rules"><picture><source media="(prefers-color-scheme: dark)" srcset="https://thermur.fyi/readme/fly-dark.svg"><img alt="Fly: The Interaction Rules" src="https://thermur.fyi/readme/fly-light.svg" width="260" height="116"></picture></a>
+<a href="https://thermur.fyi/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/pages/public/readme/watch-dark.svg"><img alt="Watch: Thermur" src="../docs/pages/public/readme/watch-light.svg" width="260" height="116"></picture></a>
+<a href="https://thermur.fyi/data/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/pages/public/readme/fetch-dark.svg"><img alt="Fetch: Data" src="../docs/pages/public/readme/fetch-light.svg" width="260" height="116"></picture></a>
+<a href="https://thermur.fyi/methods/rules"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/pages/public/readme/fly-dark.svg"><img alt="Fly: The Interaction Rules" src="../docs/pages/public/readme/fly-light.svg" width="260" height="116"></picture></a>
 </p>
 
 ## ©️ Credit and License
