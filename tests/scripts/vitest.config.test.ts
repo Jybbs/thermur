@@ -12,6 +12,8 @@ it.each([
   '.mise/config.toml',
   'pyproject.toml',
   'tests/scripts/fixtures/gh',
+  'tests/scripts/package.json',
+  'tests/scripts/vitest.config.ts',
   'uv.lock'
 ])('reruns the whole suite on a change to %s', file => {
   expect(scripts.test!.forceRerunTriggers!.some(trigger => matchesGlob(join(ROOT, file), trigger))).toBe(true)
