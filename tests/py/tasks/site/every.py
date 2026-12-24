@@ -102,6 +102,25 @@ def test_each_task_runs_its_tool_from_the_site_s_own_packages(
     assert run_site(site, pytestconfig, task).stdout.splitlines() == passed
 
 
+@mark.parametrize("task", ["affected", "coverage", "test"])
+def test_a_filter_matching_neither_suite_fails_the_task(
+    pytestconfig : Config,
+    site         : Path,
+    task         : str
+):
+    """
+    Asserts that a `site` task running both suites exits with status `1`,
+    running neither, where Vitest lists no test file of either for the
+    arguments a reader adds.
+    """
+    (site / "node_modules/.bin/vitest").write_text("#!/bin/sh\n")
+
+    ran = run_site(site, pytestconfig, task)
+
+    assert (ran.returncode, ran.stdout) == (1, "")
+    assert "No test file in either suite matches: --marker" in ran.stderr
+
+
 @mark.parametrize(
     ("actions", "format"),
     [param("true", "github", id="actions"), param(None, "default", id="unset")]

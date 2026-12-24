@@ -4,8 +4,13 @@
 #MISE dir         = "{{config_root}}/docs"
 
 base=$(git rev-parse --abbrev-ref main@{upstream} 2>/dev/null || echo main)
-# A file filter names tests in one suite, so neither suite fails for matching none.
-((!$#)) || set -- --passWithNoTests "$@"
+# A file filter names tests in one suite, so it fails only where neither suite matches.
+source "$MISE_PROJECT_ROOT/.mise/lib/suites.sh"
+
+if (($#)); then
+  matching "$@"
+  set -- --passWithNoTests "$@"
+fi
 
 changed=()
 if deleted=$(

@@ -15,8 +15,10 @@ bump before any file moves, and every other pin stays where it stands. mise
 passes each flag the usage spec above declares through a `usage_` variable.
 """
 
-from os  import environ
-from sys import stderr
+from os                import environ
+from packaging.version import Version
+from re                import fullmatch
+from sys               import stderr
 
 from thermur.repo.checkout import Checkout
 from thermur.repo.schemas  import Edit
@@ -25,7 +27,9 @@ from thermur.repo.schemas  import Edit
 def main():
     """
     Moves the version and prints the one it moved to, exiting with status
-    `2` where more than one of a version, `--patch`, and `--major` is given.
+    `2` where more than one of a version, `--patch`, and `--major` is given,
+    or where the version given is not an `X.Y.Z` release above the current
+    one.
     """
     named = [
         part for part in ("major", "patch") if environ.get(f"usage_{part}") == "true"
@@ -40,9 +44,16 @@ def main():
 
     checkout = Checkout()
     current  = checkout.manifest.version
-    target   = (exact,) if exact else ("--bump", next(iter(named), "minor"))
-    bump     = ("uv", "version", *target, "--frozen", "--short")
-    version  = checkout.run(*bump, "--dry-run", capture=True).stdout.strip()
+    if exact and (
+        not fullmatch(r"(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}", exact)
+        or Version(exact) <= Version(current)
+    ):
+        print(f"`{exact}` is no `X.Y.Z` release above `{current}`", file=stderr)
+        raise SystemExit(2)
+
+    target  = (exact,) if exact else ("--bump", next(iter(named), "minor"))
+    bump    = ("uv", "version", *target, "--frozen", "--short")
+    version = checkout.run(*bump, "--dry-run", capture=True).stdout.strip()
     for ahead, file in [
         ("^version: ", checkout.citation.file),
         (r'^name = "thermur"\nversion = "', checkout.lock.file)

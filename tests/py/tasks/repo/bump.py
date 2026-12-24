@@ -2,7 +2,8 @@
 Pins what `repo:bump` moves for each flag it takes, meaning the release
 `uv version --bump` writes into `[project].version`, the `thermur` entry of
 `uv.lock` and the `version` of `CITATION.cff` the task writes before it, and
-the status it exits with where both flags are given.
+the status it exits with where two of a version and the flags are given, or
+the version is no release above the current one.
 """
 
 from collections.abc  import Callable
@@ -72,17 +73,24 @@ def uv(stand_in: Callable[[str, str], StandIn]) -> StandIn:
         "  major) echo 1.0.0 ;;\n"
         "  minor) echo 0.2.0 ;;\n"
         "  patch) echo 0.1.1 ;;\n"
+        '  --frozen) echo "$2" ;;\n'
         "esac"
     )
 
 
 @mark.parametrize(
-    ("flags", "part", "version"),
+    ("flags", "target", "version"),
     [
-        param({}, "minor", "0.2.0", id="minor"),
-        param({"major": "false", "patch": "false"}, "minor", "0.2.0", id="minor-unset"),
-        param({"patch": "true"}, "patch", "0.1.1", id="patch"),
-        param({"major": "true"}, "major", "1.0.0", id="major")
+        param({}, "--bump minor", "0.2.0", id="minor"),
+        param(
+            {"major": "false", "patch": "false"},
+            "--bump minor",
+            "0.2.0",
+            id = "minor-unset"
+        ),
+        param({"patch": "true"}, "--bump patch", "0.1.1", id="patch"),
+        param({"major": "true"}, "--bump major", "1.0.0", id="major"),
+        param({"version": "0.1.1"}, "0.1.1", "0.1.1", id="exact")
     ]
 )
 def test_the_bump_moves_each_file_to_the_release_its_flag_names(
@@ -90,7 +98,7 @@ def test_the_bump_moves_each_file_to_the_release_its_flag_names(
     capsys      : CaptureFixture[str],
     flags       : dict[str, str],
     monkeypatch : MonkeyPatch,
-    part        : str,
+    target      : str,
     tmp_path    : Path,
     uv          : StandIn,
     version     : str
@@ -109,8 +117,8 @@ def test_the_bump_moves_each_file_to_the_release_its_flag_names(
     bump.main()
 
     assert uv.commands == [
-        f"uv version --bump {part} --frozen --short --dry-run",
-        f"uv version --bump {part} --frozen --short"
+        f"uv version {target} --frozen --short --dry-run",
+        f"uv version {target} --frozen --short"
     ]
     assert (tmp_path / "uv.lock").read_text() == LOCK.format(version=version)
     assert (tmp_path / "CITATION.cff").read_text() == (
@@ -169,17 +177,33 @@ def test_an_exact_version_moves_a_clone_to_it_through_uv(
     checkout.run("uv", "lock", "--check", "--offline", capture=True)
 
 
-def test_two_flags_exit_before_any_file_moves(
+@mark.parametrize(
+    "given",
+    [
+        param({"major": "true", "patch": "true"}, id="both-flags"),
+        param({"patch": "true", "version": "0.3.0"}, id="version-and-patch"),
+        param({"major": "true", "version": "0.3.0"}, id="version-and-major"),
+        param({"version": "0.0.9"}, id="lower"),
+        param({"version": "0.1.0"}, id="equal"),
+        param({"version": "0.3"}, id="short"),
+        param({"version": "v0.3.0"}, id="prefixed"),
+        param({"version": "0.3.0rc1"}, id="pre-release"),
+        param({"version": "junk"}, id="no-version")
+    ]
+)
+def test_a_release_the_task_cannot_move_to_exits_before_uv_runs(
     bump        : ModuleType,
+    given       : dict[str, str],
     monkeypatch : MonkeyPatch,
     uv          : StandIn
 ):
     """
-    Asserts that `--patch` beside `--major` exits with status `2` before
-    `uv` runs.
+    Asserts that two of a version, `--patch`, and `--major`, or a version
+    that is no `X.Y.Z` release above the current one, exit with status `2`
+    before `uv` runs.
     """
-    monkeypatch.setenv("usage_major", "true")
-    monkeypatch.setenv("usage_patch", "true")
+    for name, value in given.items():
+        monkeypatch.setenv(f"usage_{name}", value)
 
     with raises(SystemExit) as exited:
         bump.main()

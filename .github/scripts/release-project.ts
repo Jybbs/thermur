@@ -47,7 +47,7 @@ export const PROJECT: release.Project = {
       `- Move the version in the manifest, the lockfile, and the citation to ${next}`,
 
     sections: next => ({
-      'Quick Summary': `🐦‍⬛ Numbers the next release \`${next}\`, so no change lands under a version already published.`,
+      'Quick Summary': `Numbers the next release \`${next}\`, so no change lands under a version already published.`,
       'Key Changes': `- \`pyproject.toml\`, \`uv.lock\`, and \`CITATION.cff\` name \`${next}\`.`
     })
   },

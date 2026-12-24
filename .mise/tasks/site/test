@@ -4,8 +4,13 @@
 #MISE dir         = "{{config_root}}/docs"
 #MISE sources     = ["@group:site"]
 
-# A file filter names tests in one suite, so neither suite fails for matching none.
-((!$#)) || set -- --passWithNoTests "$@"
+# A file filter names tests in one suite, so it fails only where neither suite matches.
+source "$MISE_PROJECT_ROOT/.mise/lib/suites.sh"
+
+if (($#)); then
+  matching "$@"
+  set -- --passWithNoTests "$@"
+fi
 
 node_modules/.bin/vitest run --config .vitepress/config/vitest.config.ts "$@"
 bun --bun vitest run --config ../tests/scripts/vitest.config.ts "$@"

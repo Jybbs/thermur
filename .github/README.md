@@ -471,7 +471,7 @@ Each operation runs as a mise task, and the tasks that run the formatter and pyt
 | `mise cruft` | Reports every unused file, export, and dependency in the site, and every import cycle, through knip |
 | `mise run site:test` | Runs the site's Vitest suite and then the one under `tests/scripts`, passing any further arguments to both |
 | `mise run site:affected` | Runs the tests of the site and of `tests/scripts` through Vitest's `--changed` from the merge base with the upstream of `main`, or `main` where it tracks none. Runs both whole suites if Git cannot compute the diff, a lockfile, a `package.json`, a file under `.mise`, the Vitest configuration, or a module it imports changed, or a file other than Python was deleted or renamed. Passes any further arguments to Vitest and returns its exit status without retrying |
-| `mise run site:coverage` | Runs the site's suite under coverage, failing below 95% on statements, branches, functions, or lines, then the suite under `tests/scripts` |
+| `mise run site:coverage` | Runs the site's suite under coverage, failing below 95% on statements, branches, functions, or lines, then the suite under `tests/scripts`, whose coverage is not measured |
 
 [`.github/CONTRIBUTING.md`](CONTRIBUTING.md) takes a contributor from a clone to a merged pull request, then sets out the code's style, the checks each pull request runs, how a release is made, and the labels each issue and pull request takes.
 

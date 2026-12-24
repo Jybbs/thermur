@@ -50,7 +50,7 @@ Every pull request runs `🐦‍⬛ CI` except one touching only the site's own 
 | `🚿 Lint` | `mise lint` | oxfmt reports a formatting difference or Oxlint reports a finding in the site, the release script's record, or their tests |
 | `🚩 Types` | `mise typecheck` | `tsc` reports a type error in the site's TypeScript, the scripts under `.github/scripts`, or their tests, or ripgrep finds a `.vue` file outside ignored paths in the site, kit, or a suite |
 | `🪓 Cruft` | `mise cruft` | knip reports an unused file, export, or dependency in the site, or an import cycle |
-| `🦺 Coverage` | `mise run site:coverage` | A site test fails under coverage, the site's coverage falls below 95% on statements, branches, functions, or lines, or a test under `tests/scripts` fails |
+| `🦺 Coverage` | `mise run site:coverage` | A site test fails under coverage, the site's coverage falls below 95% on statements, branches, functions, or lines, or a test under `tests/scripts`, whose coverage is not measured, fails |
 
 `☂️ Coverage · 1` and `☂️ Coverage · 2` each run half the suite through `mise coverage --share=<index>/2`, which writes coverage data and no report, and `☂️ Coverage` then combines the two and attaches the report to the run's summary. On a laptop, `mise coverage` with no share runs the whole suite and reports it in one step.
 
@@ -68,7 +68,7 @@ The `🐦‍⬛ Draft` workflow keeps a draft release open for the version `pypr
 mise release
 ```
 
-The run checks the alerts, the checkout, the version, the draft, its workflows, and the milestone, then shows the notes. At a terminal it asks what the next version will be, offering the next patch, and asks for a yes before it publishes, closes the milestone, or writes anything else. It then reads the tag back, files the issue that numbers the next version, opens the pull request that closes it from a temporary checkout, and turns on auto-merge. A rerun reads from GitHub what an earlier run finished and goes on from there.
+The run checks the alerts, the checkout, the version, the draft, its workflows, and the milestone, then shows the notes. At a terminal it asks what the next version will be, offering the one an open issue already numbers or else the next patch, and asks for a yes to the notes and another to publishing. Those two cover every write that follows. On a release already published, it asks only before closing the milestone, and the version given is the approval to number it. It then reads the tag back, files the issue that numbers the next version, opens the pull request that closes it from a temporary checkout, and turns on auto-merge. A rerun reads from GitHub what an earlier run finished and goes on from there.
 
 | **Flag** | **Effect** |
 |---|---|
@@ -84,13 +84,13 @@ With no terminal, a run stops at the first approval it needs and names the flags
 
 | **Exit** | **Means** |
 |---|---|
-| `0` | The run finished, or nothing was left to do |
+| `0` | The run finished or nothing was left to do, and where the version bump is still owed, the last line says so |
 | `1` | A command or a read failed |
 | `2` | An argument the command does not take |
-| `10` | A check blocks the release |
+| `10` | A check blocks the release, or open items keep the milestone of a published one open |
 | `11` | An approval is needed |
 | `12` | What was approved has since moved |
-| `13` | The version is released, and a later step is not finished |
+| `13` | The version is released, and a later step failed or the next version was refused |
 | `75` | The run waits on GitHub, or a rehearsal passed, and either way it can be run again |
 
 `mise release` moves no `date-released` in `CITATION.cff`, which is edited by hand.

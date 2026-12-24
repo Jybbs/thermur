@@ -13,13 +13,16 @@ export default defineConfig({
 
   test: {
     expect: { requireAssertions: true },
-    // The suite reads the label registry and the pull request template, which no test imports.
+    // The suite reads or runs each of these files without importing it.
     forceRerunTriggers: [
       ...configDefaults.forceRerunTriggers,
       '**/*.lock',
       '**/.mise/**',
       '**/.github/labels.toml',
-      '**/.github/PULL_REQUEST_TEMPLATE.md'
+      '**/.github/PULL_REQUEST_TEMPLATE.md',
+      '**/.github/scripts/**',
+      '**/pyproject.toml',
+      '**/tests/scripts/fixtures/**'
     ],
     fsModuleCachePath: cacheDir(import.meta.url, 'vitest/script-modules'),
     include: ['**/*.test.ts'],
