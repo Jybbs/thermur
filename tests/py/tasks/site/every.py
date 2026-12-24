@@ -52,11 +52,10 @@ from subprocess       import run
             None,
             [
                 "vitest", "run", "--changed", "main",
-                "--config", ".vitepress/config/vitest.config.ts",
-                "--passWithNoTests", "--marker",
-                "vitest", "run", "--changed", "main",
-                "--config", "../tests/scripts/vitest.config.ts",
-                "--passWithNoTests", "--marker"
+                "--config", ".vitepress/config/vitest.config.ts", "--passWithNoTests",
+                "--marker", "vitest", "run",
+                "--changed", "main", "--config",
+                "../tests/scripts/vitest.config.ts", "--passWithNoTests", "--marker"
             ],
             id = "affected"
         ),
@@ -64,9 +63,8 @@ from subprocess       import run
             "coverage",
             None,
             [
-                "vitest", "run", "--config",
-                ".vitepress/config/vitest.config.ts", "--coverage",
-                "--passWithNoTests", "--marker",
+                "vitest", "run", "--config", ".vitepress/config/vitest.config.ts",
+                "--coverage", "--passWithNoTests", "--marker",
                 "vitest", "run", "--config",
                 "../tests/scripts/vitest.config.ts", "--passWithNoTests", "--marker"
             ],
@@ -76,8 +74,8 @@ from subprocess       import run
             "typecheck",
             None,
             [
-                "tsc", "--project", ".vitepress/tsconfig.json", "--marker", "tsc",
-                "--project", "../tests/scripts/tsconfig.json", "--marker"
+                "tsc", "--project", ".vitepress/tsconfig.json", "--marker",
+                "tsc", "--project", "../tests/scripts/tsconfig.json", "--marker"
             ],
             id = "typecheck"
         )
@@ -119,8 +117,9 @@ def test_the_lint_runs_oxlint_from_the_root_over_the_site_and_its_suites(
     """
     Asserts that the lint runs the copy of Oxlint under
     `docs/node_modules/.bin` from the root, since Oxlint takes no path
-    holding `..`, over the site, the kit, the release script's record, and their suites under `tests/`,
-    printing annotations where `GITHUB_ACTIONS` is set.
+    holding `..`, over the site, the kit, the release script's record, and
+    their suites under `tests/`, printing annotations where `GITHUB_ACTIONS`
+    is set.
     """
     if actions is not None:
         monkeypatch.setenv("GITHUB_ACTIONS", actions)
@@ -130,8 +129,8 @@ def test_the_lint_runs_oxlint_from_the_root_over_the_site_and_its_suites(
     assert run_site(site.parent, pytestconfig, "lint").stdout.splitlines() == [
         "oxlint", "--config", "docs/.vitepress/config/.oxlintrc.json", "--format",
         format, "--ignore-pattern", ".github/scripts/gh.ts", "--ignore-pattern",
-        ".github/scripts/release.ts", "--marker", "docs/.vitepress",
-        "docs/kit", ".github/scripts", "tests/kit", "tests/scripts", "tests/site"
+        ".github/scripts/release.ts", "--marker", "docs/.vitepress", "docs/kit",
+        ".github/scripts", "tests/kit", "tests/scripts", "tests/site"
     ]
     assert hook.commands == ["hk check --all --step oxfmt"]
 

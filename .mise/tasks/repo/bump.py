@@ -7,11 +7,11 @@
 """
 Moves the `[project].version` that `pyproject.toml` declares to the next
 minor release, the next patch or major one under `--patch` or `--major`, or
-the release given, as the `repo:bump` task. `uv version --frozen` writes the manifest
-without resolving the lockfile again, after the task has written the release
-`--dry-run` prints into the `version` of `CITATION.cff` and the `thermur`
-entry of `uv.lock`, so a citation naming another release fails the bump
-before any file moves, and every other pin stays where it stands. mise
+the release given, as the `repo:bump` task. `uv version --frozen` writes the
+manifest without resolving the lockfile again, after the task has written
+the release `--dry-run` prints into the `version` of `CITATION.cff` and the
+`thermur` entry of `uv.lock`, so a citation naming another release fails the
+bump before any file moves, and every other pin stays where it stands. mise
 passes each flag the usage spec above declares through a `usage_` variable.
 """
 
@@ -42,7 +42,7 @@ def main():
     current  = checkout.manifest.version
     target   = (exact,) if exact else ("--bump", next(iter(named), "minor"))
     bump     = ("uv", "version", *target, "--frozen", "--short")
-    version = checkout.run(*bump, "--dry-run", capture=True).stdout.strip()
+    version  = checkout.run(*bump, "--dry-run", capture=True).stdout.strip()
     for ahead, file in [
         ("^version: ", checkout.citation.file),
         (r'^name = "thermur"\nversion = "', checkout.lock.file)

@@ -138,24 +138,6 @@ def test_a_citation_at_another_release_fails_before_the_lock_moves(
     assert uv.commands == ["uv version --bump minor --frozen --short --dry-run"]
 
 
-def test_two_flags_exit_before_any_file_moves(
-    bump        : ModuleType,
-    monkeypatch : MonkeyPatch,
-    uv          : StandIn
-):
-    """
-    Asserts that `--patch` beside `--major` exits with status `2` before
-    `uv` runs.
-    """
-    monkeypatch.setenv("usage_major", "true")
-    monkeypatch.setenv("usage_patch", "true")
-
-    with raises(SystemExit) as exited:
-        bump.main()
-
-    assert (exited.value.code, uv.commands) == (2, [])
-
-
 def test_an_exact_version_moves_a_clone_to_it_through_uv(
     capsys       : CaptureFixture[str],
     load_task    : Callable[[str], ModuleType],
@@ -185,3 +167,21 @@ def test_an_exact_version_moves_a_clone_to_it_through_uv(
         "CITATION.cff", "pyproject.toml", "uv.lock"
     ]
     checkout.run("uv", "lock", "--check", "--offline", capture=True)
+
+
+def test_two_flags_exit_before_any_file_moves(
+    bump        : ModuleType,
+    monkeypatch : MonkeyPatch,
+    uv          : StandIn
+):
+    """
+    Asserts that `--patch` beside `--major` exits with status `2` before
+    `uv` runs.
+    """
+    monkeypatch.setenv("usage_major", "true")
+    monkeypatch.setenv("usage_patch", "true")
+
+    with raises(SystemExit) as exited:
+        bump.main()
+
+    assert (exited.value.code, uv.commands) == (2, [])

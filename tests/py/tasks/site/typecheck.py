@@ -11,8 +11,7 @@ from pytest       import Config, mark
     "component",
     [
         ".vitepress/Card.vue", "kit/Card.vue", "kit/.hidden/Card.vue",
-        "../tests/kit/Card.vue", "../tests/scripts/Card.vue",
-        "../tests/site/Card.vue"
+        "../tests/kit/Card.vue", "../tests/scripts/Card.vue", "../tests/site/Card.vue"
     ]
 )
 def test_the_type_check_refuses_a_single_file_component(

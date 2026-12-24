@@ -60,9 +60,7 @@ export const PROJECT: release.Project = {
   },
 
   releases: async gh =>
-    (
-      await jsonOf<release.ListedRelease[][]>(gh, ['api', '--paginate', '--slurp', `${REPOSITORY}/releases`])
-    ).flat()
+    (await jsonOf<release.ListedRelease[][]>(gh, ['api', '--paginate', '--slurp', `${REPOSITORY}/releases`])).flat()
 }
 
 /**
