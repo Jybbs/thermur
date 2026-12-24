@@ -103,9 +103,12 @@ The roost slot keeps the flock flat through the vertical part of the starling mo
 | `center_m` | `[1000.0, 1000.0]` |  | The disk's center east and north, in meters, by default the launch's |
 | `free_share` | `0.6` | at least 0 and below 1 | The share of the turning radius forming the inner free disk where no horizontal roost return acts |
 | `height_m` | `150.0` |  | The height of the band's middle, in meters above the ground, by default that of the launch's center, which `Composite.from_settings` reads from the plan and raises with the launch for a flock of more than 1,026 drones, a value set here holding as it is |
+| `margin_k` | `2.85` | above 0 | The heat strain at which the horizontal return ends, in kelvin of body temperature, by default the lowest lethal body temperature reported by Freeman et al. (2020), 46.2 C, less the mean of the two body temperatures Torre-Bueno (1976) reports for starlings in flight, 43.35 C |
 | `orbit` | `1.0` |  | The chiral tangential share of the orbital return relative to the inward radial pull, positive for counterclockwise banking around the roost |
 | `radius_m` | `1000.0` | above 0 | The disk's radius, in meters |
+| `settling_s` | `569.0` | above 0 | The time constant of the heat a bird stores, in seconds, by default its heat capacity over its dry heat loss per kelvin, 80 grams at the 3.47 joules per gram and kelvin Léger and Larochelle (2006) take from Hart (1951) for a pigeon's body, over the 10.0 watts Ward et al. (1999) measure from a starling across the 20.5 K between its body and air at 22.8 C |
 | `stiffness_per_s2` | `2.5` | at least 0 | The acceleration toward the band per meter outside it, in reciprocal square seconds, at a starling's scale, by default the starling model's vertical weight of 0.2 newtons per meter over its bird's mass of 80 grams, read per meter since the model multiplies it by the height away, although its table of parameters lists it in newtons |
+| `unstrained_k` | `298.15` | above 0 | The air temperature past which a bird stores heat, in kelvin, by default 25 C, above which Ward et al. (1999) report wind-tunnel starlings reluctant to fly for long |
 
 <!-- /roost -->
 

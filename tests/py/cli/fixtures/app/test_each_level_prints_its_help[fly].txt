@@ -296,12 +296,28 @@ Flies the flock, or computes the steps of the graph named.
 │                               reads from the plan and raises with the launch │
 │                               for a flock of more than 1,026 drones, a value │
 │                               set here holding as it is.                     │
+│ --roost.margin-k FLOAT        The heat strain at which the horizontal return │
+│                               ends, in kelvin of body temperature, by        │
+│                               default the lowest lethal body temperature     │
+│                               reported by Freeman et al. (2020), 46.2 C,     │
+│                               less the mean of the two body temperatures     │
+│                               Torre-Bueno (1976) reports for starlings in    │
+│                               flight, 43.35 C. [default: 2.85]               │
 │ --roost.orbit FLOAT           The chiral tangential share of the orbital     │
 │                               return relative to the inward radial pull,     │
 │                               positive for counterclockwise banking around   │
 │                               the roost. [default: 1.0]                      │
 │ --roost.radius-m FLOAT        The disk's radius, in meters. [default:        │
 │                               1000.0]                                        │
+│ --roost.settling-s FLOAT      The time constant of the heat a bird stores,   │
+│                               in seconds, by default its heat capacity over  │
+│                               its dry heat loss per kelvin, 80 grams at the  │
+│                               3.47 joules per gram and kelvin Léger and      │
+│                               Larochelle (2006) take from Hart (1951) for a  │
+│                               pigeon's body, over the 10.0 watts Ward et al. │
+│                               (1999) measure from a starling across the 20.5 │
+│                               K between its body and air at 22.8 C.          │
+│                               [default: 569.0]                               │
 │ --roost.stiffness-per-s2      The acceleration toward the band per meter     │
 │   FLOAT                       outside it, in reciprocal square seconds, at a │
 │                               starling's scale, by default the starling      │
@@ -310,6 +326,11 @@ Flies the flock, or computes the steps of the graph named.
 │                               per meter since the model multiplies it by the │
 │                               height away, although its table of parameters  │
 │                               lists it in newtons. [default: 2.5]            │
+│ --roost.unstrained-k FLOAT    The air temperature past which a bird stores   │
+│                               heat, in kelvin, by default 25 C, above which  │
+│                               Ward et al. (1999) report wind-tunnel          │
+│                               starlings reluctant to fly for long. [default: │
+│                               298.15]                                        │
 │ --simulation PATH             The WRF-SFIRE output the graph reads, relative │
 │                               to the clone, such as the                      │
 │                               data/samples/wrf_sample.nc the thermur fetch   │
