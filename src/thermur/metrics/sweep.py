@@ -6,7 +6,7 @@ logarithmic axes. The `fire_sweep` step pairs flights by approach speed.
 """
 
 from dataclasses import replace
-from numpy       import array_equal, asarray, isfinite, log
+from numpy       import array_equal, asarray, isfinite, log, nan, ndarray
 from pydantic    import BaseModel
 from scipy.stats import linregress
 from xarray      import DataArray, DataTree, Dataset, concat
@@ -184,13 +184,16 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 sized.changed(duration_s=self.pilot_s, seeds=self.pilot_seeds)
             )
             times = {
-                "autocorrelation_s" : float(pilot.autocorrelation_s.mean()),
-                "rearrangement_s"   : float(pilot.rearrangement_s.mean())
+                "autocorrelation_s" : measured_mean(pilot.autocorrelation_s),
+                "rearrangement_s"   : measured_mean(pilot.rearrangement_s)
             }
             run = sized.changed(
                 duration_s = sized.settled_s
                 + min(
-                    max(self.spans * max(times.values()), self.pilot_s),
+                    max(
+                        self.spans * max(filter(isfinite, times.values()), default=0.0),
+                        self.pilot_s
+                    ),
                     self.longest_s
                 )
             )
@@ -259,3 +262,12 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             },
             coords = {"statistic": list(fits)}
         )
+
+
+def measured_mean(times: ndarray) -> float:
+    """
+    Averages the pilot's finite times, leaving an undefined estimate where
+    no seed measures one.
+    """
+    finite = times[isfinite(times)]
+    return float(finite.mean()) if finite.size else nan

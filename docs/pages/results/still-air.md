@@ -54,6 +54,8 @@ The figures and the table below come from one run of `thermur fly sweep` under t
 
 Each statistic over its norm, by flock size, sets the flock beside the starlings in one unit, so 1.00 is the norm's own figure and the density ratio, whose norm is any value above 1, stands as measured.
 
+<!-- scaling -->
+
 | **Statistic** | **10** | **30** | **100** | **300** | **1,000** | **3,000** |
 |---|---|---|---|---|---|---|
 | `polarization` | 0.89 | 0.87 | 0.80 | 0.73 | 0.79 | 0.76 |
@@ -63,6 +65,8 @@ Each statistic over its norm, by flock size, sets the flock beside the starlings
 | `wave_speed_m_s` | 0.16 | 0.23 | 0.50 | 1.27 | 1.70 | 2.59 |
 | `spacing_m` | 4.72 | 2.22 | 1.05 | 0.68 | 0.54 | 0.42 |
 | `border_density` | 1.06 | 1.81 | 0.59 | 0.51 | 0.45 | 0.26 |
+
+<!-- /scaling -->
 
 ## Where the Neighbors Fly
 

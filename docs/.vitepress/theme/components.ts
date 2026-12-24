@@ -6,6 +6,7 @@ import { IdentityFaces, IdentityHeat, IdentityMarks, IdentityPalette } from './i
 import KitCatalog from './kit/catalog.ts'
 import LookoutFlight from './lookout.ts'
 import { RulesNeighbors, RulesReach, RulesSpacing } from './rules/widgets.ts'
+import ResultsScaling from './still-air.ts'
 import ThreatFront from './threat.ts'
 
 /**
@@ -22,6 +23,7 @@ export const COMPONENTS = {
   KitCatalog,
   LookoutFlight,
   ResultsEscape,
+  ResultsScaling,
   RulesNeighbors,
   RulesReach,
   RulesSpacing,

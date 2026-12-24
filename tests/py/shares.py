@@ -13,29 +13,55 @@ from pathlib         import Path
 from pytest          import (
     Config, MonkeyPatch, TempPathFactory, fixture, mark, param, raises
 )
+from re         import findall
 from subprocess import CompletedProcess, run
 from sys        import executable
 
 CASES = [f"test_{number}" for number in range(5)]
 
 
-@fixture
-def suite(
-    monkeypatch      : MonkeyPatch,
-    pytestconfig     : Config,
-    tmp_path         : Path,
+def dealt(
+    folder           : Path,
+    source           : str,
     tmp_path_factory : TempPathFactory
+) -> list[set[str]]:
+    """
+    Writes `source` as one test module under `folder` and runs each of two
+    shares of it.
+
+    Returns:
+        The names of the tests each share passed, in share order.
+    """
+    (folder / "test_dealt.py").write_text(
+        f"from pytest import mark\n\n{source}",
+        encoding = "utf-8"
+    )
+    return [
+        set(
+            findall(
+                r"::(\w+) PASSED",
+                ran(folder, tmp_path_factory, f"--share={index}/2", check=True).stdout
+            )
+        )
+        for index in (1, 2)
+    ]
+
+
+@fixture
+def sharing(
+    monkeypatch  : MonkeyPatch,
+    pytestconfig : Config,
+    tmp_path     : Path
 ) -> Path:
     """
-    Writes a suite under `tmp_path` whose conftest registers `common.shares`
-    as a plugin, holding one module of the cases `CASES` names, and
-    records the snapshot each case matches. It clears the variable naming
-    the pytest-xdist worker running this case, under which syrupy reads
-    the suite's own run as a worker and leaves its unused snapshots to a
+    Writes a conftest under `tmp_path` registering `common.shares` as
+    a plugin, so a run of pytest there takes `--share`. It clears the
+    variable naming the pytest-xdist worker running this case, under which
+    syrupy reads that run as a worker and leaves its unused snapshots to a
     controller that never runs.
 
     Returns:
-        The path of the module holding the cases.
+        The folder holding the conftest.
     """
     root = pytestconfig.rootpath
     monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
@@ -44,9 +70,21 @@ def suite(
         'pytest_plugins = ["common.shares"]\n',
         encoding = "utf-8"
     )
-    module = tmp_path / "test_cases.py"
+    return tmp_path
+
+
+@fixture
+def suite(sharing: Path, tmp_path_factory: TempPathFactory) -> Path:
+    """
+    Writes one module of the cases `CASES` names under the folder `sharing`
+    holds, and records the snapshot each case matches.
+
+    Returns:
+        The path of the module holding the cases.
+    """
+    module = sharing / "test_cases.py"
     written(CASES, module)
-    ran(tmp_path, tmp_path_factory, "--snapshot-update", check=True)
+    ran(sharing, tmp_path_factory, "--snapshot-update", check=True)
     return module
 
 
@@ -173,6 +211,59 @@ def test_the_shares_combine_into_one_entry_for_each_source_file(
     combined.read()
 
     assert sorted(combined.measured_files()) == ["src/thermur/flock.py"]
+
+
+@mark.parametrize(
+    "names",
+    [
+        param(("a", "c", "b", "d"), id="heaviest-two-apart-by-name"),
+        param(("b", "a", "c", "d"), id="heaviest-two-adjacent-by-name"),
+        param(("d", "a", "b", "c"), id="heaviest-last-by-name")
+    ]
+)
+def test_the_two_heaviest_tests_run_in_different_shares_under_any_name(
+    names            : tuple[str, ...],
+    sharing          : Path,
+    tmp_path_factory : TempPathFactory
+):
+    """
+    Asserts that the two tests carrying the largest `slow` weights run in
+    different shares whatever names they and the lighter tests carry.
+    """
+    weighted = dict(zip(names, (300, 200, 100, 1), strict=True))
+    heaviest = {f"test_{name}" for name in names[:2]}
+    passed   = dealt(
+        folder = sharing,
+        source = "".join(
+            f"@mark.slow({weight})\ndef test_{name}():\n    pass\n\n"
+            for name, weight in weighted.items()
+        ),
+        tmp_path_factory = tmp_path_factory
+    )
+
+    assert [len(share & heaviest) for share in passed] == [1, 1]
+
+
+def test_the_tests_of_one_group_run_in_one_share(
+    sharing          : Path,
+    tmp_path_factory : TempPathFactory
+):
+    """
+    Asserts that the tests sharing an `xdist_group` run in one share
+    together, so the module fixture they share is built in that share alone.
+    """
+    grouped = {f"test_grouped_{index}" for index in range(3)}
+    passed  = dealt(
+        folder = sharing,
+        source = "".join(
+            f"@mark.xdist_group('flight')\ndef {name}():\n    pass\n\n"
+            for name in sorted(grouped)
+        )
+        + "def test_alone():\n    pass\n\n",
+        tmp_path_factory = tmp_path_factory
+    )
+
+    assert passed == [grouped, {"test_alone"}]
 
 
 @mark.parametrize("text", ["0/2", "3/2", "1", "one/two"])

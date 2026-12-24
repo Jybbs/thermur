@@ -8,6 +8,7 @@ from collections.abc import Callable
 from common.drones   import flock_of, still_air, viewed
 from dataclasses     import fields, replace
 from jax             import Array, jit, lax, vmap
+from jax.experimental.checkify import checkify, index_checks
 from jax.numpy       import (
     arange,
     argsort,
@@ -537,6 +538,46 @@ def test_drift_moves_each_position_by_its_velocity_and_the_wind():
     assert_allclose(rates.commands, accelerations)
     assert_allclose(rates.spins, spun)
     assert_allclose(rates.velocities, [[0.0, 2.0, 0.0]] * 8, rtol=1e-6)
+
+
+def test_empty_ranks_gather_inside_short_radio_tables():
+    """
+    Asserts that every gather stays in bounds where a receiver's row number
+    exceeds its table's width, including gathers an empty rank masks away.
+    """
+    positions = arange(24.0).reshape(8, 3)
+    flock     = flock_of(positions, positions + 1, positions + 2)
+    radio     = Radio(range_m=0.1, slots=2)
+    inbox     = Inbox.from_broadcast(flock, radio, flock)
+    air       = still_air()
+
+    def observed(table: Inbox) -> Observation:
+        """
+        Delivers one round of packets before reading the empty slots.
+        """
+        heard = radio.delivered(
+            broadcast = flock,
+            earlier   = flock,
+            flock     = flock,
+            inbox     = table,
+            key       = key(0),
+            listed    = table.lists[0],
+            step      = array(1),
+            step_s    = 0.1
+        )
+        return Observation.sensed(air, 2, 10.0, flock, heard, 0.0)
+
+    error, sensed = jit(checkify(observed, errors=index_checks))(inbox)
+    error.throw()
+
+    assert_allclose(sensed.offsets, 0.0)
+    for field, own in (
+        (sensed.neighbors, flock.commands),
+        (sensed.delayed, flock.commands),
+        (sensed.spins, flock.spins),
+        (sensed.forces, flock.forces)
+    ):
+        assert_array_equal(field, broadcast_to(own[:, None], field.shape))
 
 
 def test_exciting_the_flock_copies_a_zig_sooner_by_the_radio_s_delay():
