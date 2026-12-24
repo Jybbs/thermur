@@ -20,9 +20,9 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     """
     The flight of the sample with the roost's disk and the launch centered
     where its fire front arrives 60 s into a flight of 120 s, flown through
-    the fire's air and through the same winds with no fire, both paths scored
-    in the fire's air over the drone-time inside the band it is regridded
-    onto.
+    the fire's air and through the same winds with no fire, both paths
+    scored in the fire's air over the drone-time inside the band it is
+    regridded onto.
     """
 
     center_m: tuple[float, float] = (1700.0, 5460.0)
@@ -129,6 +129,8 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             - `dose_k_s`, `(seed, drone)`: the excess over the ambient profile
               summed over the flight, in kelvin-seconds
             - `dose_p90_k_s`: the 90th percentile of the dose across drones
+            - `dose_spread_k_s`, `(quantile,)`: the median, the 90th
+              percentile, and the largest dose across drones and seeds
             - `heat_k`: the mean excess over drone-time, in kelvin
             - `hot_s`, `(seed, drone)`: the seconds in air warmer than
               `warm_k`
@@ -152,18 +154,21 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         rising   = (read["w"] > flight.composite.plant.descent_m_s) & inside
         return Dataset(
             {
-                "dose_k_s"      : (("seed", "drone"), dose),
-                "dose_p90_k_s"  : ("seed", quantile(dose, 0.9, axis=1)),
-                "heat_k"        : ("seed", excess.sum((1, 2)) / measured),
-                "hot_s"         : (("seed", "drone"), hot.sum(1) * frame_s),
-                "hot_share"     : ("seed", hot.any(1).mean(1)),
-                "hottest_k"     : (
+                "dose_k_s"        : (("seed", "drone"), dose),
+                "dose_p90_k_s"    : ("seed", quantile(dose, 0.9, axis=1)),
+                "dose_spread_k_s" : DataArray(dose, dims=("seed", "drone")).quantile(
+                    (0.5, 0.9, 1.0)
+                ),
+                "heat_k"          : ("seed", excess.sum((1, 2)) / measured),
+                "hot_s"           : (("seed", "drone"), hot.sum(1) * frame_s),
+                "hot_share"       : ("seed", hot.any(1).mean(1)),
+                "hottest_k"       : (
                     "seed",
                     where(inside, read["temperature"], -inf).max((1, 2))
                 ),
-                "largest_share" : ("seed", flight.largest_share),
-                "outside_share" : ("seed", 1 - inside.mean((1, 2))),
-                "polarization"  : ("seed", flight.polarization),
-                "rising_share"  : ("seed", rising.sum((1, 2)) / measured)
+                "largest_share"   : ("seed", flight.largest_share),
+                "outside_share"   : ("seed", 1 - inside.mean((1, 2))),
+                "polarization"    : ("seed", flight.polarization),
+                "rising_share"    : ("seed", rising.sum((1, 2)) / measured)
             }
         )

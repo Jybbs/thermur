@@ -1,9 +1,9 @@
 """
 Pins `FireHead`, meaning that the launch and the roost move to the fire
 head, that a flock held in air of known values scores the heat, the dose,
-the warm seconds, the rising air, and the time outside the data those
-values give, and that the sample's air and the air with no fire are flown
-over the same seeds, both paths scored in the fire's air.
+the warm seconds, the rising air, and the time outside the data those values
+give, and that the sample's air and the air with no fire are flown over the
+same seeds, both paths scored in the fire's air.
 """
 
 from common.declarations import PACKAGED
@@ -130,7 +130,8 @@ def test_a_drone_warm_for_part_of_its_flight_counts_as_ever_warm(composite: Comp
 def test_a_fire_head_outside_the_air_is_refused():
     """
     Asserts that the default fire head, which the sample covers, is refused
-    over the smaller ground the parametric threat covers, naming the setting.
+    over the smaller ground the parametric threat covers, naming the
+    setting.
     """
     settings = small()
     output   = WrfOutput.from_settings(settings)
@@ -224,9 +225,10 @@ def test_each_frame_reads_the_air_at_its_own_time(composite: Composite):
 def test_the_dose_sums_each_drones_excess_over_its_flight(composite: Composite):
     """
     Asserts that two drones flying 25 m higher in air whose excess rises
-    with height read 3 K against the others' 2 K, taking doses of 6 and 4
-    K s, a mean heat over every drone's time, and a 90th percentile dose
-    between the two.
+    with height read 3 K against the others' 2 K, taking doses of 6 and 4 K
+    s, a mean heat over every drone's time, a 90th percentile dose between
+    the two within a seed, and a median, 90th percentile, and largest dose
+    over both seeds' drones.
     """
     air = banded(excess=[0.0, 2.0, 4.0], temperature=300.0, w=0.0)
 
@@ -235,6 +237,7 @@ def test_the_dose_sums_each_drones_excess_over_its_flight(composite: Composite):
     assert_allclose(scores.dose_k_s.isel(drone=slice(0, 2)), 6.0, rtol=1e-6)
     assert_allclose(scores.dose_k_s.isel(drone=slice(2, None)), 4.0, rtol=1e-6)
     assert_allclose(scores.dose_p90_k_s, 5.8, rtol=1e-6)
+    assert_allclose(scores.dose_spread_k_s, [4.0, 6.0, 6.0], rtol=1e-6)
     assert_allclose(scores.heat_k, (10 * 2 + 2 * 3) / DRONES, rtol=1e-6)
 
 
@@ -274,10 +277,10 @@ def test_the_flock_flies_from_the_fire_head_under_the_moved_roost(
     head, through the fire's air and then the air with none, and that both
     are scored in the fire's air.
     """
-    head   = FireHead(center_m=(10.0, 20.0))
-    fire   = banded(excess=2.0, temperature=330.0, w=0.0)
-    quiet  = banded(excess=0.0, temperature=300.0, w=0.0)
-    flown  = []
+    head  = FireHead(center_m=(10.0, 20.0))
+    fire  = banded(excess=2.0, temperature=330.0, w=0.0)
+    quiet = banded(excess=0.0, temperature=300.0, w=0.0)
+    flown = []
     monkeypatch.setattr(
         Flight,
         "flown",
@@ -286,9 +289,11 @@ def test_the_flock_flies_from_the_fire_head_under_the_moved_roost(
         )
     )
 
-    scores = head.flown(fire, composite, short(), quiet)
-
-    assert_allclose(scores.heat_k, 2.0, rtol=1e-6)
+    assert_allclose(
+        head.flown(fire, composite, short(), quiet).heat_k,
+        2.0,
+        rtol = 1e-6
+    )
 
     assert [sky for sky, _, _ in flown] == [fire, quiet]
     assert {housing.roost.center_m for _, housing, _ in flown} == {(10.0, 20.0)}
@@ -301,12 +306,11 @@ def test_the_launch_and_the_roost_move_to_the_fire_head(composite: Composite):
     that the composite keeps every slot but the roost's center.
     """
     head = FireHead(center_m=(10.0, 20.0))
-    plan = short(center_m=(1.0, 2.0, 30.0))
 
     moved = head.composite_at(composite)
 
     assert FireHead().center_m == (1700.0, 5460.0)
-    assert head.plan_at(plan).center_m == (10.0, 20.0, 30.0)
+    assert head.plan_at(short(center_m=(1.0, 2.0, 30.0))).center_m == (10.0, 20.0, 30.0)
     assert moved.roost.center_m == (10.0, 20.0)
     assert moved.roost.radius_m == composite.roost.radius_m
     assert moved.cohesion is composite.cohesion

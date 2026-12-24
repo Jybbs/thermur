@@ -120,8 +120,8 @@ def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):
 
 def test_the_fire_head_step_flies_both_airs(monkeypatch: MonkeyPatch):
     """
-    Asserts that the `fire_head` step passes `FireHead.flown` the air, the
-    composite, the plan the settings hold, and the air with no fire,
+    Asserts that the `fire_head` step passes `FireHead.flown` the air,
+    the composite, the plan the settings hold, and the air with no fire,
     returning the scores it returns.
     """
     settings  = Settings(plan=short())
