@@ -152,7 +152,8 @@ function telemetryRibbon(reading: Roost3DReading): VNode {
       2,
       reading.height / MAX_H,
       ROOST_H / MAX_H,
-      `Mean height above ground. The line marks the ${ROOST_H} m guide.`,
+      `Mean height above ground. The line marks the ${ROOST_H} m guide. ` +
+        'The band runs from the lowest drone to the highest.',
       [reading.low / MAX_H, reading.high / MAX_H]
     )
   ])

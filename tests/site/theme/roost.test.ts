@@ -3,7 +3,10 @@ import { type VueWrapper, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import RoostView from '../../../docs/.vitepress/theme/roost.ts'
+import sheet from '../../../docs/.vitepress/theme/styles/roost.css?raw'
+
 import { type Browser, RELEASED, browser } from '../common/browser.ts'
+import { computed } from '../common/sheets.ts'
 
 function mounted(reduced = false): { stand: Browser; view: VueWrapper } {
   const stand = browser(reduced)
@@ -53,6 +56,24 @@ describe('RoostView layout and telemetry', () => {
     await buttons[2]!.trigger('click')
     expect(buttons[2]!.attributes('aria-checked')).toBe('true')
     expect(buttons[0]!.attributes('aria-checked')).toBe('false')
+  })
+})
+
+describe('RoostView gauges', () => {
+  it('says what each band marks and draws the fill above it', () => {
+    const { view } = mounted()
+    const banded = view.findAll('.roost-metric').filter(metric => metric.find('.roost-gauge-band').exists())
+    expect(banded.map(metric => metric.get('.roost-metric-sub').text())).toEqual([
+      expect.stringContaining('The band marks 12–30 m.'),
+      expect.stringContaining('The band runs from the lowest drone to the highest.')
+    ])
+    const gauge = banded[1]!.get('.roost-gauge')
+    expect([...gauge.element.children].map(part => part.className)).toEqual([
+      'roost-gauge-band',
+      'roost-gauge-fill',
+      'roost-gauge-tick'
+    ])
+    expect(computed(gauge.html(), 'position', '.roost-gauge-fill', sheet)).toBe('relative')
   })
 })
 

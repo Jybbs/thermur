@@ -70,16 +70,21 @@ function aimOrbit(c: Camera, rig: CameraRig, w: number, h: number): void {
 /**
  * Aims `camera` for the active preset on a canvas `w` by `h` pixels. Only the
  * `orbit` preset tracks `rig.orbit`; `follow`, `horizon`, and `top` stay fixed
- * at their base azimuth plus any interactive drag.
+ * at their base azimuth plus any interactive drag. `follow` zooms out far enough
+ * to hold the ground under the followed point in frame.
  */
 export function aimCamera(c: Camera, rig: CameraRig, w: number, h: number): void {
   if (rig.mode === 'follow') {
-    const half = 175
     c.x = rig.followX
     c.y = rig.followY
     c.facing = -Math.PI / 2 + rig.dragFacing
     c.pitch = common.clamp((38 * Math.PI) / 180 + rig.dragPitch, 0.14, 1.48)
-    c.scale = Math.min(w * 0.48, h * 0.85) / half
+    const span = Math.min(w * 0.48, h * 0.85)
+    // Pixels from the drone down to just above the camera presets
+    const room = Math.max(40, h * 0.48 - 56)
+    const height = Math.max(rig.followZ, ROOST.height)
+    const half = Math.max(175, height * (Math.sin(c.pitch) / 4 + (span * Math.cos(c.pitch)) / room))
+    c.scale = span / half
     c.away = 4 * half
     c.across = w / 2
     const near = c.away / Math.max(c.away - rig.followZ * Math.sin(c.pitch), c.away * 0.12)

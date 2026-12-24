@@ -4,9 +4,9 @@
 
 ### *Teaching Drone Flocks to See Fire Like Starlings See Hawks*
 
-<a href="https://www.python.org/downloads/"><img alt="Python" src="../docs/pages/public/badges/python.svg"><img alt="3.15+" src="https://img.shields.io/badge/3.15+-995500?style=for-the-badge"></a>
-<a href="CONTRIBUTING.md#checks"><img alt="Package coverage" src="../docs/pages/public/badges/coverage.svg"><img alt="Coverage percentage" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fthermur.fyi%2Fcoverage.json&amp;query=%24.percent&amp;suffix=%25&amp;label=&amp;style=for-the-badge&amp;color=995500"></a>
-<a href="https://thermur.fyi/"><img alt="Docs" src="../docs/pages/public/badges/docs.svg"><img alt="thermur.fyi" src="https://img.shields.io/badge/thermur.fyi-995500?style=for-the-badge"></a>
+<ruby><a href="https://www.python.org/downloads/"><img alt="Python" src="../docs/pages/public/badges/python.svg"><img alt="3.15+" src="https://img.shields.io/badge/3.15+-995500?style=for-the-badge"></a><rt></rt></ruby>
+<ruby><a href="CONTRIBUTING.md#checks"><img alt="Package coverage" src="../docs/pages/public/badges/coverage.svg"><img alt="Coverage percentage" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fthermur.fyi%2Fcoverage.json&amp;query=%24.percent&amp;suffix=%25&amp;label=&amp;style=for-the-badge&amp;color=995500"></a><rt></rt></ruby>
+<ruby><a href="https://thermur.fyi/"><img alt="Docs" src="../docs/pages/public/badges/docs.svg"><img alt="thermur.fyi" src="https://img.shields.io/badge/thermur.fyi-995500?style=for-the-badge"></a><rt></rt></ruby>
 
 </div>
 

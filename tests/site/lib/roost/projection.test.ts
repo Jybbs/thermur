@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Marks } from '../../../../docs/.vitepress/lib/canvas/marks.ts'
 import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
-import type { CameraMode } from '../../../../docs/.vitepress/lib/roost/camera.ts'
+import * as camera from '../../../../docs/.vitepress/lib/roost/camera.ts'
+import { CEILING, ROOST } from '../../../../docs/.vitepress/lib/roost/flight.ts'
 import { Roost3DPart, type Roost3DReading } from '../../../../docs/.vitepress/lib/roost/projection.ts'
 import { browser } from '../../common/browser.ts'
 import { geometry } from '../../common/front.ts'
@@ -36,7 +37,7 @@ describe('Roost3DPart camera presets', () => {
     scene.paint(stand.pen, g, 1)
     expect(scene.facing).toBeGreaterThan(orbitBefore)
 
-    for (const steady of ['follow', 'horizon', 'top'] as const satisfies readonly CameraMode[]) {
+    for (const steady of ['follow', 'horizon', 'top'] as const satisfies readonly camera.CameraMode[]) {
       scene.setMode(steady)
       scene.paint(stand.pen, g, 1)
       const before = scene.facing
@@ -79,6 +80,37 @@ describe('Roost3DPart follow framing', () => {
     expect(x).toBeCloseTo(500, 0)
     expect(y).toBeCloseTo(260, 0)
   })
+
+  const stages = [
+    { h: 374, w: 356 },
+    { h: 500, w: 976 }
+  ]
+
+  it.each(stages.flatMap(stage => [20, ROOST.height, CEILING].map(followZ => ({ followZ, h: stage.h, w: stage.w }))))(
+    'holds the ground under a drone $followZ m up above the presets on a $w by $h stage',
+    ({ followZ, h, w }) => {
+      const aimed: camera.Camera = { across: 0, away: 1, down: 0, facing: 0, pitch: 0, scale: 1, x: 0, y: 0 }
+      const rig: camera.CameraRig = {
+        dragFacing: 0,
+        dragPitch: 0,
+        followX: ROOST.east,
+        followY: ROOST.north,
+        followZ,
+        mode: 'follow',
+        orbit: 0
+      }
+      const drone = new Float32Array(3)
+      const ground = new Float32Array(3)
+
+      camera.aimCamera(aimed, rig, w, h)
+      camera.projectPoint(aimed, rig.followX, rig.followY, followZ, drone)
+      camera.projectPoint(aimed, rig.followX, rig.followY, 0, ground)
+
+      expect(drone[1]).toBeCloseTo(h * 0.52, 0)
+      expect(ground[1]).toBeGreaterThan(drone[1]!)
+      expect(ground[1]).toBeLessThanOrEqual(h - 55)
+    }
+  )
 })
 
 describe('Roost3DPart painting and stepping', () => {
