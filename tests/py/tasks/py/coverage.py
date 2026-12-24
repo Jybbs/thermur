@@ -122,6 +122,29 @@ def test_a_domain_s_run_copies_its_data_and_leaves_the_report(
     )
 
 
+def test_an_empty_domain_fails_as_an_argument_pytest_refuses(
+    pytestconfig : Config,
+    stand_in     : Callable[[str, str], StandIn],
+    tmp_path     : Path
+):
+    """
+    Asserts that `py:coverage` hands `--domain=` to pytest and exits with
+    the status of its refusal, rather than running the whole suite.
+    """
+    stand_in(
+        "pytest",
+        '[ "$*" != "--cov --cov-fail-under=0 --cov-report= --domain=" ] || exit 4'
+    )
+    stand_in("coverage", "exit 0")
+    ran = run(
+        [pytestconfig.rootpath / ".mise/tasks/py/coverage", "--domain="],
+        capture_output = True,
+        cwd            = tmp_path
+    )
+
+    assert ran.returncode == 4
+
+
 def test_every_test_module_runs_in_the_row_of_one_domain(
     domains      : dict[str, list[str]],
     pytestconfig : Config,

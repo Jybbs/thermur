@@ -527,7 +527,7 @@ thermur/
 │
 ├── tests/
 │   ├── kit/                        # The Vitest suite of the site's component kit under docs/kit
-│   ├── py/                         # The pytest suite, mirroring src/thermur, with tests/py/tasks covering the tasks and .mise/bin
+│   ├── py/                         # The pytest suite, mirroring src/thermur, with tests/py/tasks covering the tasks and .mise/bin, and tests/py/scale the longest flight
 │   └── site/                       # The docs site's Vitest suite
 │
 ├── CITATION.cff                    # The citation GitHub's "Cite this repository" link reads
