@@ -778,9 +778,11 @@ class Home(Component):
     settling_s: Positive = 569.0
     """
     The time constant of the heat a bird stores, in seconds, by default its
-    heat capacity over its dry heat loss per kelvin, 80 grams at 3.47 joules
-    per gram and kelvin over the 10.0 watts Ward et al. (1999) measure from a
-    starling across the 20.5 K between its body and air at 22.8 C.
+    heat capacity over its dry heat loss per kelvin, 80 grams at the 3.47
+    joules per gram and kelvin Léger and Larochelle (2006) take from Hart
+    (1951) for a pigeon's body, over the 10.0 watts Ward et al. (1999)
+    measure from a starling across the 20.5 K between its body and air at
+    22.8 C.
     """
 
     stiffness_per_s2: NonNegative = 2.5
