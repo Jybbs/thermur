@@ -72,7 +72,7 @@ def lock_copy(
 
 
 @fixture
-def site(tmp_path: Path) -> Path:
+def site(stand_in: Callable[[str, str], StandIn], tmp_path: Path) -> Path:
     """
     Writes a `docs/` folder holding an empty `.vitepress`, an empty `kit`,
     a front page, and a `node_modules/.bin` holding a stand-in for each tool
@@ -80,11 +80,19 @@ def site(tmp_path: Path) -> Path:
     receives, beside an empty `tests/kit`, `tests/scripts`, and `tests/site`
     and a module under `src`, and commits the folders and the module to
     `main` in a git repository of their own under a `repository` folder, so
-    a file beside that folder lies outside the repository.
+    a file beside that folder lies outside the repository. Puts a stand-in
+    `bun` on the path that hands `bun --bun vitest` to the `vitest` under
+    `node_modules/.bin` and exits `1` on any other command.
 
     Returns:
         The `docs/` folder, which every `site` task runs from.
     """
+    stand_in(
+        "bun",
+        '[ "$1 $2" = "--bun vitest" ] || exit 1\n'
+        "shift 2\n"
+        'exec node_modules/.bin/vitest "$@"'
+    )
     root = tmp_path / "repository"
     for folder in (
         "docs/.vitepress", "docs/kit", "docs/pages",
