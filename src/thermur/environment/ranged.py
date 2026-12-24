@@ -15,8 +15,8 @@ from collections.abc    import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses        import dataclass
 from email              import message_from_bytes
+from email.message      import Message
 from email.policy       import HTTP
-from functools          import cached_property
 from http.client        import HTTPConnection, HTTPException, HTTPSConnection
 from importlib.metadata import version
 from io                 import BufferedReader, RawIOBase
@@ -24,12 +24,14 @@ from math               import prod
 from numpy              import (
     arange, array, diff, dtype, empty, flatnonzero, frombuffer, ndarray, split, unique
 )
-from pydantic        import BaseModel, InstanceOf
+from pydantic        import BaseModel, InstanceOf, PrivateAttr
 from queue           import Empty, SimpleQueue
+from re              import fullmatch
 from struct          import calcsize, unpack
+from threading       import Lock
+from time            import sleep
 from typing          import Any, BinaryIO, Self
-from urllib.parse    import urlsplit
-from urllib.request  import Request, urlopen
+from urllib.parse    import urljoin, urlsplit
 from xarray          import Dataset, Variable, decode_cf
 from xarray.backends import BackendArray, BackendEntrypoint
 from xarray.core     import indexing
@@ -48,6 +50,11 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
     The address the file is read from, once every redirect is followed.
     """
 
+    _closed : bool = PrivateAttr(default=False)
+    _idle   : SimpleQueue[HTTPConnection] = PrivateAttr(default_factory=SimpleQueue)
+    _lock   : Lock = PrivateAttr(default_factory=Lock)
+    _pool   : ThreadPoolExecutor | None = PrivateAttr(default=None)
+
     attempts: Count = 3
     """
     The most times one request is sent before its failure is raised.
@@ -56,6 +63,13 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
     connections: Count = 16
     """
     The most requests sent at once, each over a connection of its own.
+    """
+
+    etag: str = ""
+    """
+    The strong entity tag every range must match, or empty where the server
+    sends none and the caller checks what it reads against a digest of its
+    own.
     """
 
     piece_bytes: Count = 4 * 2**20
@@ -69,6 +83,11 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
     8190 bytes Apache's `LimitRequestFieldSize` allows a header by default.
     """
 
+    size: int = 0
+    """
+    The byte length of the pinned file.
+    """
+
     timeout_s: Positive = 30.0
     """
     The longest a request waits on the connection or on one read, in seconds.
@@ -80,7 +99,8 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         Reads the file's header through a buffered reader over the ranges it
         covers, which fetches it in one request where it fits the buffer.
         """
-        return Header.from_file(BufferedReader(RemoteFile(remote=self)))
+        with BufferedReader(RemoteFile(remote=self)) as stream:
+            return Header.from_file(stream)
 
     @property
     def headers(self) -> dict[str, str]:
@@ -90,140 +110,153 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         """
         return {"User-Agent": f"thermur/{version('thermur')}"}
 
-    @cached_property
+    @property
     def idle(self) -> SimpleQueue[HTTPConnection]:
         """
-        Holds each connection opened and not in use, which `http.client`
-        opens again where the server closed it after a response.
+        Holds connections ready for another request.
         """
-        return SimpleQueue()
+        return self._idle
 
-    @cached_property
+    @property
     def pool(self) -> ThreadPoolExecutor:
         """
-        Starts the threads sending the requests, `connections` of them.
+        Shares one pool across all variables, including concurrent first
+        reads.
         """
-        return ThreadPoolExecutor(self.connections)
+        with self._lock:
+            if self._closed:
+                raise ValueError("The remote file is closed")
+            if self._pool is None:
+                self._pool = ThreadPoolExecutor(self.connections)
+            return self._pool
+
+    @property
+    def tags(self) -> list[str]:
+        """
+        Lists the `ETag` headers an answer for the pinned file carries, none
+        where the server sends no tag.
+        """
+        return [self.etag] if self.etag else []
 
     def close(self):
         """
-        Stops the threads sending requests and closes every connection.
+        Stops the workers, if started, and closes the idle connections.
         """
-        self.pool.shutdown()
-        while not self.idle.empty():
-            self.idle.get().close()
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+        if self._pool is not None:
+            self._pool.shutdown()
+        while True:
+            try:
+                self.idle.get_nowait().close()
+            except Empty:
+                return
+
+    def confirmed(self, data: bytes) -> bytes:
+        """
+        Passes `data` on once it has arrived, first asking for the length of
+        a file served with no tag again.
+
+        Raises:
+            ValueError: Where that length is no longer `size`.
+        """
+        if not self.etag:
+            status, headers, _ = self.request()
+            if status != 200 or content_length(headers) != self.size:
+                raise ValueError(f"'{self.url}' no longer serves {self.size} bytes")
+        return data
 
     def fetch(self, pieces: list[tuple[int, int]]) -> bytes:
         """
-        Requests the ranges `pieces` names, each an offset and a length,
-        through one connection, sending the request again on a failed
-        connection, a stalled read, a body cut short, or a status other than
-        200 or 206, and reading the parts of a multipart answer in whatever
-        order the server sends them.
-
-        Returns:
-            The bytes of each range in the order `pieces` names them, cut
-            short at the end of the file.
-
-        Raises:
-            HTTPException: Where every one of `attempts` fails, the last on
-                           its answer, such as a status other than 200 or
-                           206 or a body cut short.
-            OSError: Where every one of `attempts` fails, the last on its
-                     connection or on a stalled read.
-            ValueError: Where the server answers with the whole file, or
-                        sends no part holding one of the ranges.
+        Reads each requested piece in order, including pieces coalesced into
+        one part. A part must cover the entire piece.
         """
-        address = urlsplit(self.url)
-        try:
-            connection = self.idle.get_nowait()
-        except Empty:
-            connection = (
-                HTTPSConnection if address.scheme == "https" else HTTPConnection
-            )(address.netloc, timeout=self.timeout_s)
-
+        if self._closed or not self.size:
+            raise ValueError("No open revision for the range request")
         ranges = ",".join(
             f"{offset}-{offset + length - 1}" for offset, length in pieces
         )
-        try:
-            for _ in range(self.attempts):
-                try:
-                    connection.request(
-                        "GET",
-                        address._replace(netloc="", scheme="").geturl(),
-                        headers = {"Range": f"bytes={ranges}"} | self.headers
-                    )
-                    with connection.getresponse() as response:
-                        if response.status == 200:
-                            connection.close()
-                            raise ValueError(
-                                f"`{self.url}` answered a range request with status "
-                                "200 rather than 206"
-                            )
-                        body = response.read()
-                    if response.status != 206:
-                        raise HTTPException(
-                            f"`{self.url}` answered with status {response.status} "
-                            f"{response.reason}"
-                        )
+        _, headers, body = self.request(ranges)
+        if any(
+            coding.lower() != "identity"
+            for coding in headers.get_all("Content-Encoding", [])
+        ):
+            raise ValueError("The server compressed the requested range")
+        if headers.get_all("ETag", []) != self.tags:
+            raise ValueError("Missing or changed ETag for the requested revision")
+        if headers.get_content_type() == "multipart/byteranges":
+            message = message_from_bytes(
+                f"Content-Type: {headers['Content-Type']}\r\n\r\n".encode() + body,
+                policy = HTTP
+            )
+            if message.defects or "Content-Range" in headers:
+                raise ValueError("Invalid multipart range response")
+            parts = [self.part(
+                part.get_payload(decode=True),
+                part,
+                multipart = True
+            ) for part in message.iter_parts()]
+            # A nested part must not hide a longer overlap farther on.
+            left, held = 0, b""
+            for start, data in sorted(parts):
+                shared = held[start - left:start - left + len(data)]
+                if not data.startswith(shared):
+                    raise ValueError("Conflicting bytes in overlapping ranges")
+                if len(shared) < len(data):
+                    left, held = start, data
+        else:
+            parts = [self.part(body, headers)]
 
+        found = []
+        for offset, length in pieces:
+            for start, data in parts:
+                if start <= offset and offset + length <= start + len(data):
+                    found.append(data[offset - start:offset - start + length])
                     break
-
-                except (HTTPException, OSError) as error:
-                    connection.close()
-                    failure = error
             else:
-                raise failure
-        finally:
-            self.idle.put(connection)
-
-        parts = (
-            [
-                (part["Content-Range"], part.get_payload(decode=True))
-                for part in message_from_bytes(
-                    f"Content-Type: {response.headers['Content-Type']}\r\n\r\n".encode()
-                    + body,
-                    policy = HTTP
-                ).iter_parts()
-            ]
-            if response.headers.get_content_type() == "multipart/byteranges"
-            else [(response.headers["Content-Range"], body)]
-        )
-        starts = [
-            (int(span.removeprefix("bytes ").split("-")[0]), data)
-            for span, data in parts
-        ]
-        found = [
-            next(
-                (
-                    data[offset - start : offset - start + length]
-                    for start, data in starts
-                    if start <= offset < start + len(data)
-                ),
-                None
-            )
-            for offset, length in pieces
-        ]
-        if None in found:
-            raise ValueError(
-                f"`{self.url}` sent no part holding the range from byte "
-                f"{pieces[found.index(None)][0]}"
-            )
-
+                raise ValueError(
+                    f"'{self.url}' sent no part holding the range from byte {offset}"
+                )
         return b"".join(found)
 
     @classmethod
-    def from_url(cls, url: str) -> Self:
+    def from_url(cls, url: str, *, pinned: bool = False) -> Self:
         """
-        Follows the redirects from `url` through one `HEAD` request, so
-        every range is requested from the address serving the file.
+        Follows at most five redirects with HEAD and pins the final address
+        and size, beside the strong validator where the server sends one,
+        before any worker can request a range.
+
+        Args:
+            url: The address the file is served at.
+            pinned: Whether the caller checks what it reads against a digest
+                    of its own, which a file served with no `ETag` takes.
+
+        Raises:
+            ValueError: Where the file is served with a weak tag or several,
+                        or with none while `pinned` is false.
         """
-        remote = cls(url=url)
-        with urlopen(
-            Request(url, headers=remote.headers, method="HEAD"),
-            timeout = remote.timeout_s
-        ) as response:
-            return remote.model_copy(update={"url": response.url})
+        for _ in range(6):
+            status, headers, _ = cls(url=url).request()
+            if status == 200:
+                tags = headers.get_all("ETag", [])
+                if tags and (
+                    len(tags) != 1 or not fullmatch(r'"[!#-~\x80-\xff]*"', tags[0])
+                ):
+                    raise ValueError("Ranged reads accept only one strong ETag")
+                if not tags and not pinned:
+                    raise ValueError(
+                        f"'{url}' sends no entity tag and no digest pins what is read "
+                        "from it, so a replacement would go unnoticed. To pin it, cut "
+                        "from a whole copy matching its publisher's checksum and "
+                        "record the digest that cut prints as `Sample.window_digest`"
+                    )
+                return cls(etag="".join(tags), url=url, size=content_length(headers))
+            if not headers.get("Location"):
+                raise ValueError("Missing redirect location")
+            url = urljoin(url, headers["Location"])
+        raise HTTPException("Too many redirects")
 
     def packed(self, ranges: Iterable[tuple[int, int]]) -> list[list[tuple[int, int]]]:
         """
@@ -255,15 +288,119 @@ class Remote(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
 
         return requests
 
+    def part(
+        self,
+        data      : bytes,
+        headers   : Message,
+        *,
+        multipart : bool = False
+    ) -> tuple[int, bytes]:
+        """
+        Checks the inclusive endpoints, total and any part-specific tag.
+        Apache can omit the unit and give an unknown total in multipart
+        responses, and a server sending no tag can leave the total of
+        a single range unknown too. The pinned size still bounds every
+        endpoint.
+        """
+        spans = headers.get_all("Content-Range", [])
+        if len(spans) != 1 or not isinstance(data, bytes):
+            raise ValueError(f"Invalid Content-Range {spans!r}")
+        unit  = "(?i:bytes )?" if multipart else "(?i:bytes )"
+        match = fullmatch(unit + r"([0-9]+)-([0-9]+)/([0-9]+|[*])", spans[0])
+        if not match or self.etag and not multipart and match[3] == "*":
+            raise ValueError(f"Invalid Content-Range {spans!r}")
+        start, end = int(match[1]), int(match[2])
+        if (
+            not start <= end < self.size
+            or match[3] != "*" and int(match[3]) != self.size
+            or end - start + 1 != len(data)
+        ):
+            raise ValueError(
+                f"Content-Range {spans[0]} disagrees with {len(data)} bytes "
+                f"or file size {self.size}"
+            )
+        if headers.get_all("ETag", []) not in ([], self.tags):
+            raise ValueError("The range belongs to another revision")
+        return start, data
+
     def read(self, ranges: Iterable[tuple[int, int]]) -> bytes:
         """
         Reads `ranges`, each an offset and a length, as the requests
-        `packed` makes of them, sent through `pool`.
+        `packed` makes of them, sent through `pool`, and with no tag, asks
+        for the file's length again once every range has arrived.
 
         Returns:
             The bytes of each range, in the order `ranges` gives them.
         """
-        return b"".join(self.pool.map(self.fetch, self.packed(ranges)))
+        return self.confirmed(
+            b"".join(self.pool.map(self.fetch, self.packed(ranges)))
+        )
+
+    def request(self, ranges: str | None = None) -> tuple[int, Message, bytes]:
+        """
+        Requests the header or the ranges from this address. Retry
+        connection failures, short transfers and transient statuses with
+        bounded backoff.
+        """
+        address = urlsplit(self.url)
+        if address.scheme not in ("http", "https") or not address.netloc:
+            raise ValueError(f"Invalid HTTP address {self.url!r}")
+
+        headers = self.headers
+        if ranges is not None:
+            headers["Range"] = f"bytes={ranges}"
+            if self.etag:
+                headers["If-Match"] = self.etag
+        try:
+            connection = self.idle.get_nowait()
+        except Empty:
+            connection = (
+                HTTPSConnection if address.scheme == "https" else HTTPConnection
+            )(
+                address.netloc,
+                timeout = self.timeout_s
+            )
+
+        for attempt in range(self.attempts):
+            try:
+                connection.request(
+                    "HEAD" if ranges is None else "GET",
+                    address._replace(fragment="", netloc="", scheme="").geturl() or "/",
+                    headers = headers
+                )
+                with connection.getresponse() as response:
+                    status = response.status
+                    if status == 206 and ranges is not None:
+                        body = response.read()
+                        if not body:
+                            raise HTTPException("Empty range response")
+                        with self._lock:
+                            if self._closed:
+                                connection.close()
+                            else:
+                                self.idle.put(connection)
+                        return status, response.headers, body
+
+                    connection.close()
+                    if ranges is None and status in (200, 301, 302, 303, 307, 308):
+                        return status, response.headers, b""
+                    if status == 200:
+                        raise ValueError(
+                            f"'{self.url}' answered a range request with "
+                            "status 200 rather than 206"
+                        )
+                    error = HTTPException(
+                        f"'{self.url}' answered with status {status} {response.reason}"
+                    )
+            except (HTTPException, OSError) as failure:
+                connection.close()
+                error = failure
+            else:
+                if status not in (408, 425, 429, 500, 502, 503, 504):
+                    raise error
+            if attempt + 1 == self.attempts:
+                raise error
+            sleep(min(0.1 * 2**attempt, 2.0))
 
 
 class Layout(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -349,9 +486,15 @@ class Layout(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
                 for run in runs
             ]
         )
-        return frombuffer(data, self.dtype).reshape(starts.size, kept.size)[
-            :, inverse
-        ].reshape(starts.shape + picked.shape).astype(self.native)
+        expected = starts.size * kept.size * size
+        if len(data) != expected:
+            raise ValueError(f"Expected {expected} array bytes, received {len(data)}")
+        return frombuffer(data, self.dtype).reshape(
+            starts.size,
+            kept.size
+        )[:, inverse].reshape(
+            starts.shape + picked.shape
+        ).astype(self.native)
 
 
 class Header(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -505,37 +648,38 @@ class RangedBackend(BackendEntrypoint):
         self,
         filename_or_obj : str,
         *,
-        drop_variables  : str | Iterable[str] | None = None
+        drop_variables  : str | Iterable[str] | None = None,
+        pinned          : bool = False
     ) -> Dataset:
         """
-        Opens the file at the address `filename_or_obj` names, reading its
-        header and leaving every value unread until a caller reads it.
+        Opens the file at the address `filename_or_obj` names, reading
+        its header and leaving every value unread until a caller reads it,
+        taking `pinned` as `Remote.from_url` does.
         """
-        remote = Remote.from_url(filename_or_obj)
+        remote = Remote.from_url(filename_or_obj, pinned=pinned)
         try:
-            header = remote.header
+            header  = remote.header
+            dataset = decode_cf(
+                Dataset(
+                    {
+                        key: Variable(
+                            layout.dimensions,
+                            indexing.LazilyIndexedArray(
+                                RangedArray(layout=layout, remote=remote)
+                            ),
+                            layout.attributes
+                        )
+                        for key, layout in header.variables.items()
+                    },
+                    attrs = header.attributes
+                ),
+                drop_variables = drop_variables
+            )
+            dataset.set_close(remote.close)
+            return dataset
         except BaseException:
             remote.close()
             raise
-
-        dataset = decode_cf(
-            Dataset(
-                {
-                    key: Variable(
-                        layout.dimensions,
-                        indexing.LazilyIndexedArray(
-                            RangedArray(layout=layout, remote=remote)
-                        ),
-                        layout.attributes
-                    )
-                    for key, layout in header.variables.items()
-                },
-                attrs = header.attributes
-            ),
-            drop_variables = drop_variables
-        )
-        dataset.set_close(remote.close)
-        return dataset
 
 
 @dataclass
@@ -568,7 +712,10 @@ class RemoteFile(RawIOBase):
         Returns:
             The count of bytes read.
         """
-        data                = self.remote.fetch([(self.position, len(buffer))])
+        length = min(len(buffer), self.remote.size - self.position)
+        if length <= 0:
+            return 0
+        data                = self.remote.fetch([(self.position, length)])
         buffer[: len(data)] = data
         self.position      += len(data)
         return len(data)
@@ -587,6 +734,17 @@ def attribute(file: BinaryIO) -> tuple[str, Any]:
 
     values = frombuffer(raw, kind).astype(kind.newbyteorder("="))
     return key, values[0] if count == 1 else values
+
+
+def content_length(headers: Message) -> int:
+    """
+    Reads the one decimal `Content-Length` of `headers`, raising
+    `ValueError` where there is none.
+    """
+    sizes = headers.get_all("Content-Length", [])
+    if len(sizes) != 1 or not sizes[0].isdecimal():
+        raise ValueError("Missing or invalid Content-Length")
+    return int(sizes[0])
 
 
 def integer(file: BinaryIO) -> int:
