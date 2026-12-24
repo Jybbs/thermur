@@ -24,7 +24,7 @@ const SHARE = `${(100 * (DRONES.value - DRONES.min)) / (DRONES.max - DRONES.min)
  * the button that sets the fire beneath the flock at `fire`, flying the flock
  * again through `fly` at each press.
  */
-const bar = (size: Ref<number>, fire: Ref<boolean>, fly: (count: number, burning?: boolean) => Promise<void>) =>
+const bar = (fire: Ref<boolean>, size: Ref<number>, fly: (count: number, burning?: boolean) => Promise<void>) =>
   h('div', { class: 'lookout-bar' }, [
     h('span', { class: 'lookout-size' }, [
       h('span', { 'aria-hidden': 'true', class: 'kit-slider-label' }, 'Drones'),
@@ -95,13 +95,13 @@ const readout = (boxes: Boxes): Readout => ({
  * track, and beside the flight the drone count, the time flown, the
  * polarization, and the number of groups, read as the flight plays. A size let
  * go flies the flight again from the same seed, in the page, or through the
- * package's graph where `thermur watch` opened the page, the size let go last
- * playing however the flights before it finish. A button in the header sets the
- * fire beneath the flock, off to begin with, and flies the flight again from
- * the same seed at each press. A size or a fire the package refuses leaves the
- * flight playing, the slider and the button back as they were. If a change
- * canceled the first flight and the new one fails, the Lookout requests the
- * default flight once more.
+ * package's graph where `thermur watch` opened the page, canceling the request
+ * for an earlier flight. A button in the header sets the fire beneath the
+ * flock, off to begin with, and flies the flight again from the same seed at
+ * each press. A size or a fire the package refuses leaves the flight playing,
+ * the slider and the button back as they were. If a change canceled the first
+ * flight and the new one fails, the Lookout requests the default flight once
+ * more.
  */
 export default defineComponent({
   name: 'LookoutFlight',
@@ -109,46 +109,49 @@ export default defineComponent({
     const size = ref<number>(DRONES.value)
     const boxes = emptyBoxes()
     const fire = ref(false)
+    let request: AbortController | undefined
     let flown = DRONES.value
     let lit = false
     let drawing: LookoutStage | undefined
-    let pending: AbortController | undefined
     let served: string | null = null
-    const host = useStage(() => {
+    let show: ((playing: Playing) => void) | null = null
+    const host = useStage(box => {
       served = new URLSearchParams(window.location.search).get('flight')
+      show = playing => {
+        if (drawing) drawing.play(playing)
+        else drawing = new LookoutStage(box, playing, readout(boxes))
+      }
       void fly(size.value)
       return {
         destroy: () => {
-          pending?.abort()
+          request?.abort()
+          show = null
           drawing?.destroy()
         }
       }
     })
     const fly = async (count: number, burning = fire.value): Promise<void> => {
-      pending?.abort()
-      pending = new AbortController()
-      const { signal } = pending
+      request?.abort()
+      request = new AbortController()
+      const { signal } = request
       size.value = count
       fire.value = burning
-      let playing: Playing
       try {
-        playing = await played(count, served, burning, signal)
+        const playing = await played(count, served, burning, signal)
+        if (signal.aborted) return
+        flown = count
+        lit = burning
+        show?.(playing)
       } catch {
         if (signal.aborted) return
         size.value = flown
         fire.value = lit
         if (!drawing && (count !== flown || burning !== lit)) await fly(flown, lit)
-        return
       }
-      if (signal.aborted) return
-      if (drawing) drawing.play(playing)
-      else drawing = new LookoutStage(host.value!, playing, readout(boxes))
-      flown = count
-      lit = burning
     }
     return () =>
       h('figure', { class: 'lookout' }, [
-        bar(size, fire, fly),
+        bar(fire, size, fly),
         h('div', { class: 'lookout-flight' }, [h('div', { class: 'lookout-stage', ref: host }), chips(boxes)])
       ])
   }

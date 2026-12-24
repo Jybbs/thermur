@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
+import { RELEASED } from '../common/browser.ts'
 import { refusal, served } from '../common/lookout.ts'
 import { charted } from '../common/rules.ts'
 
@@ -25,6 +26,33 @@ async function resized(widget: VueWrapper): Promise<void> {
 afterEach(() => {
   window.history.replaceState(null, '', '/')
   vi.unstubAllGlobals()
+})
+
+describe('the Lookout left while a fire is in transit', () => {
+  it('cancels a replaced flight and the last one on leaving, reading neither late answer', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const first = Promise.withResolvers<Response>()
+    const next = Promise.withResolvers<Response>()
+    const asked = vi
+      .fn<(address: string, options: RequestInit) => Promise<Response>>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(next.promise)
+    vi.stubGlobal('fetch', asked)
+    const { stand, widget } = charted(LookoutFlight, 672)
+    await fired(widget)
+    const signals = asked.mock.calls.map(([, options]) => options.signal!)
+    expect(signals.map(signal => signal.aborted)).toEqual([true, false])
+    widget.unmount()
+    expect(signals[1]!.aborted).toBe(true)
+    const clear = served(DRONES.value)
+    const fire = served(DRONES.value)
+    first.resolve(clear)
+    next.resolve(fire)
+    await flushPromises()
+    expect(clear.bodyUsed).toBe(false)
+    expect(fire.bodyUsed).toBe(false)
+    expect(stand.held()).toEqual(RELEASED)
+  })
 })
 
 describe('the fire beneath a served flock', () => {

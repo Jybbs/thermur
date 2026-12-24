@@ -28,6 +28,14 @@ describe('DRONES', () => {
 })
 
 describe('played', () => {
+  it.each([19, 3001, 21.5, Number.NaN])('rejects %s before starting a flight', async count => {
+    const fetched = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetched)
+    await expect(played(count, '/flight')).rejects.toThrow(RangeError)
+    await expect(played(count, null)).rejects.toThrow(RangeError)
+    expect(fetched).not.toHaveBeenCalled()
+  })
+
   it('flies the flock in the page where no flight is served', async () => {
     const flight = await played(30, null)
     expect(flight).toBeInstanceOf(Flying)
@@ -46,8 +54,8 @@ describe('played', () => {
     const fetched = serving()
     vi.stubGlobal('fetch', fetched)
     const { signal } = new AbortController()
-    const flight = await played(1, '/flight', false, signal)
-    expect(fetched).toHaveBeenCalledWith('/flight?drones=1', { signal })
+    const flight = await played(20, '/flight', false, signal)
+    expect(fetched).toHaveBeenCalledWith('/flight?drones=20', { signal })
     expect(flight).toBeInstanceOf(Replayed)
     expect(Array.from(flight.positions)).toEqual([1, 2, 3])
   })
@@ -60,24 +68,24 @@ describe('played', () => {
       return Promise.resolve({})
     })
     vi.stubGlobal('fetch', () => Promise.resolve(answer))
-    await expect(played(1, '/flight', true, request.signal)).rejects.toMatchObject({ name: 'AbortError' })
-  })
-
-  it('asks the served address for the flock flown through the fire only where the fire is set', async () => {
-    const fetched = serving()
-    vi.stubGlobal('fetch', fetched)
-    await played(1, '/flight', true)
-    await played(1, '/flight', false)
-    expect(fetched.mock.calls.map(([address]) => address)).toEqual(['/flight?drones=1&fire=1', '/flight?drones=1'])
+    await expect(played(20, '/flight', true, request.signal)).rejects.toMatchObject({ name: 'AbortError' })
   })
 
   it('rejects where the served address answers with an error', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('no', { status: 400 })))
-    await expect(played(1, '/flight')).rejects.toThrow('/flight answered 400 for 1 drones')
+    await expect(played(20, '/flight')).rejects.toThrow('/flight answered 400 for 20 drones')
   })
 })
 
-describe('the fire in the page', () => {
+describe('the fire beneath the flock', () => {
+  it('asks the served address for the flock flown through the fire only where the fire is set', async () => {
+    const fetched = serving()
+    vi.stubGlobal('fetch', fetched)
+    await played(20, '/flight', true)
+    await played(20, '/flight', false)
+    expect(fetched.mock.calls.map(([address]) => address)).toEqual(['/flight?drones=20&fire=1', '/flight?drones=20'])
+  })
+
   it('flies the same flight in the page with the fire set or not', async () => {
     const clear = await played(30, null)
     const burning = await played(30, null, true)

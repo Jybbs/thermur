@@ -22,7 +22,7 @@ from numpy.testing       import assert_allclose
 from pathlib             import Path
 from pydantic            import ValidationError
 from pytest              import MonkeyPatch, mark, param, raises
-from tempfile            import NamedTemporaryFile
+from tempfile            import TemporaryDirectory
 from unittest.mock       import Mock
 from urllib.error        import URLError
 from urllib.request      import Request, urlopen
@@ -109,11 +109,12 @@ def test_a_fetch_downloads_into_a_temporary_file_beside_its_target(
     tmp_path    : Path
 ):
     """
-    Asserts that a fetch writes its download into a temporary file in the
-    folder the file lands in.
+    Asserts that a fetch writes its download into a temporary folder made
+    in the folder the file lands in, so the move into place stays on one
+    filesystem.
     """
-    spy = Mock(wraps=NamedTemporaryFile)
-    monkeypatch.setattr("thermur.environment.schemas.NamedTemporaryFile", spy)
+    spy = Mock(wraps=TemporaryDirectory)
+    monkeypatch.setattr("thermur.pipeline.files.TemporaryDirectory", spy)
 
     served(b"CDF", tmp_path / "bucket").fetch(tmp_path / "clone")
 
@@ -483,7 +484,8 @@ def test_a_sample_requests_its_file_naming_the_package_alone():
     "field",
     [
         param({"digest": "6f97"}, id="a-short-digest"),
-        param({"digest": "E" * 64}, id="an-uppercase-digest")
+        param({"digest": "E" * 64}, id="an-uppercase-digest"),
+        param({"window_digest": "6f97"}, id="a-short-window-digest")
     ]
 )
 def test_a_sample_refuses_a_pin_outside_its_form(field: dict[str, str]):

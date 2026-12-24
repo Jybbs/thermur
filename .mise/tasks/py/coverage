@@ -1,9 +1,23 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "coverage"
-#MISE description = "Run the test suite under coverage, passing any further arguments to `pytest`, then write the HTML report and the terminal report from the data every worker wrote, failing below `fail_under`"
+#MISE description = "Run the test suite under coverage, passing any further arguments to `pytest`, then write the HTML report and the terminal report from the data every worker wrote, failing below `fail_under`, or under `--share` copy that data alone to where `py:combine` reads it"
 #MISE sources     = ["@group:py"]
 
+previous=
+share=
+for argument in "$@"; do
+  [[ "$previous" != --share ]] || share=$argument
+  [[ "$argument" != --share=* ]] || share=${argument#--share=}
+  previous=$argument
+done
+
 pytest --cov --cov-fail-under=0 --cov-report= "$@" || measured=$?
-coverage html --fail-under=0
-coverage report
+if [[ -n "$share" ]]; then
+  folder=.cache/coverage/shares/${share%/*}-of-${share#*/}
+  mkdir -p "$folder"
+  cp .cache/coverage/data "$folder/data"
+else
+  coverage html --fail-under=0
+  coverage report
+fi
 exit "${measured:-0}"

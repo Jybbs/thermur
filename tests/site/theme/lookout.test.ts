@@ -249,29 +249,22 @@ describe('the Lookout before its first flight arrives', () => {
 })
 
 describe('the Lookout’s teardown', () => {
-  it('cancels a replaced flight and the last one on leaving, reading neither late answer', async () => {
+  it('aborts superseded requests and the last pending flight on unmount', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
-    const first = Promise.withResolvers<Response>()
-    const next = Promise.withResolvers<Response>()
-    const asked = vi
-      .fn<(address: string, options: RequestInit) => Promise<Response>>()
-      .mockReturnValueOnce(first.promise)
-      .mockReturnValueOnce(next.promise)
-    vi.stubGlobal('fetch', asked)
-    const { stand, widget } = charted(LookoutFlight, 672)
-    await widget.get('.lookout-fire').trigger('click')
-    const signals = asked.mock.calls.map(([, options]) => options.signal!)
+    const signals: AbortSignal[] = []
+    vi.stubGlobal('fetch', (_address: string, { signal }: { signal: AbortSignal }) => {
+      signals.push(signal)
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    })
+    const { widget } = charted(LookoutFlight, 672)
+    await commit(widget, DRONES.max)
     expect(signals.map(signal => signal.aborted)).toEqual([true, false])
+    expect(widget.get('[role=slider]').attributes('aria-valuenow')).toBe(String(DRONES.max))
     widget.unmount()
-    expect(signals[1]!.aborted).toBe(true)
-    const clear = served(DRONES.value)
-    const fire = served(DRONES.value)
-    first.resolve(clear)
-    next.resolve(fire)
     await flushPromises()
-    expect(clear.bodyUsed).toBe(false)
-    expect(fire.bodyUsed).toBe(false)
-    expect(stand.held()).toEqual(RELEASED)
+    expect(signals.every(signal => signal.aborted)).toBe(true)
   })
 
   it('leaves no listener, observer, animation frame, or canvas behind once it unmounts', async () => {

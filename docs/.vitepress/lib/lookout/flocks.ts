@@ -33,6 +33,10 @@ export async function played(
   fire = false,
   signal?: AbortSignal
 ): Promise<Playing> {
+  if (!Number.isInteger(count) || count < DRONES.min || count > DRONES.max) {
+    throw new RangeError(`Expected a flock of ${DRONES.min} to ${DRONES.max} drones`)
+  }
+  signal?.throwIfAborted()
   if (served === null) return new Flying(count, source.plan.seed)
   const asked = new URLSearchParams({ drones: String(count), ...(fire && { fire: '1' }) })
   const answer = await fetch(`${served}?${asked}`, { signal })

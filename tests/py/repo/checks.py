@@ -911,8 +911,8 @@ def test_a_drifted_page_is_named_once_for_each_drift(
             id = "narrowed"
         ),
         param(
-            "needs   : [check]",
-            "needs   : []",
+            "needs   : [check, coverage]",
+            "needs   : [coverage]",
             f"The `gate` job in `{CI}` does not wait for `check`",
             id = "unwaited"
         )

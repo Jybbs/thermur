@@ -40,7 +40,9 @@ Every pull request runs `🐦‍⬛ CI` except one touching only the site's own 
 | `🪵 Lockfiles` | `mise lockfile` | `uv.lock`, `.mise/mise.lock`, `docs/bun.lock`, or the lockfile beside a task script drifts from its manifest, `.mise/mise.lock` lacks a pinned tool, a platform entry, or a checksum, or `.mise/config.toml` pins a version `mise ls-remote` does not list for its tool as a release older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
 | `⛈️ Advisories` | `mise scan` | A pinned tool or locked package has an advisory outside the exceptions below, an exception has a fixed release, or a scan is incomplete |
 | `🪻 Prose` | `mise check` | *Prose* reports a rewrite or a lint finding, each shown as an annotation on the line it concerns |
-| `☂️ Coverage` | `mise coverage` | A test fails under coverage, the suite fails to collect, or the package's coverage falls below 95% |
+| `☂️ Coverage · 1` | `mise coverage` | A test in share 1 of 2 fails under coverage, or the suite fails to collect |
+| `☂️ Coverage · 2` | `mise coverage` | A test in share 2 of 2 fails under coverage, or the suite fails to collect |
+| `☂️ Coverage` | `mise run py:combine` | The package's coverage, combined from both shares, falls below 95%, or either share handed over no data |
 | `🧯 Audit` | `mise inspect` | A check under `src/thermur/repo/` makes a finding at the error level, such as a file restating a value otherwise than its source, or this guide naming a check or a label otherwise than the workflows or `.github/labels.toml` |
 | `🗝️ Workflows` | `mise vet` | Taplo reports invalid TOML or a formatting difference, actionlint rejects a workflow, or [zizmor](https://docs.zizmor.sh/) cannot parse a workflow or the composite action, or finds a hazard in one, such as template injection, an unpinned action, an over-broad permission, checkout credentials left on disk, or a cache a privileged job restores |
 | `🪁 Press` | `mise press` | VitePress fails to build a page, or a link between pages leads nowhere |
@@ -50,11 +52,13 @@ Every pull request runs `🐦‍⬛ CI` except one touching only the site's own 
 | `🪓 Cruft` | `mise cruft` | knip reports an unused file, export, or dependency in the site, or an import cycle |
 | `🦺 Coverage` | `mise run site:coverage` | A site test fails under coverage, or the site's coverage falls below 95% on statements, branches, functions, or lines |
 
-Each workflow ends on a `📡 Readout` gate that waits on every row and fails where any of them fails, so it is the one check a pull request has to pass, and `mise ci` runs every row's task once `mise doctor project` passes. Each workflow skips every row while the pull request is a draft, and its `📡 Readout` then reports as skipped, which GitHub counts as passing. Marking the draft ready for review runs every row on its head, and each push after runs them again.
+`☂️ Coverage · 1` and `☂️ Coverage · 2` each run half the suite through `mise coverage --share=<index>/2`, which writes coverage data and no report, and `☂️ Coverage` then combines the two and attaches the report to the run's summary. On a laptop, `mise coverage` with no share runs the whole suite and reports it in one step.
+
+Each workflow ends on a `📡 Readout` gate that waits on every row and fails where any of them fails, so it is the one check a pull request has to pass, and `mise ci` runs every row's task but `py:combine` once `mise doctor project` passes, its `mise coverage` enforcing the floor over the whole suite. Each workflow skips every row while the pull request is a draft, and its `📡 Readout` then reports as skipped, which GitHub counts as passing. Marking the draft ready for review runs every row on its head, and each push after runs them again.
 
 Run `mise run site:install` once, then `mise x -- hk install` to check staged files before each commit. The hook checks for merge conflicts and large files, validates workflows, checks TOML syntax and formatting, and runs Prose, oxfmt, and Oxlint without rewriting files. Run `mise x -- hk check --all` to check the whole checkout, or `mise x -- hk fix --step oxfmt` to format changed TypeScript files.
 
-The scan reports two advisories on Python 3.15.3, [CVE-2026-147483](https://osv.dev/vulnerability/CVE-2026-147483) and [CVE-2026-19552](https://osv.dev/vulnerability/CVE-2026-19552). The exception in `.mise/lib/audit.py` applies only to that pin while mise lists no fixed release. The site sets aside the picomatch advisory in `AUDIT_IGNORE` only while GitHub lists no fixed version.
+The scan reports two advisories on Python 3.15.3, [PSF-2026-54](https://osv.dev/vulnerability/PSF-2026-54) and [PSF-2026-56](https://osv.dev/vulnerability/PSF-2026-56). The exception in `.mise/lib/audit.py` applies only to that pin while mise lists no fixed release. The site sets aside the picomatch advisory in `AUDIT_IGNORE` only while GitHub lists no fixed version.
 
 ## Labels
 

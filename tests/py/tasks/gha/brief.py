@@ -79,11 +79,16 @@ def job(result: str = "success", **outputs: str) -> dict:
     [
         param(
             "ci.yml",
-            {"check": job(coverage="https://example.invalid/1")},
+            {"check": job(), "coverage": job(coverage="https://example.invalid/1")},
             None,
             id = "ci"
         ),
-        param("ci.yml", {"check": job("failure")}, None, id="ci-failed"),
+        param(
+            "ci.yml",
+            {"check": job("failure"), "coverage": job("failure", coverage="")},
+            None,
+            id = "ci-failed"
+        ),
         param(
             "draft.yml",
             {"cut": job(state="created", url="https://u/d", version="0.2.0")},
@@ -180,7 +185,7 @@ def test_the_gate_read_from_the_runner_hashes_alike_across_reads(
     context read as a `frozendict`, each job's outputs included, and that
     two reads of one context hash alike.
     """
-    needs = {"check": job(coverage="https://github.com/Jybbs/thermur/actions")}
+    needs = {"coverage": job(coverage="https://github.com/Jybbs/thermur/actions")}
 
     assert hash(readout("ci.yml", needs)) == hash(readout("ci.yml", needs))
 
@@ -188,7 +193,7 @@ def test_the_gate_read_from_the_runner_hashes_alike_across_reads(
 @mark.parametrize(
     ("file", "needs"),
     [
-        param("ci.yml", {"check": job()}, id="ci"),
+        param("ci.yml", {"check": job(), "coverage": job()}, id="ci"),
         param("draft.yml", {"cut": job("failure")}, id="draft"),
         param("pages.yml", {"deploy": job("skipped"), "press": job()}, id="pages"),
         param("site.yml", {"check": job()}, id="site"),
