@@ -6,6 +6,7 @@ import KitCatalog from './kit/catalog.ts'
 import LookoutFlight from './lookout.ts'
 import RoostView from './roost.ts'
 import { RulesNeighbors, RulesReach, RulesSpacing } from './rules/widgets.ts'
+import ResultsScaling from './still-air.ts'
 import ThreatFront from './threat.ts'
 
 /**
@@ -22,6 +23,7 @@ export const COMPONENTS = {
   KitCatalog,
   LookoutFlight,
   RoostView,
+  ResultsScaling,
   RulesNeighbors,
   RulesReach,
   RulesSpacing,

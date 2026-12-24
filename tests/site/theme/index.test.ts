@@ -26,6 +26,7 @@ vi.mock('../../../docs/.vitepress/theme/rules/neighbors.ts', () => ({ default: '
 vi.mock('../../../docs/.vitepress/theme/rules/reach.ts', () => ({ default: 'RulesReach' }))
 vi.mock('../../../docs/.vitepress/theme/rules/spacing.ts', () => ({ default: 'RulesSpacing' }))
 vi.mock('../../../docs/.vitepress/theme/sources.ts', () => ({ default: 'SourcesFlock' }))
+vi.mock('../../../docs/.vitepress/theme/still-air.ts', () => ({ default: 'ResultsScaling' }))
 vi.mock('../../../docs/.vitepress/theme/threat.ts', () => ({ default: 'ThreatFront' }))
 
 /**
@@ -51,6 +52,7 @@ const MOCKED = [
   '../../../docs/.vitepress/theme/rules/reach.ts',
   '../../../docs/.vitepress/theme/rules/spacing.ts',
   '../../../docs/.vitepress/theme/sources.ts',
+  '../../../docs/.vitepress/theme/still-air.ts',
   '../../../docs/.vitepress/theme/threat.ts'
 ] as const
 
@@ -80,6 +82,7 @@ describe('the theme', () => {
       ['KitCatalog', 'KitCatalog'],
       ['LookoutFlight', 'LookoutFlight'],
       ['RoostView', 'RoostView'],
+      ['ResultsScaling', 'ResultsScaling'],
       ['RulesNeighbors', 'RulesNeighbors'],
       ['RulesReach', 'RulesReach'],
       ['RulesSpacing', 'RulesSpacing'],

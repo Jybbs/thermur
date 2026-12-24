@@ -1,10 +1,10 @@
 """
 Holds `Served`, one file a test serves over HTTP on the loopback address,
-answering range requests as the Apache server the WRF-SFIRE dataset
-publishes through does, behind a redirect from another path, failing
-the requests a case lines up, and printing the traceback of a failure
-in a handler before the case ends unless the client closed or reset the
-connection.
+answering range requests with an entity tag and the file's size, or with
+neither as the Apache server the WRF-SFIRE dataset publishes through does,
+behind a redirect from another path, failing the requests a case lines up,
+and printing the traceback of a failure in a handler before the case ends
+unless the client closed or reset the connection.
 """
 
 from collections.abc import Iterator
@@ -13,7 +13,6 @@ from http.server     import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib         import Path
 from pydantic        import BaseModel
 from threading       import Thread
-from time            import sleep
 from typing          import Literal
 
 
@@ -29,22 +28,37 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
     The file served.
     """
 
+    etag: str | None = '"sample"'
+    """
+    The revision served for HEAD and GET, or `None` to send no `ETag`.
+    """
+
     faults: list[
-        Literal["cut", "dropped", "merged", "stalled", "unavailable", "whole"]
+        Literal[
+            "cut", "dropped", "merged", "missing", "shifted", "short",
+            "stalled", "throttled", "unavailable", "whole", "wrong-total"
+        ]
     ] = []
     """
-    The answers the next requests take, one each in order, meaning a body
-    cut short, a multipart body leaving out the part of the first range, a
-    multipart body of one part running from the first range to the last, a
-    body whose first byte is followed by a pause of a second before the
-    connection closes, a status of 503, and the whole file with a status of
-    200.
+    Faults to serve in successive GET responses, where `stalled` sends only
+    the first byte of the body and holds the connection open until the client
+    closes it, failing the case where `timeout` passes first.
+    """
+
+    fragment: int = 0
+    """
+    The most bytes sent at once, zero for the whole body.
     """
 
     kept_alive: int = 100
     """
     The most requests one connection answers before the server closes it,
     100 by default, as Apache's `MaxKeepAliveRequests` sets it.
+    """
+
+    loop: bool = False
+    """
+    Whether the redirect sends the client to the same address.
     """
 
     opened: int = 0
@@ -62,6 +76,17 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
     """
     The offset and the length of each range sent whole, in the order sent,
     recorded before the body is written.
+    """
+
+    totals: bool = True
+    """
+    Whether the `Content-Range` of a single range states the file's size
+    rather than `*`, which the `wrong-total` fault overrides.
+    """
+
+    validators: list[str | None] = []
+    """
+    Each range request's precondition.
     """
 
     @property
@@ -122,8 +147,10 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 ]
                 fault          = served.faults.pop(0) if served.faults else None
                 self.answered += 1
-                if fault == "unavailable":
-                    self.send_error(503)
+                served.validators.append(self.headers.get("If-Match"))
+                statuses = {"missing": 404, "throttled": 429, "unavailable": 503}
+                if fault in statuses:
+                    self.send_error(statuses[fault])
                     return
 
                 (first, last), *rest = spans
@@ -147,14 +174,19 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                     )
                 )
 
+                if fault == "short":
+                    body = body[:-1]
+                if fault == "shifted":
+                    first += 1
+                    last  += 1
                 self.send_response(200 if fault == "whole" else 206)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Content-Type", kind)
+                self.tagged()
                 if not rest:
-                    self.send_header(
-                        "Content-Range",
-                        f"bytes {first}-{last}/{len(data)}"
-                    )
+                    stated = served.totals or fault == "wrong-total"
+                    total  = len(data) + (fault == "wrong-total") if stated else "*"
+                    self.send_header("Content-Range", f"bytes {first}-{last}/{total}")
                 if fault == "cut" or self.answered == served.kept_alive:
                     self.close_connection = True
                     self.send_header("Connection", "close")
@@ -166,14 +198,22 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 if fault == "stalled":
                     self.wfile.write(body[:1])
                     self.wfile.flush()
-                    sleep(1.0)
+                    try:
+                        self.connection.recv(1)
+                    except TimeoutError as error:
+                        raise AssertionError(
+                            "The client held a stalled connection open past "
+                            f"{self.timeout} s"
+                        ) from error
                     self.close_connection = True
                     return
 
                 if fault is None:
                     served.requests.append(header)
                     served.sent.extend((start, end - start + 1) for start, end in spans)
-                self.wfile.write(body)
+                width = served.fragment or len(body)
+                for first in range(0, len(body), width):
+                    self.wfile.write(body[first:first + width])
 
             def do_HEAD(self):
                 """
@@ -183,6 +223,7 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                     return
 
                 self.send_response(200)
+                self.tagged()
                 self.send_header("Content-Length", str(served.path.stat().st_size))
                 self.end_headers()
 
@@ -211,7 +252,13 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                     return False
 
                 self.send_response(302)
-                self.send_header("Location", self.path.replace("/moved/", "/files/"))
+                self.send_header(
+                    "Location",
+                    self.path if served.loop else self.path.replace(
+                        "/moved/",
+                        "/files/"
+                    )
+                )
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return True
@@ -225,6 +272,13 @@ class Served(BaseModel, extra="forbid", use_attribute_docstrings=True):
                 self.answered  = 0
                 served.opened += 1
                 super().setup()
+
+            def tagged(self):
+                """
+                Sends the `ETag` header, where the file is served with one.
+                """
+                if served.etag is not None:
+                    self.send_header("ETag", served.etag)
 
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             server.daemon_threads = False
