@@ -263,6 +263,7 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
     assert page[0].startswith(b"HTTP/1.0 200") and page[1] == b"<p>Lookout</p>"
     assert answer("/methods/lookout")[1] == page[1]
     assert answer("/flight?drones=20&fire=1")[1] == flight[1]
+    assert graph[-1].settings == graph[0].settings
 
 
 @mark.parametrize(

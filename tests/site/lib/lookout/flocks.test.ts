@@ -60,7 +60,7 @@ describe('played', () => {
     expect(Array.from(flight.positions)).toEqual([1, 2, 3])
   })
 
-  it('drops the frames if the flight is cancelled while its answer is being read', async () => {
+  it('drops the frames if the flight is canceled while its answer is being read', async () => {
     const request = new AbortController()
     const answer = Response.json({})
     vi.spyOn(answer, 'json').mockImplementation(() => {

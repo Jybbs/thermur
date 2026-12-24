@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
 import { type Browser, RELEASED } from '../common/browser.ts'
-import { refusal, served } from '../common/lookout.ts'
+import { fired, refusal, served } from '../common/lookout.ts'
 import { charted } from '../common/rules.ts'
 
 /**
@@ -33,11 +33,6 @@ async function commit(widget: VueWrapper, count: number): Promise<void> {
   widget.getComponent(Slider).vm.$emit('commit', count)
   await flushPromises()
 }
-
-/**
- * Presses the fire button.
- */
-const fired = (widget: VueWrapper): Promise<void> => widget.get('.lookout-fire').trigger('click')
 
 /**
  * Lets go of the slider at the fewest drones it sets.

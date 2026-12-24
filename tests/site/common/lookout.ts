@@ -1,4 +1,11 @@
+import type { VueWrapper } from '@vue/test-utils'
+
 import type { Readout } from '../../../docs/.vitepress/lib/lookout/drawing.ts'
+
+/**
+ * Presses the fire button.
+ */
+export const fired = (widget: VueWrapper): Promise<void> => widget.get('.lookout-fire').trigger('click')
 
 /**
  * Builds the boxes a Lookout reads into, each an element of its own.

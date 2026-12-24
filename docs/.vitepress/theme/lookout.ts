@@ -107,9 +107,8 @@ const readout = (boxes: Boxes): Readout => ({
  * for an earlier flight. A button in the header sets the fire beneath the
  * flock, off to begin with, and flies the flight again from the same seed at
  * each press. A size or a fire the package refuses leaves the flight playing,
- * the slider and the button back as they were. If a change canceled the first
- * flight and the new one fails, the Lookout requests the default flight once
- * more.
+ * the slider and the button back as they were. A change that fails before any
+ * flight has played requests the default flight once more.
  */
 export default defineComponent({
   name: 'LookoutFlight',
@@ -138,7 +137,7 @@ export default defineComponent({
         }
       }
     })
-    const fly = async (count: number, burning = fire.value): Promise<void> => {
+    const fly = async (count: number, burning = fire.value, again = request !== undefined): Promise<void> => {
       request?.abort()
       request = new AbortController()
       const { signal } = request
@@ -154,7 +153,7 @@ export default defineComponent({
         if (signal.aborted) return
         size.value = flown
         fire.value = lit
-        if (!drawing && (count !== flown || burning !== lit)) await fly(flown, lit)
+        if (!drawing && again) await fly(flown, lit, false)
       }
     }
     return () =>
