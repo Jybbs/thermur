@@ -58,10 +58,13 @@ Flies the flock, or computes the steps of the graph named.
 │ --crop.y-m FLOAT FLOAT        The southernmost and the northernmost mass     │
 │   --crop.empty-y-m            point kept, in meters from the domain's        │
 │                               southern edge, or None to keep every row.      │
-│ --escape.accel-m-s2 FLOAT     The push across the heading, in meters per     │
-│                               second squared, at a starling's scale, by      │
-│                               default the model's zig force of 1 newton over │
-│                               its bird's mass of 80 grams. [default: 12.5]   │
+│ --escape.accel-m-s2 FLOAT     The push of a firing drone across its heading, │
+│                               in meters per second squared, at a starling's  │
+│                               scale. It is 0 by default, which turns the zig │
+│                               off, because the zig has not lowered the heat  │
+│                               a drone takes. The starling model's zig force  │
+│                               of 1 newton over its bird's mass of 80 grams   │
+│                               is 12.5. [default: 0.0]                        │
 │ --escape.back-s FLOAT         The time the drone pushes back toward its      │
 │                               first heading, in seconds, at a starling's     │
 │                               scale. [default: 0.3]                          │

@@ -1100,7 +1100,7 @@ class Composite(Module):
     """
     The excitable states a drone moves through near the fire, and the zig a
     firing drone runs toward the side the alertness its neighbors report
-    falls to.
+    falls to, where the slot's push is above 0.
     """
 
     heading: Heading

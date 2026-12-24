@@ -4,14 +4,17 @@ fixed-speed control, the run length its pilot flight sets, and the slope of
 each statistic against the size.
 """
 
-from common.drones import short, small
-from numpy         import array, isnan, nan, ndarray
-from numpy.testing import assert_allclose
+from common.drones import short, small, still_air
+from dataclasses   import replace
+from equinox       import tree_at
+from jax           import tree
+from numpy         import array, array_equal, isnan, nan, ndarray
+from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import MonkeyPatch, mark, param, raises
 from types         import SimpleNamespace
 from xarray        import DataTree, Dataset
 
-from thermur.controller.schemas import Composite, Escape
+from thermur.controller.schemas import Alarm, Composite, Escape
 from thermur.environment.air    import Air
 from thermur.metrics.flight     import Flight
 from thermur.metrics.schemas    import Plan
@@ -141,6 +144,33 @@ def test_a_fire_sweep_refuses_to_hold_the_last_snapshot_past_the_front():
 
     with raises(ValueError, match="outlasts"):
         Sweep().approached(Composite.from_settings(longer), longer)
+
+
+@mark.slow
+def test_a_fire_flight_under_the_default_settings_flies_as_one_with_no_escape():
+    """
+    Asserts that under the default settings a flock whose drones fire flies,
+    seed by seed, the same commands, forces, positions, spins, strains, and
+    velocities as a flock holding no escape, whereas a push above 0 sets the
+    two apart.
+    """
+    plan      = short(drones=100, duration_s=4.0)
+    composite = Composite.from_settings(Settings(plan=plan))
+    air       = still_air(excess=5.0, front_m=0.0)
+    zigging   = replace(composite, escape=replace(composite.escape, accel_m_s2=1.0))
+
+    default, without, pushed = (
+        Flight.flown(air, model, plan).frames
+        for model in (composite, replace(composite, escape=Escape()), zigging)
+    )
+
+    assert (default.alarms[..., 0] == Alarm.FIRING).any()
+    assert not array_equal(default.velocities, pushed.velocities)
+    tree.map(
+        assert_array_equal,
+        tree_at(lambda frames: frames.alarms, default, without.alarms),
+        without
+    )
 
 
 @mark.parametrize("height_m", [None, 150.0, 175.0])

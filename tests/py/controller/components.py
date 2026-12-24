@@ -1673,7 +1673,9 @@ def test_an_excitable_escape_zigs_across_its_heading_only_while_firing(
     nothing after the zig or in any other state.
     """
     assert_allclose(
-        Excitable(firing_s=1.0)(viewed([[10.0, 0.0, 0.0]], alarm=array(alarm))),
+        Excitable(accel_m_s2=12.5, firing_s=1.0)(
+            viewed([[10.0, 0.0, 0.0]], alarm=array(alarm))
+        ),
         (0.0, expected, 0.0),
         atol = 1e-6
     )

@@ -1058,7 +1058,7 @@ def test_the_composite_adds_the_escape_and_the_thermal_response_to_its_sum():
         alarm    = array([2.0, 1.0, 0.3, 1.0]),
         position = array([-10.0, 1700.0, 130.0])
     )
-    escape  = Excitable(firing_s=0.5)
+    escape  = Excitable(accel_m_s2=12.5, firing_s=0.5)
     thermal = Kinetic(speeding_m_s2_k=0.25)
 
     assert_allclose(

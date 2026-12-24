@@ -450,6 +450,18 @@ class Excitable(Escape, Zigzag):
     off by others takes the side most of its firing neighbors hold. The side
     is zero, and the drone holds its course, where no plane fits, the slope
     lies along the heading, or the firing neighbors split evenly.
+
+    The zig is off by default, `accel_m_s2` being 0, so the states pass from
+    drone to drone while no command changes.
+    """
+
+    accel_m_s2: NonNegative = 0.0
+    """
+    The push of a firing drone across its heading, in meters per second
+    squared, at a starling's scale. It is 0 by default, which turns the zig
+    off, because the zig has not lowered the heat a drone takes. The
+    starling model's zig force of 1 newton over its bird's mass of 80 grams
+    is 12.5.
     """
 
     alarm_m: Positive = 50.0
