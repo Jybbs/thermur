@@ -47,10 +47,10 @@ Every pull request runs `🐦‍⬛ CI` except one touching only the site's own 
 | `🗝️ Workflows` | `mise vet` | Taplo reports invalid TOML or a formatting difference, actionlint rejects a workflow, or [zizmor](https://docs.zizmor.sh/) cannot parse a workflow or the composite action, or finds a hazard in one, such as template injection, an unpinned action, an over-broad permission, checkout credentials left on disk, or a cache a privileged job restores |
 | `🪁 Press` | `mise press` | VitePress fails to build a page, or a link between pages leads nowhere |
 | `📻 Links` | `mise links` | A link, an asset, or a heading fragment in the site `🪁 Press` built, the README, or this guide names nothing it can reach |
-| `🚿 Lint` | `mise lint` | oxfmt reports a formatting difference or Oxlint reports a finding in the site or its tests |
-| `🚩 Types` | `mise typecheck` | `tsc` reports a type error in the site's TypeScript, or ripgrep finds a `.vue` file outside ignored paths in the site, kit, or their tests |
+| `🚿 Lint` | `mise lint` | oxfmt reports a formatting difference or Oxlint reports a finding in the site, the release script's record, or their tests |
+| `🚩 Types` | `mise typecheck` | `tsc` reports a type error in the site's TypeScript, the scripts under `.github/scripts`, or their tests, or ripgrep finds a `.vue` file outside ignored paths in the site, kit, or a suite |
 | `🪓 Cruft` | `mise cruft` | knip reports an unused file, export, or dependency in the site, or an import cycle |
-| `🦺 Coverage` | `mise run site:coverage` | A site test fails under coverage, or the site's coverage falls below 95% on statements, branches, functions, or lines |
+| `🦺 Coverage` | `mise run site:coverage` | A site test fails under coverage, the site's coverage falls below 95% on statements, branches, functions, or lines, or a test under `tests/scripts` fails |
 
 `☂️ Coverage · 1` and `☂️ Coverage · 2` each run half the suite through `mise coverage --share=<index>/2`, which writes coverage data and no report, and `☂️ Coverage` then combines the two and attaches the report to the run's summary. On a laptop, `mise coverage` with no share runs the whole suite and reports it in one step.
 
@@ -59,6 +59,41 @@ Each workflow ends on a `📡 Readout` gate that waits on every row and fails wh
 Run `mise run site:install` once, then `mise x -- hk install` to check staged files before each commit. The hook checks for merge conflicts and large files, validates workflows, checks TOML syntax and formatting, and runs Prose, oxfmt, and Oxlint without rewriting files. Run `mise x -- hk check --all` to check the whole checkout, or `mise x -- hk fix --step oxfmt` to format changed TypeScript files.
 
 The scan reports two advisories on Python 3.15.3, [PSF-2026-54](https://osv.dev/vulnerability/PSF-2026-54) and [PSF-2026-56](https://osv.dev/vulnerability/PSF-2026-56). The exception in `.mise/lib/audit.py` applies only to that pin while mise lists no fixed release. The site sets aside the picomatch advisory in `AUDIT_IGNORE` only while GitHub lists no fixed version.
+
+## Releasing
+
+The `🐦‍⬛ Draft` workflow keeps a draft release open for the version `pyproject.toml` names on `main`. From a clean checkout of `main` at its remote head, with `gh` signed in to an account that may push, one command takes the draft to a published release:
+
+```bash
+mise release
+```
+
+The run checks the alerts, the checkout, the version, the draft, its workflows, and the milestone, then shows the notes. At a terminal it asks what the next version will be, offering the next patch, and asks for a yes before it publishes, closes the milestone, or writes anything else. It then reads the tag back, files the issue that numbers the next version, opens the pull request that closes it from a temporary checkout, and turns on auto-merge. A rerun reads from GitHub what an earlier run finished and goes on from there.
+
+| **Flag** | **Effect** |
+|---|---|
+| `--next <version>` | Numbers the next release without asking |
+| `--dry-run` | Reads everything, reports what a run would do, and writes nothing |
+| `--json` | Writes each step as a line of JSON |
+| `--defer-open` | Moves what the milestone still holds open to the next one |
+| `--no-wait` | Reports a workflow still running rather than waiting for it |
+| `--approve-notes <digest>` | Approves the notes, and any deferred items, the digest was taken from |
+| `--publish <sha>` | Approves publishing at the commit named |
+
+With no terminal, a run stops at the first approval it needs and names the flags that give it, so a person reads the notes before passing them back.
+
+| **Exit** | **Means** |
+|---|---|
+| `0` | The run finished, or nothing was left to do |
+| `1` | A command or a read failed |
+| `2` | An argument the command does not take |
+| `10` | A check blocks the release |
+| `11` | An approval is needed |
+| `12` | What was approved has since moved |
+| `13` | The version is released, and a later step is not finished |
+| `75` | The run waits on GitHub, or a rehearsal passed, and either way it can be run again |
+
+`mise release` moves no `date-released` in `CITATION.cff`, which is edited by hand.
 
 ## Labels
 

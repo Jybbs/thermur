@@ -19,7 +19,9 @@ from thermur.repo.checkout import Checkout
             None,
             [
                 "vitest", "run", "--config",
-                ".vitepress/config/vitest.config.ts", "--marker"
+                ".vitepress/config/vitest.config.ts", "--passWithNoTests", "--marker",
+                "vitest", "run", "--config",
+                "../tests/scripts/vitest.config.ts", "--passWithNoTests", "--marker"
             ],
             id = "page"
         ),
@@ -28,7 +30,9 @@ from thermur.repo.checkout import Checkout
             "docs/pages/home.md",
             [
                 "vitest", "run", "--config",
-                ".vitepress/config/vitest.config.ts", "--marker"
+                ".vitepress/config/vitest.config.ts", "--passWithNoTests", "--marker",
+                "vitest", "run", "--config",
+                "../tests/scripts/vitest.config.ts", "--passWithNoTests", "--marker"
             ],
             id = "renamed"
         ),
@@ -37,7 +41,11 @@ from thermur.repo.checkout import Checkout
             None,
             [
                 "vitest", "run", "--changed", "main",
-                "--config", ".vitepress/config/vitest.config.ts", "--marker"
+                "--config", ".vitepress/config/vitest.config.ts",
+                "--passWithNoTests", "--marker",
+                "vitest", "run", "--changed", "main",
+                "--config", "../tests/scripts/vitest.config.ts",
+                "--passWithNoTests", "--marker"
             ],
             id = "python"
         )
@@ -76,7 +84,8 @@ def test_a_failed_site_test_is_never_retried(pytestconfig: Config, site: Path):
 
     assert result.returncode == 1
     assert result.stdout.splitlines() == [
-        "run --changed main --config .vitepress/config/vitest.config.ts --marker"
+        "run --changed main --config .vitepress/config/vitest.config.ts "
+        "--passWithNoTests --marker"
     ]
 
 
@@ -102,7 +111,11 @@ def test_the_affected_site_tests_diff_from_the_upstream_of_main(
 
     assert run_site(site, pytestconfig, "affected").stdout.splitlines() == [
         "vitest", "run", "--changed", "origin/main",
-        "--config", ".vitepress/config/vitest.config.ts", "--marker"
+        "--config", ".vitepress/config/vitest.config.ts",
+        "--passWithNoTests", "--marker",
+        "vitest", "run", "--changed", "origin/main",
+        "--config", "../tests/scripts/vitest.config.ts",
+        "--passWithNoTests", "--marker"
     ]
 
 
@@ -116,5 +129,8 @@ def test_the_site_runs_whole_where_main_is_missing(pytestconfig: Config, site: P
 
     assert result.returncode == 0
     assert result.stdout.splitlines() == [
-        "vitest", "run", "--config", ".vitepress/config/vitest.config.ts", "--marker"
+        "vitest", "run", "--config",
+        ".vitepress/config/vitest.config.ts", "--passWithNoTests", "--marker",
+        "vitest", "run", "--config",
+        "../tests/scripts/vitest.config.ts", "--passWithNoTests", "--marker"
     ]

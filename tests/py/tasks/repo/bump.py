@@ -11,8 +11,11 @@ from pathlib          import Path
 from pytest           import (
     CaptureFixture, Config, MonkeyPatch, fixture, mark, param, raises
 )
-from re    import sub
-from types import ModuleType
+from re         import sub
+from subprocess import run
+from types      import ModuleType
+
+from thermur.repo.checkout import Checkout
 
 LOCK = """
 [[package]]
@@ -151,3 +154,34 @@ def test_two_flags_exit_before_any_file_moves(
         bump.main()
 
     assert (exited.value.code, uv.commands) == (2, [])
+
+
+def test_an_exact_version_moves_a_clone_to_it_through_uv(
+    capsys       : CaptureFixture[str],
+    load_task    : Callable[[str], ModuleType],
+    monkeypatch  : MonkeyPatch,
+    pytestconfig : Config,
+    tmp_path     : Path
+):
+    """
+    Asserts that the bump given a version moves a scratch clone to exactly
+    that one through the real `uv`, in `pyproject.toml`, `uv.lock`, and
+    `CITATION.cff`, leaving a lockfile uv accepts as current and no other
+    tracked file changed.
+    """
+    clone = tmp_path / "clone"
+    run(["git", "clone", "--quiet", pytestconfig.rootpath, clone], check=True)
+    monkeypatch.chdir(clone)
+    monkeypatch.setenv("usage_version", "97.8.9")
+
+    load_task(".mise/tasks/repo/bump.py").main()
+
+    checkout = Checkout(root=clone)
+    assert capsys.readouterr().out == "97.8.9\n"
+    assert checkout.manifest.version == "97.8.9"
+    assert 'name = "thermur"\nversion = "97.8.9"\n' in (clone / "uv.lock").read_text()
+    assert "\nversion: 97.8.9\n" in (clone / "CITATION.cff").read_text()
+    assert checkout.run("git", "diff", "--name-only", capture=True).stdout.split() == [
+        "CITATION.cff", "pyproject.toml", "uv.lock"
+    ]
+    checkout.run("uv", "lock", "--check", "--offline", capture=True)

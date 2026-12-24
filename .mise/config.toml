@@ -61,6 +61,7 @@ site = [
     "docs/kit/**",
     "docs/package.json",
     "tests/kit/**",
+    "tests/scripts/**",
     "tests/site/**",
     "docs/pages/**",
     "!**/node_modules/**",

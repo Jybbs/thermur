@@ -11,7 +11,8 @@ from pytest       import Config, mark
     "component",
     [
         ".vitepress/Card.vue", "kit/Card.vue", "kit/.hidden/Card.vue",
-        "../tests/kit/Card.vue", "../tests/site/Card.vue"
+        "../tests/kit/Card.vue", "../tests/scripts/Card.vue",
+        "../tests/site/Card.vue"
     ]
 )
 def test_the_type_check_refuses_a_single_file_component(
@@ -21,7 +22,7 @@ def test_the_type_check_refuses_a_single_file_component(
 ):
     """
     Asserts that the type check fails before `tsc` runs, naming each
-    single-file component under `.vitepress`, the kit, or either suite under
+    single-file component under `.vitepress`, the kit, or any suite under
     `tests/`, including components in hidden source folders.
     """
     (site / component).parent.mkdir(exist_ok=True)
@@ -50,7 +51,8 @@ def test_the_type_check_skips_ignored_components(pytestconfig: Config, site: Pat
 
     assert checked.returncode == 0
     assert checked.stdout.splitlines() == [
-        "tsc", "--project", ".vitepress/tsconfig.json", "--marker"
+        "tsc", "--project", ".vitepress/tsconfig.json", "--marker",
+        "tsc", "--project", "../tests/scripts/tsconfig.json", "--marker"
     ]
 
 

@@ -37,6 +37,11 @@ const draftOf = (tag_name = '0.2.0') => ({
 
 const passedCi = () => [runOf('Warm'), runOf('Deploy')]
 
+/**
+ * `pyproject.toml` as GitHub and git print it, naming `version`.
+ */
+const manifestOf = (version = '') => github.answer(0, `[project]\nversion = "${version}"\n`)
+
 const BRANCH = '12/number-next-release'
 const BUMPED = 'c'.repeat(40)
 const ISSUE_URL = 'https://github.com/issues/12'
@@ -127,16 +132,13 @@ const ghOf =
       [`${listed}/milestones?state=all`]: () => [world.milestones],
       [`${listed}/dependabot/alerts?state=open`]: () => [world.alerts],
       [`${listed}/issues?milestone=2&state=open`]: () => [world.items],
-      [`api -H Accept: application/vnd.github.raw+json ${API}/contents/package.json?ref=${world.head}`]: () => ({
-        version: world.version
-      }),
-      [`api -H Accept: application/vnd.github.raw+json ${API}/contents/package.json?ref=${BUMPED}`]: () => ({
-        version: world.branch?.version
-      }),
       [`${listed}/issues?state=all`]: () => [world.issues],
       [`${listed}/pulls?state=all&head={owner}:${BRANCH}`]: () => [world.pulls],
       [`api ${API}/pulls/13`]: () => world.pulls[0]
     }
+    const raw = `api -H Accept: application/vnd.github.raw+json ${API}/contents/pyproject.toml?ref=`
+    if (line === raw + world.head) return manifestOf(world.version)
+    if (line === raw + BUMPED) return manifestOf(world.branch?.version)
     const send = (write: string, apply: (body: Record<string, unknown>) => unknown) => {
       const body = JSON.parse(input!)
       world.writes.push(write)
@@ -154,7 +156,7 @@ const ghOf =
       return send('PATCH issues/13', body =>
         Object.assign(world.pulls[0]!, {
           assignees: [{ login: 'releaser' }],
-          labels: [{ name: '🗜️ build' }],
+          labels: [{ name: '🧰 tooling' }],
           milestone: body.milestone ? { number: body.milestone } : null
         })
       )
@@ -238,9 +240,9 @@ const gitOf =
     const line = [command, ...rest].join(' ')
     world.git.push(line)
     if (world.broken && `git ${line}`.includes(world.broken)) return world.failure
-    if (command === 'show') return github.answer(0, JSON.stringify({ version: world.tree.version }))
+    if (command === 'show') return manifestOf(world.tree.version)
     if (command === 'status') {
-      return github.answer(0, !inside ? world.dirty : world.tree.changed ? ' M package.json\n' : '')
+      return github.answer(0, !inside ? world.dirty : world.tree.changed ? ' M pyproject.toml\n' : '')
     }
     if (command === 'rev-parse') {
       const sha = inside ? BUMPED : rest[0] === 'HEAD' ? world.local : MOVED
@@ -930,7 +932,7 @@ describe('release --next', () => {
     expect(issue).toEqual({
       assignees: ['releaser'],
       body: PROJECT.bump.body('0.2.1'),
-      labels: ['🗜️ build'],
+      labels: ['🧰 tooling'],
       title: 'Number the next release `0.2.1`'
     })
     expect(pull).toMatchObject({
@@ -938,10 +940,10 @@ describe('release --next', () => {
       head: BRANCH,
       title: '[12] Number the next release `0.2.1`'
     })
-    expect(pull!.body).toContain('### 🥾 Quick Summary\n\n🥾 Numbers the next release `0.2.1`')
+    expect(pull!.body).toContain('### 🐦‍⬛ Quick Summary\n\n🐦‍⬛ Numbers the next release `0.2.1`')
     expect(pull!.body).toContain('### 🧵 Related Issues\n\n- Closes #12\n')
     expect(pull!.body).not.toContain('<!--')
-    expect(patch).toEqual({ assignees: ['releaser'], labels: ['🗜️ build'] })
+    expect(patch).toEqual({ assignees: ['releaser'], labels: ['🧰 tooling'] })
     expect((await run(world, NEXT)).code).toBe(0)
     expect(world.writes).toHaveLength(BUMP_WRITES.length + 2)
   })
@@ -1376,16 +1378,39 @@ describe('PROJECT', () => {
 
   it('opens the issue on two sentences', () => {
     expect(PROJECT.bump.body('0.2.1').split('\n')[0]).toBe(
-      'The version `main` names has published, so the `🥾 Draft` workflow fails on every push. ' +
-        'Moving the manifests to `0.2.1` lets it open the next draft.'
+      'The version `main` names has published, so the `🐦‍⬛ Draft` workflow fails on every push. ' +
+        'Moving the manifest to `0.2.1` lets it open the next draft.'
     )
   })
 
-  it('compares GitHub with the tracked settings', async () => {
-    const gh = github.githubOf([], undefined, undefined, { 1000: github.found([]) })
-    expect(await PROJECT.checks[0]!.problems(gh, ROOT)).toContain(
-      '.github/rulesets declares main branch protection, which is not live'
-    )
+  it('reads the version `pyproject.toml` names', async () => {
+    const manifest = await Bun.file(join(ROOT, PROJECT.manifest)).text()
+    expect(PROJECT.versionIn(manifest)).toMatch(PROJECT.versionForm)
+  })
+
+  it.each([
+    ['0.2.0', true],
+    ['10.0.3', true],
+    ['v0.2.0', false],
+    ['0.02.0', false],
+    ['0.2', false],
+    ['0.2.0rc1', false]
+  ])('takes %s as a version: %s', (version, taken) => {
+    expect(PROJECT.versionForm.test(version)).toBe(taken)
+  })
+
+  it('tags a release with its bare version', () => {
+    expect(PROJECT.tagPrefix).toBe('')
+  })
+
+  it('fills headings the pull request template has, closing its issue under another', async () => {
+    const template = await Bun.file(join(ROOT, PROJECT.bump.template)).text()
+    const headings = [...template.matchAll(/^### \S+ (.+)$/gmu)].map(match => match[1])
+    expect(headings).toEqual(expect.arrayContaining([...Object.keys(PROJECT.bump.sections('0.2.1')), 'Related Issues']))
+  })
+
+  it('moves the version through `mise run bump`', () => {
+    expect(PROJECT.bump.command('0.2.1')).toEqual(['mise', 'run', 'bump', '0.2.1'])
   })
 
   it('reads git in the folder it is given', async () => {

@@ -455,7 +455,8 @@ Each operation runs as a mise task, and the tasks that run the formatter and pyt
 | `mise relock` | Re-resolves every lockfile after its manifest changes, to releases older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
 | `mise scan` | Runs `mise audit --no-global` for pinned tools, `uv audit --locked` for the project and each script, and `bun audit` for the site. An unchecked tool or a failed lookup fails the scan |
 | `mise lift` | Prints one table of every pin lagging its newest release across mise, uv, Bun, the actions the workflows pin, the runner image every job runs on, and the wrangler release `🐦‍⬛ Pages` deploys through, counting for mise, uv, Bun, and the actions only a release older than the window `exclude-newer` declares in `[tool.uv]`, then tries the lift through `mise ci` in a scratch clone under `--try` and writes it under `--write`, leaving each pin a `--hold` names where it stands for that run, and each pin `[tool.thermur.holds]` in `pyproject.toml` records there on every run, its reason printed beside it |
-| `mise bump` | Moves `[project].version` in `pyproject.toml` to the next minor release, or the next patch or major one under `--patch` or `--major`, carrying `uv.lock` and the `version` of `CITATION.cff` with it |
+| `mise bump` | Moves `[project].version` in `pyproject.toml` to the next minor release, the next patch or major one under `--patch` or `--major`, or the version given, carrying `uv.lock` and the `version` of `CITATION.cff` with it |
+| `mise release` | Releases the version `pyproject.toml` names on `main`, checking it, showing the draft's notes, and publishing only on a person's approval, then numbering the next release under `--next`, or rehearsing under `--dry-run` |
 | `mise vet` | Validates TOML with Taplo and workflow syntax with actionlint through hk, then audits the workflows and the composite action through zizmor, online under GitHub Actions and offline on a laptop |
 | `mise fetch` | Downloads the WRF-SFIRE sample from the address its pinned digest keys and checks it against that digest before moving it into `data/samples/` |
 | `mise browse` | Opens Hamilton's experiment viewer over the runs `thermur fly` records under `data/runs/`, passing any further arguments to it |
@@ -465,14 +466,14 @@ Each operation runs as a mise task, and the tasks that run the formatter and pyt
 | `mise press` | Builds the docs site into `docs/.vitepress/dist`, failing on a link between pages that leads nowhere, and skipping the build while no file it reads has changed |
 | `mise serve` | Serves the docs site, reloading a page as it is edited |
 | `mise links` | Checks every link, asset, and heading fragment in the built site, the README, and the contributor guide offline, holding each guide's fragments to the headings GitHub writes |
-| `mise lint` | Checks TypeScript formatting through hk and oxfmt, then lints the site and its suites through Oxlint |
-| `mise typecheck` | Type-checks the site's TypeScript through `tsc` |
+| `mise lint` | Checks TypeScript formatting through hk and oxfmt, then lints the site, the release script's record, and their suites through Oxlint |
+| `mise typecheck` | Type-checks the site's TypeScript, and the scripts under `.github/scripts` with their suite, through `tsc` |
 | `mise cruft` | Reports every unused file, export, and dependency in the site, and every import cycle, through knip |
-| `mise run site:test` | Runs the site's Vitest suite, passing any further arguments to it |
-| `mise run site:affected` | Runs the site's tests through Vitest's `--changed` from the merge base with the upstream of `main`, or `main` where it tracks none. Runs the whole suite if Git cannot compute the diff, a lockfile, a `package.json`, a file under `.mise`, the Vitest configuration, or a module it imports changed, or a file other than Python was deleted or renamed. Passes any further arguments to Vitest and returns its exit status without retrying |
-| `mise run site:coverage` | Runs the site's suite under coverage, failing below 95% on statements, branches, functions, or lines |
+| `mise run site:test` | Runs the site's Vitest suite and then the one under `tests/scripts`, passing any further arguments to both |
+| `mise run site:affected` | Runs the tests of the site and of `tests/scripts` through Vitest's `--changed` from the merge base with the upstream of `main`, or `main` where it tracks none. Runs both whole suites if Git cannot compute the diff, a lockfile, a `package.json`, a file under `.mise`, the Vitest configuration, or a module it imports changed, or a file other than Python was deleted or renamed. Passes any further arguments to Vitest and returns its exit status without retrying |
+| `mise run site:coverage` | Runs the site's suite under coverage, failing below 95% on statements, branches, functions, or lines, then the suite under `tests/scripts` |
 
-[`.github/CONTRIBUTING.md`](CONTRIBUTING.md) takes a contributor from a clone to a merged pull request, then sets out the code's style, the checks each pull request runs, and the labels each issue and pull request takes.
+[`.github/CONTRIBUTING.md`](CONTRIBUTING.md) takes a contributor from a clone to a merged pull request, then sets out the code's style, the checks each pull request runs, how a release is made, and the labels each issue and pull request takes.
 
 ---
 
@@ -484,14 +485,14 @@ The repository holds the pinned toolchain and its tasks, the package the audit a
 thermur/
 ├── .github/
 │   ├── actions/provision/          # The composite every job installs mise and its tools through
-│   ├── CONTRIBUTING.md             # From a clone to a pull request, the style, the checks, and the labels
+│   ├── CONTRIBUTING.md             # From a clone to a pull request, the style, the checks, releasing, and the labels
 │   ├── ISSUE_TEMPLATE/             # The spec and bug templates
 │   ├── labels.toml                 # Every label with its color and description
 │   ├── PULL_REQUEST_TEMPLATE.md    # The sections every pull request carries
 │   ├── README.md                   # This page, which GitHub shows ahead of any README at the root
 │   ├── release.yml                 # The release-notes category each label files under
 │   ├── rulesets/                   # The protection on main and on every tag, which mise rulesets applies
-│   ├── scripts/summaries/          # The template each workflow's gate writes its summary from
+│   ├── scripts/                    # What mise release runs, and the template each workflow's gate writes its summary from
 │   ├── settings.toml               # Every repository setting no ruleset carries
 │   └── workflows/                  # 🐦‍⬛ CI and 🐦‍⬛ Site on a pull request, and 🐦‍⬛ Draft, 🐦‍⬛ Pages, and 🐦‍⬛ Warm on main
 │
@@ -528,6 +529,7 @@ thermur/
 ├── tests/
 │   ├── kit/                        # The Vitest suite of the site's component kit under docs/kit
 │   ├── py/                         # The pytest suite, mirroring src/thermur, with tests/py/tasks covering the tasks and .mise/bin
+│   ├── scripts/                    # The Vitest suite of the scripts under .github/scripts, which runs under Bun
 │   └── site/                       # The docs site's Vitest suite
 │
 ├── CITATION.cff                    # The citation GitHub's "Cite this repository" link reads

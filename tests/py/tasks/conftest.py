@@ -77,7 +77,7 @@ def site(tmp_path: Path) -> Path:
     Writes a `docs/` folder holding an empty `.vitepress`, an empty `kit`,
     a front page, and a `node_modules/.bin` holding a stand-in for each
     tool a `site` task runs, each printing its own name and every argument
-    it receives, beside an empty `tests/kit` and `tests/site` and a module
+    it receives, beside an empty `tests/kit`, `tests/scripts`, and `tests/site` and a module
     under `src`, and commits the folders and the module to `main` in a git
     repository of their own under a `repository` folder, so a file beside
     that folder lies outside the repository.
@@ -87,7 +87,8 @@ def site(tmp_path: Path) -> Path:
     """
     root = tmp_path / "repository"
     for folder in (
-        "docs/.vitepress", "docs/kit", "docs/pages", "tests/kit", "tests/site"
+        "docs/.vitepress", "docs/kit", "docs/pages", "tests/kit", "tests/scripts",
+        "tests/site"
     ):
         (root / folder).mkdir(parents=True)
     for tool in ("knip", "oxlint", "tsc", "vitepress", "vitest"):
