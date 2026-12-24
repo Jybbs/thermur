@@ -2,8 +2,9 @@
  * What this repository sets for `release.ts`, whose run it starts: the version
  * `pyproject.toml` names on `main`, the form a version takes and the bare tag
  * it carries, the draft workflow and its name, that Dependabot alerts are read,
- * the milestone each minor line closes, and the words and command of the pull
- * request that numbers the next release, which merges on its own.
+ * the milestone each minor line closes, no step past reading the tag back, and
+ * the words, command, and milestone of the pull request that numbers the next
+ * release, which merges on its own.
  */
 import { ghOf, jsonOf } from './gh.ts'
 import * as release from './release.ts'
@@ -13,6 +14,7 @@ const REPOSITORY = 'repos/{owner}/{repo}'
 export const PROJECT: release.Project = {
   branch: 'main',
   checks: [],
+  confirms: [],
   draftName: 'Draft',
   draftWorkflow: 'draft.yml',
   manifest: 'pyproject.toml',
@@ -26,6 +28,7 @@ export const PROJECT: release.Project = {
     auto: true,
     command: next => ['mise', 'run', 'bump', next],
     label: '🧰 tooling',
+    milestoneOf: next => minorOf(next),
     template: '.github/PULL_REQUEST_TEMPLATE.md',
 
     body: next =>
@@ -49,10 +52,7 @@ export const PROJECT: release.Project = {
     })
   },
 
-  lineOf: version => {
-    const [major, minor, patch] = partsOf(version)
-    return patch === 0 ? `${major}.${minor}` : undefined
-  },
+  lineOf: version => (partsOf(version)[2] === 0 ? minorOf(version) : undefined),
 
   nextLineOf: version => {
     const [major, minor] = partsOf(version)
@@ -64,6 +64,11 @@ export const PROJECT: release.Project = {
       await jsonOf<release.ListedRelease[][]>(gh, ['api', '--paginate', '--slurp', `${REPOSITORY}/releases`])
     ).flat()
 }
+
+/**
+ * The `<major>.<minor>` title of the milestone `version` falls under.
+ */
+const minorOf = (version: string) => partsOf(version).slice(0, 2).join('.')
 
 /**
  * The major, minor, and patch numbers of `version`.
