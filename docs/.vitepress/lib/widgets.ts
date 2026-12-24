@@ -27,7 +27,6 @@ const MARKERS: Readonly<Record<string, string>> = {
   '/threat': SHUT,
   credits: '<CreditsSection>\n',
   crop: FOLD,
-  escape: '<ResultsEscape />\n',
   faces: `<IdentityFaces />\n${FOLD}`,
   heat: `<IdentityHeat />\n${FOLD}`,
   kept: '<CropKept />\n',

@@ -1083,45 +1083,6 @@ class Flight(Module):
             )
             self.progress(index, seed, "ranked", total)
 
-    def recording(self, drones: int = 48, every_s: float = 1.0) -> Dataset:
-        """
-        Records the first seed's flight for a drawing of it.
-
-        Args:
-            drones: The most drones to keep a path of, evenly spaced by
-                    index.
-            every_s: The time between the kept positions, in seconds.
-
-        Returns:
-            The position and state of each kept drone once every `every_s`,
-            and at every kept frame the alarmed and firing counts, the radius
-            of gyration, and the mean east position over every drone.
-        """
-        positions = asarray(self.frames.positions[0])
-        states    = asarray(self.frames.alarms[0])[..., 0].astype(int)
-        offsets   = positions - positions.mean(1, keepdims=True)
-        every     = max(self.plan.framed(every_s), 1)
-        frames    = slice(every - 1, None, every)
-        flock     = positions.shape[1]
-        shown     = arange(0, flock, max(flock // drones, 1))[:drones]
-        return Dataset(
-            {
-                "alarmed"     : ("time_s", (states == Alarm.ALARMED).sum(-1)),
-                "center_x_m"  : ("time_s", positions[..., 0].mean(-1)),
-                "firing"      : ("time_s", (states == Alarm.FIRING).sum(-1)),
-                "radius_m"    : ("time_s", sqrt((offsets**2).sum(-1).mean(-1))),
-                "track_m"     : (
-                    ("track_s", "drone", "axis"),
-                    positions[frames][:, shown]
-                ),
-                "track_state" : (("track_s", "drone"), states[frames][:, shown])
-            },
-            coords = {
-                "time_s"  : self.plan.times,
-                "track_s" : self.plan.times[frames]
-            }
-        )
-
     def settled_groups(self) -> Iterator[list[tuple[ndarray, ndarray]]]:
         """
         Reads, for each seed, the positions and the mean velocity of the

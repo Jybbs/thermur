@@ -80,10 +80,7 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         sweep can run independently of the long still-air pilots.
 
         Returns:
-            Each path's statistics by speed, condition, and seed, beside the
-            recording of the fire and thermal flights of the first seed, with
-            the flock's `drones` and the front's `anomaly_k` and `edge_m` as
-            attributes.
+            Each path's statistics by speed, condition, and seed.
 
         Raises:
             ValueError: Where the plan outlasts the parametric threat or the
@@ -119,32 +116,22 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 baseline = Flight.flown(clear, composite, plan)
                 previous = clear
             quiet   = baseline.escape_statistics(air, alarmed)
-            alone   = Flight.flown(air, replace(composite, escape=Escape()), plan)
-            thermal = alone.escape_statistics(air, alarmed)
-            scores  = concat(
-                [fire, quiet, thermal, fire - quiet, fire - thermal],
-                DataArray(
-                    ["fire", "quiet", "thermal", "fire_quiet", "fire_thermal"],
-                    dims = "condition"
-                )
-            )
+            thermal = Flight.flown(
+                air,
+                replace(composite, escape=Escape()),
+                plan
+            ).escape_statistics(air, alarmed)
             trials.append(
-                scores.merge(
-                    concat(
-                        [flight.recording(), alone.recording()],
-                        DataArray(["fire", "thermal"], dims="path")
+                concat(
+                    [fire, quiet, thermal, fire - quiet, fire - thermal],
+                    DataArray(
+                        ["fire", "quiet", "thermal", "fire_quiet", "fire_thermal"],
+                        dims = "condition"
                     )
                 )
             )
 
-        return concat(
-            trials,
-            DataArray(list(self.approaches_m_s), dims="speed_m_s")
-        ).assign_attrs(
-            anomaly_k = threat.anomaly_k,
-            drones    = plan.drones,
-            edge_m    = threat.edge_m
-        )
+        return concat(trials, DataArray(list(self.approaches_m_s), dims="speed_m_s"))
 
     def flown(
         self,

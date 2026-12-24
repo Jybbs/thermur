@@ -1,7 +1,6 @@
 import CreditsSection from './credits/section.ts'
 import CreditsSnapshots from './credits/snapshots.ts'
 import CropKept from './crop.ts'
-import ResultsEscape from './escape.ts'
 import { IdentityFaces, IdentityHeat, IdentityMarks, IdentityPalette } from './identity/widgets.ts'
 import KitCatalog from './kit/catalog.ts'
 import LookoutFlight from './lookout.ts'
@@ -22,7 +21,6 @@ export const COMPONENTS = {
   IdentityPalette,
   KitCatalog,
   LookoutFlight,
-  ResultsEscape,
   ResultsScaling,
   RulesNeighbors,
   RulesReach,

@@ -1081,31 +1081,6 @@ def test_a_push_across_the_command_keeps_each_drone_s_speed():
     assert abs(commands[1, 1]) > 1.0
 
 
-def test_a_recording_keeps_evenly_spaced_drones_and_counts_every_drone():
-    """
-    Asserts that a recording of the first seed keeps every second drone of
-    four once a second, while its counts, radius, and mean east position
-    read all four at every frame.
-    """
-    positions          = zeros((2, short().frames, 4, 3))
-    positions[..., 0]  = [0.0, 2.0, 4.0, 6.0]
-    positions[1]       = 100.0
-    alarms             = zeros(positions.shape)
-    alarms[0, :, :, 0] = [0, 1, 2, 3]
-    flight             = laid(positions, [10.0, 0.0, 0.0])
-    flight             = replace(flight, frames=replace(flight.frames, alarms=alarms))
-
-    found = flight.recording(drones=2)
-
-    assert_allclose(found.track_s, [1.0, 2.0])
-    assert_allclose(found.track_m.sel(axis=0), [[0.0, 4.0]] * 2)
-    assert_array_equal(found.track_state, [[0, 2]] * 2)
-    assert_array_equal(found.alarmed, [1] * short().frames)
-    assert_array_equal(found.firing, [1] * short().frames)
-    assert_allclose(found.center_x_m, 3.0)
-    assert_allclose(found.radius_m, sqrt(5))
-
-
 def test_a_relaxing_mode_over_a_static_deformation_peaks_in_the_lowest_bin():
     """
     Asserts that a line of drones whose velocities across the course hold

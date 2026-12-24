@@ -114,8 +114,7 @@ def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
 
         return SimpleNamespace(
             alarmed           = windows[-1] if arm == 0 else array([0]),
-            escape_statistics = scored,
-            recording         = lambda: Dataset({"firing": ("time_s", [arm])})
+            escape_statistics = scored
         )
 
     monkeypatch.setattr(Flight, "flown", flown)
@@ -126,13 +125,6 @@ def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
     assert_allclose(table.speed_m_s, [1.0, 2.0])
     assert_allclose(table.hottest_k.sel(condition="fire_quiet"), [[-1, 1]] * 2)
     assert_allclose(table.hottest_k.sel(condition="fire_thermal"), [[-2, 2]] * 2)
-    assert list(table.path) == ["fire", "thermal"]
-    assert_allclose(table.firing, [[[0], [2]]] * 2)
-    assert table.attrs == {
-        "anomaly_k" : settings.threat.anomaly_k,
-        "drones"    : settings.plan.drones,
-        "edge_m"    : settings.threat.edge_m
-    }
 
 
 def test_a_fire_sweep_refuses_to_hold_the_last_snapshot_past_the_front():

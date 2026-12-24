@@ -47,7 +47,6 @@ describe('widgetRules', () => {
   })
 
   it.for([
-    { marker: 'escape', widget: 'ResultsEscape' },
     { marker: 'kept', widget: 'CropKept' },
     { marker: 'neighbors', widget: 'RulesNeighbors' },
     { marker: 'polarization', widget: 'RulesSpacing' },
