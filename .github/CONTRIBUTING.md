@@ -68,17 +68,17 @@ The `🐦‍⬛ Draft` workflow keeps a draft release open for the version `pypr
 mise release
 ```
 
-The run checks the alerts, the checkout, the version, the draft, its workflows, and the milestone, then shows the notes. At a terminal it asks what the next version will be, offering the one an open issue already numbers or else the next patch, and asks for a yes to the notes and another to publishing. Those two cover every write that follows. On a release already published, it asks only before closing the milestone, and the version given is the approval to number it. It then reads the tag back, files the issue that numbers the next version, opens the pull request that closes it from a temporary checkout, and turns on auto-merge. A rerun reads from GitHub what an earlier run finished and goes on from there.
+The run checks the alerts, the checkout, the version, the draft, its workflows, and the milestone, then shows the notes. At a terminal it asks what the next version will be, offering the one an open issue already numbers or else the next patch, and asks for a yes to the notes and another to publishing. Those two cover every write that follows. On a release already published, it asks only before closing the milestone, and the version given is the approval to number it. Once the release is published, the run reads the tag back, files the issue that numbers the next version, opens the pull request that closes it from a temporary checkout, and turns on auto-merge. A rerun reads from GitHub what an earlier run finished and goes on from there.
 
 | **Flag** | **Effect** |
 |---|---|
 | `--next <version>` | Numbers the next release without asking |
 | `--dry-run` | Reads everything, reports what a run would do, and writes nothing |
 | `--json` | Writes each step as a line of JSON |
-| `--defer-open` | Moves what the milestone still holds open to the next one |
+| `--defer-open` | Moves what the milestone still holds open to the next minor release's milestone, or out of every milestone where that one is not open |
 | `--no-wait` | Reports a workflow still running rather than waiting for it |
 | `--approve-notes <digest>` | Approves the notes, and any deferred items, the digest was taken from |
-| `--publish <sha>` | Approves publishing at the commit named |
+| `--publish <sha>` | Approves publishing at the commit named, or closing the milestone of a release already published there |
 
 With no terminal, a run stops at the first approval it needs and names the flags that give it, so a person reads the notes before passing them back.
 

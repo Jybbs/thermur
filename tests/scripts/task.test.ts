@@ -2,7 +2,7 @@ import { readFile, symlink } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 
 import { $ } from 'bun'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 
 import { ROOT } from './common/root.ts'
 import { scratchOf } from './common/scratch.ts'
@@ -41,8 +41,11 @@ const atTerminal = async (replies: Map<string, string>) => {
       }
     }
   })
+  onTestFinished(() => {
+    child.kill()
+    child.terminal!.close()
+  })
   const exitCode = await child.exited
-  child.terminal!.close()
   return { calls: (await readFile(log, 'utf8')).trim().split('\n'), exitCode, printed }
 }
 

@@ -122,6 +122,53 @@ def test_a_filter_matching_neither_suite_fails_the_task(
 
 
 @mark.parametrize(
+    "listed",
+    [".vitepress/config/vitest.config.ts", "../tests/scripts/vitest.config.ts"],
+    ids = ["site", "scripts"]
+)
+def test_a_filter_matching_one_suite_runs_the_task(
+    listed       : str,
+    pytestconfig : Config,
+    site         : Path
+):
+    """
+    Asserts that `site:test` passes where Vitest lists a test file of only
+    one suite for the arguments a reader adds.
+    """
+    (site / "node_modules/.bin/vitest").write_text(
+        '#!/bin/sh\n[ "$1" = list ] || exit 0\n'
+        f'case "$*" in *"{listed}"*) echo listed ;; esac\n'
+    )
+
+    assert run_site(site, pytestconfig, "test").returncode == 0
+
+
+@mark.parametrize("task", ["coverage", "test"])
+def test_a_run_on_changed_files_passes_where_no_test_is_listed(
+    pytestconfig : Config,
+    site         : Path,
+    task         : str
+):
+    """
+    Asserts that a `site` task given `--changed` runs both suites where
+    Vitest lists no test file of either, as for a change that reaches no
+    test.
+    """
+    (site / "node_modules/.bin/vitest").write_text(
+        '#!/bin/sh\n[ "$1" = list ] || echo "$1"\n'
+    )
+
+    ran = run(
+        [pytestconfig.rootpath / ".mise/tasks/site" / task, "--changed", "main"],
+        capture_output = True,
+        cwd            = site,
+        text           = True
+    )
+
+    assert (ran.returncode, ran.stdout.splitlines()) == (0, ["run", "run"])
+
+
+@mark.parametrize(
     ("actions", "format"),
     [param("true", "github", id="actions"), param(None, "default", id="unset")]
 )

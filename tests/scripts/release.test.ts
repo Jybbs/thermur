@@ -1781,18 +1781,6 @@ describe('PROJECT', () => {
     expect([PROJECT.lineOf(version), PROJECT.nextLineOf(version)]).toEqual([line, next])
   })
 
-  it('numbers the next release with a label the registry declares', async () => {
-    expect(await Bun.file(join(ROOT, '.github/labels.toml')).text()).toContain(PROJECT.bump.label)
-    expect(PROJECT.bump.commit('0.2.1').split('\n')[1]).toBe('')
-  })
-
-  it('opens the issue on two sentences', () => {
-    expect(PROJECT.bump.body('0.2.1').split('\n')[0]).toBe(
-      'The version `main` names has published, so the `🐦‍⬛ Draft` workflow fails on every push. ' +
-        'Moving the manifest to `0.2.1` lets it open the next draft.'
-    )
-  })
-
   it('reads the version `pyproject.toml` names', async () => {
     const manifest = await Bun.file(join(ROOT, PROJECT.manifest)).text()
     expect(PROJECT.versionIn(manifest)).toMatch(PROJECT.versionForm)
@@ -1811,6 +1799,40 @@ describe('PROJECT', () => {
 
   it('tags a release with its bare version', () => {
     expect(PROJECT.tagPrefix).toBe('')
+  })
+})
+
+describe('PROJECT.bump', () => {
+  it('numbers the next release with a label the registry declares', async () => {
+    expect(await Bun.file(join(ROOT, '.github/labels.toml')).text()).toContain(PROJECT.bump.label)
+    expect(PROJECT.bump.commit('0.2.1')).toBe(
+      'chore(build): bump version to 0.2.1\n\n' +
+        '- Move the version in the manifest, the lockfile, and the citation to 0.2.1'
+    )
+  })
+
+  it('opens the issue on two sentences', () => {
+    expect(PROJECT.bump.body('0.2.1').split('\n')[0]).toBe(
+      'The version `main` names has published, so the `🐦‍⬛ Draft` workflow fails on every push. ' +
+        'Moving the manifest to `0.2.1` lets it open the next draft.'
+    )
+  })
+
+  it('requires the manifest, the lockfile, and the citation moved and nothing else', () => {
+    expect(PROJECT.bump.body('0.2.1').split('\n').slice(1)).toStrictEqual([
+      '',
+      '### Requirements',
+      '',
+      '1. Move the version in `pyproject.toml`, `uv.lock`, and `CITATION.cff` to `0.2.1`',
+      '2. Change nothing else'
+    ])
+  })
+
+  it('fills the sections of the pull request template', () => {
+    expect(PROJECT.bump.sections('0.2.1')).toStrictEqual({
+      'Key Changes': '- `pyproject.toml`, `uv.lock`, and `CITATION.cff` name `0.2.1`.',
+      'Quick Summary': 'Numbers the next release `0.2.1`, so no change lands under a version already published.'
+    })
   })
 
   it('fills headings the pull request template has, closing its issue under another', async () => {

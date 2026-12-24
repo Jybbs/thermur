@@ -10,7 +10,7 @@ matching() {
         --filesOnly \
         "$@"
   ) || return
-  [[ -n "$listed" ]] || {
+  [[ -n "$listed" || " $* " == *" --changed"* ]] || {
     echo "No test file in either suite matches: $*" >&2
     return 1
   }
