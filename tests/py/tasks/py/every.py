@@ -10,6 +10,7 @@ from common.stand_ins import StandIn
 from pathlib          import Path
 from pytest           import Config, MonkeyPatch, mark, param
 from re               import sub
+from shlex            import quote
 from subprocess       import run
 
 FOLDERS = [".mise/lib", ".mise/tasks", "src", "tests"]
@@ -59,7 +60,8 @@ def test_each_task_hands_its_program_every_argument(
     passed       : list[str],
     pytestconfig : Config,
     stand_in     : Callable[[str, str], StandIn],
-    task         : str
+    task         : str,
+    tmp_path     : Path
 ):
     """
     Asserts that each `py` task runs its program on the arguments it fixes
@@ -72,7 +74,11 @@ def test_each_task_hands_its_program_every_argument(
     root = pytestconfig.rootpath
     for program in ("coverage", "prose", "pytest", "uv"):
         stand_in(program, 'printf "%s\\n" "$@"')
-    mise = stand_in("mise", 'printf "%s\\n" "$MISE_LOCKED_SCOPES" > scopes\nexit 0')
+    scopes = tmp_path / "scopes"
+    mise   = stand_in(
+        "mise",
+        f'printf "%s" "$MISE_LOCKED_SCOPES" > {quote(str(scopes))}\nexit 0'
+    )
 
     if actions is not None:
         monkeypatch.setenv("GITHUB_ACTIONS", actions)
@@ -89,8 +95,35 @@ def test_each_task_hands_its_program_every_argument(
     if task == "check":
         if actions:
             assert mise.commands == []
+            assert not scopes.exists()
         else:
             assert mise.commands == ["mise lock --check --json"]
+            assert scopes.read_text() == "project"
+
+
+def test_check_exits_with_prose_status_when_lockfile_is_current(
+    mise         : StandIn,
+    pytestconfig : Config,
+    stand_in     : Callable[[str, str], StandIn],
+    tmp_path     : Path
+):
+    """
+    Asserts that `py:check` outside GitHub Actions exits with the non-zero
+    status `prose` returns when `mise lock --check` passes.
+    """
+    prose = stand_in("prose", 'echo "format finding" >&2\nexit 2')
+
+    result = run(
+        [pytestconfig.rootpath / ".mise/tasks/py/check"],
+        capture_output = True,
+        cwd            = tmp_path,
+        text           = True
+    )
+
+    assert result.returncode == 2
+    assert "format finding" in result.stderr
+    assert mise.commands == ["mise lock --check --json"]
+    assert prose.commands == [f"prose check --output-format text {' '.join(FOLDERS)}"]
 
 
 def test_check_fails_offline_on_a_moved_pin_outside_github_actions(

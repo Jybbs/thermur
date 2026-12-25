@@ -9,6 +9,7 @@ from collections.abc import Callable
 from json            import dumps
 from pathlib         import Path
 from pytest          import CaptureFixture, Config, MonkeyPatch, mark, param
+from shlex           import split
 from subprocess      import run
 from sys             import executable
 from types           import ModuleType
@@ -25,8 +26,13 @@ from thermur.repo.schemas import Workflow
         param(999, "999ms", id="sub-second"),
         param(1000, "1.0s", id="one-second"),
         param(1234, "1.2s", id="seconds"),
+        param(59_949, "59.9s", id="under-minute"),
+        param(59_950, "1m 0.0s", id="rounds-to-minute"),
+        param(59_999, "1m 0.0s", id="just-under-minute"),
         param(60_000, "1m 0.0s", id="one-minute"),
         param(65_432, "1m 5.4s", id="minutes-and-seconds"),
+        param(119_950, "2m 0.0s", id="rounds-to-two-minutes"),
+        param(119_999, "2m 0.0s", id="just-under-two-minutes"),
         param(662_000, "11m 2.0s", id="multi-minute")
     ]
 )
@@ -125,6 +131,33 @@ def test_report_combines_multiple_files_and_skips_missing_ones(
     )
 
 
+def test_report_prints_to_stdout_when_step_summary_is_unset(
+    capsys      : CaptureFixture[str],
+    load_task   : Callable[[str], ModuleType],
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path
+):
+    """
+    Asserts that `Report.write` prints its Markdown table to stdout when
+    `$GITHUB_STEP_SUMMARY` is unset and exits `0`.
+    """
+    report = tmp_path / "report.json"
+    report.write_text(
+        dumps(
+            {"tasks": [{"duration_ms": 120, "name": "py:check", "status": "passed"}]}
+        ),
+        encoding = "utf-8"
+    )
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+    assert load_task(".mise/tasks/gha/report.py").Report.read(report).write() == 0
+    assert capsys.readouterr().out == (
+        "| **Task** | **Status** | **Duration** |\n"
+        "|---|---|---|\n"
+        "| `py:check` | passed | 120ms |\n"
+    )
+
+
 def test_report_writes_nothing_when_no_tasks_exist(
     capsys      : CaptureFixture[str],
     load_task   : Callable[[str], ModuleType],
@@ -162,12 +195,30 @@ def test_each_row_job_records_a_report_file_and_summarizes_it(
 ):
     """
     Asserts that every row job passes `--report-file` to every `mise run`
-    step it runs and follows with `./.mise/tasks/gha/report.py`.
+    step it runs and follows after them with `./.mise/tasks/gha/report.py`
+    under `${{ always() }}` receiving every recorded report path.
     """
     workflow  = Workflow.read(pytestconfig.rootpath, Path(".github/workflows", file))
     job       = workflow.jobs[job_key]
-    mise_runs = [step for step in job.steps if "mise run" in step.run]
+    mise_runs = [
+        (index, split(step.run))
+        for index, step in enumerate(job.steps)
+        if "mise run" in step.run
+    ]
+    summaries = [
+        (index, step, split(step.run))
+        for index, step in enumerate(job.steps)
+        if "./.mise/tasks/gha/report.py" in step.run
+    ]
 
     assert mise_runs
-    assert all("--report-file" in step.run for step in mise_runs)
-    assert any("./.mise/tasks/gha/report.py" in step.run for step in job.steps)
+    reports = []
+    for _, tokens in mise_runs:
+        assert "--report-file" in tokens
+        reports.append(tokens[tokens.index("--report-file") + 1])
+
+    assert len(summaries) == 1
+    summary_index, summary_step, summary_tokens = summaries[0]
+    assert summary_index > mise_runs[-1][0]
+    assert summary_step.condition == "${{ always() }}"
+    assert summary_tokens == ["./.mise/tasks/gha/report.py", *reports]

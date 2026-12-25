@@ -423,6 +423,12 @@ class Step(BaseModel, extra="ignore", frozen=True, use_attribute_docstrings=True
     an action or runs shell lines.
     """
 
+    condition: str = Field("", validation_alias="if")
+    """
+    The expression deciding whether the step runs, or nothing where it runs
+    once every earlier step succeeds.
+    """
+
     env: frozendict[str, Scalar] = frozendict()
     """
     The variables the step sets for what it runs, by name.

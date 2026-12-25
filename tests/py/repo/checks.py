@@ -2373,3 +2373,38 @@ def test_a_change_to_a_vitest_suite_runs_the_site_workflow(
     library the suites' tasks source.
     """
     assert checked.workflows[Path(SITE)].events["pull_request"].matches(file)
+
+
+@mark.parametrize(
+    ("path", "job_key", "task_name"),
+    [
+        param(CI, "check", "lock:scan", id="ci-scan"),
+        param(DRAFT, "cut", None, id="draft-cut"),
+        param(WARM, "prune", None, id="warm-prune")
+    ]
+)
+def test_every_job_calling_gh_provisions_it(
+    checked   : Checkout,
+    job_key   : str,
+    path      : str,
+    task_name : str | None
+):
+    """
+    Asserts that every workflow job calling `gh`, whether directly through a
+    task script or through a matrix row's task, provisions `gh` through the
+    composite action rather than falling back to the runner's copy.
+    """
+    job       = checked.workflows[Path(path)].jobs[job_key]
+    provision = next(step for step in job.steps if step.uses in checked.composites)
+    expanded  = job.expand(str(provision.inputs.get("tools", "")))
+
+    if task_name is None:
+        assert "gh" in expanded[0].split()
+    else:
+        row_tools = [
+            tools
+            for row, tools in zip(job.rows, expanded, strict=True)
+            if row.get("task") == task_name
+        ]
+        assert row_tools
+        assert all("gh" in tools.split() for tools in row_tools)

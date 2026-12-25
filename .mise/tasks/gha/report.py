@@ -29,12 +29,10 @@ def format_duration(duration_ms: int | None) -> str:
     if duration_ms < 1000:
         return f"{duration_ms}ms"
 
-    seconds = duration_ms / 1000
-    if seconds < 60:
-        return f"{seconds:.1f}s"
-
-    minutes, remainder = divmod(seconds, 60)
-    return f"{int(minutes)}m {remainder:.1f}s"
+    tenths          = round(duration_ms / 100)
+    minutes, tenths = divmod(tenths, 600)
+    seconds         = f"{tenths // 10}.{tenths % 10}s"
+    return f"{minutes}m {seconds}" if minutes else seconds
 
 
 @dataclass(frozen=True, kw_only=True)

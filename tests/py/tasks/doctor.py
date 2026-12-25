@@ -61,14 +61,15 @@ def test_doctor_ignores_missing_tools_from_global_configuration(
     tmp_path     : Path
 ):
     """
-    Asserts that `mise doctor project` passes its `tools` check when no
-    project-pinned tool is missing, even while the user's global mise
+    Asserts that `mise doctor project` passes its `tools` check when every
+    project-pinned tool is installed, even while the user's global mise
     configuration pins a tool that is not installed.
     """
     config = from_toml(
         (pytestconfig.rootpath / ".mise/config.toml").read_text(encoding="utf-8")
     )
     tools_check = config["doctor"]["checks"]["tools"]
+    ripgrep     = config["tools"]["ripgrep"]
     project     = tmp_path / "project"
     (project / ".mise").mkdir(parents=True)
     (project / ".mise/config.toml").write_text(
@@ -76,17 +77,29 @@ def test_doctor_ignores_missing_tools_from_global_configuration(
         f'description = {tools_check["description"]!r}\n'
         f'hint        = {tools_check["hint"]!r}\n'
         f"run         = '''{tools_check['run']}'''\n"
-        "\n[settings]\nauto_install = false\n",
+        "\n[settings]\nauto_install = false\n"
+        f'\n[tools]\nripgrep = "{ripgrep}"\n',
         encoding = "utf-8"
     )
+    data_dir = tmp_path / "mise-data"
+    (data_dir / "installs/ripgrep" / ripgrep).mkdir(parents=True)
     global_config = Path(environ["HOME"]) / ".config/mise/config.toml"
     global_config.parent.mkdir(exist_ok=True, parents=True)
     global_config.write_text('[tools]\nlychee = "0.24.2"\n', encoding="utf-8")
-    monkeypatch.setenv("MISE_DATA_DIR", str(tmp_path / "mise-data"))
+    monkeypatch.setenv("MISE_DATA_DIR", str(data_dir))
     monkeypatch.setenv("MISE_GLOBAL_CONFIG_FILE", str(global_config))
     monkeypatch.setenv(
         "MISE_TRUSTED_CONFIG_PATHS",
         f"{project}:{global_config.parent}"
     )
 
+    installed = run(
+        ["mise", "ls", "--project", "--no-header"],
+        capture_output = True,
+        check          = True,
+        cwd            = project,
+        text           = True
+    )
+    assert "ripgrep" in installed.stdout
+    assert "missing" not in installed.stdout
     assert doctor_tools(project)["status"] == "pass"
