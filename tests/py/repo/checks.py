@@ -2331,14 +2331,20 @@ def test_an_undeclared_input_to_a_composite_action_is_named(checkout: Checkout):
 
 @mark.parametrize(
     "file",
-    ["tests/kit/motion/gate.test.ts", "tests/site/lib/math.test.ts"]
+    [
+        ".github/scripts/release-project.ts", ".mise/lib/suites.sh",
+        "tests/kit/motion/gate.test.ts", "tests/scripts/release.test.ts",
+        "tests/site/lib/math.test.ts"
+    ]
 )
 def test_a_change_to_a_vitest_suite_runs_the_site_workflow(
     checked : Checkout,
     file    : str
 ):
     """
-    Asserts that a pull request changing a file under `tests/kit` or
-    `tests/site` runs `🐦‍⬛ Site`, whose filter names both suites.
+    Asserts that a pull request changing `.mise/lib/suites.sh` or a file
+    under `.github/scripts`, `tests/kit`, `tests/scripts`, or `tests/site`
+    runs `🐦‍⬛ Site`, whose filter names the scripts, each suite, and the
+    library the suites' tasks source.
     """
     assert checked.workflows[Path(SITE)].events["pull_request"].matches(file)
