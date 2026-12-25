@@ -54,7 +54,7 @@ The table is written from `Calibration`, and `mise render` rewrites it.
 | `held_out_seeds` | `4` | at least 1 | The launches each held-out size flies together under `vmap` |
 | `held_out_sizes` | `[30, 100, 300, 1000]` |  | The flock sizes the held-out statistics are measured across |
 | `neighbors` | `7` | at least 1 | The topological neighbors each drone senses during the search and the held-out flights, held at the starling count |
-| `population` | `4` | at least 1 | The population multiplier `differential_evolution` passes as `popsize`, flying `population * len(fields)` candidates in one `vmap` per generation |
+| `population` | `4` | at least 1 | The population multiplier `differential_evolution` takes as `popsize`, flying `population * len(fields)` candidates, and never fewer than five, in one `vmap` per generation |
 | `seeds` | `4` | at least 1 | The launches each candidate flies together under `vmap` during the search |
 | `targets` | `['polarization', 'spacing_m']` |  | The norms the search minimizes the root-mean-square normalized departure from |
 | `tolerance` | `0.01` | above 0 | The relative tolerance on the population's objective spread at which `differential_evolution` stops early |

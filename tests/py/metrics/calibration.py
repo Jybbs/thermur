@@ -8,6 +8,7 @@ its reduced budget.
 
 from collections.abc import Callable
 from common.drones   import short
+from jax.numpy       import where
 from math            import inf, isfinite, isnan
 from numpy           import array, asarray, full, nan, ndarray
 from numpy.random    import Generator, default_rng
@@ -180,11 +181,16 @@ def test_calibration_flown_flies_its_targets_where_no_held_out_flight_matches(
             "Unsupported calibration target",
             id = "unsupported-target"
         ),
-        param({"held_out": ()}, "at least one held-out", id="empty-held-out"),
+        param({"held_out": ()}, "`held_out` must name", id="empty-held-out"),
         param(
-            {"held_out": ("unknown_metric",)},
-            "Unknown held-out",
-            id = "unknown-held-out"
+            {"held_out": ("border_density",)},
+            "`held_out` must name",
+            id = "one-held-out"
+        ),
+        param(
+            {"held_out": ("border_density", "wave_speed_m_s")},
+            "`held_out` must name",
+            id = "unchecked-held-out"
         ),
         param({"drones": 7, "neighbors": 7}, "leaves too few drones", id="small-fit"),
         param(
@@ -205,8 +211,9 @@ def test_calibration_validates_its_declarations(
 ):
     """
     Asserts that `Calibration` rejects empty or malformed fields,
-    unsupported targets, unknown held-out statistics, flock sizes not
-    exceeding `neighbors`, and fewer than two held-out sizes.
+    unsupported targets, held-out statistics other than the two `verdict`
+    checks, flock sizes not exceeding `neighbors`, and fewer than two
+    held-out sizes.
     """
     with raises(ValidationError, match=match):
         Calibration(**changes)
@@ -279,6 +286,29 @@ def test_calibration_passes_gradient_free_vectorized_options_and_seeded_rng(
     assert fitted.noise.amplitude == 1.0
 
 
+def test_calibration_reads_bounds_from_each_fitted_field():
+    """
+    Asserts that `bounds` reads each fitted field's declared lower and upper
+    bounds from its component on `settings`, and refuses an unknown slot, an
+    unknown field, or a field declaring no upper bound.
+    """
+    settings = Settings()
+
+    assert Calibration().bounds(settings) == [
+        (0.0, 50.0),
+        (0.0, 10.0),
+        (0.0, 10.0),
+        (0.0, 10.0)
+    ]
+
+    with raises(ValueError, match="no slot"):
+        Calibration(fields=("missing.weight",)).bounds(settings)
+    with raises(ValueError, match="no field"):
+        Calibration(fields=("coupling.missing",)).bounds(settings)
+    with raises(ValueError, match="lower and an upper bound"):
+        Calibration(fields=("contact.weight_m_s2",)).bounds(settings)
+
+
 @mark.parametrize(
     ("slope_true", "borders", "expected_corr", "expected_border", "expected_accepted"),
     [
@@ -341,29 +371,6 @@ def test_verdict_accepts_only_when_both_held_out_norms_hold(
     assert_allclose(checked["slope"], slope_true, atol=1e-6)
 
 
-def test_calibration_reads_bounds_from_each_fitted_field():
-    """
-    Asserts that `bounds` reads each fitted field's declared lower and upper
-    bounds from its component on `settings`, and refuses an unknown slot, an
-    unknown field, or a field declaring no upper bound.
-    """
-    settings = Settings()
-
-    assert Calibration().bounds(settings) == [
-        (0.0, 50.0),
-        (0.0, 10.0),
-        (0.0, 10.0),
-        (0.0, 10.0)
-    ]
-
-    with raises(ValueError, match="no slot"):
-        Calibration(fields=("missing.weight",)).bounds(settings)
-    with raises(ValueError, match="no field"):
-        Calibration(fields=("coupling.missing",)).bounds(settings)
-    with raises(ValueError, match="lower and an upper bound"):
-        Calibration(fields=("contact.weight_m_s2",)).bounds(settings)
-
-
 def test_reduced_calibration_holds_seven_neighbors_on_a_smaller_budget():
     """
     Asserts that `Calibration.reduced()` keeps seven topological neighbors,
@@ -380,6 +387,39 @@ def test_reduced_calibration_holds_seven_neighbors_on_a_smaller_budget():
     assert reduced_cal.drones < full_cal.drones
     assert reduced_cal.generations < full_cal.generations
     assert reduced_cal.seeds < full_cal.seeds
+
+
+def test_searched_scores_a_non_finite_statistic_as_infinite(monkeypatch: MonkeyPatch):
+    """
+    Asserts that the objective `searched` minimizes scores a candidate
+    as `inf` where its values pass `Settings` validation and its flight's
+    polarization is `nan`, and scores the other candidate of the same batch
+    as finite.
+    """
+    cal = Calibration(
+        drones     = 10,
+        duration_s = 1.5,
+        fields     = ("noise.amplitude",),
+        seeds      = 1,
+        targets    = ("polarization",)
+    )
+
+    def fake_kept(**asked: object) -> tuple[None, SimpleNamespace]:
+        frames = full((asked["count"], cal.drones, 3), 1.0)
+        speed  = where(asked["composite"].noise.amplitude > 0, 1.0, nan)
+        return None, SimpleNamespace(positions=frames, velocities=speed * frames)
+
+    monkeypatch.setattr(module, "kept", fake_kept)
+    monkeypatch.setattr(
+        module,
+        "differential_evolution",
+        lambda objective, **kwargs: objective(array([[1.0, 0.0]]))
+    )
+
+    scores = cal.searched(Settings(plan=short()))
+
+    assert isfinite(scores[0])
+    assert scores[1] == inf
 
 
 def test_verdict_rejects_when_fewer_than_three_finite_points_exist():

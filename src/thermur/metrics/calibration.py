@@ -101,9 +101,9 @@ class Calibration(
 
     population: Count = 4
     """
-    The population multiplier `differential_evolution` passes as `popsize`,
-    flying `population * len(fields)` candidates in one `vmap` per
-    generation.
+    The population multiplier `differential_evolution` takes as `popsize`,
+    flying `population * len(fields)` candidates, and never fewer than
+    five, in one `vmap` per generation.
     """
 
     seeds: Count = 4
@@ -521,10 +521,11 @@ class Calibration(
         the flock sizes to non-empty, well-formed declarations.
 
         Raises:
-            ValueError: Where `fields`, `targets`, or `held_out` is empty or
-                        names an unknown entry, where any flock size holds
-                        no more drones than `neighbors`, or where fewer than
-                        two distinct held-out sizes are given.
+            ValueError: Where `fields` or `targets` is empty or names an
+                        unknown entry, where `held_out` names any set but
+                        the two statistics `verdict` checks, where any flock
+                        size holds no more drones than `neighbors`, or where
+                        fewer than two distinct held-out sizes are given.
         """
         if not self.fields:
             raise ValueError("Calibration requires at least one fitted field")
@@ -540,12 +541,10 @@ class Calibration(
         if unknown_targets:
             names = ", ".join(sorted(unknown_targets))
             raise ValueError(f"Unsupported calibration target(s): {names}")
-        if not self.held_out:
-            raise ValueError("Calibration requires at least one held-out statistic")
-        unknown_held = set(self.held_out) - set(Norms.shipped().root)
-        if unknown_held:
+        if set(self.held_out) != {"border_density", "speed_correlation_ratio"}:
             raise ValueError(
-                f"Unknown held-out statistic(s): {', '.join(sorted(unknown_held))}"
+                "`held_out` must name `border_density` and "
+                "`speed_correlation_ratio`, the two statistics `verdict` checks"
             )
         if self.drones <= self.neighbors:
             raise ValueError(
