@@ -139,6 +139,32 @@ def test_alignment_covers_norm_positions_and_control_gaps():
     ).alignment
     assert "straddling the starlings' $`0.96`$ across sizes" in straddling
 
+    holding = sample_sweep(
+        sizes      = (10, 300),
+        statistics = {
+            "polarization": {
+                "flocking" : (
+                    SweepPoint(error=0.01, mean=0.86, size=10),
+                    SweepPoint(error=0.01, mean=0.86, size=300)
+                ),
+                CONTROL    : (
+                    SweepPoint(error=0.01, mean=0.92, size=10),
+                    SweepPoint(error=0.01, mean=0.92, size=300)
+                )
+            }
+        }
+    ).alignment
+    assert "holds a polarization of 0.86 from 10 to 300 drones" in holding
+    assert "The control holds at 0.92" in holding
+    assert "by at most 0.06." in holding
+
+    low    = Norms.shipped().root["polarization"].bounds[0]
+    at_low = sample_sweep(
+        sizes      = (10,),
+        statistics = {"polarization": {"flocking": (SweepPoint(mean=low, size=10),)}}
+    ).alignment
+    assert "within the starlings' $`0.96 \\pm 0.03`$ at every size" in at_low
+
 
 def test_connectivity_covers_single_and_multiple_sizes_and_control():
     """
@@ -255,7 +281,26 @@ def test_correlation_covers_size_splits_norms_slopes_and_control_gaps():
         }
     ).correlation
     assert "against the starlings' $`0.36`$" in straddling_and_below
+    assert "reads 0.35 at 10 drones and 0.45 at 30" in straddling_and_below
+    assert "up to" not in straddling_and_below
     assert "0.05 below the control" in straddling_and_below
+
+    one_small = sample_sweep(
+        sizes      = (10, 100, 300),
+        statistics = {
+            "speed_correlation_ratio": {
+                "flocking": (
+                    SweepPoint(mean=0.26, size=10),
+                    SweepPoint(mean=0.13, size=100),
+                    SweepPoint(mean=0.15, size=300)
+                )
+            }
+        }
+    ).correlation
+    assert (
+        "0.26 at 10 drones and 0.13 to 0.15 of the extent from 100 drones up"
+        in one_small
+    )
 
     no_control = sample_sweep(
         sizes      = (100, 300),
@@ -310,9 +355,37 @@ def test_group_speed_covers_flight_counts_and_confinement():
             }
         }
     ).group_speed
-    assert "holds from 9.43 m/s at 10 drones to 9.43 m/s at 30" in confined
+    assert "holds at 9.43 m/s from 10 to 30 drones" in confined
     assert "across the 20 flights" in confined
     assert "close to constant across flock sizes." in confined
+
+    borderline_p = sample_sweep(
+        sizes      = (10, 30),
+        speed_corr = SpeedTrend(p=0.05, rho=-0.50),
+        statistics = {
+            "group_speed_m_s": {
+                "flocking": (
+                    SweepPoint(mean=9.43, size=10),
+                    SweepPoint(mean=9.00, size=30)
+                )
+            }
+        }
+    ).group_speed
+    assert "close to constant across flock sizes." in borderline_p
+
+    small_rho = sample_sweep(
+        sizes      = (10, 30),
+        speed_corr = SpeedTrend(p=0.01, rho=-0.10),
+        statistics = {
+            "group_speed_m_s": {
+                "flocking": (
+                    SweepPoint(mean=9.43, size=10),
+                    SweepPoint(mean=9.40, size=30)
+                )
+            }
+        }
+    ).group_speed
+    assert "close to constant across flock sizes." in small_rho
 
     legacy = sample_sweep(
         sizes      = (10, 3000),
@@ -418,7 +491,28 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
     ).run_summary
     assert "1 seed each" in all_ok
     assert "cap" not in all_ok
-    assert "averages all 1 seeds for every statistic at every size." in all_ok
+    assert "spans 12.0 of the slower relaxation time at 10 drones" in all_ok
+    assert "averages the single seed for every statistic at every size." in all_ok
+
+    unread_first = sample_sweep(
+        runs = {
+            "10" : SweepRun(
+                autocorrelation_s = None,
+                duration_s        = 140.0,
+                rearrangement_s   = None,
+                seeds             = 2
+            ),
+            "30" : SweepRun(
+                autocorrelation_s = 5.0,
+                duration_s        = 140.0,
+                rearrangement_s   = 10.0,
+                seeds             = 2
+            )
+        },
+        sizes = (10, 30)
+    ).run_summary
+    assert "spans unread at 10 drones and 12.0 at 30" in unread_first
+    assert "unread of" not in unread_first
 
     partial = sample_sweep(
         runs = {
@@ -463,7 +557,7 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
     assert "The runs lasted 620 s at 10 drones and 220 s at 30 drones" in partial
     assert "holding 10 drones below 10" in partial
     assert "4.0 of it at 10 drones and unread at 30" in partial
-    assert "except border density at 10 drones (2)" in partial
+    assert "across every seed except border density at 10 drones (2)" in partial
     assert "fixed-speed control except border density at 30 drones (5)." in partial
 
     flock_only = sample_sweep(
@@ -498,7 +592,8 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
         }
     ).run_summary
     assert (
-        "every flocking statistic, and in the fixed-speed control except"
+        "across every seed for every flocking statistic, and in the fixed-speed "
+            "control except"
         in control_only
     )
     assert "turning wave speed at 10 drones (7)." in control_only
@@ -524,7 +619,14 @@ def test_scaling_table_divides_by_norm_keeps_above_and_marks_unread():
     sweep = StillAir(
         norms = Norms.shipped().root
         | {
-            "custom_ratio": Norm(
+            "custom_floor" : Norm(
+                above  = True,
+                doi    = "10.1/f",
+                figure = 2.0,
+                system = "starlings",
+                unit   = ""
+            ),
+            "custom_ratio" : Norm(
                 doi    = "10.1/c",
                 figure = 2.0,
                 system = "starlings",
@@ -537,6 +639,12 @@ def test_scaling_table_divides_by_norm_keeps_above_and_marks_unread():
                 "flocking": (
                     SweepPoint(mean=1.059, size=10),
                     SweepPoint(mean=None, size=30)
+                )
+            },
+            "custom_floor"   : {
+                "flocking": (
+                    SweepPoint(mean=3.0, size=10),
+                    SweepPoint(mean=5.0, size=30)
                 )
             },
             "custom_ratio"   : {
@@ -557,7 +665,7 @@ def test_scaling_table_divides_by_norm_keeps_above_and_marks_unread():
     assert sweep.scaling.splitlines() == [
         "| **Statistic** | **10** | **30** |", "|---|---|---|",
         "| `polarization` | 0.89 | 0.87 |", "| `border_density` | 1.06 | unread |",
-        "| `custom_ratio` | 1.50 | 2.00 |"
+        "| `custom_floor` | 3.00 | 5.00 |", "| `custom_ratio` | 1.50 | 2.00 |"
     ]
 
 
@@ -614,7 +722,9 @@ def test_shape_covers_longer_shorter_and_straddling_norms():
             }
         }
     ).shape
-    assert straddling.startswith("Across sizes, ")
+    assert straddling.startswith(
+        "Across sizes, the flock's longest axis measures 4.0 to 8.0 times its thinnest"
+    )
 
 
 def test_spacing_covers_norm_membership_and_border_density_regimes():
@@ -759,6 +869,34 @@ def test_spacing_covers_norm_membership_and_border_density_regimes():
     ).spacing
     assert "border" not in dense_unread
 
+    dense_exact_two = sample_sweep(
+        sizes      = (100,),
+        statistics = {
+            "border_density" : {
+                "flocking": (SweepPoint(error=0.125, mean=0.75, size=100),)
+            },
+            "spacing_m"      : {"flocking": (SweepPoint(mean=20.0, size=100),)}
+        }
+    ).spacing
+    assert (
+        "reads 0.75, below an even density by at least 2 standard errors,"
+        in dense_exact_two
+    )
+    assert "each" not in dense_exact_two
+
+    holding_spacing = sample_sweep(
+        sizes      = (100, 300),
+        statistics = {
+            "spacing_m": {
+                "flocking": (
+                    SweepPoint(mean=20.0, size=100),
+                    SweepPoint(mean=20.0, size=300)
+                )
+            }
+        }
+    ).spacing
+    assert "holds at 20 m from 100 to 300 drones" in holding_spacing
+
 
 def test_turning_wave_covers_band_positions_and_control_agreement():
     """
@@ -831,3 +969,22 @@ def test_turning_wave_covers_band_positions_and_control_agreement():
     ).turning_wave
     assert "stays above the starlings' 20 to 40 m/s." in above_no_ctrl
     assert "control" not in above_no_ctrl
+
+    quadrature_gap = sample_sweep(
+        sizes      = (10, 100),
+        statistics = {
+            "wave_speed_m_s": {
+                "flocking" : (
+                    SweepPoint(error=3.0, mean=30.0, size=10),
+                    SweepPoint(error=3.0, mean=30.0, size=100)
+                ),
+                CONTROL    : (
+                    SweepPoint(error=4.0, mean=24.0, size=10),
+                    SweepPoint(error=4.0, mean=24.0, size=100)
+                )
+            }
+        }
+    ).turning_wave
+    assert "holds at 30 m/s from 10 to 100 drones" in quadrature_gap
+    assert "The control reads 24 m/s at 10 and 24 m/s at 100." in quadrature_gap
+    assert "same speeds" not in quadrature_gap

@@ -268,8 +268,12 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 f"The flock holds a polarization of {first.mean:.2f} at "
                 f"{first.size:,} drones, {relation}."
             )
+        elif (verb := shift_verb(first.mean, last.mean)) == "holds":
+            lead = (
+                f"The flock holds a polarization of {first.mean:.2f} from "
+                f"{first.size:,} to {last.size:,} drones, {relation}."
+            )
         else:
-            verb = shift_verb(first.mean, last.mean)
             lead = (
                 f"The flock holds a polarization of {first.mean:.2f} at "
                 f"{first.size:,} drones and {verb} to {last.mean:.2f} at "
@@ -287,11 +291,15 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 f"speed fixed changes how well the flock aligns by {gap:.2f}."
             )
         else:
-            c_verb  = shift_verb(paired[0][1].mean, paired[-1][1].mean)
+            c_verb   = shift_verb(paired[0][1].mean, paired[-1][1].mean)
+            c_clause = (
+                f"holds at {paired[-1][1].mean:.2f}"
+                if c_verb == "holds"
+                else f"{c_verb} to {paired[-1][1].mean:.2f}"
+            )
             control = (
-                f"The control {c_verb} to {paired[-1][1].mean:.2f}, so holding "
-                f"the speed fixed changes how well the flock aligns by at most "
-                f"{gap:.2f}."
+                f"The control {c_clause}, so holding the speed fixed changes "
+                f"how well the flock aligns by at most {gap:.2f}."
             )
         return f"{lead} {control}"
 
@@ -422,9 +430,13 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 upper = max(point.mean for point in large)
             )
             lead = (
-                f"The length over which speeds correlate reads "
-                f"{', '.join(small_items)}, and {large_span} of the extent from "
-                f"{large[0].size:,} drones up"
+                "The length over which speeds correlate reads "
+                + oxford(
+                    items = [
+                        *small_items,
+                        f"{large_span} of the extent from {large[0].size:,} drones up"
+                    ]
+                )
             )
         else:
             span = rounded_span(
@@ -459,15 +471,19 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
 
         controls = [control for _, control in paired]
         if len(controls) >= 2:
-            earlier      = controls[:-1]
-            earlier_span = rounded_span(
-                lower = min(point.mean for point in earlier),
-                upper = max(point.mean for point in earlier)
-            )
+            earlier = controls[:-1]
+            if len(earlier) == 1:
+                earlier_text = f"{earlier[0].mean:.2f} at {earlier[0].size:,} drones"
+            else:
+                earlier_span = rounded_span(
+                    lower = min(point.mean for point in earlier),
+                    upper = max(point.mean for point in earlier)
+                )
+                earlier_text = f"{earlier_span} up to {earlier[-1].size:,} drones"
             ctrl_lead = (
                 f"The control, whose speeds hold only numerical noise about the "
-                f"cruise, reads {earlier_span} up to {earlier[-1].size:,} drones "
-                f"and {controls[-1].mean:.2f} at {controls[-1].size:,}"
+                f"cruise, reads {earlier_text} and {controls[-1].mean:.2f} at "
+                f"{controls[-1].size:,}"
             )
         else:
             ctrl_lead = (
@@ -502,18 +518,7 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         if not flocking or norm is None:
             return "This sweep recorded no group speed measurements."
 
-        if len(flocking) == 1:
-            lead = (
-                f"The flock's mean speed reads {flocking[0].mean:.2f} m/s at "
-                f"{flocking[0].size:,} drones"
-            )
-        else:
-            verb = shift_verb(flocking[0].mean, flocking[-1].mean)
-            lead = (
-                f"The flock's mean speed {verb} from {flocking[0].mean:.2f} m/s "
-                f"at {flocking[0].size:,} drones to {flocking[-1].mean:.2f} m/s "
-                f"at {flocking[-1].size:,}"
-            )
+        lead = f"The flock's mean speed {shift_phrase(flocking, 'm/s')}"
 
         if self.speed_by_size is None:
             return f"{lead}."
@@ -654,8 +659,9 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         else:
             cap_part = ""
 
+        unit        = "of it" if cap_part else "of the slower relaxation time"
         pilot_items = [
-            f"{'unread' if span is None else f'{span:.1f}'} of it at {size:,} drones"
+            f"{'unread' if span is None else f'{span:.1f} {unit}'} at {size:,} drones"
             if index == 0
             else f"{'unread' if span is None else f'{span:.1f}'} at {size:,}"
             for index, (size, span) in enumerate(
@@ -734,19 +740,27 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             upper  = m_hi / norm_mid.figure
         )
         if lo > norm_long.figure:
-            lead = "The flock is longer than a starling flock, "
+            lead = (
+                f"The flock is longer than a starling flock, its longest axis "
+                f"{long_span} times its thinnest"
+            )
         elif hi < norm_long.figure:
-            lead = "The flock is shorter than a starling flock, "
+            lead = (
+                f"The flock is shorter than a starling flock, its longest axis "
+                f"{long_span} times its thinnest"
+            )
         else:
-            lead = "Across sizes, "
+            lead = (
+                f"Across sizes, the flock's longest axis measures {long_span} "
+                "times its thinnest"
+            )
 
         return (
-            f"{lead}its longest axis {long_span} times its thinnest against "
-            f"the starlings' {norm_long.figure:g}, while its middle axis over "
-            f"its thinnest, {mid_span}, stands at {mid_norm} times the "
-            f"starlings' {norm_mid.figure:g}. Both read the gyration tensor "
-            "rather than the border the source measures, which weighs a long "
-            "tail of drones more heavily."
+            f"{lead} against the starlings' {norm_long.figure:g}, while its "
+            f"middle axis over its thinnest, {mid_span}, stands at {mid_norm} "
+            f"times the starlings' {norm_mid.figure:g}. Both read the gyration "
+            "tensor rather than the border the source measures, which weighs a "
+            "long tail of drones more heavily."
         )
 
     @property
@@ -774,18 +788,10 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 "every size."
             )
 
-        if len(spacing) == 1:
-            sentences = [
-                f"The nearest-neighbor distance reads {spacing[0].mean:.0f} m "
-                f"at {spacing[0].size:,} drones, {norm_part}"
-            ]
-        else:
-            verb      = shift_verb(spacing[0].mean, spacing[-1].mean, digits=0)
-            sentences = [
-                f"The nearest-neighbor distance {verb} from "
-                f"{spacing[0].mean:.0f} m at {spacing[0].size:,} drones to "
-                f"{spacing[-1].mean:.0f} m at {spacing[-1].size:,}, {norm_part}"
-            ]
+        sentences = [
+            f"The nearest-neighbor distance {shift_phrase(spacing, 'm', digits=0)}, "
+            f"{norm_part}"
+        ]
 
         alpha_m = 3 * Plan().spacing_m
         border  = {point.size: point for point in self.series("border_density")}
@@ -830,11 +836,15 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                     if reading.error is not None and reading.error > 0
                 ]
                 if len(sigmas) == len(dense_border) and min(sigmas) >= 2.0:
-                    verdict = (
-                        f", each below an even density by more than "
-                        f"{int(min(sigmas))} standard errors, so the core is "
-                        "denser than the border rather than the denser border "
-                        "of a starling flock."
+                    least      = min(sigmas)
+                    floor      = int(least)
+                    subject    = "each " if len(dense_border) > 1 else ""
+                    comparator = "more than" if least > floor else "at least"
+                    verdict    = (
+                        f", {subject}below an even density by {comparator} "
+                        f"{floor} standard errors, so the core is denser than "
+                        "the border rather than the denser border of a "
+                        "starling flock."
                     )
                 else:
                     verdict = (
@@ -871,18 +881,7 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
 
         low, high = norm.bounds
         band      = f"{low:g} to {high:g} m/s"
-        if len(flocking) == 1:
-            lead = (
-                f"The crossing speed reads {flocking[0].mean:.0f} m/s at "
-                f"{flocking[0].size:,} drones"
-            )
-        else:
-            verb = shift_verb(flocking[0].mean, flocking[-1].mean, digits=0)
-            lead = (
-                f"The crossing speed {verb} from {flocking[0].mean:.0f} m/s at "
-                f"{flocking[0].size:,} drones to {flocking[-1].mean:.0f} m/s at "
-                f"{flocking[-1].size:,}"
-            )
+        lead      = f"The crossing speed {shift_phrase(flocking, 'm/s', digits=0)}"
 
         slope      = self.slopes.get("wave_speed_m_s")
         slope_part = (
@@ -1061,30 +1060,34 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         flock_short = shortfalls("flocking")
         fixed_short = shortfalls(CONTROL)
         counts      = [count for count in run_seeds if count is not None]
-        all_label   = (
-            f"all {counts[0]}"
-            if len(counts) == len(self.sizes) and len(set(counts)) == 1
-            else "every"
-        )
+        if len(counts) == len(self.sizes) and len(set(counts)) == 1:
+            all_label = (
+                "the single seed"
+                if counts[0] == 1
+                else f"all {counts[0]} seeds"
+            )
+        else:
+            all_label = "every seed"
+
         if not flock_short and not fixed_short:
             return (
-                f"`mise measure` averages {all_label} seeds for every statistic "
+                f"`mise measure` averages {all_label} for every statistic "
                 "at every size."
             )
         if flock_short and not fixed_short:
             return (
                 f"`mise measure` writes each mean and its standard error across "
-                f"{all_label} seeds at every size except {oxford(flock_short)}."
+                f"{all_label} at every size except {oxford(flock_short)}."
             )
         if fixed_short and not flock_short:
             return (
                 f"`mise measure` writes each mean and its standard error across "
-                f"{all_label} seeds for every flocking statistic, and in the "
+                f"{all_label} for every flocking statistic, and in the "
                 f"fixed-speed control except {oxford(fixed_short)}."
             )
         return (
             f"`mise measure` writes each mean and its standard error across "
-            f"{all_label} seeds except {oxford(flock_short)}, and in the "
+            f"{all_label} except {oxford(flock_short)}, and in the "
             f"fixed-speed control except {oxford(fixed_short)}."
         )
 
@@ -1154,3 +1157,25 @@ def shift_verb(first: float, last: float, digits: int = 2) -> str:
         return "rises"
 
     return "holds"
+
+
+def shift_phrase(points: Sequence[SweepPoint], unit: str, digits: int = 2) -> str:
+    """
+    Phrases how a measured quantity moves across `points`, distinguishing a
+    single size, an unchanged rounded value, and a rise or fall.
+    """
+    first, last = points[0], points[-1]
+    if len(points) == 1:
+        return f"reads {first.mean:.{digits}f} {unit} at {first.size:,} drones"
+
+    verb = shift_verb(first.mean, last.mean, digits=digits)
+    if verb == "holds":
+        return (
+            f"holds at {first.mean:.{digits}f} {unit} from {first.size:,} to "
+            f"{last.size:,} drones"
+        )
+
+    return (
+        f"{verb} from {first.mean:.{digits}f} {unit} at {first.size:,} drones "
+        f"to {last.mean:.{digits}f} {unit} at {last.size:,}"
+    )
