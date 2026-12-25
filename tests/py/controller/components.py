@@ -656,6 +656,24 @@ def test_a_waiting_drone_fires_on_its_held_side_once_its_wait_ends(
     )
 
 
+def test_a_drone_due_to_fire_on_its_own_waits_on_a_firing_neighbor_instead():
+    """
+    Asserts that a drone alarmed at the front with a rising stimulus and the
+    lowest draw, which fires on its own where no neighbor fires, starts its
+    reaction time and takes the neighbor's side where one does.
+    """
+    assert_allclose(
+        alarmed(
+            alarm  = (1.0, 0.5, 0.0, 0.0),
+            alarms = [[2.0, 1.0, 0.3, 1.0]] + [[0.0] * 4] * 6,
+            draws  = (0.0, 1.0),
+            front  = 0.0
+        ),
+        (1.0, RISEN, 0.1, 1.0),
+        atol = 1e-6
+    )
+
+
 def test_a_drone_hearing_a_firing_neighbor_waits_whether_the_stimulus_rises_or_not():
     """
     Asserts that an alarmed drone at the front whose alertness has settled
@@ -1707,6 +1725,17 @@ def test_an_excitable_escape_zigs_across_its_heading_only_while_firing(
             [[0.0, 12.0, 0.0], [2.0, 12.0, 0.0], [0.0, 14.0, 0.0], [2.0, 14.0, 0.0]],
             1.0,
             id = "every-neighbor-to-the-north"
+        ),
+        param(
+            [0.50, 0.54, 0.52, 0.56],
+            [
+                [10.0, 10.0, 0.0],
+                [12.0, 10.0, 0.0],
+                [10.0, 12.0, 0.0],
+                [12.0, 12.0, 0.0]
+            ],
+            -1.0,
+            id = "every-neighbor-to-the-northeast"
         )
     ]
 )
@@ -1716,10 +1745,11 @@ def test_an_excitable_escape_takes_the_side_down_the_fitted_plane(
     side    : float
 ):
     """
-    Asserts that a drone flying east and firing on its own takes the side
-    on which its neighbors' alertness falls, including where every neighbor
-    it hears lies to its north, a case in which a plane fitted with no
-    intercept points the other way.
+    Asserts that a drone flying east and firing on its own takes the
+    side on which its neighbors' alertness falls, including where every
+    neighbor it hears lies to its north, a case in which a plane fitted
+    with no intercept points the other way, and where every one lies to its
+    northeast, a case in which a slope fitted to uncentered offsets does.
     """
     assert sided(heard, offsets) == side
 
