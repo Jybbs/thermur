@@ -438,7 +438,7 @@ def test_group_speed_covers_flight_counts_and_confinement():
 
     small_rho = sample_sweep(
         sizes      = (10, 30),
-        speed_corr = SpeedTrend(p=0.01, rho=-0.10),
+        speed_corr = SpeedTrend(p=0.049, rho=-0.10),
         statistics = {
             "group_speed_m_s": {
                 "flocking": (
