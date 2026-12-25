@@ -1346,8 +1346,8 @@ def test_a_script_pinning_another_version_than_the_lock_is_named(
     [
         param(
             CI,
-            'run  : mise run "$TASK"',
-            'run  : mise run "$TASK" >> "$GITHUB_STEP_SUMMARY"',
+            'mise run "$TASK"',
+            'mise run "$TASK" >> "$GITHUB_STEP_SUMMARY"',
             f"The `check` job in `{CI}`",
             id = "variable"
         ),
