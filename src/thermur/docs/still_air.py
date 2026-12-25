@@ -854,40 +854,10 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         if dense_border:
             vals  = oxford([f"{reading.mean:.2f}" for _, reading in dense_border])
             sizes = oxford([f"{size:,}" for size, _ in dense_border])
-            if all(reading.mean < 1.0 for _, reading in dense_border):
-                sigmas = [
-                    (1.0 - reading.mean) / reading.error
-                    for _, reading in dense_border
-                    if reading.error is not None and reading.error > 0
-                ]
-                if len(sigmas) == len(dense_border) and min(sigmas) >= 2.0:
-                    least      = min(sigmas)
-                    floor      = int(least)
-                    subject    = "each " if len(dense_border) > 1 else ""
-                    comparator = "more than" if least > floor else "at least"
-                    verdict    = (
-                        f", {subject}below an even density by {comparator} "
-                        f"{floor} standard errors, so the core is denser than "
-                        "the border rather than the denser border of a "
-                        "starling flock."
-                    )
-                else:
-                    verdict = (
-                        ", below an even density, so the core is denser than "
-                        "the border rather than the denser border of a "
-                        "starling flock."
-                    )
-            elif all(reading.mean > 1.0 for _, reading in dense_border):
-                verdict = (
-                    ", above an even density, matching the denser border of a "
-                    "starling flock."
-                )
-            else:
-                verdict = ", straddling an even density of 1."
-
             sentences.append(
                 f"At {sizes} drones, where neighbors sit within the α-shape's "
-                f"{alpha_m:g} m, the border reads {vals}{verdict}"
+                f"{alpha_m:g} m, the border reads {vals}, "
+                f"{border_verdict([reading for _, reading in dense_border])}."
             )
 
         return " ".join(sentences)
@@ -1151,6 +1121,44 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         Returns the summary points recorded for `statistic` under `flight`.
         """
         return self.statistics.get(statistic, {}).get(flight, ())
+
+
+def border_verdict(readings: Sequence[SweepPoint]) -> str:
+    """
+    Phrases which side of an even density of 1 the border densities in
+    `readings` fall on, comparing the border with the core only where every
+    mean clears 1 by at least two of its standard errors.
+    """
+    below = all(reading.mean < 1.0 for reading in readings)
+    if not below and not all(reading.mean > 1.0 for reading in readings):
+        return "straddling an even density of 1"
+
+    side   = "below" if below else "above"
+    sigmas = [
+        abs(reading.mean - 1.0) / reading.error
+        for reading in readings
+        if reading.error
+    ]
+    if len(sigmas) < len(readings) or min(sigmas) < 2.0:
+        return (
+            f"{side} an even density, though two standard errors do not support "
+            f"that{' at every size' if len(readings) > 1 else ''}"
+        )
+
+    least      = min(sigmas)
+    floor      = int(least)
+    subject    = "each " if len(readings) > 1 else ""
+    comparator = "more than" if least > floor else "at least"
+    conclusion = (
+        "so the core is denser than the border rather than the denser border "
+        "of a starling flock"
+        if below
+        else "matching the denser border of a starling flock"
+    )
+    return (
+        f"{subject}{side} an even density by {comparator} {floor} standard "
+        f"errors, {conclusion}"
+    )
 
 
 def oxford(items: Sequence[str]) -> str:

@@ -975,7 +975,10 @@ def test_spacing_covers_norm_membership_and_border_density_regimes():
         }
     ).spacing
     assert "reads 20 m at 100 drones" in dense_above
-    assert "above an even density, matching the denser border" in dense_above
+    assert dense_above.endswith(
+        "reads 1.40, above an even density by more than 7 standard errors, "
+        "matching the denser border of a starling flock."
+    )
 
     dense_low_sigma = sample_sweep(
         sizes      = (100,),
@@ -986,7 +989,44 @@ def test_spacing_covers_norm_membership_and_border_density_regimes():
             "spacing_m"      : {"flocking": (SweepPoint(mean=20.0, size=100),)}
         }
     ).spacing
-    assert "reads 0.80, below an even density, so the core is denser" in dense_low_sigma
+    assert dense_low_sigma.endswith(
+        "reads 0.80, below an even density, though two standard errors do not "
+        "support that."
+    )
+
+    dense_mixed_sigma = sample_sweep(
+        sizes      = (100, 300, 1000),
+        statistics = {
+            "border_density" : {
+                "flocking": (
+                    SweepPoint(error=0.05, mean=1.4, size=100),
+                    SweepPoint(error=0.5, mean=1.02, size=300),
+                    SweepPoint(error=None, mean=1.3, size=1000)
+                )
+            },
+            "spacing_m"      : {
+                "flocking": (
+                    SweepPoint(mean=20.0, size=100),
+                    SweepPoint(mean=15.0, size=300),
+                    SweepPoint(mean=10.0, size=1000)
+                )
+            }
+        }
+    ).spacing
+    assert dense_mixed_sigma.endswith(
+        "reads 1.40, 1.02, and 1.30, above an even density, though two standard "
+        "errors do not support that at every size."
+    )
+
+    dense_lone_seed = sample_sweep(
+        sizes      = (100,),
+        statistics = {
+            "border_density" : {"flocking": (SweepPoint(mean=0.4, seeds=1, size=100),)},
+            "spacing_m"      : {"flocking": (SweepPoint(mean=20.0, size=100),)}
+        }
+    ).spacing
+    assert "though two standard errors do not support that." in dense_lone_seed
+    assert "denser than the border" not in dense_lone_seed
 
     dense_straddling = sample_sweep(
         sizes      = (100, 300),
