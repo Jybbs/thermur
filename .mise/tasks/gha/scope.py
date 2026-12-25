@@ -33,10 +33,11 @@ class Scope:
             ".github/CONTRIBUTING.md", ".github/README.md",
             ".github/actions/provision/**", ".github/workflows/ci.yml",
             ".gitignore", ".mise/config.toml",
-            ".mise/mise.lock", ".mise/tasks/site/**",
-            "docs/**", "hk.pkl",
-            "pyproject.toml", "src/thermur/identity/fonts/**",
-            "tests/kit/**", "tests/site/**"
+            ".mise/mise.lock", ".mise/tasks/gha/scope.py",
+            ".mise/tasks/site/**", "docs/**",
+            "hk.pkl", "pyproject.toml",
+            "src/thermur/identity/fonts/**", "tests/kit/**",
+            "tests/site/**"
         )
     }
     """
@@ -58,6 +59,7 @@ class Scope:
                 "gh", "api", "--jq",
                 ".[] | .filename, .previous_filename // empty", "--paginate",
                 f"repos/{environ['GITHUB_REPOSITORY']}/pulls/{number}/files"
+                "?per_page=100"
             ],
             text = True
         )

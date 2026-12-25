@@ -780,6 +780,12 @@ class Trigger(BaseModel, extra="ignore", frozen=True, use_attribute_docstrings=T
     event, or none where any change runs it.
     """
 
+    paths_ignore: tuple[str, ...] = Field((), validation_alias="paths-ignore")
+    """
+    The globs naming the files whose change alone leaves the workflow unrun
+    on this event, or none where none are left out.
+    """
+
     types: tuple[str, ...] = ()
     """
     The activity types of the event that run the workflow, or none where

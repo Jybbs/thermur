@@ -1413,6 +1413,26 @@ def test_each_anchor_a_manifest_carries_is_named_once(
     ]
 
 
+def test_a_required_check_named_by_two_pull_request_workflows_is_named(
+    checkout: Checkout
+):
+    """
+    Asserts that two workflows running on a pull request whose gates both
+    name the required check make one finding on the ruleset naming both
+    workflows, since either could pass while the other is still running.
+    """
+    second = ".github/workflows/second.yml"
+    (checkout.root / second).write_text((checkout.root / CI).read_text())
+
+    assert RulesetCheck(checkout=checkout).findings == [
+        Finding(
+            file    = Path(MAIN),
+            message = f"`{MAIN}` requires the `📡 Readout` check, which more than "
+            f"one pull-request workflow names (`{CI}`, `{second}`)"
+        )
+    ]
+
+
 def test_a_ruleset_failing_validation_is_reported_on_its_path(checkout: Checkout):
     """
     Asserts that a ruleset carrying a key the rulesets API does not take
@@ -1517,8 +1537,8 @@ def test_a_cache_key_ending_on_anything_but_its_hash_is_named(
 def test_a_second_pull_request_gate_keeps_the_required_check(checkout: Checkout):
     """
     Asserts that renaming the gate of one workflow running on a pull request
-    makes no finding while another still ends on `📡 Readout`, since the
-    audit reads the gates of every such workflow as one set.
+    makes no finding while another single pull-request workflow ends on
+    `📡 Readout`.
     """
     (checkout.root / ".github/workflows/second.yml").write_text(
         (checkout.root / CI).read_text()
@@ -1526,6 +1546,38 @@ def test_a_second_pull_request_gate_keeps_the_required_check(checkout: Checkout)
     edit(checkout, CI, new="name    : 📡 Report", old="name    : 📡 Readout")
 
     assert RulesetCheck(checkout=checkout).findings == []
+
+
+@mark.parametrize(
+    "filter_line",
+    [
+        param("    paths : ['src/**']\n", id="paths"),
+        param("    paths-ignore : ['docs/**']\n", id="paths-ignore")
+    ]
+)
+def test_a_required_check_workflow_filtered_by_path_is_named(
+    checkout    : Checkout,
+    filter_line : str
+):
+    """
+    Asserts that a pull-request workflow reporting a required check fails
+    the audit when it filters `pull_request` by `paths` or `paths-ignore`,
+    since a pull request outside those paths would never report the check.
+    """
+    edit(
+        checkout,
+        CI,
+        new = f"  pull_request:\n{filter_line}",
+        old = "  pull_request:\n"
+    )
+
+    assert RulesetCheck(checkout=checkout).findings == [
+        Finding(
+            file    = Path(CI),
+            message = f"`{CI}` reports the required check `📡 Readout` and filters "
+            "`pull_request` by path"
+        )
+    ]
 
 
 def test_a_site_manifest_failing_validation_is_named_on_its_path(checkout: Checkout):

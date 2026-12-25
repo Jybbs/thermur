@@ -7,9 +7,15 @@ choice.
 from collections.abc  import Callable
 from common.stand_ins import StandIn
 from pathlib          import Path
-from pytest           import CaptureFixture, MonkeyPatch, fixture, mark, param, raises
-from subprocess       import CalledProcessError
-from types            import ModuleType
+from pytest           import (
+    CaptureFixture, Config, MonkeyPatch, fixture, mark, param, raises
+)
+from subprocess import CalledProcessError, run
+from sys        import executable
+from types      import ModuleType
+
+from thermur.repo.checkout import Checkout
+from thermur.repo.checks   import PagesCheck
 
 
 @fixture
@@ -29,12 +35,24 @@ def scope(load_task: Callable[[str], ModuleType], monkeypatch: MonkeyPatch) -> t
     [
         param(("src/thermur/repo/checks.py",), True, False, id="package"),
         param(("docs/.vitepress/theme/index.ts",), False, True, id="site-code"),
+        param(
+            ("docs/.vitepress/config/.oxlintrc.json",),
+            False,
+            True,
+            id = "site-dotfile"
+        ),
         param(("tests/site/lib/math.test.ts",), False, True, id="site-tests"),
         param(("tests/kit/motion/gate.test.ts",), False, True, id="kit-tests"),
         param(("docs/.vitepress/lib/rendered/a.md",), True, True, id="rendered"),
-        param(("docs/package.toml",), True, True, id="manifest-under-docs"),
+        param(
+            ("docs/.vitepress/config.toml",),
+            True,
+            True,
+            id = "toml-under-excluded"
+        ),
         param(("pyproject.toml",), True, True, id="manifest"),
         param((".github/workflows/ci.yml",), True, True, id="workflow"),
+        param((".mise/tasks/gha/scope.py",), True, True, id="scope-task"),
         param(("docs/index.md",), True, True, id="page"),
         param(
             ("src/thermur/repo/checks.py", "tests/site/lib/math.test.ts"),
@@ -109,8 +127,25 @@ def test_a_pull_request_s_files_are_listed_under_both_names(
     assert scope.running().files == ("tests/site/new.ts", "src/thermur/old.py")
     assert gh.commands == [
         "gh api --jq '.[] | .filename, .previous_filename // empty' --paginate "
-        "repos/Jybbs/thermur/pulls/55/files"
+        "'repos/Jybbs/thermur/pulls/55/files?per_page=100'"
     ]
+
+
+def test_every_file_the_site_build_reads_runs_the_site_checks(
+    pytestconfig : Config,
+    scope        : type
+):
+    """
+    Asserts that every tracked file `pages.yml` builds the site from runs
+    the site checks in `gha:scope`.
+    """
+    missed = [
+        file.as_posix()
+        for file in Checkout(root=pytestconfig.rootpath).tracked(*PagesCheck.reads)
+        if not scope((file.as_posix(),)).runs("site")
+    ]
+
+    assert missed == []
 
 
 def test_the_choice_appends_to_the_runner_s_output_file(
@@ -131,3 +166,43 @@ def test_the_choice_appends_to_the_runner_s_output_file(
 
     assert page.read_text() == "earlier=1\npackage=false\nsite=true\n"
     assert capsys.readouterr().out == ""
+
+
+def test_the_choice_prints_where_no_runner_collects_it(
+    capsys : CaptureFixture[str],
+    scope  : type
+):
+    """
+    Asserts that the choice prints to stdout where `GITHUB_OUTPUT` is unset,
+    as on a laptop.
+    """
+    scope(("src/thermur/repo/checks.py",)).write()
+
+    assert capsys.readouterr().out.splitlines() == ["package=true", "site=false"]
+
+
+def test_the_task_runs_as_its_own_process(
+    monkeypatch  : MonkeyPatch,
+    pytestconfig : Config,
+    stand_in     : Callable[[str, str], StandIn]
+):
+    """
+    Asserts that running the task script directly prints both choices and
+    exits cleanly with nothing on stderr.
+    """
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    monkeypatch.setenv("GITHUB_REPOSITORY", "Jybbs/thermur")
+    monkeypatch.setenv("PULL", "55")
+    stand_in("gh", 'printf "docs/.vitepress/theme/index.ts\\n"\n')
+
+    task = run(
+        [executable, pytestconfig.rootpath / ".mise/tasks/gha/scope.py"],
+        capture_output = True,
+        text           = True
+    )
+
+    assert (task.returncode, task.stdout.splitlines(), task.stderr) == (
+        0,
+        ["package=false", "site=true"],
+        ""
+    )
