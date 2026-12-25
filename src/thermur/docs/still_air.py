@@ -378,11 +378,17 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             lowest  = min(flocking, key=lambda point: point.mean)
             highest = max(flocking, key=lambda point: point.mean)
             span    = rounded_span(lowest.mean, highest.mean)
-            lead    = (
-                f"The largest radio group holds {span} of the flock across "
-                f"sizes, least at {lowest.size:,} drones and most at "
-                f"{highest.size:,}."
-            )
+            if " to " not in span:
+                lead = (
+                    f"The largest radio group holds {span} of the flock at "
+                    "every size."
+                )
+            else:
+                lead = (
+                    f"The largest radio group holds {span} of the flock across "
+                    f"sizes, least at {lowest.size:,} drones and most at "
+                    f"{highest.size:,}."
+                )
 
         fixed = self.measured("connected", CONTROL)
         if not fixed:
@@ -583,15 +589,20 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             counts = [count for count in run_seeds if count is not None]
             if len(set(counts)) == 1:
                 unit       = "seed" if counts[0] == 1 else "seeds"
-                seed_intro = f", {counts[0]} {unit} each, beside the same seeds"
+                seed_intro = f", {counts[0]} {unit} each, beside the same {unit}"
             else:
                 listed = oxford(
                     items = [
-                        f"{count} at {size:,}"
-                        for size, count in zip(self.sizes, counts, strict=True)
+                        f"{count} {'seed' if count == 1 else 'seeds'} at "
+                        f"{size:,} drones"
+                        if index == 0
+                        else f"{count} at {size:,}"
+                        for index, (size, count) in enumerate(
+                            zip(self.sizes, counts, strict=True)
+                        )
                     ]
                 )
-                seed_intro = f", with {listed} seeds, beside the same seeds"
+                seed_intro = f", with {listed}, beside the same seeds"
         else:
             seed_intro = ", beside the same launches"
 
@@ -659,11 +670,20 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         else:
             cap_part = ""
 
-        unit        = "of it" if cap_part else "of the slower relaxation time"
+        unit           = "of it" if cap_part else "of the slower relaxation time"
+        first_measured = next(
+            (index for index, span in enumerate(pilot_spans) if span is not None),
+            None
+        )
         pilot_items = [
-            f"{'unread' if span is None else f'{span:.1f} {unit}'} at {size:,} drones"
-            if index == 0
-            else f"{'unread' if span is None else f'{span:.1f}'} at {size:,}"
+            (
+                "unread"
+                if span is None
+                else f"{span:.1f} {unit}"
+                if index == first_measured
+                else f"{span:.1f}"
+            )
+            + (f" at {size:,} drones" if index == 0 else f" at {size:,}")
             for index, (size, span) in enumerate(
                 zip(self.sizes, pilot_spans, strict=True)
             )
@@ -999,6 +1019,8 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         total = self.runs[str(size)].seeds if str(size) in self.runs else None
         if total is not None and point.seeds < total:
             return f" across {point.seeds} of the {total} seeds"
+        if total == 1:
+            return " across the single seed"
         if total is not None:
             return f" across all {total} seeds"
 
