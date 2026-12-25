@@ -80,19 +80,21 @@ def scratch(
     tmp_path     : Path
 ) -> Path:
     """
-    Copies `.mise/config.toml` and every task script into `tmp_path`,
-    keeping each file's mode, trusts the copy as `trusted` does, and puts
-    a stand-in that exits `0` on the path for each program the tasks start,
-    a `bun` that writes `node_modules` where it runs, and one for each
-    tool under `docs/node_modules/.bin`. Creates the `tests` folder where
-    `site:install` links the site's packages even for `site:links`.
+    Copies `.mise/config.toml`, `.mise/lib`, and every task script into
+    `tmp_path`, keeping each file's mode, trusts the copy as `trusted`
+    does, and puts a stand-in that exits `0` on the path for each program
+    the tasks start, a `bun` that writes `node_modules` where it runs, and
+    one for each tool under `docs/node_modules/.bin`, printing the line a
+    suite task reads as a test file listed. Creates `tests/scripts`, which
+    `site:typecheck` searches, under the `tests` folder where `site:install`
+    links the site's packages even for `site:links`.
 
     Returns:
         The root of the copy.
     """
     (tmp_path / ".mise").mkdir()
-    (tmp_path / "tests").mkdir()
-    for path in (".mise/config.toml", ".mise/tasks"):
+    (tmp_path / "tests/scripts").mkdir(parents=True)
+    for path in (".mise/config.toml", ".mise/lib", ".mise/tasks"):
         (pytestconfig.rootpath / path).copy(tmp_path / path, preserve_metadata=True)
 
     trusted(monkeypatch, tmp_path)
@@ -100,7 +102,10 @@ def scratch(
         stand_in(program, "exit 0")
     stand_in("bun", "mkdir -p node_modules")
     for tool in TOOLS:
-        executable(tmp_path / "docs/node_modules/.bin" / tool, "#!/bin/sh\nexit 0\n")
+        executable(
+            tmp_path / "docs/node_modules/.bin" / tool,
+            "#!/bin/sh\necho listed\n"
+        )
     return tmp_path
 
 

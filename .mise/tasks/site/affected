@@ -1,15 +1,24 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE depends     = ["site:install"]
-#MISE description = "Run the site's tests that the changes since the merge base with `main`'s upstream, or `main` where it tracks none, reach, or the whole suite where a changed file matches a rerun trigger or a file other than Python was deleted or renamed, passing any further arguments to Vitest"
+#MISE description = "Run the site's tests, and those under `tests/scripts`, that the changes since the merge base with `main`'s upstream, or `main` where it tracks none, reach, or both whole suites where a changed file matches a rerun trigger or a file other than Python was deleted or renamed, passing any further arguments to Vitest"
 #MISE dir         = "{{config_root}}/docs"
 
 base=$(git rev-parse --abbrev-ref main@{upstream} 2>/dev/null || echo main)
-set -- --config .vitepress/config/vitest.config.ts "$@"
+# A file filter names tests in one suite, so it fails only where neither suite matches.
+source "$MISE_PROJECT_ROOT/.mise/lib/suites.sh"
+
+if (($#)); then
+  matching "$@"
+  set -- --passWithNoTests "$@"
+fi
+
+changed=()
 if deleted=$(
   git diff --diff-filter=D --merge-base --name-only --no-renames "$base" \
     -- ':/' ':(top,exclude)*.py'
 ) && [[ -z "$deleted" ]]; then
-  exec node_modules/.bin/vitest run --changed "$base" "$@"
+  changed=(--changed "$base")
 fi
 
-node_modules/.bin/vitest run "$@"
+node_modules/.bin/vitest run ${changed[@]+"${changed[@]}"} --config .vitepress/config/vitest.config.ts "$@"
+bun --bun vitest run ${changed[@]+"${changed[@]}"} --config ../tests/scripts/vitest.config.ts "$@"

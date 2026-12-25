@@ -8,6 +8,9 @@ hooks {
   }
 }
 
+// Each is kept byte for byte with its source, so no formatter or linter here may ask for a change to it.
+local copied = List(".github/scripts/gh.ts", ".github/scripts/release.ts")
+
 steps {
   ["check-merge-conflict"] = Builtins.check_merge_conflict
   ["check-added-large-files"] = (Builtins.check_added_large_files) {
@@ -27,11 +30,13 @@ steps {
   }
   ["oxfmt"] {
     glob = "**/*.{ts,tsx}"
+    exclude = copied
     check = "docs/node_modules/.bin/oxfmt --config docs/.vitepress/config/.oxfmtrc.json --check {{files}}"
     fix = "docs/node_modules/.bin/oxfmt --config docs/.vitepress/config/.oxfmtrc.json --write {{files}}"
   }
   ["oxlint"] {
     glob = "**/*.{ts,tsx}"
+    exclude = copied
     check = "docs/node_modules/.bin/oxlint --config docs/.vitepress/config/.oxlintrc.json {{files}}"
   }
   ["prose"] {
