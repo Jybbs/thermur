@@ -11,14 +11,22 @@ from equinox         import tree_at
 from jax             import Array, jit, vmap
 from jax.numpy       import asarray as jarray, linalg as jlinalg
 from jax.random      import key as seeded, split
-from math            import inf, isfinite, nan, sqrt
-from numpy           import asarray, full, linalg, ndarray, newaxis, take_along_axis
-from numpy.random    import default_rng
-from pydantic        import BaseModel, Field, TypeAdapter, ValidationError, model_validator
-from scipy.optimize  import OptimizeResult, differential_evolution
-from scipy.stats     import linregress, t as student_t
-from typing          import Annotated, Self
-from xarray          import DataTree, Dataset
+from math            import inf, nan, sqrt
+from numpy           import (
+    asarray,
+    full,
+    isfinite,
+    linalg,
+    ndarray,
+    newaxis,
+    take_along_axis
+)
+from numpy.random   import default_rng
+from pydantic       import BaseModel, Field, TypeAdapter, ValidationError, model_validator
+from scipy.optimize import OptimizeResult, differential_evolution
+from scipy.stats    import linregress, t as student_t
+from typing         import Annotated, Self
+from xarray         import DataTree, Dataset
 
 from thermur.controller.schemas  import Composite, nearest, unit
 from thermur.environment.air     import Air
@@ -275,7 +283,7 @@ class Calibration(
         target_errors = []
         for name in self.targets:
             series = asarray(fitted_at[name], dtype=float)
-            finite = series[asarray([isfinite(v) for v in series])]
+            finite = series[isfinite(series)]
             target_means.append(float(finite.mean()) if finite.size else nan)
             target_errors.append(
                 float(finite.std(ddof=1) / sqrt(finite.size))
@@ -475,14 +483,17 @@ class Calibration(
             pols, positions = batched(jarray(safe, dtype="float32"))
             measured        = {"polarization": asarray(pols, dtype=float).mean(1)}
             if "spacing_m" in self.targets:
-                clouds   = asarray(positions, dtype=float)
+                held     = asarray(positions, dtype=float)
+                finite   = isfinite(held).all((1, 2, 3, 4))
+                clouds   = held[finite]
                 indices  = nearest(1, clouds)[..., newaxis]
                 spots    = take_along_axis(clouds[..., newaxis, :, :], indices, axis=-2)
                 spacings = linalg.norm(
                     spots - clouds[..., newaxis, :],
                     axis = -1
                 )[..., 0].mean((2, 3))
-                measured["spacing_m"] = spacings.mean(1)
+                measured["spacing_m"]         = full(len(candidates), nan)
+                measured["spacing_m"][finite] = spacings.mean(1)
 
             scores = full(len(candidates), inf, dtype=float)
             for row, ok in enumerate(valid):

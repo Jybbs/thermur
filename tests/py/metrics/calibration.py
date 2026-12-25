@@ -389,37 +389,55 @@ def test_reduced_calibration_holds_seven_neighbors_on_a_smaller_budget():
     assert reduced_cal.seeds < full_cal.seeds
 
 
-def test_searched_scores_a_non_finite_statistic_as_infinite(monkeypatch: MonkeyPatch):
+@mark.parametrize(
+    ("changes", "diverged"),
+    [
+        param({}, "positions", id="positions-under-the-default-targets"),
+        param({"targets": ("polarization",)}, "velocities", id="polarization-alone")
+    ]
+)
+def test_searched_scores_a_non_finite_statistic_as_infinite(
+    changes     : dict[str, tuple[str, ...]],
+    diverged    : str,
+    monkeypatch : MonkeyPatch
+):
     """
     Asserts that the objective `searched` minimizes scores a candidate
     as `inf` where its values pass `Settings` validation and its flight's
-    polarization is `nan`, and scores the other candidate of the same batch
-    as finite.
+    `diverged` frames are `nan`, both beside a finite candidate, whose score
+    stays the one it takes alone, and in a generation holding no finite
+    candidate.
     """
     cal = Calibration(
         drones     = 10,
         duration_s = 1.5,
         fields     = ("noise.amplitude",),
         seeds      = 1,
-        targets    = ("polarization",)
+        **changes
     )
 
     def fake_kept(**asked: object) -> tuple[None, SimpleNamespace]:
         frames = full((asked["count"], cal.drones, 3), 1.0)
-        speed  = where(asked["composite"].noise.amplitude > 0, 1.0, nan)
-        return None, SimpleNamespace(positions=frames, velocities=speed * frames)
+        scale  = where(asked["composite"].noise.amplitude > 0, 1.0, nan)
+        return None, SimpleNamespace(
+            **{"positions": frames, "velocities": frames, diverged: scale * frames}
+        )
 
     monkeypatch.setattr(module, "kept", fake_kept)
     monkeypatch.setattr(
         module,
         "differential_evolution",
-        lambda objective, **kwargs: objective(array([[1.0, 0.0]]))
+        lambda objective, **kwargs: [
+            objective(array([amplitudes]))
+            for amplitudes in ([1.0], [0.0, 1.0], [0.0, 0.0])
+        ]
     )
 
-    scores = cal.searched(Settings(plan=short()))
+    alone, beside, none_finite = cal.searched(Settings(plan=short()))
 
-    assert isfinite(scores[0])
-    assert scores[1] == inf
+    assert isfinite(alone[0])
+    assert_allclose(beside, [inf, alone[0]])
+    assert_allclose(none_finite, [inf, inf])
 
 
 def test_verdict_rejects_when_fewer_than_three_finite_points_exist():
