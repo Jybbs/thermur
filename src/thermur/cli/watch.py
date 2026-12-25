@@ -59,7 +59,8 @@ class Flights:
 class Watching(SimpleHTTPRequestHandler):
     """
     Serves the built site, and at `/flight?drones=N` the flight of `N`
-    drones `flown` flies through the graph.
+    drones `flown` flies through the graph, the same with `fire=1` or
+    without.
     """
 
     def __init__(
@@ -79,9 +80,10 @@ class Watching(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         """
-        Answers `/flight` with the flight its `drones` names, or a 400 where
-        it names a size outside 20 to 3,000 or a flock the plan refuses, and
-        every other path with the site's file there.
+        Answers `/flight` with the flight its `drones` names, the same with
+        `fire=1` or without, or a 400 where `drones` names a size outside 20
+        to 3,000 or a flock the plan refuses, and every other path with the
+        site's file there.
         """
         address = urlsplit(self.path)
         if address.path != "/flight":

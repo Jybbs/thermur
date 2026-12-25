@@ -21,9 +21,9 @@ export const DRONES = {
  * Builds the flight of `count` drones the Lookout plays, flown in the page from
  * the plan's seed where `served` is `null`, and otherwise the flight `thermur
  * watch` flies through the package's graph at the address `served`, rejecting
- * where that address answers with an error. A flight set `fire` requests from
- * the address the flock flown through the fire, whereas the page flies the same
- * flight with it or without, since its composite reads no heat from the air. A
+ * where that address answers with an error. A set `fire` adds `fire=1` to the
+ * request, and the flight is the same with it or without, in the page and under
+ * `thermur watch` alike, since the composite reads no heat from the air. A
  * canceled `signal` stops the transfer and discards a late answer before
  * decoding or replaying it.
  */
