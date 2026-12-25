@@ -83,12 +83,13 @@ def still_air(
     excess  : float = 0.0,
     wind    : tuple[float, float, float] = (0.0, 0.0, 0.0),
     *,
-    front_m : float | None = None
+    front_m       : float | None = None,
+    temperature_k : float | None = None
 ) -> Air:
     """
     Builds air holding one `excess` and one `wind`, east, north, and up,
     at every point of a small grid, and one distance to the burning front,
-    `front_m`, where it is set.
+    `front_m`, and one temperature, `temperature_k`, where each is set.
     """
     return Air.from_dataset(
         Dataset(
@@ -106,6 +107,10 @@ def still_air(
             | (
                 {} if front_m is None
                 else {"front": ("west_east", [front_m] * 2)}
+            )
+            | (
+                {} if temperature_k is None
+                else {"temperature": ("west_east", [temperature_k] * 2)}
             ),
             coords = {
                 "Time"        : [0.0, 100.0],

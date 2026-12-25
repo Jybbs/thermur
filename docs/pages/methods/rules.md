@@ -103,7 +103,7 @@ The roost slot keeps the flock flat through the vertical part of the starling mo
 | `center_m` | `[1000.0, 1000.0]` |  | The disk's center east and north, in meters, by default the launch's |
 | `free_share` | `0.6` | at least 0 and below 1 | The share of the turning radius forming the inner free disk where no horizontal roost return acts |
 | `height_m` | `150.0` |  | The height of the band's middle, in meters above the ground, by default that of the launch's center, which `Composite.from_settings` reads from the plan and raises with the launch for a flock of more than 1,026 drones, a value set here holding as it is |
-| `margin_k` | `2.85` | above 0 | The heat strain at which the horizontal return ends, in kelvin of body temperature, by default the lowest lethal body temperature reported by Freeman et al. (2020), 46.2 C, less the mean of the two body temperatures Torre-Bueno (1976) reports for starlings in flight, 43.35 C |
+| `margin_k` | `2.85` | above 0 | The heat strain at which the horizontal return ends, in kelvin of body temperature, by default the lowest lethal body temperature of towhees Freeman et al. (2020) report from Dawson (1954), 46.2 C, less the mean of the two body temperatures Torre-Bueno (1976) reports for starlings in flight, 43.35 C |
 | `orbit` | `1.0` |  | The chiral tangential share of the orbital return relative to the inward radial pull, positive for counterclockwise banking around the roost |
 | `radius_m` | `1000.0` | above 0 | The disk's radius, in meters |
 | `settling_s` | `569.0` | above 0 | The time constant of the heat a bird stores, in seconds, by default its heat capacity over its dry heat loss per kelvin, 80 grams at the 3.47 joules per gram and kelvin Léger and Larochelle (2006) take from Hart (1951) for a pigeon's body, over the 10.0 watts Ward et al. (1999) measure from a starling across the 20.5 K between its body and air at 22.8 C |
@@ -112,13 +112,13 @@ The roost slot keeps the flock flat through the vertical part of the starling mo
 
 <!-- /roost -->
 
-The horizontal return weakens as a drone's own heat strain $`\theta`$, a rise of body temperature, grows. The strain relaxes toward the excess of the air's temperature $`T`$ over 25 C, above which wind-tunnel starlings were reluctant to fly for long, and the return is weighted by the share of the margin $`m`$ to a lethal body temperature that the strain has left:
+The horizontal return weakens as a drone's own heat strain $`\theta`$, a rise of body temperature, grows. The strain relaxes toward the excess of the air's temperature $`T`$ over 25 C, above which wind-tunnel starlings were reluctant to fly for long[^ward1999], and the return is weighted by the share of the margin $`m`$ to a lethal body temperature that the strain has left:
 
 ```math
 \tau \, \dot{\theta} = \max(T - 298.15, 0) - \theta, \qquad w = \operatorname{clip}(1 - \theta / m, 0, 1)
 ```
 
-A drone in air at or below 25 C sheds its strain and takes the roost's pull back at the same rate. Among drones within radio range, the cohesion's pull toward neighbors, strongest at the flock's edge, draws a stray one back, and past that range only the roost does.
+The margin is 46.2 C, the lowest lethal body temperature of towhees as a later study reports it from Dawson (1954)[^freeman2020], less 43.35 C, the mean of the body temperatures of two starlings in flight[^torrebueno1976]. The time constant $`\tau`$ is a bird's heat capacity, at the value a study of pigeons takes from Hart (1951) for a pigeon's body[^leger2006], over the heat a starling loses per kelvin by convection and radiation[^ward1999]. A drone in air at or below 25 C sheds its strain and takes the roost's pull back at the same rate. Among drones within radio range, the cohesion's pull toward neighbors, strongest at the flock's edge, draws a stray one back, and past that range only the roost does.
 
 ## The Speed
 
@@ -363,6 +363,14 @@ On every replayed flight the composite that flew it ranks first by one-step log-
 [^clausen2003]: Clausen and Jacquet 2003. "Optimized Link State Routing Protocol (OLSR)." RFC 3626. <https://doi.org/10.17487/RFC3626>
 
 [^clausen2011]: Clausen et al. 2011. "Mobile Ad Hoc Network (MANET) Neighborhood Discovery Protocol (NHDP)." RFC 6130. <https://doi.org/10.17487/RFC6130>
+
+[^ward1999]: Ward et al. 1999. "Heat transfer from starlings *Sturnus vulgaris* during flight." *Journal of Experimental Biology* 202(12): 1589–1602. <https://doi.org/10.1242/jeb.202.12.1589>
+
+[^freeman2020]: Freeman et al. 2020. "Extreme hyperthermia tolerance in the world's most abundant wild bird." *Scientific Reports* 10(1): 13098. <https://doi.org/10.1038/s41598-020-69997-7>
+
+[^torrebueno1976]: Torre-Bueno 1976. "Temperature regulation and heat dissipation during flight in birds." *Journal of Experimental Biology* 65(2): 471–482. <https://doi.org/10.1242/jeb.65.2.471>
+
+[^leger2006]: Léger and Larochelle 2006. "On the importance of radiative heat exchange during nocturnal flight in birds." *Journal of Experimental Biology* 209(1): 103–114. <https://doi.org/10.1242/jeb.01964>
 
 [^hemelrijk2011]: Hemelrijk and Hildenbrandt 2011. "Some causes of the variable shape of flocks of birds." *PLoS ONE* 6(8): e22479. <https://doi.org/10.1371/journal.pone.0022479>
 

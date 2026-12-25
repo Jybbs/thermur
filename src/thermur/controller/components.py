@@ -770,9 +770,10 @@ class Home(Component):
     margin_k: Positive = 2.85
     """
     The heat strain at which the horizontal return ends, in kelvin of body
-    temperature, by default the lowest lethal body temperature reported by
-    Freeman et al. (2020), 46.2 C, less the mean of the two body temperatures
-    Torre-Bueno (1976) reports for starlings in flight, 43.35 C.
+    temperature, by default the lowest lethal body temperature of towhees
+    Freeman et al. (2020) report from Dawson (1954), 46.2 C, less the mean of
+    the two body temperatures Torre-Bueno (1976) reports for starlings in
+    flight, 43.35 C.
     """
 
     orbit: float = 1.0

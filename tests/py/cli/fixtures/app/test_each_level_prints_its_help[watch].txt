@@ -300,11 +300,12 @@ Serves the Lookout on flights the graph flies.
 │                               set here holding as it is.                     │
 │ --roost.margin-k FLOAT        The heat strain at which the horizontal return │
 │                               ends, in kelvin of body temperature, by        │
-│                               default the lowest lethal body temperature     │
-│                               reported by Freeman et al. (2020), 46.2 C,     │
-│                               less the mean of the two body temperatures     │
-│                               Torre-Bueno (1976) reports for starlings in    │
-│                               flight, 43.35 C. [default: 2.85]               │
+│                               default the lowest lethal body temperature of  │
+│                               towhees Freeman et al. (2020) report from      │
+│                               Dawson (1954), 46.2 C, less the mean of the    │
+│                               two body temperatures Torre-Bueno (1976)       │
+│                               reports for starlings in flight, 43.35 C.      │
+│                               [default: 2.85]                                │
 │ --roost.orbit FLOAT           The chiral tangential share of the orbital     │
 │                               return relative to the inward radial pull,     │
 │                               positive for counterclockwise banking around   │

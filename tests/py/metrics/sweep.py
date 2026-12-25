@@ -148,7 +148,7 @@ def test_a_fire_flight_under_the_default_settings_flies_as_one_with_no_escape():
     """
     plan      = short(drones=100, duration_s=4.0)
     composite = Composite.from_settings(Settings(plan=plan))
-    air       = still_air(excess=5.0, front_m=0.0)
+    air       = still_air(excess=5.0, front_m=0.0, temperature_k=318.15)
     zigging   = replace(composite, escape=replace(composite.escape, accel_m_s2=1.0))
 
     default, without, pushed = (
@@ -157,6 +157,7 @@ def test_a_fire_flight_under_the_default_settings_flies_as_one_with_no_escape():
     )
 
     assert (default.alarms[..., 0] == Alarm.FIRING).any()
+    assert (default.strains > 0).any()
     assert not array_equal(default.velocities, pushed.velocities)
     tree.map(
         assert_array_equal,

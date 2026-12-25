@@ -647,7 +647,7 @@ class Observation(Module):
     alarms: Array
     """
     Each neighbor's escape state as its radio last heard it, `(n_neighbors,
-    3)`, in the order of its rank.
+    4)`, in the order of its rank.
     """
 
     centrality: Array
@@ -721,13 +721,13 @@ class Observation(Module):
 
     spins: Array
     """
-    The drone's own heat strain, in kelvin of body temperature.
+    Each neighbor's spin as its radio last heard it, `(n_neighbors, 3)`, in
+    radians per second, in the order of its rank.
     """
 
     strain: Array
     """
-    Each neighbor's spin as its radio last heard it, `(n_neighbors, 3)`, in
-    radians per second, in the order of its rank.
+    The drone's own heat strain, in kelvin of body temperature.
     """
 
     velocity: Array
