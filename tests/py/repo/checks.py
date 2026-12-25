@@ -1536,14 +1536,20 @@ def test_a_cache_key_ending_on_anything_but_its_hash_is_named(
 
 def test_a_second_pull_request_gate_keeps_the_required_check(checkout: Checkout):
     """
-    Asserts that renaming the gate of one workflow running on a pull request
-    makes no finding while another single pull-request workflow ends on
-    `📡 Readout`.
+    Asserts that renaming and path-filtering one workflow running on a pull
+    request makes no finding while another single pull-request workflow ends
+    on `📡 Readout`.
     """
     (checkout.root / ".github/workflows/second.yml").write_text(
         (checkout.root / CI).read_text()
     )
     edit(checkout, CI, new="name    : 📡 Report", old="name    : 📡 Readout")
+    edit(
+        checkout,
+        CI,
+        new = '  pull_request:\n    paths: ["docs/**"]\n',
+        old = "  pull_request:\n"
+    )
 
     assert RulesetCheck(checkout=checkout).findings == []
 

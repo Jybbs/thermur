@@ -51,6 +51,10 @@ def scope(load_task: Callable[[str], ModuleType], monkeypatch: MonkeyPatch) -> t
             id = "toml-under-excluded"
         ),
         param(("pyproject.toml",), True, True, id="manifest"),
+        param((".github/CONTRIBUTING.md",), True, True, id="contributing"),
+        param((".github/README.md",), True, True, id="readme"),
+        param((".gitignore",), True, True, id="gitignore"),
+        param(("hk.pkl",), True, True, id="hk"),
         param((".github/workflows/ci.yml",), True, True, id="workflow"),
         param((".mise/tasks/gha/scope.py",), True, True, id="scope-task"),
         param(("docs/index.md",), True, True, id="page"),
