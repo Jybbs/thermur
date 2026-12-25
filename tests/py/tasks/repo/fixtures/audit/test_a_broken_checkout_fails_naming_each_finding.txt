@@ -24,7 +24,7 @@
 ::error file=docs/pages/index.md::The footnote definitions in `docs/pages/index.md` have drifted from their entries in `docs/pages/references.bib`, and `mise render` writes them again
 ::error file=.github/rulesets/main.json::`.github/rulesets/main.json` requires the `📡 Readout` check, which no gate of a workflow running on a pull request names
 ::error file=.mise/tasks/gha/brief.py::The pin on `minijinja` in `.mise/tasks/gha/brief.py` reads `==0.0.1`, where the version `uv.lock` resolves reads `==9.9.9`
-::error file=.github/workflows/draft.yml::The `cut` job in `.github/workflows/draft.yml` writes to the workflow step summary, which only a `gate` job writes
+::error file=.github/workflows/draft.yml::The `cut` job in `.github/workflows/draft.yml` writes to the workflow step summary, which only a `gate` job and `gha/report.py` write
 ::error file=.mise/tasks/py/sweep::`mise tasks validate` reports `Alias 'inspect' is used by multiple tasks` on `py:sweep` (`Tasks: py:sweep, repo:audit.py`)
 ::error file=pyproject.toml::The wheel `packages` entry `src/thermur` holds no module
 ::error file=pyproject.toml::The `thermur` script targets `thermur.cli`, which the wheel does not carry

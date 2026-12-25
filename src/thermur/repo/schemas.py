@@ -499,9 +499,11 @@ class Step(BaseModel, extra="ignore", frozen=True, use_attribute_docstrings=True
     @property
     def summarizes(self) -> bool:
         """
-        Tells whether the step writes to the workflow step summary, which it
-        does by naming the variable holding the summary's path or by running
-        `gha:brief`, which reads that variable.
+        Tells whether the step writes to the workflow step summary, which
+        it does by naming the variable holding the summary's path or by
+        running `gha:brief`, which reads that variable. A step running
+        `.mise/tasks/gha/report.py`, through which each row writes its task
+        table, is not matched.
         """
         return search(
             r"GITHUB_STEP_SUMMARY|gha:brief",

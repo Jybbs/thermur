@@ -1388,7 +1388,7 @@ def test_a_step_outside_a_gate_writing_the_summary_is_named(
         Finding(
             file    = Path(path),
             message = f"{subject} writes to the workflow step summary, which only a "
-            "`gate` job writes"
+            "`gate` job and `gha/report.py` write"
         )
     ]
 
