@@ -185,6 +185,7 @@
 }
 
 .roost-metric {
+  align-content : start;
   background    : var(--vp-c-bg-soft);
   border        : 1px solid var(--vp-c-divider);
   border-radius : 12px;

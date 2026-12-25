@@ -1,8 +1,8 @@
-cddf3eae9bb6ed9716d4415d9e53e0f0238a8d8a3fe9c064b119dac3f3fbd565  docs/.vitepress/config/record.ts
+df9d444b413c5683dfceb7e6776e3770a3a5ab0923a2bf914a888ae7792b0a8f  docs/.vitepress/config/record.ts
 cb92edba745fa8b53a7b3937a8091676d107a0766dc9fb100990db3710e325bf  docs/.vitepress/lib/record/webp.ts
 2f7e994807c148edeee1414deca17e2f371beedcdbaeb18b9bc82749f9fec473  docs/pages/roost.md
-756ff2009817a475c04c11a67d34c6775728bad14aeeaf23c9b8c50abcd78632  docs/pages/public/readme/flight-dark.webp
-16a3e23f3179193149afbcbfbced008a17d844384af4e03602678bd56b8a2d40  docs/pages/public/readme/flight-light.webp
+26c5ae08ffcac9b80a2e40ce3e6361cfbb5295280a30ee84a29c8c418600d63e  docs/pages/public/readme/flight-dark.webp
+ca09e1e306c0f5331e1a2f400e65bdc9b3270ca5e07d62a814921004d4583d8b  docs/pages/public/readme/flight-light.webp
 e12a6645b40e0809f89c902fb8a031a7fd04628c06f01fb7c87bbbf08c68517e  docs/.vitepress/lib/canvas/marks.ts
 4ca27493551fda4f63654e99d53c5ab04043cfe05b118bd43d7647113ee40e29  docs/.vitepress/lib/canvas/part.ts
 9763806885eeb3e04f6aebc854061e3c6c453ff5aed3747d54470f9b12f92196  docs/.vitepress/lib/canvas/stage.ts
@@ -32,7 +32,7 @@ b50d77dcbb62216bb4cf19a40c8c7a287dc414ea5e5959e54b1a7346e1bfbdea  docs/.vitepres
 7c2b7fc496742dea8b4a4b6f58300679807e1ed20a690de693390c35c5766441  docs/.vitepress/lib/roost/stage.ts
 d96a20dee343aabeb42a9adf286aac27815681ae2fe5ec878268b8dc7f4d006b  docs/.vitepress/lib/scene.ts
 b2973581a94c845d0efad3f22a9f577ae11c4805b91bfcb0a228590485e3341c  docs/.vitepress/theme/roost.ts
-23d62eb8ce65cd3681de7e879a78a7ea733d0bb039d1cf37b7f54ae0e3c068d4  docs/.vitepress/theme/styles/roost.css
+7761eaf364baa62a700db226f7452ff0826db7b280827a45494deacaab738adf  docs/.vitepress/theme/styles/roost.css
 f02ca250242207e21a0c2ecabbbfb663868e689e8e56dca7ff8018eea061c1e4  docs/kit/src/chrome/chip.tsx
 92ce1ad70d33744d4fd716be938d666e8959ea99fb309e7bb615368658e085c8  docs/kit/src/controls/radios.tsx
 dc2ec90dd1227304f04f67615737f79963d01c73fb014e458c38cc7706b6762a  docs/kit/src/motion/gate.ts

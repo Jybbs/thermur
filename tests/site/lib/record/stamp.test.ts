@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 
 import { parseAst, transformWithOxc } from 'vite'
 import { describe, expect, it } from 'vitest'
@@ -75,6 +75,11 @@ describe('the flight stamp', () => {
         .map(line => line.split('  ')[1])
     )
     const view = await reached('docs/.vitepress/theme/roost.ts')
-    expect([...view].filter(file => !stamped.has(file))).toEqual([])
+    const sheets = [...view]
+      .filter(file => file.endsWith('.tsx'))
+      .map(file => `docs/kit/src/styles/${basename(file, '.tsx')}.css`)
+    const loaded = [...view, ...sheets, 'docs/kit/src/styles/label.css', 'docs/.vitepress/theme/styles/roost.css']
+    expect(sheets).not.toEqual([])
+    expect(loaded.filter(file => !stamped.has(file))).toEqual([])
   })
 })

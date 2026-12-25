@@ -8,7 +8,7 @@ import RoostView from '../../../docs/.vitepress/theme/roost.ts'
 import sheet from '../../../docs/.vitepress/theme/styles/roost.css?raw'
 
 import { type Browser, RELEASED, browser } from '../common/browser.ts'
-import { computed } from '../common/sheets.ts'
+import { computed, declared } from '../common/sheets.ts'
 
 function mounted(reduced = false): { stand: Browser; view: VueWrapper } {
   const stand = browser(reduced)
@@ -180,6 +180,10 @@ describe('RoostView interactions and teardown', () => {
       [expect.closeTo(-0.32), expect.closeTo(0.12)],
       [expect.closeTo(-0.08), expect.closeTo(0.06)]
     ])
+  })
+
+  it('leaves a vertical swipe on the stage to scroll the page', () => {
+    expect(declared('touch-action', '.roost-stage', sheet)).toBe('pan-y')
   })
 
   it('leaves no listener, observer, animation frame, or canvas behind once it unmounts', () => {

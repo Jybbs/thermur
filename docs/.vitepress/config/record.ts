@@ -73,18 +73,21 @@ const SOURCES = [
 
 /**
  * Replaces the page's clock and frame requests with ones the recording
- * advances by hand, so each frame it keeps is one exact step of the page.
+ * advances by hand, then ends each CSS transition a step starts, so each frame
+ * it keeps is one exact step of the page.
  */
 const CLOCK = `(() => {
   let now = 0, next = 1, queue = new Map()
   performance.now = () => now
   window.requestAnimationFrame = callback => { queue.set(next, callback); return next++ }
   window.cancelAnimationFrame = id => { queue.delete(id) }
-  window.__advance = milliseconds => {
+  window.__advance = async milliseconds => {
     now += milliseconds
     const run = [...queue.values()]
     queue.clear()
     for (const callback of run) callback(now)
+    await null
+    for (const one of document.getAnimations()) if (one instanceof CSSTransition) one.finish()
   }
 })()`
 
@@ -138,10 +141,21 @@ class Page {
   }
 }
 
-/** Wait for the mounted canvas to come into view and for its labels to settle. */
+/**
+ * Waits up to ten seconds for the view to mount its canvas, then for the canvas
+ * to come into view and for its labels to settle.
+ */
 const VIEW = `(async () => {
-  const canvas = document.querySelector('.roost-stage canvas')
-  if (!canvas) throw new Error('The roost did not mount')
+  const mounted = () => document.querySelector('.roost-stage canvas')
+  const canvas = mounted() ?? await new Promise((resolve, reject) => {
+    const observer = new MutationObserver(() => {
+      if (!mounted()) return
+      observer.disconnect()
+      resolve(mounted())
+    })
+    observer.observe(document, { childList: true, subtree: true })
+    AbortSignal.timeout(10_000).addEventListener('abort', () => reject(new Error('The roost did not mount')))
+  })
   await document.fonts.ready
   await new Promise(resolve => {
     const observer = new IntersectionObserver(entries => {
@@ -152,7 +166,7 @@ const VIEW = `(async () => {
     })
     observer.observe(canvas)
   })
-  window.__advance(0)
+  await window.__advance(0)
   const { height, width, x, y } = document.querySelector('.roost').getBoundingClientRect()
   return { height, width, x, y }
 })()`
@@ -193,7 +207,9 @@ async function capture(page: Page, rect: Rect, frames: Uint8Array[] = []): Promi
     quality: QUALITY
   })
   frames.push(Buffer.from(data, 'base64'))
-  await page.value(`for (let k = 0; k < ${STEPS}; k++) window.__advance(${1000 / FPS / STEPS})`)
+  await page.value(`(async () => {
+    for (let k = 0; k < ${STEPS}; k++) await window.__advance(${1000 / FPS / STEPS})
+  })()`)
   return capture(page, rect, frames)
 }
 
