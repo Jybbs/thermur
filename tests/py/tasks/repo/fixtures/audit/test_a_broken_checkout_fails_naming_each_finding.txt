@@ -4,7 +4,6 @@
 ::error file=.github/workflows/draft.yml::The pin on `actions/checkout` in `.github/workflows/draft.yml` reads `0f0f`, where the pin on it in `.github/actions/provision/action.yml` reads `1f1f`
 ::error file=docs/pages/index.md::Line 7 of `docs/pages/index.md` cites `smith2020`, which names no entry in `docs/pages/references.bib`
 ::error file=.github/workflows/ci.yml::The `gate` job in `.github/workflows/ci.yml` sets no name
-::error file=.github/workflows/site.yml::The `gate` job in `.github/workflows/site.yml` sets no name
 ::error file=.github/CONTRIBUTING.md::The command beside `⛈️ Advisories` in `.github/CONTRIBUTING.md` reads `mise run lock:scan`, where the command running `lock:scan` reads `mise scan`
 ::error file=.github/workflows/warm.yml::The runner image of the `kit` job in `.github/workflows/warm.yml` reads `ubuntu-24.04`, where the one the `check` job in `.github/workflows/ci.yml` runs on reads `ubuntu-22.04`
 ::error file=.github/workflows/warm.yml::The runner image of the `prune` job in `.github/workflows/warm.yml` reads `ubuntu-24.04`, where the one the `check` job in `.github/workflows/ci.yml` runs on reads `ubuntu-22.04`

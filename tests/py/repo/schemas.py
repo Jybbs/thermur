@@ -337,11 +337,30 @@ def test_a_trigger_matches_the_files_its_globs_name(
 
 
 @mark.parametrize(
+    ("file", "matches"),
+    [
+        param("docs/index.md", False, id="ignored"),
+        param("src/thermur/repo/schemas.py", True, id="other-file")
+    ]
+)
+def test_a_trigger_leaves_out_the_files_its_ignore_globs_name(
+    file    : str,
+    matches : bool
+):
+    """
+    Asserts that a trigger carrying `paths-ignore` leaves out a file a glob
+    names in full and still matches a file outside those globs.
+    """
+    assert Trigger(paths_ignore=("docs/**",)).matches(file) is matches
+
+
+@mark.parametrize(
     ("events", "pushes"),
     [
         param("  push:\n", True, id="any-push"),
         param("  push:\n    paths: [uv.lock]\n", True, id="filtered-match"),
         param("  push:\n    paths: [docs/**]\n", False, id="filtered-miss"),
+        param("  push:\n    paths-ignore: [uv.lock]\n", False, id="ignored"),
         param("  pull_request:\n", False, id="no-push")
     ]
 )
