@@ -205,11 +205,11 @@ function stageCard({ clockSlot, host, ledSlot, mode, onDown, onMove, pickCam }: 
 }
 
 /**
- * 3D roost flight deck paired with a live vertical altitude-distribution
+ * 3D roost flight view paired with a live vertical altitude-distribution
  * column and a three-metric reference telemetry ribbon. Drag to orbit the 3D
  * flock over the gridded circular roost disk with its 150 m altitude ring,
  * drop shadows, and fading trails, or switch camera presets (`Orbit` rotates
- * continuously; `Follow ringed`, `Horizon`, and `Overhead` hold steady).
+ * continuously, while `Follow ringed`, `Horizon`, and `Overhead` hold steady).
  */
 export default defineComponent({
   name: 'RoostView',

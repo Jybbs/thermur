@@ -2,7 +2,7 @@
 
 <a href="https://thermur.fyi/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://thermur.fyi/wordmark-dark.png"><img alt="Thermur" src="https://thermur.fyi/wordmark-light.png" width="395"></picture></a>
 
-### *Teaching Drone Flocks to See Fire Like Starlings See Hawks*
+### *A starling murmuration that breaks around a wildfire the way it breaks around a falcon.*
 
 <ruby><a href="https://www.python.org/downloads/"><img alt="Python" src="../docs/pages/public/badges/python.svg"><img alt="3.15+" src="https://img.shields.io/badge/3.15+-995500?style=for-the-badge"></a><rt></rt></ruby>
 <ruby><a href="CONTRIBUTING.md#checks"><img alt="Package coverage" src="../docs/pages/public/badges/coverage.svg"><img alt="Coverage percentage" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fthermur.fyi%2Fcoverage.json&amp;query=%24.percent&amp;suffix=%25&amp;label=&amp;style=for-the-badge&amp;color=995500"></a><rt></rt></ruby>
@@ -18,8 +18,8 @@
 
 ## 🐦‍⬛ In Still Air
 
-- Across all six flock sizes in the [still-air sweep](https://thermur.fyi/results/still-air#the-run), the drones flew less closely aligned than the starlings in the field study.
-- [Mean nearest-neighbor distance](https://thermur.fyi/results/still-air#what-the-flock-does) fell from 99 m in a flock of 10 drones to 9 m in a flock of 3,000.
+- Across all six flock sizes in the [still-air sweep](https://thermur.fyi/results/still-air#the-run), the drones flew less closely aligned than the starlings in the field study
+- [Mean nearest-neighbor distance](https://thermur.fyi/results/still-air#what-the-flock-does) fell from 99 m in a flock of 10 drones to 9 m in a flock of 3,000
 
 <a id="quick-start"></a>
 

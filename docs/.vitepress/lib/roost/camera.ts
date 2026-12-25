@@ -13,8 +13,9 @@ export const BASE_FACING = -Math.PI * 0.42
 export const ORBIT_RATE = 0.14
 
 /**
- * The four camera presets of the 3D roost deck. Only `orbit` rotates
- * automatically; `follow`, `horizon`, and `top` stay steady unless dragged.
+ * The four camera presets of the 3D roost view. Only `orbit` rotates
+ * automatically, while `follow`, `horizon`, and `top` stay steady unless
+ * dragged.
  */
 export type CameraMode = 'follow' | 'horizon' | 'orbit' | 'top'
 
@@ -69,9 +70,9 @@ function aimOrbit(c: Camera, rig: CameraRig, w: number, h: number): void {
 
 /**
  * Aims `camera` for the active preset on a canvas `w` by `h` pixels. Only the
- * `orbit` preset tracks `rig.orbit`; `follow`, `horizon`, and `top` stay fixed
- * at their base azimuth plus any interactive drag. `follow` zooms out far enough
- * to hold the ground under the followed point in frame.
+ * `orbit` preset tracks `rig.orbit`, while `follow`, `horizon`, and `top` stay
+ * fixed at their base azimuth plus any interactive drag. `follow` zooms out far
+ * enough to hold the ground under the followed point in frame.
  */
 export function aimCamera(c: Camera, rig: CameraRig, w: number, h: number): void {
   if (rig.mode === 'follow') {
