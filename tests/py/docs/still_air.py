@@ -396,9 +396,10 @@ def test_group_speed_covers_flight_counts_and_confinement():
     """
     Asserts that `group_speed` reports total flight counts when seeds are
     recorded, falls back cleanly without them or without rank correlation,
-    and distinguishes confined from size-dependent speed.
+    distinguishes confined from size-dependent speed below a p-value of
+    0.05, and draws neither conclusion from 0.05 up.
     """
-    confined = sample_sweep(
+    undecided = sample_sweep(
         sizes      = (10, 30),
         speed_corr = SpeedTrend(p=0.4, rho=-0.10),
         statistics = {
@@ -410,9 +411,12 @@ def test_group_speed_covers_flight_counts_and_confinement():
             }
         }
     ).group_speed
-    assert "holds at 9.43 m/s from 10 to 30 drones" in confined
-    assert "across the 20 flights" in confined
-    assert "close to constant across flock sizes." in confined
+    assert "holds at 9.43 m/s from 10 to 30 drones" in undecided
+    assert "across the 20 flights" in undecided
+    assert undecided.endswith(
+        "At a p-value of 0.40, the sweep does not show whether the flock's speed "
+        "depends on its size."
+    )
 
     borderline_p = sample_sweep(
         sizes      = (10, 30),
@@ -426,7 +430,11 @@ def test_group_speed_covers_flight_counts_and_confinement():
             }
         }
     ).group_speed
-    assert "close to constant across flock sizes." in borderline_p
+    assert "falls from 9.43 m/s at 10 drones to 9.00 m/s at 30" in borderline_p
+    assert borderline_p.endswith(
+        "At a p-value of 0.05, the sweep does not show whether the flock's speed "
+        "depends on its size."
+    )
 
     small_rho = sample_sweep(
         sizes      = (10, 30),

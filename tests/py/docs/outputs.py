@@ -25,7 +25,7 @@ from json                import dumps, loads
 from numpy               import asarray, linalg, minimum
 from pathlib             import Path
 from pydantic            import BaseModel, Field
-from pytest              import Subtests, mark
+from pytest              import MonkeyPatch, Subtests, mark
 from typing              import Annotated
 
 from thermur.controller.components import HardSphere, Home
@@ -118,6 +118,34 @@ class Outer(BaseModel, use_attribute_docstrings=True):
     """
     The name.
     """
+
+
+def test_a_changed_norm_reaches_every_still_air_region_quoting_it(
+    checkout    : Checkout,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that editing a figure in `norms.toml` while `still-air.json`
+    keeps the old one makes the still-air page drift, and that rewriting it
+    sets the norms table, the scaling table, and the alignment paragraph to
+    the new figure.
+    """
+    edit(
+        checkout,
+        "src/thermur/metrics/norms.toml",
+        new = "figure = 0.9\n",
+        old = "figure = 0.96\n"
+    )
+    monkeypatch.setattr(
+        "thermur.metrics.norms.read_text",
+        lambda package, name: checkout.read(Path("src", *package.split("."), name))
+    )
+
+    assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
+    page = checkout.read(STILL_AIR_PAGE)
+    assert "| `polarization` | 0.9 | ±0.03, standard deviation |" in page
+    assert "| `polarization` | 0.95 |" in page
+    assert "the starlings' $`0.9 \\pm 0.03`$" in page
 
 
 def test_a_hand_changed_still_air_sweep_drifts_the_still_air_page(checkout: Checkout):

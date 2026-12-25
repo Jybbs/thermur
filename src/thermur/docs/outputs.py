@@ -155,9 +155,11 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         `specimens` lays it out, on The Kit the pieces each declaration in
         the clone records, and on The Flock in Still Air each norm `Norms`
         declares beside the fields `Sweep` declares and every table and
-        result paragraph `StillAir` renders from the measured sweep.
+        result paragraph `StillAir` renders from the measured sweep, set
+        against those same norms in place of the copy saved beside it.
         """
         defaults = Settings()
+        norms    = Norms.shipped()
         return {
             Path("docs/pages/reference/identity.md") : specimens(Identity.shipped()),
             Path("docs/pages/reference/kit.md")      : {
@@ -171,8 +173,10 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "threat"  : tabled(ParametricThreat)
             },
             Path("docs/pages/results/still-air.md")  : {
-                **StillAir.read(self.checkout.root / STILL_AIR).regions,
-                "norms" : normed(Norms.shipped()),
+                **StillAir.read(self.checkout.root / STILL_AIR).model_copy(
+                    update = {"norms": norms.root}
+                ).regions,
+                "norms" : normed(norms),
                 "sweep" : tabled(Sweep)
             },
             Path("docs/pages/methods/rules.md")      : {

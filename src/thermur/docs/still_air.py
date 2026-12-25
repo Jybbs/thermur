@@ -583,10 +583,12 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         else:
             scope = "across every flight"
 
-        if (
-            self.speed_by_size.p            < 0.05
-            and abs(self.speed_by_size.rho) > abs(norm.figure)
-        ):
+        if self.speed_by_size.p >= 0.05:
+            tail = (
+                f"At a p-value of {self.speed_by_size.p:.2f}, the sweep does not "
+                "show whether the flock's speed depends on its size."
+            )
+        elif abs(self.speed_by_size.rho) > abs(norm.figure):
             tail = (
                 "Its speed is not confined the way a starling flock's is, and "
                 "the sweep does not measure why."
