@@ -494,7 +494,7 @@ thermur/
 │   ├── rulesets/                   # The protection on main and on every tag, which mise rulesets applies
 │   ├── scripts/                    # What mise release runs, and the template each workflow's gate writes its summary from
 │   ├── settings.toml               # Every repository setting no ruleset carries
-│   └── workflows/                  # 🐦‍⬛ CI and 🐦‍⬛ Site on a pull request, and 🐦‍⬛ Draft, 🐦‍⬛ Pages, and 🐦‍⬛ Warm on main
+│   └── workflows/                  # 🐦‍⬛ CI on a pull request, and 🐦‍⬛ Draft, 🐦‍⬛ Pages, and 🐦‍⬛ Warm on main
 │
 ├── .mise/
 │   ├── bin/                        # The script each task runs Prose, pytest, and thermur through

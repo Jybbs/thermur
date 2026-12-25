@@ -856,29 +856,57 @@ class RenderCheck(Check):
 class RulesetCheck(Check):
     """
     Every check a ruleset under `.github/rulesets/` requires is the name of
-    the gate a workflow running on a pull request ends on.
+    the gate of exactly one workflow running on every pull request, with no
+    path filter on `pull_request`.
 
     A required check no pull request reports leaves every pull request
-    waiting on it, so this check fails the pull request that renames a gate
-    before the rename strands the ruleset.
+    waiting on it, one reported by two pull-request workflows lets either
+    pass while the other is still running, and a path filter on that
+    workflow leaves a pull request outside those paths without the check.
     """
 
     def scan(self) -> Iterator[Finding]:
         """
         Names each check a ruleset requires that no gate of a workflow
-        running on a pull request names.
+        running on a pull request names, each one that more than one such
+        gate names, and each workflow reporting a required check that
+        filters `pull_request` by path.
         """
-        gates = {
-            workflow.gate.name
-            for workflow in self.checkout.pulls.values()
-            if workflow.gate
-        }
+        gates: dict[str, list[Path]] = {}
+        for workflow_path, workflow in self.checkout.pulls.items():
+            if workflow.gate and workflow.gate.name:
+                gates.setdefault(workflow.gate.name, []).append(workflow_path)
+
+        required: set[str] = set()
         for path, ruleset in self.checkout.rulesets.items():
-            for context in sorted(ruleset.contexts - gates):
+            required |= ruleset.contexts
+            for context in sorted(ruleset.contexts):
+                reporters = gates.get(context, [])
+                if not reporters:
+                    yield Finding(
+                        file    = path,
+                        message = f"`{path}` requires the `{context}` check, which no "
+                        "gate of a workflow running on a pull request names"
+                    )
+                elif len(reporters) > 1:
+                    named = ", ".join(f"`{reporter}`" for reporter in reporters)
+                    yield Finding(
+                        file    = path,
+                        message = f"`{path}` requires the `{context}` check, which "
+                        f"more than one pull-request workflow names ({named})"
+                    )
+
+        for workflow_path, workflow in self.checkout.pulls.items():
+            trigger = workflow.events["pull_request"]
+            if (
+                workflow.gate
+                and workflow.gate.name in required
+                and (trigger.paths or trigger.paths_ignore)
+            ):
                 yield Finding(
-                    file    = path,
-                    message = f"`{path}` requires the `{context}` check, which no "
-                    "gate of a workflow running on a pull request names"
+                    file    = workflow_path,
+                    message = f"`{workflow_path}` reports the required check "
+                    f"`{workflow.gate.name}` and filters `pull_request` by path"
                 )
 
 

@@ -785,7 +785,13 @@ class Package(Document, title="docs/package.json"):
         )
 
 
-class Trigger(BaseModel, extra="ignore", frozen=True, use_attribute_docstrings=True):
+class Trigger(
+    BaseModel,
+    extra                    = "ignore",
+    frozen                   = True,
+    use_attribute_docstrings = True,
+    validate_by_name         = True
+):
     """
     One event a workflow runs on, narrowed to the files a change touches and
     to the activity types of the event.
@@ -797,6 +803,12 @@ class Trigger(BaseModel, extra="ignore", frozen=True, use_attribute_docstrings=T
     event, or none where any change runs it.
     """
 
+    paths_ignore: tuple[str, ...] = Field((), validation_alias="paths-ignore")
+    """
+    The globs naming the files whose change alone leaves the workflow unrun
+    on this event, or none where none are left out.
+    """
+
     types: tuple[str, ...] = ()
     """
     The activity types of the event that run the workflow, or none where
@@ -806,12 +818,14 @@ class Trigger(BaseModel, extra="ignore", frozen=True, use_attribute_docstrings=T
     def matches(self, file: str) -> bool:
         """
         Tells whether a change to `file`, relative to the root, runs the
-        workflow, which it does under any glob matching the file's whole
-        path and under no globs at all.
+        workflow, which it does under any `paths` glob matching the file's
+        whole path, or no `paths` globs at all, unless a `paths_ignore` glob
+        matches it.
         """
-        return not self.paths or any(
-            PurePosixPath(file).full_match(glob) for glob in self.paths
-        )
+        path = PurePosixPath(file)
+        return (
+            not self.paths or any(path.full_match(glob) for glob in self.paths)
+        ) and not any(path.full_match(glob) for glob in self.paths_ignore)
 
 
 class Action(Document):

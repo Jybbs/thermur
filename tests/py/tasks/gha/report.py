@@ -182,9 +182,9 @@ def test_report_writes_nothing_when_no_tasks_exist(
     [
         param("ci.yml", "check", id="ci-check"),
         param("ci.yml", "coverage", id="ci-coverage"),
-        param("site.yml", "check", id="site-check"),
-        param("site.yml", "links", id="site-links"),
-        param("site.yml", "press", id="site-press"),
+        param("ci.yml", "links", id="ci-links"),
+        param("ci.yml", "press", id="ci-press"),
+        param("ci.yml", "site", id="ci-site"),
         param("pages.yml", "press", id="pages-press"),
         param("warm.yml", "verify", id="warm-verify")
     ]
