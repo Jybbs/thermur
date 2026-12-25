@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 
@@ -81,5 +82,15 @@ describe('the flight stamp', () => {
     const loaded = [...view, ...sheets, 'docs/kit/src/styles/label.css', 'docs/.vitepress/theme/styles/roost.css']
     expect(sheets).not.toEqual([])
     expect(loaded.filter(file => !stamped.has(file))).toEqual([])
+  })
+
+  it('holds the digest of each source as it stands', () => {
+    const stamp = readFileSync(join(root, 'docs/pages/public/readme/flight.stamp'), 'utf8')
+    const digest = (file: string): string =>
+      createHash('sha256')
+        .update(readFileSync(join(root, file)))
+        .digest('hex')
+    const lines = stamp.trim().split('\n')
+    expect(lines).toEqual(lines.map(line => line.split('  ')[1]!).map(file => `${digest(file)}  ${file}`))
   })
 })
