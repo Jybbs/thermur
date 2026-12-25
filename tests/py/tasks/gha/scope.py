@@ -59,6 +59,7 @@ def scope(load_task: Callable[[str], ModuleType], monkeypatch: MonkeyPatch) -> t
         param((".mise/tasks/gha/scope.py",), True, True, id="scope-task"),
         param((".github/PULL_REQUEST_TEMPLATE.md",), True, True, id="template"),
         param((".github/labels.toml",), True, True, id="labels"),
+        param((".mise/tasks/repo/release",), True, True, id="release-task"),
         param((".github/scripts/release-project.ts",), True, True, id="scripts"),
         param((".mise/lib/suites.sh",), True, True, id="suites-library"),
         param(("tests/scripts/release.test.ts",), True, True, id="scripts-tests"),

@@ -36,10 +36,11 @@ class Scope:
             ".github/workflows/ci.yml", ".gitignore",
             ".mise/config.toml", ".mise/lib/suites.sh",
             ".mise/mise.lock", ".mise/tasks/gha/scope.py",
-            ".mise/tasks/site/**", "docs/**",
-            "hk.pkl", "pyproject.toml",
-            "src/thermur/identity/fonts/**", "tests/kit/**",
-            "tests/scripts/**", "tests/site/**"
+            ".mise/tasks/repo/release", ".mise/tasks/site/**",
+            "docs/**", "hk.pkl",
+            "pyproject.toml", "src/thermur/identity/fonts/**",
+            "tests/kit/**", "tests/scripts/**",
+            "tests/site/**"
         )
     }
     """
