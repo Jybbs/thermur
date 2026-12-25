@@ -182,15 +182,6 @@ def hundred(composite: Composite, request: FixtureRequest) -> Flight:
 
 
 @fixture(scope="module")
-def thousand() -> Flight:
-    """
-    Flies the default plan at 1,000 drones through the parametric threat's
-    air for the five minutes the rules page reads.
-    """
-    return launched(1000, 300.0)
-
-
-@fixture(scope="module")
 def flight(composite: Composite) -> Flight:
     """
     Flies the short plan under the default composite through still air.
@@ -265,22 +256,6 @@ def laid(
             None if commands is None else broadcast_to(commands, shape)
         ),
         plan = plan
-    )
-
-
-def launched(drones: int, duration_s: float) -> Flight:
-    """
-    Flies the default plan at `drones` for `duration_s` through the
-    parametric threat's air under the composite that plan's settings build,
-    whose roost band sits at the plan's launch height.
-    """
-    settings = Settings(
-        plan = Settings().plan.changed(drones=drones, duration_s=duration_s)
-    )
-    return Flight.flown(
-        WrfOutput.from_settings(settings).air,
-        Composite.from_settings(settings),
-        settings.plan
     )
 
 
