@@ -185,7 +185,8 @@ def test_report_writes_nothing_when_no_tasks_exist(
         param("site.yml", "check", id="site-check"),
         param("site.yml", "links", id="site-links"),
         param("site.yml", "press", id="site-press"),
-        param("pages.yml", "press", id="pages-press")
+        param("pages.yml", "press", id="pages-press"),
+        param("warm.yml", "verify", id="warm-verify")
     ]
 )
 def test_each_row_job_records_a_report_file_and_summarizes_it(
@@ -196,7 +197,8 @@ def test_each_row_job_records_a_report_file_and_summarizes_it(
     """
     Asserts that every row job passes `--report-file` to every `mise run`
     step it runs and follows after them with `./.mise/tasks/gha/report.py`
-    under `${{ always() }}` receiving every recorded report path.
+    under `${{ always() }}` receiving every recorded report path, once each
+    where several steps of the job record to one path.
     """
     workflow  = Workflow.read(pytestconfig.rootpath, Path(".github/workflows", file))
     job       = workflow.jobs[job_key]
@@ -221,4 +223,4 @@ def test_each_row_job_records_a_report_file_and_summarizes_it(
     summary_index, summary_step, summary_tokens = summaries[0]
     assert summary_index > mise_runs[-1][0]
     assert summary_step.condition == "${{ always() }}"
-    assert summary_tokens == ["./.mise/tasks/gha/report.py", *reports]
+    assert summary_tokens == ["./.mise/tasks/gha/report.py", *dict.fromkeys(reports)]

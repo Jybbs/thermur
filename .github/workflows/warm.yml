@@ -62,7 +62,7 @@ jobs:
       - name : Run the suite with cold caches
         env  : { TASK: "${{ matrix.task }}" }
         if   : ${{ matrix.mode == 'cold' }}
-        run  : mise run "$TASK"
+        run  : mise run --report-file "$RUNNER_TEMP/report.json" "$TASK"
 
       - name : Rebuild every environment offline and check for a restored kernel hit
         env  : { JAX_RAISE_PERSISTENT_CACHE_ERRORS: 'true' }
@@ -74,7 +74,7 @@ jobs:
           test -s "${restored[0]}"
           marker="$RUNNER_TEMP/jax-restored"
           touch "$marker"
-          UV_OFFLINE=1 mise run --force py:test
+          UV_OFFLINE=1 mise run --force --report-file "$RUNNER_TEMP/report.json" py:test
           for entry in "${restored[@]}"; do
             if [[ -s "$entry" && ! "$entry" -nt "$marker" && "${entry%-cache}-atime" -nt "$marker" ]]; then
               exit 0
@@ -88,7 +88,11 @@ jobs:
         run: |
           mise x -- bun install --no-orphans --cwd docs --frozen-lockfile --offline
           ln -s ../docs/node_modules tests/node_modules
-          mise run --force --skip-deps site:test
+          mise run --force --report-file "$RUNNER_TEMP/report.json" --skip-deps site:test
+
+      - name : Summarize the tasks the run scheduled
+        if   : ${{ always() }}
+        run  : ./.mise/tasks/gha/report.py "$RUNNER_TEMP/report.json"
 
     strategy:
       fail-fast: false
