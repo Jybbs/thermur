@@ -88,13 +88,12 @@ def test_a_broken_checkout_fails_naming_each_finding(
         old = "default     : 'false'"
     )
     edit(checkout, action, new="default     : *save", old="default     : ''")
-    for workflow in ("ci", "site"):
-        edit(
-            checkout,
-            f".github/workflows/{workflow}.yml",
-            new = "",
-            old = "    name    : 📡 Readout\n"
-        )
+    edit(
+        checkout,
+        ".github/workflows/ci.yml",
+        new = "",
+        old = "    name    : 📡 Readout\n"
+    )
     edit(
         checkout,
         ".mise/tasks/gha/brief.py",

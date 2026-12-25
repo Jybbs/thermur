@@ -50,7 +50,6 @@ FLOOR  = "the floor of `requires-python` in `pyproject.toml` reads `{floor}`"
 MAIN   = ".github/rulesets/main.json"
 PAGES  = ".github/workflows/pages.yml"
 SHELL  = "#!/usr/bin/env -S bash -euo pipefail\n"
-SITE   = ".github/workflows/site.yml"
 WARM   = ".github/workflows/warm.yml"
 
 pytestmark = mark.reads(*DECLARED)
@@ -911,8 +910,8 @@ def test_a_drifted_page_is_named_once_for_each_drift(
             id = "narrowed"
         ),
         param(
-            "needs   : [check, coverage]",
-            "needs   : [coverage]",
+            "needs   : [check, coverage, links, press, scope, site]",
+            "needs   : [coverage, links, press, scope, site]",
             f"The `gate` job in `{CI}` does not wait for `check`",
             id = "unwaited"
         )
@@ -947,20 +946,11 @@ def test_a_gate_that_cannot_carry_every_verdict_is_named(
             id = "ci-types"
         ),
         param(
-            SITE,
-            "    types : [opened, synchronize, reopened, ready_for_review]\n",
-            "",
-            f"`{SITE}` runs on no `ready_for_review` pull request",
-            id = "site-default-types"
-        ),
-        param(
             CI,
-            "    paths : ['**', '!docs/.vitepress/**', '!tests/kit/**', "
-            "'!tests/site/**', docs/.vitepress/lib/rendered/**, '**/*.toml']\n"
             "    types : [opened, synchronize, reopened, ready_for_review]\n",
             "",
             f"`{CI}` runs on no `ready_for_review` pull request",
-            id = "ci-no-filters"
+            id = "ci-default-types"
         ),
         param(
             CI,
@@ -970,15 +960,6 @@ def test_a_gate_that_cannot_carry_every_verdict_is_named(
             "run no pull request started, since its concurrency group leaves out "
             "`github.event.pull_request.draft == true`",
             id = "ci-group"
-        ),
-        param(
-            SITE,
-            "${{ case(github.event.pull_request.draft == true, '-draft', '') }}",
-            "",
-            f"`{SITE}` cancels a ready run from a draft or fails a "
-            "run no pull request started, since its concurrency group leaves out "
-            "`github.event.pull_request.draft == true`",
-            id = "site-group"
         ),
         param(
             CI,
@@ -991,25 +972,25 @@ def test_a_gate_that_cannot_carry_every_verdict_is_named(
         ),
         param(
             CI,
-            "    if      : ${{ !github.event.pull_request.draft }}\n",
-            "",
+            "!github.event.pull_request.draft && needs.scope.outputs.package",
+            "needs.scope.outputs.package",
             f"The `check` job in `{CI}` runs on a draft, since its condition "
             "carries no `!github.event.pull_request.draft`",
             id = "check-guard"
         ),
         param(
             CI,
-            "    if      : ${{ !github.event.pull_request.draft }}\n",
-            "    if      : ${{ !github.event.pull_request.draft || always() }}\n",
+            "draft && needs.scope.outputs.package == 'true' }}\n    needs   : [scope]",
+            "draft || always() }}\n    needs   : [scope]",
             f"The `check` job in `{CI}` runs on a draft, since its condition "
             "carries no `!github.event.pull_request.draft`",
             id = "check-guard-or"
         ),
         param(
-            SITE,
+            CI,
             "${{ always() && !github.event.pull_request.draft }}",
             "${{ always() }}",
-            f"The `gate` job in `{SITE}` runs on a draft, since its condition "
+            f"The `gate` job in `{CI}` runs on a draft, since its condition "
             "carries no `!github.event.pull_request.draft`",
             id = "gate-guard"
         )
@@ -1539,6 +1520,9 @@ def test_a_second_pull_request_gate_keeps_the_required_check(checkout: Checkout)
     makes no finding while another still ends on `📡 Readout`, since the
     audit reads the gates of every such workflow as one set.
     """
+    (checkout.root / ".github/workflows/second.yml").write_text(
+        (checkout.root / CI).read_text()
+    )
     edit(checkout, CI, new="name    : 📡 Report", old="name    : 📡 Readout")
 
     assert RulesetCheck(checkout=checkout).findings == []
@@ -2124,7 +2108,7 @@ def test_a_tools_input_to_another_action_installs_no_subset(
             id = "required"
         ),
         param(
-            (CI, SITE),
+            (CI,),
             "name    : 📡 Readout",
             "name    : 📡 Report",
             "📡 Readout",
@@ -2137,7 +2121,7 @@ def test_a_tools_input_to_another_action_installs_no_subset(
             "🐦‍⬛ CI",
             id = "second"
         ),
-        param((CI, SITE), "  gate:\n", "  brief:\n", "📡 Readout", id="no-gate")
+        param((CI,), "  gate:\n", "  brief:\n", "📡 Readout", id="no-gate")
     ]
 )
 def test_a_required_check_no_pull_request_gate_names_is_named(
@@ -2329,16 +2313,3 @@ def test_an_undeclared_input_to_a_composite_action_is_named(checkout: Checkout):
     ]
 
 
-@mark.parametrize(
-    "file",
-    ["tests/kit/motion/gate.test.ts", "tests/site/lib/math.test.ts"]
-)
-def test_a_change_to_a_vitest_suite_runs_the_site_workflow(
-    checked : Checkout,
-    file    : str
-):
-    """
-    Asserts that a pull request changing a file under `tests/kit` or
-    `tests/site` runs `🐦‍⬛ Site`, whose filter names both suites.
-    """
-    assert checked.workflows[Path(SITE)].events["pull_request"].matches(file)
