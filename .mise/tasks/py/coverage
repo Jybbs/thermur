@@ -1,9 +1,44 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "coverage"
-#MISE description = "Run the test suite under coverage, passing any further arguments to `pytest`, then write the HTML report and the terminal report from the data every worker wrote, failing below `fail_under`"
+#MISE description = "Run the test suite under coverage, passing any further arguments to `pytest`, then write the HTML report and the terminal report from the data every worker wrote, failing below `fail_under`, or under `--domain=<name>` run the test folders `.github/workflows/ci.yml` lists for that domain and copy their data alone to where `py:combine` reads it"
 #MISE sources     = ["@group:py"]
 
-pytest --cov --cov-fail-under=0 --cov-report= "$@" || measured=$?
-coverage html --fail-under=0
-coverage report
+domain=
+arguments=()
+for argument in "$@"; do
+  if [[ "$argument" == --domain=?* ]]; then
+    domain=${argument#--domain=}
+  else
+    arguments+=("$argument")
+  fi
+done
+
+if [[ -n "$domain" ]]; then
+  listed=$(uv run --exact --locked python -c '
+from sys import argv
+from thermur.repo.checkout import Checkout
+print(*(
+    row["tests"]
+    for *_, job in Checkout().jobs
+    for row in job.rows
+    if row.get("domain") == argv[1]
+))' "$domain")
+  [[ -n "$listed" ]] || {
+    echo "No row of .github/workflows/ci.yml runs the domain $domain" >&2
+    exit 1
+  }
+  read -ra folders <<< "$listed"
+  arguments+=("${folders[@]}")
+fi
+
+pytest --cov --cov-fail-under=0 --cov-report= ${arguments[@]+"${arguments[@]}"} ||
+  measured=$?
+if [[ -n "$domain" ]]; then
+  folder=.cache/coverage/domains/$domain
+  mkdir -p "$folder"
+  cp .cache/coverage/data "$folder/data"
+else
+  coverage html --fail-under=0
+  coverage report
+fi
 exit "${measured:-0}"

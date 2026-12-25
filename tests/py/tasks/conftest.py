@@ -46,12 +46,12 @@ def lock_copy(
 ) -> Path:
     """
     Copies the `lock` tasks, the library they source, `.mise/config.toml`,
-    `.mise/mise.lock`, and `pyproject.toml` into `tmp_path`, keeping
-    each file's mode, names the copy as the root a task sources its
-    library from, clears the `AUDIT_IGNORE` list `mise test` sets from
-    `.mise/config.toml`, and puts a stand-in `uv` that reports `uv.lock`
-    current, a stand-in `bun` that reports `docs/bun.lock` current, and a
-    stand-in `gh` that lists no patched release ahead on the path.
+    `.mise/mise.lock`, and `pyproject.toml` into `tmp_path`, keeping each
+    file's mode, names the copy as the root a task sources its library from,
+    clears any `AUDIT_IGNORE` list the environment sets, and puts a stand-in
+    `uv` that reports `uv.lock` current, a stand-in `bun` that reports
+    `docs/bun.lock` current, and a stand-in `gh` that lists no patched
+    release ahead on the path.
 
     Returns:
         The copy's root.
@@ -72,22 +72,31 @@ def lock_copy(
 
 
 @fixture
-def site(tmp_path: Path) -> Path:
+def site(stand_in: Callable[[str, str], StandIn], tmp_path: Path) -> Path:
     """
     Writes a `docs/` folder holding an empty `.vitepress`, an empty `kit`,
-    a front page, and a `node_modules/.bin` holding a stand-in for each
-    tool a `site` task runs, each printing its own name and every argument
-    it receives, beside an empty `tests/kit` and `tests/site` and a module
-    under `src`, and commits the folders and the module to `main` in a git
-    repository of their own under a `repository` folder, so a file beside
-    that folder lies outside the repository.
+    a front page, and a `node_modules/.bin` holding a stand-in for each tool
+    a `site` task runs, each printing its own name and every argument it
+    receives, beside an empty `tests/kit`, `tests/scripts`, and `tests/site`
+    and a module under `src`, and commits the folders and the module to
+    `main` in a git repository of their own under a `repository` folder, so
+    a file beside that folder lies outside the repository. Puts a stand-in
+    `bun` on the path that hands `bun --bun vitest` to the `vitest` under
+    `node_modules/.bin` and exits `1` on any other command.
 
     Returns:
         The `docs/` folder, which every `site` task runs from.
     """
+    stand_in(
+        "bun",
+        '[ "$1 $2" = "--bun vitest" ] || exit 1\n'
+        "shift 2\n"
+        'exec node_modules/.bin/vitest "$@"'
+    )
     root = tmp_path / "repository"
     for folder in (
-        "docs/.vitepress", "docs/kit", "docs/pages", "tests/kit", "tests/site"
+        "docs/.vitepress", "docs/kit", "docs/pages",
+        "tests/kit", "tests/scripts", "tests/site"
     ):
         (root / folder).mkdir(parents=True)
     for tool in ("knip", "oxlint", "tsc", "vitepress", "vitest"):

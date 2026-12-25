@@ -36,9 +36,9 @@ def test_the_rows_run_once_the_doctor_passes(
 ):
     """
     Asserts that the task runs `mise doctor project`, stops with its status
-    where it fails, and otherwise runs every row's task in one `mise run`
-    under `--continue-on-error` and `--force`, exiting with that run's
-    status.
+    where it fails, and otherwise runs every row's task but `py:combine` in
+    one `mise run` under `--continue-on-error` and `--force`, exiting with
+    that run's status.
     """
     monkeypatch.chdir(checkout.root)
     mise = stand_in("mise", f'[ "$1" = doctor ] && exit {doctor}\nexit {rows}')
@@ -46,8 +46,34 @@ def test_the_rows_run_once_the_doctor_passes(
     with raises(SystemExit) as exited:
         load_task(".mise/tasks/repo/ci.py").main()
 
+    tasks = " ::: ".join(row for row in checkout.rows if row != "py:combine")
     assert exited.value.code == status
     assert mise.commands == [
         "mise doctor project",
-        *[f"mise run --continue-on-error --force {' ::: '.join(checkout.rows)}"] * ran
+        *[f"mise run --continue-on-error --force {tasks}"] * ran
     ]
+
+
+def test_no_run_combines_the_data_of_domains_it_never_wrote(
+    checkout    : Checkout,
+    load_task   : Callable[[str], ModuleType],
+    monkeypatch : MonkeyPatch,
+    stand_in    : Callable[[str, str], StandIn]
+):
+    """
+    Asserts that the task runs `py:coverage` with no domain and leaves out
+    `py:combine`, which a row runs and which fails where no domain wrote
+    data.
+    """
+    monkeypatch.chdir(checkout.root)
+    mise = stand_in("mise", "exit 0")
+
+    with raises(SystemExit):
+        load_task(".mise/tasks/repo/ci.py").main()
+
+    assert mise.commands[0] == "mise doctor project"
+    ran = mise.commands[-1].split()
+    assert "py:combine" in checkout.rows
+    assert "py:combine" not in ran
+    assert "py:coverage" in ran
+    assert not any(word.startswith("--domain") for word in ran)

@@ -16,7 +16,6 @@ hint        = "Run `mise x -- uv venv --clear` and then `mise x -- uv sync`, whi
 run         = '''test .venv/bin/python -ef "$(mise which python)"'''
 
 [env]
-AUDIT_IGNORE                   = "GHSA-fc5q-39xc-vjpf" # A ReDoS in picomatch, which only the development tooling installs and no release fixes
 HAMILTON_AUTOLOAD_EXTENSIONS   = "0"
 JAX_COMPILATION_CACHE_DIR      = "{{config_root}}/.cache/jax"
 JAX_COMPILATION_CACHE_MAX_SIZE = "67108864" # 64 MiB against the 8.7 MB in 32 entries that full runs wrote, since JAX locks the cache through filelock only under a limit
@@ -61,6 +60,7 @@ site = [
     "docs/kit/**",
     "docs/package.json",
     "tests/kit/**",
+    "tests/scripts/**",
     "tests/site/**",
     "docs/pages/**",
     "!**/node_modules/**",
@@ -77,7 +77,7 @@ actionlint = "1.7.12"
 bun        = "1.4.5"
 hk         = "2.17.0"
 lychee     = "0.24.2"
-node       = "26.13.1"
+node       = "26.15.1"
 python     = "3.15.3"
 ripgrep    = "16.0.0"
 taplo      = "0.10.0"

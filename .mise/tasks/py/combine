@@ -1,0 +1,25 @@
+#!/usr/bin/env -S bash -euo pipefail
+#MISE description = "Combine the coverage data of each domain named, at `<domain>/data` under `.cache/coverage/domains`, then write the HTML report and the terminal report, failing where a domain has no readable data or the total is below `fail_under`"
+
+folder=.cache/coverage/domains
+(($#)) || {
+  echo "Name each domain whose data to combine" >&2
+  exit 1
+}
+
+files=()
+for domain in "$@"; do
+  file=$(find "$folder" -path "*/$domain/data" -size +0)
+  [[ -n "$file" ]] || {
+    echo "Domain $domain has no data under $folder" >&2
+    exit 1
+  }
+  files+=("$file")
+done
+
+coverage erase
+for file in "${files[@]}"; do
+  coverage combine --append --keep "$file"
+done
+coverage html --fail-under=0
+coverage report

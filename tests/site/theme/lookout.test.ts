@@ -154,6 +154,24 @@ describe('the Lookout before its first flight arrives', () => {
 })
 
 describe('the Lookout’s teardown', () => {
+  it('aborts superseded requests and the last pending flight on unmount', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const signals: AbortSignal[] = []
+    vi.stubGlobal('fetch', (_address: string, { signal }: { signal: AbortSignal }) => {
+      signals.push(signal)
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    })
+    const { widget } = charted(LookoutFlight, 672)
+    await commit(widget, DRONES.max)
+    expect(signals.map(signal => signal.aborted)).toEqual([true, false])
+    expect(widget.get('[role=slider]').attributes('aria-valuenow')).toBe(String(DRONES.max))
+    widget.unmount()
+    await flushPromises()
+    expect(signals.every(signal => signal.aborted)).toBe(true)
+  })
+
   it('leaves no listener, observer, animation frame, or canvas behind once it unmounts', async () => {
     const { stand, widget } = await mounted()
     stand.frames.run(3)

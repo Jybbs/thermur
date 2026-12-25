@@ -73,8 +73,9 @@ const readout = (boxes: Boxes): Readout => ({
  * track, and beside the flight the drone count, the time flown, the
  * polarization, and the number of groups, read as the flight plays. A size let
  * go flies the flight again from the same seed, in the page, or through the
- * package's graph where `thermur watch` opened the page, the size let go last
- * playing however the flights before it finish. A size the package refuses leaves the flight playing, the slider back at its size.
+ * package's graph where `thermur watch` opened the page, canceling the request
+ * for an earlier size. A size the package refuses leaves the flight playing, the
+ * slider back at its size.
  */
 export default defineComponent({
   name: 'LookoutFlight',
@@ -86,37 +87,38 @@ export default defineComponent({
       polarization: ref<HTMLElement>(),
       time: ref<HTMLElement>()
     }
-    let asked = 0
+    let request: AbortController | undefined
     let flown = DRONES.value
     let drawing: LookoutStage | undefined
     let served: string | null = null
     let show: ((playing: Playing) => void) | null = null
     const host = useStage(box => {
-      let gone = false
       served = new URLSearchParams(window.location.search).get('flight')
       show = playing => {
-        if (gone) return
         if (drawing) drawing.play(playing)
         else drawing = new LookoutStage(box, playing, readout(boxes))
       }
       void fly(size.value)
       return {
         destroy: () => {
-          gone = true
+          request?.abort()
+          show = null
           drawing?.destroy()
         }
       }
     })
     const fly = async (count: number): Promise<void> => {
-      const flight = ++asked
+      request?.abort()
+      request = new AbortController()
+      const { signal } = request
       size.value = count
       try {
-        const playing = await played(count, served)
-        if (flight !== asked) return
+        const playing = await played(count, served, signal)
+        if (signal.aborted) return
         flown = count
         show?.(playing)
       } catch {
-        if (flight === asked) size.value = flown
+        if (!signal.aborted) size.value = flown
       }
     }
     return () =>
