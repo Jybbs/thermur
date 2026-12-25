@@ -743,7 +743,7 @@ def test_a_front_at_the_opposite_corner_keeps_the_rounded_diagonal(front: Air):
     """
     values = zeros((len(front.names), 1, 1, 2, 6), dtype="float32")
     values[front.names.index("front"), 0, 0, 1, 5] = sqrt(40**2 + 200**2)
-    grid   = replace(front, channels=array(values), spacing=(1.0, 1.0, 40.0, 40.0))
+    grid   = replace(front, channels=array(values), spacing=(0.1, 1.0, 40.0, 40.0))
     flight = laid([[200.0, 40.0, 0.0]], [10.0, 0.0, 0.0])
 
     assert_allclose(flight.exposure(grid).closest_m, sqrt(40**2 + 200**2))
@@ -1316,6 +1316,22 @@ def test_a_split_counts_once_and_an_alarm_reads_the_radius_over_its_own_frames(
     assert_allclose(table.excess_k, [10 * 1.05 + 2 / 3] * 2, rtol=1e-6)
     assert_allclose(table.end_radius_m, [sqrt(762)] * 2)
     assert_allclose(table.end_polarization, [1.0, 1.0])
+
+
+def test_a_split_still_counts_once_the_drone_rejoins_the_flock(front: Air):
+    """
+    Asserts that one drone breaking away and later rejoining adds one split,
+    the rejoining taking nothing off the count.
+    """
+    positions                = zeros((2, short().frames, 3, 3))
+    positions[..., 0]        = [0.0, 3.0, 6.0]
+    positions[:, 5:12, 2, 0] = 60.0
+    flight = laid(positions, [10.0, 0.0, 0.0])
+
+    assert_array_equal(
+        flight.escape_statistics(front, flight.alarmed).splits,
+        [1, 1]
+    )
 
 
 def test_a_traveling_wave_reads_its_frequency_at_the_spectral_peak():

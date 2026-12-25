@@ -10,6 +10,7 @@ from equinox       import tree_at
 from jax           import tree
 from numpy         import array, array_equal, isnan, nan, ndarray
 from numpy.testing import assert_allclose, assert_array_equal
+from pathlib       import Path
 from pytest        import MonkeyPatch, mark, param, raises
 from types         import SimpleNamespace
 from xarray        import DataTree, Dataset
@@ -125,6 +126,20 @@ def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
     assert_allclose(table.speed_m_s, [1.0, 2.0])
     assert_allclose(table.hottest_k.sel(condition="fire_quiet"), [[-1, 1]] * 2)
     assert_allclose(table.hottest_k.sel(condition="fire_thermal"), [[-2, 2]] * 2)
+
+
+def test_a_fire_sweep_refuses_settings_naming_a_simulation():
+    """
+    Asserts that settings naming a simulation's output end the sweep before
+    any flight, since only the parametric threat takes an approach speed.
+    """
+    named = small().model_copy(update={"simulation": Path("wrf_sample.nc")})
+
+    with raises(ValueError, match="takes a parametric threat"):
+        Sweep(approaches_m_s=(1.0,)).approached(
+            Composite.from_settings(named),
+            named
+        )
 
 
 def test_a_fire_sweep_refuses_to_hold_the_last_snapshot_past_the_front():
