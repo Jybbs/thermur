@@ -30,7 +30,15 @@ DECLARED = (
     "docs/.vitepress/lib/roost/*.ts",
     "docs/.vitepress/lib/scene.ts",
     "docs/.vitepress/theme/roost.ts",
-    "docs/.vitepress/theme/styles/roost.css"
+    "docs/.vitepress/theme/styles/roost.css",
+    "docs/kit/src/chrome/chip.tsx",
+    "docs/kit/src/controls/radios.tsx",
+    "docs/kit/src/motion/gate.ts",
+    "docs/kit/src/motion/loop.ts",
+    "docs/kit/src/motion/timing.ts",
+    "docs/kit/src/styles/chip.css",
+    "docs/kit/src/styles/label.css",
+    "docs/kit/src/styles/radios.css"
 )
 
 PACKAGED = (*DECLARED, "src/**")

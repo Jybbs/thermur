@@ -5,8 +5,14 @@ import { shadeOf } from '../../../docs/.vitepress/lib/identity.ts'
 import { nightOf } from '../../../docs/.vitepress/lib/layout.ts'
 import source from '../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
 
-it('draws the night’s ground and gray toward black and the ink from the dark ground', () => {
-  const ground = shadeOf('ground', 'dark', source)
-  expect(nightOf(source).ground).toBe(mix(ground, '#000000', 0.22))
-  expect(nightOf(source).gray).toBe(mix(ground, shadeOf('ink', 'dark', source), 0.44))
+const BLACK = '#000000'
+
+it.each([
+  ['gray', shadeOf('ink', 'dark', source), 0.44],
+  ['ground', BLACK, 0.22],
+  ['ridge', BLACK, 0.52],
+  ['silhouette', BLACK, 0.42],
+  ['sky', BLACK, 0.17]
+] as const)('draws the night’s %s by mixing the dark ground toward %s by %d', (name, color, share) => {
+  expect(nightOf(source)[name]).toBe(mix(shadeOf('ground', 'dark', source), color, share))
 })

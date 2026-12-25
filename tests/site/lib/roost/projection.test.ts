@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Marks } from '../../../../docs/.vitepress/lib/canvas/marks.ts'
 import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
+import { MURMUR } from '../../../../docs/.vitepress/lib/front/drawing.ts'
+import { Flock } from '../../../../docs/.vitepress/lib/front/flock.ts'
 import * as camera from '../../../../docs/.vitepress/lib/roost/camera.ts'
 import { CEILING, ROOST } from '../../../../docs/.vitepress/lib/roost/flight.ts'
 import { Roost3DPart, type Roost3DReading } from '../../../../docs/.vitepress/lib/roost/projection.ts'
@@ -113,6 +115,32 @@ describe('Roost3DPart follow framing', () => {
   )
 })
 
+describe('Roost3DPart follow tracking', () => {
+  it('tracks the ringed drone once the flock moves on', () => {
+    const { part: scene, stand } = part()
+    const g = geometry({ h: 500, w: 1000 })
+    const ring = (): number[] => {
+      scene.paint(stand.pen, g, 1)
+      return vi.mocked(stand.pen.arc).mock.calls.at(-1)!.slice(0, 2) as number[]
+    }
+    vi.spyOn(Flock.prototype, 'step')
+      .mockReturnValue()
+      .mockImplementationOnce(function (this: Flock) {
+        this.positions.set(this.positions.map((meters, at) => meters + [200, 100, 40][at % 3]!))
+      })
+
+    scene.setMode('follow')
+    scene.step(0.1)
+    const [leftX, leftY] = ring()
+    expect(Math.hypot(leftX! - 500, leftY! - 260)).toBeGreaterThan(100)
+
+    for (let k = 0; k < 150; k++) scene.step(0.1)
+    const [x, y] = ring()
+    expect(x).toBeCloseTo(500, 0)
+    expect(y).toBeCloseTo(260, 0)
+  })
+})
+
 describe('Roost3DPart painting and stepping', () => {
   it('pre-steps into an established murmuration and emits readings at EVERY intervals', () => {
     const { part: scene, readings } = part()
@@ -130,7 +158,25 @@ describe('Roost3DPart painting and stepping', () => {
     expect(readings.length).toBe(before + 1)
   })
 
-  it('paints sky, disk, grid, altitude ring, drops, stems, trails, birds, and leader ring', () => {
+  it('drops a mark under every drone, then strokes the stems, six fades of trail, and the leader ring', () => {
+    const { part: scene, stand } = part()
+    const alphas: unknown[] = []
+    vi.mocked(stand.pen.stroke).mockImplementation(() => {
+      alphas.push(stand.wrote('globalAlpha').at(-1))
+    })
+
+    scene.paint(stand.pen, geometry(), 1)
+
+    expect(alphas.slice(-8)).toEqual([0.28, 0.05, 0.09, 0.14, 0.2, 0.28, 0.38, 1])
+    expect(
+      vi
+        .mocked(stand.pen.fillRect)
+        .mock.calls.slice(-MURMUR.count)
+        .map(([, , w, h]) => [w, h])
+    ).toEqual(Array.from({ length: MURMUR.count }, () => [1.8, 1.8]))
+  })
+
+  it('paints the sky, disk, grid, altitude ring, birds, and leader ring', () => {
     const { part: scene, stand } = part()
     document.documentElement.style.setProperty('--vp-font-family-mono', 'JetBrains Mono')
     scene.paint(stand.pen, geometry({ h: 420, scheme: 'dark', w: 400 }), 1)

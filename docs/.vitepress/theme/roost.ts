@@ -1,4 +1,4 @@
-import { Chip } from '@thermur/kit'
+import { Chip, Radios } from '@thermur/kit'
 import { type Ref, type VNode, defineComponent, h, ref, watchEffect } from 'vue'
 
 import type { CameraMode } from '../lib/roost/camera.ts'
@@ -11,11 +11,11 @@ const COL_TOP = 18
 const COL_BOT = 282
 const GRID_HEIGHTS = [0, 100, ROOST_H, 200, MAX_H] as const
 
-const CAMS: readonly (readonly [CameraMode, string])[] = [
-  ['orbit', 'Orbit'],
-  ['follow', 'Follow ringed'],
-  ['horizon', 'Horizon'],
-  ['top', 'Overhead']
+const CAMS: readonly { value: CameraMode; words: string }[] = [
+  { value: 'orbit', words: 'Orbit' },
+  { value: 'follow', words: 'Follow ringed' },
+  { value: 'horizon', words: 'Horizon' },
+  { value: 'top', words: 'Overhead' }
 ]
 
 const yFor = (meters: number): number => COL_BOT - (Math.max(0, Math.min(MAX_H, meters)) / MAX_H) * (COL_BOT - COL_TOP)
@@ -77,7 +77,12 @@ function altitudeMarkers({ bins, height, high, low, ledHeight }: Roost3DReading)
     h('text', { ...type, fill: lead, x: 144, y: yLed + 3 }, 'RINGED'),
     h(
       'text',
-      { ...type, fill: 'var(--th-series-2)', x: 144, y: Math.abs(yLed - yRoost + 5) < 12 ? yRoost + 11 : yRoost - 5 },
+      {
+        ...type,
+        fill: 'var(--th-series-2)',
+        x: 144,
+        y: yLed <= yRoost && yLed > yRoost - 17 ? yRoost + 11 : yRoost - 5
+      },
       'ROOST'
     )
   ]
@@ -144,10 +149,13 @@ function telemetryRibbon(reading: Roost3DReading): VNode {
       0.96,
       'At 1, all drones fly in the same direction. The starling average was 0.96.'
     ),
-    metric(1, reading.spacing / 32, ROOST.spacing / 32, 'Mean distance to the nearest drone. The band marks 12–30 m.', [
-      12 / 32,
-      30 / 32
-    ]),
+    metric(
+      1,
+      reading.spacing / 32,
+      ROOST.spacing / 32,
+      'Mean distance to the nearest drone. The band is an outdoor drone flock’s 12–30 m.',
+      [12 / 32, 30 / 32]
+    ),
     metric(
       2,
       reading.height / MAX_H,
@@ -185,24 +193,13 @@ function stageCard({ clockSlot, host, ledSlot, mode, onDown, onMove, pickCam }: 
       h('span', { class: 'roost-drag-hint' }, 'Drag to orbit')
     ]),
     h('div', { class: 'roost-hud-bottom' }, [
-      h(
-        'div',
-        { 'aria-label': 'Camera presets', class: 'roost-cams', role: 'radiogroup' },
-        CAMS.map(([key, label]) =>
-          h(
-            'button',
-            {
-              'aria-checked': String(mode === key),
-              class: 'roost-cam',
-              key: key,
-              onClick: () => pickCam(key),
-              role: 'radio',
-              type: 'button'
-            },
-            label
-          )
-        )
-      )
+      h(Radios, {
+        class: 'roost-cams',
+        label: 'Camera presets',
+        onChange: (value: string) => pickCam(value as CameraMode),
+        options: CAMS,
+        value: mode
+      })
     ])
   ])
 }

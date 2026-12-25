@@ -60,7 +60,15 @@ const SOURCES = [
   '.vitepress/lib/roost/*.ts',
   '.vitepress/lib/scene.ts',
   '.vitepress/theme/roost.ts',
-  '.vitepress/theme/styles/roost.css'
+  '.vitepress/theme/styles/roost.css',
+  'kit/src/chrome/chip.tsx',
+  'kit/src/controls/radios.tsx',
+  'kit/src/motion/gate.ts',
+  'kit/src/motion/loop.ts',
+  'kit/src/motion/timing.ts',
+  'kit/src/styles/chip.css',
+  'kit/src/styles/label.css',
+  'kit/src/styles/radios.css'
 ]
 
 /**
