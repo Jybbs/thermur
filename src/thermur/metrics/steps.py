@@ -1,8 +1,9 @@
 """
 Declares the flight's Hamilton steps, meaning the reference flight the
-settings describe, its frames and its statistics as saved tables, one step
-per open slot flying the slot's candidates against that reference, and the
-sweep of flock sizes through still air.
+settings describe, its frames and its statistics as saved tables, the flight
+at the sample's advancing fire head scored, one step per open slot flying
+the slot's candidates against that reference, and the sweep of flock sizes
+through still air.
 """
 
 from hamilton.function_modifiers import parameterize, value
@@ -10,10 +11,25 @@ from xarray import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.environment.air    import Air
+from thermur.metrics.fire_head  import FireHead
 from thermur.metrics.flight     import Flight
 from thermur.metrics.sweep      import Sweep
 from thermur.metrics.trials     import Trial
 from thermur.pipeline.settings  import Settings
+
+
+def fire_head(
+    air            : Air,
+    composite      : Composite,
+    metrics_digest : str,
+    quiet_air      : Air,
+    settings       : Settings
+) -> Dataset:
+    """
+    Flies the flock from the fire head through the air and through the same
+    winds with no fire, and scores both paths in the air with the fire.
+    """
+    return FireHead().flown(air, composite, settings.plan, quiet_air)
 
 
 def flight(

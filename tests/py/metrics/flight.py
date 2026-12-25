@@ -2114,6 +2114,18 @@ def test_the_initiating_flank_banks_inward_and_reaches_the_flock(composite: Comp
     assert isfinite(reach).all()
 
 
+def test_the_largest_group_holds_its_share_of_the_flock_at_the_flight_s_end():
+    """
+    Asserts that a flock of eight drones, six in a string 10 m apart and two
+    drones 500 m off, reads a share of 6 in 8 as its largest group, once for
+    each seed.
+    """
+    string = stack([10.0 * arange(6), zeros(6), zeros(6)], -1)
+    spots  = concat([string, [[500.0, 0.0, 0.0], [510.0, 0.0, 0.0]]])
+
+    assert_allclose(laid(spots, [10.0, 0.0, 0.0]).largest_share, [0.75, 0.75])
+
+
 def test_the_largest_group_reads_its_own_shape_apart_from_a_stray_pair():
     """
     Asserts that drones in pairs on each axis at 30, 20, and 10 m from the
