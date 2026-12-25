@@ -819,6 +819,11 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         for point in [entry for entry in spacing if entry.mean > alpha_m]:
             reading   = border.get(point.size)
             seed_part = self.seed_phrase(reading, point.size)
+            caveat    = (
+                ", a reading of the α rather than of the flock"
+                if reading is not None and self.partial(reading)
+                else ""
+            )
             if reading is None or reading.mean is None:
                 clause = "the border is unread"
             elif reading.error is not None:
@@ -829,10 +834,10 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 )
                 clause = (
                     f"the border reads $`{reading.mean:.2f} \\pm "
-                    f"{reading.error:.2f}`${seed_part}{within}"
+                    f"{reading.error:.2f}`${seed_part}{within}{caveat}"
                 )
             else:
-                clause = f"the border reads {reading.mean:.2f}{seed_part}"
+                clause = f"the border reads {reading.mean:.2f}{seed_part}{caveat}"
             sentences.append(
                 f"At {point.size:,} drones, where neighbors sit "
                 f"{point.mean:.0f} m apart against the α-shape's {alpha_m:g} m, "
@@ -1001,6 +1006,19 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             if point.size in fixed
         ]
 
+    def partial(self, point: SweepPoint) -> bool:
+        """
+        Reports whether fewer seeds measured `point` than the run at its
+        size launched, which is false where either count was not recorded.
+        """
+        run = self.runs.get(str(point.size))
+        return (
+            run             is not None
+            and run.seeds   is not None
+            and point.seeds is not None
+            and point.seeds      < run.seeds
+        )
+
     @classmethod
     def read(cls, path: Path) -> Self:
         """
@@ -1017,7 +1035,7 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             return ""
 
         total = self.runs[str(size)].seeds if str(size) in self.runs else None
-        if total is not None and point.seeds < total:
+        if self.partial(point):
             return f" across {point.seeds} of the {total} seeds"
         if total == 1:
             return " across the single seed"
@@ -1091,15 +1109,26 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         else:
             all_label = "every seed"
 
+        control = [
+            point.seeds
+            for name in self.statistics
+            for point in self.series(name, CONTROL)
+        ]
+        uncounted = (
+            " This sweep did not record the seeds behind the control's means."
+            if control and all(count is None for count in control)
+            else ""
+        )
         if not flock_short and not fixed_short:
             return (
                 f"`mise measure` averages {all_label} for every statistic "
-                "at every size."
+                f"at every size.{uncounted}"
             )
         if flock_short and not fixed_short:
             return (
                 f"`mise measure` writes each mean and its standard error across "
                 f"{all_label} at every size except {oxford(flock_short)}."
+                f"{uncounted}"
             )
         if fixed_short and not flock_short:
             return (

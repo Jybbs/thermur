@@ -687,7 +687,21 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             }
         }
     ).run_summary
-    assert "except turning wave speed at 10 drones (9)." in flock_only
+    assert flock_only.endswith("except turning wave speed at 10 drones (9).")
+
+    uncounted_control = sample_sweep(
+        sizes      = (10,),
+        statistics = {
+            "wave_speed_m_s": {
+                "flocking" : (SweepPoint(mean=5.0, seeds=9, size=10),),
+                CONTROL    : (SweepPoint(mean=4.0, size=10),)
+            }
+        }
+    ).run_summary
+    assert uncounted_control.endswith(
+        "except turning wave speed at 10 drones (9). This sweep did not record "
+        "the seeds behind the control's means."
+    )
 
     control_only = sample_sweep(
         runs = {
@@ -906,7 +920,8 @@ def test_spacing_covers_norm_membership_and_border_density_regimes():
     assert "falls from 99 m at 10 drones to 14 m at 300" in mixed
     assert "inside the outdoor drone flock's 12 to 30 m at 100 and 300 drones." in mixed
     assert (
-        "$`1.06 \\pm 0.59`$ across 2 of the 10 seeds, within two standard errors"
+        "$`1.06 \\pm 0.59`$ across 2 of the 10 seeds, within two standard errors "
+            "of an even density, a reading of the α rather than of the flock."
         in mixed
     )
     assert "$`2.50 \\pm 0.10`$ across all 10 seeds." in mixed
@@ -1061,6 +1076,18 @@ def test_spacing_covers_norm_membership_and_border_density_regimes():
     assert (
         "$`1.50 \\pm 0.25`$ across all 10 seeds, within two standard errors"
         in sparse_single_seed
+    )
+
+    sparse_lone_seed = sample_sweep(
+        sizes      = (10,),
+        statistics = {
+            "border_density" : {"flocking": (SweepPoint(mean=1.4, seeds=1, size=10),)},
+            "spacing_m"      : {"flocking": (SweepPoint(mean=90.0, size=10),)}
+        }
+    ).spacing
+    assert sparse_lone_seed.endswith(
+        "the border reads 1.40 across 1 of the 10 seeds, a reading of the α "
+        "rather than of the flock."
     )
 
     at_alpha = sample_sweep(

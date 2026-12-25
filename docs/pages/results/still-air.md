@@ -51,7 +51,7 @@ The run summary below is written from the measured sweep, and `mise render` rewr
 
 <!-- run -->
 
-The figures and the table below come from one run of `thermur fly sweep` under the default composite and plan at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, beside the same launches held at the cruise speed. Each size flew a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below 10 of the slower relaxation time the pilot read at every size. By the pilot's reading, the settled run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads, it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. This sweep did not record the seeds behind each mean.
+The figures and the table below come from one run of `thermur fly sweep` under the default composite and plan at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, 10 seeds each, beside the same seeds held at the cruise speed. Each size flew a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below 10 of the slower relaxation time the pilot read at every size. By the pilot's reading, the settled run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads, it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. `mise measure` writes each mean and its standard error across all 10 seeds at every size except border density at 10 drones (2) and turning wave speed at 10 drones (9). This sweep did not record the seeds behind the control's means.
 
 <!-- /run -->
 
@@ -115,7 +115,7 @@ The group speed is drawn from the same run.
 
 <!-- group_speed -->
 
-The flock's mean speed falls from 9.43 m/s at 10 drones to 8.45 m/s at 3,000, a Spearman rank correlation with size of $`-0.94`$ across every flight, where starlings show none, at $`-0.13`$[^cavagna2022]. Its speed is not confined the way a starling flock's is, and the sweep does not measure why.
+The flock's mean speed falls from 9.43 m/s at 10 drones to 8.45 m/s at 3,000, a Spearman rank correlation with size of $`-0.94`$ across the 60 flights, where starlings show none, at $`-0.13`$[^cavagna2022]. Its speed is not confined the way a starling flock's is, and the sweep does not measure why.
 
 <!-- /group_speed -->
 
@@ -149,7 +149,7 @@ The spacing and the border come from the same run.
 
 <!-- spacing -->
 
-The nearest-neighbor distance falls from 99 m at 10 drones to 9 m at 3,000, inside the outdoor drone flock's 12 to 30 m at 100 and 300 drones. At 10 drones, where neighbors sit 99 m apart against the α-shape's 45 m, the border reads $`1.06 \pm 0.59`$, within two standard errors of an even density. At 30 drones, where neighbors sit 47 m apart against the α-shape's 45 m, the border reads $`1.81 \pm 0.62`$, within two standard errors of an even density. At 100, 300, 1,000, and 3,000 drones, where neighbors sit within the α-shape's 45 m, the border reads 0.59, 0.51, 0.45, and 0.26, each below an even density by more than 4 standard errors, so the core is denser than the border rather than the denser border of a starling flock.
+The nearest-neighbor distance falls from 99 m at 10 drones to 9 m at 3,000, inside the outdoor drone flock's 12 to 30 m at 100 and 300 drones. At 10 drones, where neighbors sit 99 m apart against the α-shape's 45 m, the border reads $`1.06 \pm 0.59`$ across 2 of the 10 seeds, within two standard errors of an even density, a reading of the α rather than of the flock. At 30 drones, where neighbors sit 47 m apart against the α-shape's 45 m, the border reads $`1.81 \pm 0.62`$ across all 10 seeds, within two standard errors of an even density. At 100, 300, 1,000, and 3,000 drones, where neighbors sit within the α-shape's 45 m, the border reads 0.59, 0.51, 0.45, and 0.26, each below an even density by more than 4 standard errors, so the core is denser than the border rather than the denser border of a starling flock.
 
 <!-- /spacing -->
 
