@@ -1346,8 +1346,11 @@ def test_a_script_pinning_another_version_than_the_lock_is_named(
     [
         param(
             CI,
-            'mise run "$TASK"',
-            'mise run "$TASK" >> "$GITHUB_STEP_SUMMARY"',
+            'mise run --report-file "$RUNNER_TEMP/report.json" "$TASK"',
+            (
+                'mise run --report-file "$RUNNER_TEMP/report.json" "$TASK" >> '
+                '"$GITHUB_STEP_SUMMARY"'
+            ),
             f"The `check` job in `{CI}`",
             id = "variable"
         ),
@@ -2106,7 +2109,8 @@ def test_a_tools_input_to_another_action_installs_no_subset(
         checkout = checkout,
         new      = f"uses : actions/checkout@{pins['checkout']}\n"
         "        with : { tools: bun }\n\n",
-        old  = "uses : $/.github/actions/provision\n\n",
+        old = "uses : $/.github/actions/provision\n"
+        "        with : { cache: 'false', tools: gh }\n\n",
         path = DRAFT
     )
 
@@ -2308,6 +2312,27 @@ def test_an_action_pinned_to_a_second_commit_is_named(
     ]
 
 
+def test_an_uncached_provision_step_requires_no_saved_archive(checkout: Checkout):
+    """
+    Asserts that removing `cache: 'false'` from a job provisioning a tool
+    subset with no Kit job causes `KitCheck` to name that subset, whereas
+    passing `cache: 'false'` passes.
+    """
+    edit(
+        checkout,
+        DRAFT,
+        new = "with : { tools: gh }",
+        old = "with : { cache: 'false', tools: gh }"
+    )
+
+    assert KitCheck(checkout=checkout).findings == [
+        Finding(
+            file    = Path(DRAFT),
+            message = f"`{DRAFT}` installs the `gh` subset, whose archive no job saves"
+        )
+    ]
+
+
 def test_an_undeclared_input_to_a_composite_action_is_named(checkout: Checkout):
     """
     Asserts that a step passing a composite action an input its manifest
@@ -2315,7 +2340,7 @@ def test_an_undeclared_input_to_a_composite_action_is_named(checkout: Checkout):
     """
     edit(
         checkout = checkout,
-        new      = "with : { cache: 'false', tools: *package }",
+        new      = "with : { extra: 'false', tools: *package }",
         old      = "with : { tools: *package }",
         path     = CI
     )
@@ -2323,7 +2348,7 @@ def test_an_undeclared_input_to_a_composite_action_is_named(checkout: Checkout):
     assert ProvisionCheck(checkout=checkout).findings == [
         Finding(
             file    = Path(CI),
-            message = f"`{CI}` passes `$/.github/actions/provision` the input `cache`, "
+            message = f"`{CI}` passes `$/.github/actions/provision` the input `extra`, "
             f"which `{ACTION}` does not declare"
         )
     ]

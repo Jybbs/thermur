@@ -368,12 +368,13 @@ class KitCheck(Check):
         Maps each subset the jobs install through a composite action without
         saving it, and then each subset a job saves, to the first workflow
         naming it, leaving out a step whose `tools` names no subset, for
-        which the composite installs nothing.
+        which the composite installs nothing, and a step passing `cache` as
+        `false`, which neither restores nor saves an archive.
         """
         installed, saved = {}, {}
         for path, _, job in self.checkout.jobs:
             for step in job.steps:
-                if step.uses in self.checkout.composites:
+                if step.uses in self.checkout.composites and step.cached:
                     kept = saved if step.saves else installed
                     for subset in filter(
                         None,

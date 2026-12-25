@@ -2,6 +2,10 @@ name        : Provision
 description : Check the repository out and, where `tools` names any, install mise at the `min_version` floor `.mise/config.toml` sets and then those tools, restoring their archive and saving it again only where `save` is `'true'`.
 
 inputs:
+  cache:
+    default     : 'true'
+    description : Whether the mise action restores or saves a tool archive, set to `'false'` by a job holding a write permission so it restores no cache.
+
   jax:
     default     : 'false'
     description : Restore CPU compilations for a job that runs the Python suite.
@@ -43,6 +47,7 @@ runs:
       uses : jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d
 
       with:
+        cache        : ${{ inputs.cache == 'true' }}
         cache_key    : mise-{{platform}}-{{install_args_hash}}-${{ hashFiles('.mise/config.toml', '.mise/mise.lock') }}
         cache_save   : ${{ steps.writer.outputs.save == 'true' }}
         install_args : ${{ inputs.tools }}

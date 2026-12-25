@@ -461,6 +461,15 @@ class Step(BaseModel, extra="ignore", frozen=True, use_attribute_docstrings=True
         return key[1] if key else None
 
     @property
+    def cached(self) -> bool:
+        """
+        Tells whether the step lets the action it names restore or save a
+        cache, which it does unless it passes a `cache` reading `false`,
+        quoted or not.
+        """
+        return str(self.inputs.get("cache", "true")).lower() != "false"
+
+    @property
     def pin(self) -> tuple[str, str] | None:
         """
         Splits `uses` into the action from another repository and the commit

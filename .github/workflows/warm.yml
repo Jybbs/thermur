@@ -21,7 +21,7 @@ jobs:
       matrix:
         include:
           - name  : 🎒 Kit · Lockfiles
-            tools : bun python uv
+            tools : bun gh python uv
           - name  : 🎒 Kit · Package
             tools : &package python ripgrep uv
           - name  : 🎒 Kit · Site
@@ -38,8 +38,9 @@ jobs:
     runs-on     : *image
 
     steps:
-      - name : Check out the repository
+      - name : Provision the tools the prune task runs
         uses : $/.github/actions/provision
+        with : { cache: 'false', tools: gh }
 
       - name              : Delete the cache entries newer ones replaced
         continue-on-error : true

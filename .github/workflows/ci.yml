@@ -17,7 +17,11 @@ jobs:
 
       - name : Run the row's task
         env  : { DOMAIN: "${{ matrix.domain }}", GITHUB_TOKEN: "${{ github.token }}", TASK: "${{ matrix.task }}" }
-        run  : mise run "$TASK" ${DOMAIN:+--domain="$DOMAIN"}
+        run  : mise run --report-file "$RUNNER_TEMP/report.json" "$TASK" ${DOMAIN:+--domain="$DOMAIN"}
+
+      - name : Summarize the tasks the run scheduled
+        if   : ${{ always() }}
+        run  : ./.mise/tasks/gha/report.py "$RUNNER_TEMP/report.json"
 
       - name : Hand the domain's coverage data to the combining job
         if   : ${{ !cancelled() && matrix.domain }}
@@ -31,7 +35,7 @@ jobs:
         include:
           - name  : 🪵 Lockfiles
             task  : lock:check
-            tools : &lockfiles bun python uv
+            tools : &lockfiles bun gh python uv
           - name  : ⛈️ Advisories
             task  : lock:scan
             tools : *lockfiles
@@ -87,7 +91,11 @@ jobs:
         env  : { DOMAINS: "${{ matrix.domains }}", TASK: "${{ matrix.task }}" }
         run: |
           read -ra domains <<< "$DOMAINS"
-          mise run "$TASK" "${domains[@]}"
+          mise run --report-file "$RUNNER_TEMP/report.json" "$TASK" "${domains[@]}"
+
+      - name : Summarize the tasks the run scheduled
+        if   : ${{ always() }}
+        run  : ./.mise/tasks/gha/report.py "$RUNNER_TEMP/report.json"
 
       - name : Attach the coverage report
         id   : attach

@@ -16,8 +16,8 @@ from tomllib          import loads as from_toml
 
 MISE  = which("mise")
 CHECK = (
-    ".mise/tasks/py/format", "pyproject.toml", "src/flock.py",
-    "tests/py/flock.py", "uv.lock"
+    ".mise/config.toml", ".mise/mise.lock", ".mise/tasks/py/format", "pyproject.toml",
+    "src/flock.py", "tests/py/flock.py", "uv.lock"
 )
 LINKS = (
     ".github/CONTRIBUTING.md", ".github/README.md", ".mise/config.toml",
@@ -35,7 +35,7 @@ LOCK = (
     "docs/bunfig.toml", "docs/kit/package.json", "docs/package.json",
     "pyproject.toml", "uv.lock"
 )
-PROGRAMS = ("coverage", "hk", "lychee", "node", "prose", "pytest", "zizmor")
+PROGRAMS = ("coverage", "hk", "lychee", "mise", "node", "prose", "pytest", "zizmor")
 SKIPPED  = "sources up-to-date, skipping"
 TOOLS    = ("knip", "oxlint", "tsc", "vitepress", "vitest")
 VET      = (

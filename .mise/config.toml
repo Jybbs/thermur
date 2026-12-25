@@ -10,6 +10,11 @@ description = "`.venv` holds what `uv.lock` resolves"
 hint        = "Run `mise x -- uv sync`, which installs what `uv.lock` resolves into `.venv`."
 run         = "uv sync --check"
 
+[doctor.checks.tools]
+description = "Every tool `.mise/config.toml` pins is installed"
+hint        = "Run `mise install`, which installs every tool `.mise/config.toml` pins."
+run         = '''missing=$(mise ls --project --missing --no-header) && { [ -z "$missing" ] || { printf '%s\n' "$missing" >&2; exit 1; }; }'''
+
 [doctor.checks.venv]
 description = "`.venv` was built on the interpreter `.mise/config.toml` pins"
 hint        = "Run `mise x -- uv venv --clear` and then `mise x -- uv sync`, which rebuild `.venv` on the interpreter mise pins."
@@ -76,6 +81,7 @@ locked = true
 [tools]
 actionlint = "1.7.12"
 bun        = "1.4.5"
+gh         = "2.108.0"
 hk         = "2.17.0"
 lychee     = "0.24.2"
 node       = "26.13.1"
