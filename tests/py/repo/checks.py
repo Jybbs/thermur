@@ -2408,3 +2408,21 @@ def test_every_job_calling_gh_provisions_it(
         ]
         assert row_tools
         assert all("gh" in tools.split() for tools in row_tools)
+
+
+def test_provision_forwards_cache_input_to_mise_action(checked: Checkout):
+    """
+    Asserts that `.github/actions/provision/action.yml` forwards its
+    `cache` input to `jdx/mise-action`, and that the write-permission jobs
+    provisioning `gh` pass `cache: 'false'` so they restore no archive.
+    """
+    action  = checked.actions[Path(ACTION)]
+    install = next(
+        step for step in action.steps if step.uses.startswith("jdx/mise-action@")
+    )
+    assert install.inputs.get("cache") == "${{ inputs.cache == 'true' }}"
+
+    for path, job_key in ((DRAFT, "cut"), (WARM, "prune")):
+        job       = checked.workflows[Path(path)].jobs[job_key]
+        provision = next(step for step in job.steps if step.uses in checked.composites)
+        assert not provision.cached
