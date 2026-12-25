@@ -28,25 +28,29 @@ function part(): {
 }
 
 describe('Roost3DPart camera presets', () => {
-  it('auto-rotates only in orbit mode and keeps follow, horizon, and overhead steady', () => {
+  it.each([
+    ['follow', -Math.PI / 2],
+    ['horizon', camera.BASE_FACING],
+    ['top', -Math.PI / 2]
+  ] as const)('turns in orbit, holds %s at its own facing, and resumes the orbit where it stopped', (steady, held) => {
     const { part: scene, stand } = part()
-    const g = geometry()
+    const painted = (): number => {
+      scene.paint(stand.pen, geometry(), 1)
+      return scene.facing
+    }
+
+    expect(painted()).toBe(camera.BASE_FACING)
+    scene.step(0.5)
+    const turned = painted()
+    expect(turned).toBeGreaterThan(camera.BASE_FACING)
+
+    scene.setMode(steady)
+    expect(painted()).toBe(held)
+    scene.step(0.5)
+    expect(painted()).toBe(held)
 
     scene.setMode('orbit')
-    scene.paint(stand.pen, g, 1)
-    const orbitBefore = scene.facing
-    scene.step(0.5)
-    scene.paint(stand.pen, g, 1)
-    expect(scene.facing).toBeGreaterThan(orbitBefore)
-
-    for (const steady of ['follow', 'horizon', 'top'] as const satisfies readonly camera.CameraMode[]) {
-      scene.setMode(steady)
-      scene.paint(stand.pen, g, 1)
-      const before = scene.facing
-      scene.step(0.5)
-      scene.paint(stand.pen, g, 1)
-      expect(scene.facing).toBe(before)
-    }
+    expect(painted()).toBe(turned)
   })
 
   it('applies interactive drag offsets, clamps pitch, and resets offsets on preset switch', () => {

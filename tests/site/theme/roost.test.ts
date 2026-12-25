@@ -142,6 +142,10 @@ describe('RoostView gauges', () => {
       '50%'
     ])
   })
+
+  it('packs each gauge’s rows at the top of its card, so the three sit level', () => {
+    expect(declared('align-content', '.roost-metric', sheet)).toBe('start')
+  })
 })
 
 describe('RoostView interactions and teardown', () => {

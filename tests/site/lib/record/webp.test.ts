@@ -61,9 +61,9 @@ describe('animate', () => {
     expect([...listed[1]![1]]).toEqual([0, 0, 0, 0, 0, 0])
   })
 
-  it('shows each frame for its duration, without its own header or color profile', () => {
+  it('shows each frame unblended for its duration, without its own header or color profile', () => {
     const [, payload] = listed[2]!
-    expect([...payload.subarray(6, 15)]).toEqual([2, 0, 0, 1, 0, 0, 100, 0, 0])
+    expect([...payload.subarray(6, 16)]).toEqual([2, 0, 0, 1, 0, 0, 100, 0, 0, 0b10])
     const inner = payload.subarray(16)
     expect(String.fromCodePoint(...inner.subarray(0, 4))).toBe('VP8 ')
     expect(inner.length).toBe(8 + 4)
