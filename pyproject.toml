@@ -120,8 +120,6 @@ addopts = [
     "common.isolation",
     "-p",
     "common.scheduling",
-    "-p",
-    "common.shares",
     "-ra",
     "--snapshot-dirname=fixtures"
 ]

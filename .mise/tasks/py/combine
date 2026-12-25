@@ -1,18 +1,17 @@
 #!/usr/bin/env -S bash -euo pipefail
-#MISE description = "Combine the coverage data of every share, each at `<index>-of-<count>/data` under `.cache/coverage/shares`, then write the HTML report and the terminal report, failing where a share has no readable data or the total is below `fail_under`"
+#MISE description = "Combine the coverage data of each domain named, at `<domain>/data` under `.cache/coverage/domains`, then write the HTML report and the terminal report, failing where a domain has no readable data or the total is below `fail_under`"
 
-shares=.cache/coverage/shares
-count=$(find "$shares" -path '*-of-*/data' | sed 's|.*-of-||; s|/data$||' | sort -u)
-[[ "$count" =~ ^[0-9]+$ ]] || {
-  echo "$shares holds the data of no share, or of more than one split" >&2
+folder=.cache/coverage/domains
+(($#)) || {
+  echo "Name each domain whose data to combine" >&2
   exit 1
 }
 
 files=()
-for ((index = 1; index <= count; index++)); do
-  file=$(find "$shares" -path "*/$index-of-$count/data" -size +0)
+for domain in "$@"; do
+  file=$(find "$folder" -path "*/$domain/data" -size +0)
   [[ -n "$file" ]] || {
-    echo "Share $index/$count has no data under $shares" >&2
+    echo "Domain $domain has no data under $folder" >&2
     exit 1
   }
   files+=("$file")

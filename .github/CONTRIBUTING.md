@@ -44,9 +44,11 @@ Every pull request runs `🐦‍⬛ CI` except one touching only the site's own 
 | `🪵 Lockfiles` | `mise lockfile` | `uv.lock`, `.mise/mise.lock`, `docs/bun.lock`, or the lockfile beside a task script drifts from its manifest, `.mise/mise.lock` lacks a pinned tool, a platform entry, or a checksum, or `.mise/config.toml` pins a version `mise ls-remote` does not list for its tool as a release older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
 | `⛈️ Advisories` | `mise scan` | A pinned tool or locked package has an advisory outside the exceptions below, an exception has a fixed release, or a scan is incomplete |
 | `🪻 Prose` | `mise check` | *Prose* reports a rewrite or a lint finding, each shown as an annotation on the line it concerns |
-| `☂️ Coverage · 1` | `mise coverage` | A test in share 1 of 2 fails under coverage, or the suite fails to collect |
-| `☂️ Coverage · 2` | `mise coverage` | A test in share 2 of 2 fails under coverage, or the suite fails to collect |
-| `☂️ Coverage` | `mise run py:combine` | The package's coverage, combined from both shares, falls below 95%, or either share handed over no data |
+| `🕊️ Flight` | `mise coverage` | A test of the command line, the controller, the environment, the pipeline, or the startup entry point fails under coverage, or one of those suites fails to collect |
+| `🌡️ Metrics` | `mise coverage` | A test of the metrics, the measured properties of the flock and their calibration, fails under coverage, or the suite fails to collect |
+| `🌌 Scale` | `mise coverage` | The five-minute flight of 1,000 drones, the largest scale the suite flies, fails under coverage, or the suite fails to collect |
+| `🧰 Tooling` | `mise coverage` | A test of the tasks, the repository's checks, the site's render, or the identity, or of the suite's own isolation and scheduling, fails under coverage, or one of those suites fails to collect |
+| `☂️ Coverage` | `mise run py:combine` | The package's coverage, combined from the flight, metrics, scale, and tooling tests, falls below 95%, or any of those rows handed over no data |
 | `🧯 Audit` | `mise inspect` | A check under `src/thermur/repo/` makes a finding at the error level, such as a file restating a value otherwise than its source, or this guide naming a check or a label otherwise than the workflows or `.github/labels.toml` |
 | `🗝️ Workflows` | `mise vet` | Taplo reports invalid TOML or a formatting difference, actionlint rejects a workflow, or [zizmor](https://docs.zizmor.sh/) cannot parse a workflow or the composite action, or finds a hazard in one, such as template injection, an unpinned action, an over-broad permission, checkout credentials left on disk, or a cache a privileged job restores |
 | `🪁 Press` | `mise press` | VitePress fails to build a page, or a link between pages leads nowhere |
@@ -54,9 +56,9 @@ Every pull request runs `🐦‍⬛ CI` except one touching only the site's own 
 | `🚿 Lint` | `mise lint` | oxfmt reports a formatting difference or Oxlint reports a finding in the site or its tests |
 | `🚩 Types` | `mise typecheck` | `tsc` reports a type error in the site's TypeScript, or ripgrep finds a `.vue` file outside ignored paths in the site, kit, or their tests |
 | `🪓 Cruft` | `mise cruft` | knip reports an unused file, export, or dependency in the site, or an import cycle |
-| `🦺 Coverage` | `mise run site:coverage` | A site test fails under coverage, or the site's coverage falls below 95% on statements, branches, functions, or lines |
+| `🦺 Site Tests` | `mise run site:coverage` | A site test fails under coverage, or the site's coverage falls below 95% on statements, branches, functions, or lines |
 
-`☂️ Coverage · 1` and `☂️ Coverage · 2` each run half the suite through `mise coverage --share=<index>/2`, which writes coverage data and no report, and `☂️ Coverage` then combines the two and attaches the report to the run's summary. On a laptop, `mise coverage` with no share runs the whole suite and reports it in one step.
+`🕊️ Flight`, `🌡️ Metrics`, `🌌 Scale`, and `🧰 Tooling` each run one domain of the Python suite through `mise coverage --domain=<name>`, which runs that domain's test folders and writes coverage data and no report, and `☂️ Coverage` then combines their data and attaches the report to the run's summary. `.github/workflows/ci.yml` lists each row's folders, and a test module outside every list fails a test. On a laptop, `mise coverage` with no argument runs the whole suite and reports it in one step.
 
 Each workflow ends on a `📡 Readout` gate that waits on every row and fails where any of them fails, so it is the one check a pull request has to pass, and `mise ci` runs every row's task but `py:combine` once `mise doctor project` passes, its `mise coverage` enforcing the floor over the whole suite. Each workflow skips every row while the pull request is a draft, and its `📡 Readout` then reports as skipped, which GitHub counts as passing. Marking the draft ready for review runs every row on its head, and each push after runs them again.
 
