@@ -2369,5 +2369,3 @@ def test_an_undeclared_input_to_a_composite_action_is_named(checkout: Checkout):
             f"which `{ACTION}` does not declare"
         )
     ]
-
-

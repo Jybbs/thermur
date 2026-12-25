@@ -30,14 +30,16 @@ class Scope:
             "!tests/site/**", "docs/.vitepress/lib/rendered/**", "**/*.toml"
         ),
         "site"    : (
-            ".github/CONTRIBUTING.md", ".github/README.md",
-            ".github/actions/provision/**", ".github/workflows/ci.yml",
-            ".gitignore", ".mise/config.toml",
+            ".github/CONTRIBUTING.md", ".github/PULL_REQUEST_TEMPLATE.md",
+            ".github/README.md", ".github/actions/provision/**",
+            ".github/labels.toml", ".github/scripts/**",
+            ".github/workflows/ci.yml", ".gitignore",
+            ".mise/config.toml", ".mise/lib/suites.sh",
             ".mise/mise.lock", ".mise/tasks/gha/scope.py",
             ".mise/tasks/site/**", "docs/**",
             "hk.pkl", "pyproject.toml",
             "src/thermur/identity/fonts/**", "tests/kit/**",
-            "tests/site/**"
+            "tests/scripts/**", "tests/site/**"
         )
     }
     """
