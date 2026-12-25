@@ -119,6 +119,14 @@
       "seeds": 10
     }
   },
+  "settings": {
+    "longest_s": 600.0,
+    "pilot_s": 120.0,
+    "pilot_seeds": 2,
+    "spans": 10.0,
+    "alpha_m": 45.0,
+    "settled_s": 20.0
+  },
   "sizes": [
     10,
     30,

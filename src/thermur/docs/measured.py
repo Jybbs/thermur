@@ -148,8 +148,9 @@ def swept(run: Path) -> dict[str, object]:
     Reads each statistic's mean, standard error, and contributing seed count
     across seeds at each size of the sweep a run saved, for the composite
     and for its fixed-speed control, beside each size's run length, total
-    seeds, and pilot relaxation times, each norm `Norms` declares, each
-    statistic's slope against the size on logarithmic axes, the rank
+    seeds, and pilot relaxation times, the settings the sweep flew under,
+    `None` where it was saved without them, each norm `Norms` declares,
+    each statistic's slope against the size on logarithmic axes, the rank
     correlation of the group speed with the size across every flight, and
     the anisotropy of each rank by flight and size that `anisotropic` reads.
 
@@ -187,6 +188,7 @@ def swept(run: Path) -> dict[str, object]:
             } | {"seeds": int(table.sizes["seed"])}
             for size, table in flocking.items()
         },
+        "settings"   : {name: kept.item() for name, kept in tree.attrs.items()} or None,
         "sizes"      : sizes,
         "slopes"     : (
             Sweep.slopes(tree)

@@ -12,10 +12,9 @@ from pathlib         import Path
 from pydantic        import BaseModel
 from typing          import Self
 
-from thermur.docs.pages      import markdown_table
-from thermur.metrics.norms   import Norm
-from thermur.metrics.schemas import Plan
-from thermur.metrics.sweep   import CONTROL, Sweep
+from thermur.docs.pages    import markdown_table
+from thermur.metrics.norms import Norm
+from thermur.metrics.sweep import CONTROL
 
 SCALED_STATISTICS: tuple[str, ...] = (
     "polarization", "speed_correlation_ratio", "aspect_ratio", "middle_aspect_ratio",
@@ -165,6 +164,49 @@ class SweepRun(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         return max(times) if times else None
 
 
+class SweepSettings(
+    BaseModel,
+    extra                    = "forbid",
+    frozen                   = True,
+    use_attribute_docstrings = True
+):
+    """
+    The settings a sweep flew under that its page states beside the
+    statistics.
+    """
+
+    alpha_m: float
+    """
+    The scale of the α-shape each border density is read from, in meters.
+    """
+
+    longest_s: float
+    """
+    The longest run past the settling, in seconds.
+    """
+
+    pilot_s: float
+    """
+    The length of each size's pilot flight, in seconds.
+    """
+
+    pilot_seeds: int
+    """
+    The count of seeds each size's pilot flew.
+    """
+
+    settled_s: float
+    """
+    The settling at the start of each run, in seconds.
+    """
+
+    spans: float
+    """
+    The relaxation times a run spans past the settling where `longest_s`
+    allows.
+    """
+
+
 class SweepSlope(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
     """
     One statistic's log-log slope against flock size beside its standard
@@ -203,6 +245,12 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     runs: dict[str, SweepRun] = {}
     """
     Each size's run metadata, keyed by size as a decimal string.
+    """
+
+    settings: SweepSettings | None = None
+    """
+    The settings the sweep flew under, or `None` for a sweep saved without
+    them.
     """
 
     sizes: tuple[int, ...] = ()
@@ -580,8 +628,11 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         if not self.sizes or not all(str(size) in self.runs for size in self.sizes):
             return "This sweep holds no run summary."
 
-        sweep      = Sweep()
-        settled_s  = Plan().settled_s
+        sweep = self.settings
+        if sweep is None:
+            return "This sweep did not record the settings it flew under."
+
+        settled_s  = sweep.settled_s
         sizes_text = oxford([f"{size:,}" for size in self.sizes])
         runs       = [self.runs[str(size)] for size in self.sizes]
         run_seeds  = [entry.seeds for entry in runs]
@@ -692,7 +743,9 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         spans_text = (
             f"By the pilot's reading, the settled run spans {oxford(pilot_items)}, "
             "while by the rearrangement time the run itself reads, it spans "
-            f"{oxford(run_items)}."
+            f"{oxford(run_items)}. The pilot behind each reading flew "
+            f"{sweep.pilot_seeds} {'seed' if sweep.pilot_seeds == 1 else 'seeds'} "
+            f"for {sweep.pilot_s:g} s."
         )
 
         seeds_text = self.seed_summary(run_seeds)
@@ -813,7 +866,13 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             f"{norm_part}"
         ]
 
-        alpha_m = 3 * Plan().spacing_m
+        if self.settings is None:
+            return (
+                f"{sentences[0]} This sweep did not record the scale of the "
+                "α-shape its border is read from."
+            )
+
+        alpha_m = self.settings.alpha_m
         border  = {point.size: point for point in self.series("border_density")}
 
         for point in [entry for entry in spacing if entry.mean > alpha_m]:
@@ -1123,44 +1182,6 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         return self.statistics.get(statistic, {}).get(flight, ())
 
 
-def border_verdict(readings: Sequence[SweepPoint]) -> str:
-    """
-    Phrases which side of an even density of 1 the border densities in
-    `readings` fall on, comparing the border with the core only where every
-    mean clears 1 by at least two of its standard errors.
-    """
-    below = all(reading.mean < 1.0 for reading in readings)
-    if not below and not all(reading.mean > 1.0 for reading in readings):
-        return "straddling an even density of 1"
-
-    side   = "below" if below else "above"
-    sigmas = [
-        abs(reading.mean - 1.0) / reading.error
-        for reading in readings
-        if reading.error
-    ]
-    if len(sigmas) < len(readings) or min(sigmas) < 2.0:
-        return (
-            f"{side} an even density, though two standard errors do not support "
-            f"that{' at every size' if len(readings) > 1 else ''}"
-        )
-
-    least      = min(sigmas)
-    floor      = int(least)
-    subject    = "each " if len(readings) > 1 else ""
-    comparator = "more than" if least > floor else "at least"
-    conclusion = (
-        "so the core is denser than the border rather than the denser border "
-        "of a starling flock"
-        if below
-        else "matching the denser border of a starling flock"
-    )
-    return (
-        f"{subject}{side} an even density by {comparator} {floor} standard "
-        f"errors, {conclusion}"
-    )
-
-
 def oxford(items: Sequence[str]) -> str:
     """
     Joins `items` as an English list with an Oxford comma before `and`.
@@ -1216,6 +1237,44 @@ def shift_verb(first: float, last: float, digits: int = 2) -> str:
         return "rises"
 
     return "holds"
+
+
+def border_verdict(readings: Sequence[SweepPoint]) -> str:
+    """
+    Phrases which side of an even density of 1 the border densities in
+    `readings` fall on, comparing the border with the core only where every
+    mean clears 1 by at least two of its standard errors.
+    """
+    below = all(reading.mean < 1.0 for reading in readings)
+    if not below and not all(reading.mean > 1.0 for reading in readings):
+        return "straddling an even density of 1"
+
+    side   = "below" if below else "above"
+    sigmas = [
+        abs(reading.mean - 1.0) / reading.error
+        for reading in readings
+        if reading.error
+    ]
+    if len(sigmas) < len(readings) or min(sigmas) < 2.0:
+        return (
+            f"{side} an even density, though two standard errors do not support "
+            f"that{' at every size' if len(readings) > 1 else ''}"
+        )
+
+    least      = min(sigmas)
+    floor      = int(least)
+    subject    = "each " if len(readings) > 1 else ""
+    comparator = "more than" if least > floor else "at least"
+    conclusion = (
+        "so the core is denser than the border rather than the denser border "
+        "of a starling flock"
+        if below
+        else "matching the denser border of a starling flock"
+    )
+    return (
+        f"{subject}{side} an even density by {comparator} {floor} standard "
+        f"errors, {conclusion}"
+    )
 
 
 def shift_phrase(points: Sequence[SweepPoint], unit: str, digits: int = 2) -> str:

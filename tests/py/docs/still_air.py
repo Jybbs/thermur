@@ -8,6 +8,7 @@ from thermur.docs.still_air import (
     StillAir,
     SweepPoint,
     SweepRun,
+    SweepSettings,
     SweepSlope,
     oxford,
     rank_reading,
@@ -21,7 +22,15 @@ from thermur.metrics.sweep import CONTROL
 
 def sample_sweep(
     *,
-    runs       : dict[str, SweepRun] | None   = None,
+    runs       : dict[str, SweepRun] | None = None,
+    settings   : SweepSettings | None       = SweepSettings(
+        alpha_m     = 45.0,
+        longest_s   = 600.0,
+        pilot_s     = 120.0,
+        pilot_seeds = 2,
+        settled_s   = 20.0,
+        spans       = 10.0
+    ),
     sizes      : tuple[int, ...]              = (10, 30, 100, 300),
     slopes     : dict[str, SweepSlope] | None = None,
     speed_corr : SpeedTrend | None            = SpeedTrend(
@@ -46,6 +55,7 @@ def sample_sweep(
     return StillAir(
         norms         = Norms.shipped().root,
         runs          = default_runs if runs is None else runs,
+        settings      = settings,
         sizes         = sizes,
         slopes        = {} if slopes is None else slopes,
         speed_by_size = speed_corr,
@@ -493,6 +503,38 @@ def test_helpers_format_lists_ratios_spans_and_directions():
     assert shift_verb(0.861, 0.864) == "holds"
 
 
+def test_run_and_border_read_the_settings_the_sweep_recorded():
+    """
+    Asserts that the settling, the cap, the spans, the pilot, and the
+    α-shape's scale come from the sweep's own settings, and that a sweep
+    saved without them says so while keeping its spacing.
+    """
+    spacing  = {"spacing_m": {"flocking": (SweepPoint(mean=50.0, size=10),)}}
+    recorded = sample_sweep(
+        settings = SweepSettings(
+            alpha_m     = 60.0,
+            longest_s   = 590.0,
+            pilot_s     = 90.0,
+            pilot_seeds = 1,
+            settled_s   = 30.0,
+            spans       = 8.0
+        ),
+        sizes      = (10,),
+        statistics = spacing | {
+            "border_density": {"flocking": (SweepPoint(mean=1.4, size=10),)}
+        }
+    )
+    assert "the first 30 s of it settling" in recorded.run_summary
+    assert "which the 590 s cap holds below 8 of" in recorded.run_summary
+    assert "flew 1 seed for 90 s." in recorded.run_summary
+    assert "within the α-shape's 60 m" in recorded.spacing
+
+    unrecorded = sample_sweep(settings=None, sizes=(10,), statistics=spacing)
+    assert "did not record the settings" in unrecorded.run_summary
+    assert unrecorded.spacing.startswith("The nearest-neighbor distance")
+    assert "did not record the scale of the α-shape" in unrecorded.spacing
+
+
 def test_run_summary_reports_lengths_spans_caps_and_seeds():
     """
     Asserts that `run_summary` covers uniform and varying durations, full,
@@ -529,7 +571,7 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
         in legacy
     )
     assert "4.0 of it at 10 drones and 5.0 at 30" in legacy
-    assert "it spans 2.0 and 3.0." in legacy
+    assert "it spans 2.0 and 3.0. The pilot behind each reading flew 2 seeds" in legacy
     assert "This sweep did not record the seeds behind each mean." in legacy
 
     all_ok = sample_sweep(
