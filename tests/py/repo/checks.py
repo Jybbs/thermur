@@ -885,6 +885,31 @@ def test_a_drifted_page_is_named_once_for_each_drift(
     ]
 
 
+@mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
+def test_a_hand_changed_still_air_sweep_is_named_on_the_page(checkout: Checkout):
+    """
+    Asserts that hand-changing a figure in `still-air.json` makes
+    `RenderCheck` name the still-air page for every region reading that
+    figure.
+    """
+    edit(
+        checkout,
+        "docs/.vitepress/lib/measured/still-air.json",
+        new = '"mean": 0.91',
+        old = '"mean": 0.8558'
+    )
+
+    page = Path("docs/pages/results/still-air.md")
+    assert RenderCheck(checkout=checkout).findings == [
+        Finding(
+            file    = page,
+            message = f"The `{region}` region of `{page}` has drifted from the "
+            "declaration it is written from, which `mise render` writes again"
+        )
+        for region in ("alignment", "scaling")
+    ]
+
+
 @mark.parametrize(
     ("old", "new", "message"),
     [

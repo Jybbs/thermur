@@ -7,7 +7,7 @@ each definition from `docs/pages/references.bib` and the body of each
 region.
 """
 
-from collections.abc          import Mapping
+from collections.abc          import Collection, Iterable, Mapping
 from functools                import cached_property
 from markdown_it              import MarkdownIt
 from markdown_it.token        import Token
@@ -153,3 +153,17 @@ class Page(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
             for line, key in self.markers
             if fullmatch(Study.form, key) and key not in bibliography.studies
         ]
+
+
+def markdown_table(header: Collection[str], rows: Iterable[Iterable[str]]) -> str:
+    """
+    Lays out `rows` as a Markdown table beneath `header`, each heading in
+    bold.
+    """
+    return "\n".join(
+        [
+            f"| {' | '.join(f'**{heading}**' for heading in header)} |",
+            "|---" * len(header) + "|",
+            *(f"| {' | '.join(row)} |" for row in rows)
+        ]
+    )

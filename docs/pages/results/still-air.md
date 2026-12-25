@@ -47,9 +47,15 @@ The turning wave follows the source's method[^attanasi2014]. Within the frames w
 
 ## The Run
 
-The figures and the table below come from one run of `thermur fly sweep` under the default composite and plan at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, ten seeds each, beside the same seeds held at the cruise speed, a full sweep with no size or seed left out. Each size flew a pilot of 120 s over two seeds, and then a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below ten of the slower relaxation time the pilot read at every size, so by the pilot's reading a run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. `mise measure` writes each mean and its standard error across the seeds that measured it out of that run, all ten but for the border density at 10 drones, 2, and the turning wave at 10 drones, 9.
+The run summary below is written from the measured sweep, and `mise render` rewrites it.
 
-Each statistic over its norm, by flock size, sets the flock beside the starlings in one unit, so 1.00 is the norm's own figure and the density ratio, whose norm is any value above 1, stands as measured.
+<!-- run -->
+
+The figures and the table below come from one run of `thermur fly sweep` under the default composite and plan at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, beside the same launches held at the cruise speed. Each size flew a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below 10 of the slower relaxation time the pilot read at every size. By the pilot's reading, the settled run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads, it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. This sweep did not record the seeds behind each mean.
+
+<!-- /run -->
+
+Each statistic over its norm, by flock size, sets the flock beside the starlings in one unit, so 1.00 is the norm's own figure and the density ratio, whose norm is any value above 1, stands as measured. The table is written from the measured sweep, and `mise render` rewrites it.
 
 <!-- scaling -->
 
@@ -83,29 +89,45 @@ This sweep did not record neighbor directions by rank. It cannot show whether th
 
 ## What the Flock Does
 
-`mise measure` and the site suite's snapshot cases redraw each figure below from the run, the flock in a solid line, its fixed-speed control dashed, each bar a standard error across seeds, and the norm a gray band across its spread or a dotted line where it states none, the vertical axis logarithmic wherever the bars and the norm together span more than a decade.
+`mise measure` and the site suite's snapshot cases redraw each figure below from the run, the flock in a solid line, its fixed-speed control dashed, each bar a standard error across seeds, and the norm a gray band across its spread or a dotted line where it states none, the vertical axis logarithmic wherever the bars and the norm together span more than a decade. Each paragraph beneath a figure is written from the measured sweep, and `mise render` rewrites it.
 
 ![Polarization by flock size](../figures/polarization_by_size.svg)
 
+<!-- alignment -->
+
 The flock holds a polarization of 0.86 at 10 drones and falls to 0.73 at 3,000, below the starlings' $`0.96 \pm 0.03`$ at every size. The control falls to 0.66, so holding the speed fixed changes how well the flock aligns by at most 0.09.
+
+<!-- /alignment -->
 
 The sweep's speed correlation length is drawn from the same run.
 
 ![Speed correlation length by flock size](../figures/speed_correlation_ratio_by_size.svg)
 
-The length over which speeds correlate stays a near-constant share of the extent from 100 drones up, 0.13 to 0.15, a length that grows with the flock as a scale-free correlation does, at under half the starlings' $`0.36`$, while across all six sizes the higher shares at 10 and 30 drones give a slope against size on logarithmic axes of $`-0.07 \pm 0.02`$. The control, whose speeds hold only numerical noise about the cruise, reads 0.03 to 0.06 up to 300 drones and climbs to 0.11 at 3,000, so at the largest size the flock's share stands only 0.04 above what the flock's shape alone gives.
+<!-- correlation -->
+
+The length over which speeds correlate reads 0.26 at 10 drones, 0.18 at 30, and 0.13 to 0.15 of the extent from 100 drones up, below the starlings' $`0.36`$ at every size, with a slope against size on logarithmic axes of $`-0.07 \pm 0.02`$. The control, whose speeds hold only numerical noise about the cruise, reads 0.03 to 0.08 up to 1,000 drones and 0.11 at 3,000, leaving the flock's share 0.04 above the control at the largest size.
+
+<!-- /correlation -->
 
 The group speed is drawn from the same run.
 
 ![Group speed by flock size](../figures/group_speed_m_s_by_size.svg)
 
-The flock's mean speed falls from 9.43 m/s at 10 drones to 8.45 m/s at 3,000, a Spearman rank correlation with size of $`-0.94`$ across the sixty flights, where starlings show none, at $`-0.13`$[^cavagna2022]. Its speed is not confined the way a starling flock's is, and the sweep does not measure why.
+<!-- group_speed -->
+
+The flock's mean speed falls from 9.43 m/s at 10 drones to 8.45 m/s at 3,000, a Spearman rank correlation with size of $`-0.94`$ across every flight, where starlings show none, at $`-0.13`$[^cavagna2022]. Its speed is not confined the way a starling flock's is, and the sweep does not measure why.
+
+<!-- /group_speed -->
 
 The turning wave is drawn from the same run.
 
 ![Turning wave speed by flock size](../figures/wave_speed_m_s_by_size.svg)
 
-The crossing speed rises from 5 m/s at 10 drones to 78 m/s at 3,000, a slope of $`0.56 \pm 0.03`$, and passes through the starlings' 20 to 40 m/s near 300 drones. The control reads the same speeds within their errors at 10 and from 100 to 1,000 drones, 4 m/s at 30, and 59 m/s at 3,000, so this estimator here reads how the flock's extent grows against the times its drones turn rather than a turn handed from drone to drone through speed, and it says nothing yet on information transfer.
+<!-- turning_wave -->
+
+The crossing speed rises from 5 m/s at 10 drones to 78 m/s at 3,000, a slope of $`0.56 \pm 0.03`$, and sits within the starlings' 20 to 40 m/s at 300 drones. The control reads the same speeds within their standard errors at 10, 100, 300, and 1,000 drones, while reading 4 m/s at 30 and 59 m/s at 3,000, so this estimator here reads how the flock's extent grows against the times its drones turn rather than a turn handed from drone to drone through speed, and it says nothing yet on information transfer.
+
+<!-- /turning_wave -->
 
 The shape comes from the same run.
 
@@ -113,7 +135,11 @@ The shape comes from the same run.
 
 ![Middle aspect ratio by flock size](../figures/middle_aspect_ratio_by_size.svg)
 
-The flock is far longer than a starling flock, its longest axis 24 to 45 times its thinnest against the starlings' 5.6, while its middle axis over its thinnest, 6.4 to 10.6, stands at 2.3 to 3.8 times the starlings' 2.8. Both read the gyration tensor rather than the border the source measures, which weighs a long tail of drones more heavily.
+<!-- shape -->
+
+The flock is longer than a starling flock, its longest axis 24 to 45 times its thinnest against the starlings' 5.6, while its middle axis over its thinnest, 6.4 to 10.6, stands at 2.3 to 3.8 times the starlings' 2.8. Both read the gyration tensor rather than the border the source measures, which weighs a long tail of drones more heavily.
+
+<!-- /shape -->
 
 The spacing and the border come from the same run.
 
@@ -121,13 +147,21 @@ The spacing and the border come from the same run.
 
 ![Border density by flock size](../figures/border_density_by_size.svg)
 
-The nearest-neighbor distance falls from 99 m at 10 drones to 9 m at 3,000, inside the outdoor drone flock's 12 to 30 m at 100 and 300 drones. At 10 drones the drones sit 99 m apart against the α-shape's 45 m, so its tetrahedra hold few drones, and only 2 of the ten seeds hold a drone inside the shape at each of the last ten frames, over which the border reads $`1.06 \pm 0.59`$ times as dense as the inside, a reading of the α rather than of the flock. At 30 drones, 47 m apart, it reads $`1.81 \pm 0.62`$ over all ten seeds, within two standard errors of an even density. From 100 drones up it reads 0.59, 0.51, 0.45, and 0.26 at 100, 300, 1,000, and 3,000 drones, each below an even density by more than four standard errors, so the core is denser than the border rather than the denser border of a starling flock.
+<!-- spacing -->
+
+The nearest-neighbor distance falls from 99 m at 10 drones to 9 m at 3,000, inside the outdoor drone flock's 12 to 30 m at 100 and 300 drones. At 10 drones, where neighbors sit 99 m apart against the α-shape's 45 m, the border reads $`1.06 \pm 0.59`$, within two standard errors of an even density. At 30 drones, where neighbors sit 47 m apart against the α-shape's 45 m, the border reads $`1.81 \pm 0.62`$, within two standard errors of an even density. At 100, 300, 1,000, and 3,000 drones, where neighbors sit within the α-shape's 45 m, the border reads 0.59, 0.51, 0.45, and 0.26, each below an even density by more than 4 standard errors, so the core is denser than the border rather than the denser border of a starling flock.
+
+<!-- /spacing -->
 
 The radio's connectivity comes from the same run.
 
 ![Radio connectivity by flock size](../figures/connected_by_size.svg)
 
-The largest radio group holds 0.41 to 0.78 of the flock at every size, least at 300 drones and most at 1,000. The control's holds 0.95 and 0.98 at 1,000 and 3,000, so the speed slot spreads a large flock into several radio groups rather than keeping it in one.
+<!-- connectivity -->
+
+The largest radio group holds 0.41 to 0.78 of the flock across sizes, least at 300 drones and most at 1,000. The control's holds 0.95 and 0.98 at 1,000 and 3,000 drones, so the speed slot spreads a large flock into several radio groups rather than keeping it in one.
+
+<!-- /connectivity -->
 
 ## Whether the Flock Sits Near a Critical Point
 
