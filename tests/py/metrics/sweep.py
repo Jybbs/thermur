@@ -4,14 +4,19 @@ fixed-speed control, the run length its pilot flight sets, and the slope of
 each statistic against the size.
 """
 
-from common.drones import short
-from numpy         import array, isnan, nan
-from numpy.testing import assert_allclose
-from pytest        import MonkeyPatch, mark, param
+from common.drones import short, small, still_air
+from dataclasses   import replace
+from equinox       import tree_at
+from jax           import tree
+from numpy         import array, array_equal, isnan, nan, ndarray
+from numpy.testing import assert_allclose, assert_array_equal
+from pathlib       import Path
+from pytest        import MonkeyPatch, mark, param, raises
 from types         import SimpleNamespace
 from xarray        import DataTree, Dataset
 
-from thermur.controller.schemas import Composite
+from thermur.controller.schemas import Alarm, Composite, Escape
+from thermur.environment.air    import Air
 from thermur.metrics.flight     import Flight
 from thermur.metrics.schemas    import Plan
 from thermur.metrics.sweep      import CONTROL, Sweep
@@ -42,6 +47,138 @@ def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
         assert plan.settled_s < node.attrs["duration_s"] <= plan.settled_s + 1.0
         assert node.sizes["seed"] == 2
         assert_allclose(node[CONTROL]["group_speed_m_s"], plan.cruise_m_s, rtol=1e-3)
+
+
+def test_a_fire_sweep_checks_the_snapshots_left_after_cropping():
+    """
+    Asserts that keeping only the first half of a thirty-second field leaves
+    a sixteen-second launch one second short of data.
+    """
+    settings = small()
+    grid     = settings.threat.grid.model_copy(update={"snapshots": 3})
+    cropped  = settings.model_copy(
+        update = {
+            "crop"   : settings.crop.model_copy(update={"window_s": (0.0, 15.0)}),
+            "plan"   : short(duration_s=16.0),
+            "threat" : settings.threat.model_copy(update={"grid": grid})
+        }
+    )
+
+    with raises(ValueError, match="outlasts the cropped"):
+        Sweep(approaches_m_s=(1.0,)).approached(
+            Composite.from_settings(cropped),
+            cropped
+        )
+
+
+def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Asserts that each speed flies the same plan, removes the fire cues for
+    the quiet flight and just the escape for the thermal control. Each score
+    reads the fire field at its own positions over the same alarm frames,
+    and the differences keep the sign of each seed.
+    """
+    settings  = small()
+    composite = Composite.from_settings(settings)
+    fields    = []
+    windows   = []
+    calls     = []
+
+    def flown(air: Air, model: Composite, plan: Plan) -> SimpleNamespace:
+        """
+        Records the inputs and returns a different score for each arm.
+        """
+        assert plan is settings.plan
+        if type(model.escape) is Escape:
+            arm = 2
+            assert air is fields[-1]
+            assert model.thermal is composite.thermal
+        elif (air.channels[air.names.index("excess")] == 0).all():
+            arm = 1
+            assert model is composite
+        else:
+            arm = 0
+            assert model is composite
+            fields.append(air)
+            windows.append(array([len(fields)]))
+        calls.append(arm)
+
+        def scored(reference: Air, window: ndarray) -> Dataset:
+            """
+            Returns two scores differing in opposite directions.
+            """
+            assert reference is fields[-1]
+            assert window is windows[-1]
+            return Dataset({"hottest_k": ("seed", [10 + arm, 10 - arm])})
+
+        return SimpleNamespace(
+            alarmed           = windows[-1] if arm == 0 else array([0]),
+            escape_statistics = scored
+        )
+
+    monkeypatch.setattr(Flight, "flown", flown)
+
+    table = Sweep(approaches_m_s=(1.0, 2.0)).approached(composite, settings)
+
+    assert calls == [0, 1, 2, 0, 2]
+    assert_allclose(table.speed_m_s, [1.0, 2.0])
+    assert_allclose(table.hottest_k.sel(condition="fire_quiet"), [[-1, 1]] * 2)
+    assert_allclose(table.hottest_k.sel(condition="fire_thermal"), [[-2, 2]] * 2)
+
+
+def test_a_fire_sweep_refuses_settings_naming_a_simulation():
+    """
+    Asserts that settings naming a simulation's output end the sweep before
+    any flight, since only the parametric threat takes an approach speed.
+    """
+    named = small().model_copy(update={"simulation": Path("wrf_sample.nc")})
+
+    with raises(ValueError, match="takes a parametric threat"):
+        Sweep(approaches_m_s=(1.0,)).approached(
+            Composite.from_settings(named),
+            named
+        )
+
+
+def test_a_fire_sweep_refuses_to_hold_the_last_snapshot_past_the_front():
+    """
+    Asserts that a launch lasting longer than the threat's grid cannot
+    report an approach speed over the unobserved part.
+    """
+    longer = small().model_copy(update={"plan": short(duration_s=16.0)})
+
+    with raises(ValueError, match="outlasts"):
+        Sweep().approached(Composite.from_settings(longer), longer)
+
+
+@mark.slow
+def test_a_fire_flight_under_the_default_settings_flies_as_one_with_no_escape():
+    """
+    Asserts that under the default settings a flock whose drones fire flies,
+    seed by seed, the same commands, forces, positions, spins, strains, and
+    velocities as a flock holding no escape, whereas a push above 0 sets the
+    two apart.
+    """
+    plan      = short(drones=100, duration_s=4.0)
+    composite = Composite.from_settings(Settings(plan=plan))
+    air       = still_air(excess=5.0, front_m=0.0, temperature_k=318.15)
+    zigging   = replace(composite, escape=replace(composite.escape, accel_m_s2=1.0))
+
+    default, without, pushed = (
+        Flight.flown(air, model, plan).frames
+        for model in (composite, replace(composite, escape=Escape()), zigging)
+    )
+
+    assert (default.alarms[..., 0] == Alarm.FIRING).any()
+    assert (default.strains > 0).any()
+    assert not array_equal(default.velocities, pushed.velocities)
+    tree.map(
+        assert_array_equal,
+        tree_at(lambda frames: frames.alarms, default, without.alarms),
+        without
+    )
 
 
 @mark.parametrize("height_m", [None, 150.0, 175.0])

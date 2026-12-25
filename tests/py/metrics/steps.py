@@ -117,6 +117,24 @@ def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):
     assert {trial.name for trial in Trial.listed()} <= set(nodes)
 
 
+def test_the_fire_sweep_step_computes_the_matched_conditions(monkeypatch: MonkeyPatch):
+    """
+    Asserts that the fire sweep reads the settings and the same composite as
+    the reference flight, and leaves the still-air pilots out.
+    """
+    settings  = small()
+    composite = Composite.from_settings(settings)
+    table     = Dataset()
+    monkeypatch.setattr(
+        Sweep,
+        "approached",
+        replaced := create_autospec(Sweep.approached, return_value=table)
+    )
+
+    assert steps.fire_sweep(composite, "digest", settings) is table
+    replaced.assert_called_once_with(Sweep(), composite, settings)
+
+
 def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):
     """
     Asserts that the `flight` step flies the plan the settings hold under
@@ -125,6 +143,7 @@ def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):
     settings = small()
 
     computed = Graph(checkout=clone, settings=settings).compute(
+        "air",
         "flight",
         "frames",
         "statistics"
@@ -136,7 +155,15 @@ def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):
         computed["frames"].positions,
         computed["flight"].frames.positions
     )
-    assert computed["statistics"].identical(computed["flight"].statistics)
+    summary = computed["statistics"]
+    assert "hottest_k" in str(summary)
+    assert "closest_m" in str(summary)
+    assert summary.drop_vars(["hottest_k", "closest_m"]).identical(
+        computed["flight"].statistics
+    )
+    assert summary[["hottest_k", "closest_m"]].identical(
+        computed["flight"].exposure(computed["air"])
+    )
 
 
 @mark.parametrize("height_m", [None, 150.0, 175.0])

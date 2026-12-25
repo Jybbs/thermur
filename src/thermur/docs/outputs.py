@@ -158,23 +158,27 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         """
         defaults = Settings()
         return {
-            Path("docs/pages/reference/identity.md") : specimens(Identity.shipped()),
-            Path("docs/pages/reference/kit.md")      : {
+            Path("docs/pages/reference/identity.md"): specimens(Identity.shipped()),
+
+            Path("docs/pages/reference/kit.md"): {
                 "pieces": pieces(Piece.declared(self.checkout.root))
             },
-            Path("docs/pages/data/index.md")         : {
+
+            Path("docs/pages/data/index.md"): {
                 "credits" : credited(Sample()),
                 "crop"    : tabled(Crop),
                 "ranges"  : tabled(Ranges),
                 "sample"  : tabled(Sample),
                 "threat"  : tabled(ParametricThreat)
             },
-            Path("docs/pages/results/still-air.md")  : {
+
+            Path("docs/pages/results/still-air.md"): {
                 "anisotropy" : anisotropy_table(self.checkout.root / STILL_AIR),
                 "norms"      : normed(Norms.shipped()),
                 "sweep"      : tabled(Sweep)
             },
-            Path("docs/pages/methods/rules.md")      : {
+
+            Path("docs/pages/methods/rules.md"): {
                 slot.name: tabled(
                     kind   = type(getattr(defaults, slot.name)),
                     filled = {"height_m": Plan().height_m}
@@ -249,7 +253,7 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         # A drawing chooses its flock size, so its launch sets an unset band height.
         model["roost"]["height_m"] = settings.roost.height_m
         return {
-            self.composite : dumps(
+            self.composite: dumps(
                 model
                 | {
                     "plan": settings.plan.model_dump(
@@ -263,7 +267,8 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 default = float,
                 indent  = 2
             ) + "\n",
-            self.credit    : dumps(
+
+            self.credit: dumps(
                 {
                     "license"   : sample.license.name,
                     "snapshots" : len(sample.times_s),
@@ -273,14 +278,17 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 },
                 indent = 2
             ) + "\n",
-            self.crop      : dumps(
+
+            self.crop: dumps(
                 crop | {"length_m": sample.length_m, "times_s": sample.times_s},
                 indent = 2
             ) + "\n",
-            self.identity  : Identity.shipped().model_dump_json(indent=2) + "\n",
-            self.parity    : dumps(paired(composite, settings.plan), indent=2) + "\n",
-            self.threat    : dumps(threat, indent=2) + "\n",
-            self.trials    : dumps(
+
+            self.identity : Identity.shipped().model_dump_json(indent=2) + "\n",
+            self.parity   : dumps(paired(composite, settings.plan), indent=2) + "\n",
+            self.threat   : dumps(threat, indent=2) + "\n",
+
+            self.trials: dumps(
                 {trial.slot: trial.conditions for trial in Trial.listed()},
                 indent = 2
             ) + "\n"
@@ -489,7 +497,7 @@ def flown(
     )
     inbox = Inbox.from_broadcast(flock, composite.radio, flock)
     key   = seeded(plan.seed)
-    still = jnp.zeros_like(flock.positions)
+    still = jnp.zeros_like(flock.forces)
     t     = jnp.asarray(0.0)
     moved = stepped(
         air       = air,
@@ -497,15 +505,9 @@ def flown(
         flock     = flock,
         inbox     = inbox,
         key       = key,
-        path      = lambda *_: Flock(
-            commands   = jnp.asarray(increments, dtype="float32"),
-            forces     = still,
-            positions  = still,
-            spins      = still,
-            velocities = still
-        ),
-        plan = plan,
-        t    = t
+        path      = lambda *_: (jnp.asarray(increments, dtype="float32"), still),
+        plan      = plan,
+        t         = t
     )
     if draws is None:
         draws = around(asarray(uniform(key, (len(increments),)), dtype=float), 4)
@@ -674,10 +676,12 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
         flock = tree.map(
             lambda leaf: jnp.asarray(leaf, dtype="float32"),
             Flock(
+                alarms     = zeros((120, 4)),
                 commands   = velocities,
                 forces     = zeros((120, 3)),
                 positions  = crossing,
                 spins      = zeros((120, 3)),
+                strains    = zeros(120),
                 velocities = velocities
             )
         ),
@@ -685,32 +689,37 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
         radio = replace(composite.radio, loss=0.0)
     )
     return {
-        "crossing" : {name: crossed[name] for name in ("flock", "held", "packets")},
-        "curve"    : {
+        "crossing": {name: crossed[name] for name in ("flock", "held", "packets")},
+
+        "curve": {
             "order"  : asarray(zorder(jnp.asarray(points))).tolist(),
             "points" : points.tolist()
         },
-        "flocks"   : {
-            "late"  : flown(
+
+        "flocks": {
+            "late": flown(
                 composite = late,
                 draws     = draws,
                 flock     = middle,
                 plan      = plan
             ),
-            "rim"   : flown(
+
+            "rim": flown(
                 composite = composite,
                 draws     = None,
                 flock     = rim,
                 plan      = plan
             ),
-            "roost" : flown(
+
+            "roost": flown(
                 composite = composite,
                 draws     = draws,
                 flock     = middle,
                 plan      = plan
             )
         },
-        "launch"   : {
+
+        "launch": {
             "draws"      : drawn.ravel().tolist(),
             "plan"       : raised.model_dump(
                 include = {"clearance_sd", "drones", "spacing_m"}
@@ -718,7 +727,8 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
             "positions"  : around(asarray(launch.positions, dtype=float), 4).tolist(),
             "velocities" : around(asarray(launch.velocities, dtype=float), 4).tolist()
         },
-        "radio"    : relayed(
+
+        "radio": relayed(
             flock = tree_at(
                 lambda flock: (flock.positions, flock.velocities),
                 radio,
@@ -791,6 +801,7 @@ def posed(
             dtype = "float32"
         ),
         Flock(
+            alarms    = zeros((len(forces), 4)),
             commands  = commands,
             forces    = forces,
             positions = positions,
@@ -802,6 +813,7 @@ def posed(
                     keepdims = True
                 )
             ),
+            strains    = zeros(len(forces)),
             velocities = launch.velocities
         )
     )
@@ -878,15 +890,18 @@ def relayed(flock: Flock, plan: Plan, radio: Radio) -> dict[str, object]:
 
     tables = [listed(held) for _, held in kept]
     return {
-        "draws"     : [asarray(draws, dtype=float).tolist() for draws, _ in kept],
-        "flock"     : {
+        "draws": [asarray(draws, dtype=float).tolist() for draws, _ in kept],
+
+        "flock": {
             name: leaf
             for name, leaf in rounded(flock).items()
             if name in ("forces", "positions", "velocities")
         },
-        "held"      : [[row.tolist() for row, _ in table] for table in tables],
-        "packets"   : list(range(0, steps, period)),
-        "positions" : [
+
+        "held"    : [[row.tolist() for row, _ in table] for table in tables],
+        "packets" : list(range(0, steps, period)),
+
+        "positions": [
             [around(position.astype(float), 4).tolist() for _, position in table]
             for table in tables
         ]
@@ -925,7 +940,7 @@ def specimens(identity: Identity) -> dict[str, str]:
         for place, role in enumerate(palette.series, start=1)
     ]
     return {
-        "faces"   : markdown_table(
+        "faces": markdown_table(
             header = ["Face", "Sets", "Weights", "Styles", "Stack"],
             rows   = (
                 [
@@ -938,14 +953,16 @@ def specimens(identity: Identity) -> dict[str, str]:
                 for kind, face in identity.faces
             )
         ),
-        "heat"    : markdown_table(
+
+        "heat": markdown_table(
             header = ["Step", "Color"],
             rows   = (
                 [str(step), colored(name, palette)]
                 for step, name in enumerate(palette.heat, start=1)
             )
         ),
-        "marks"   : markdown_table(
+
+        "marks": markdown_table(
             header = ["Mark", "Light", "Dark", "Holds"],
             rows   = (
                 [
@@ -957,7 +974,8 @@ def specimens(identity: Identity) -> dict[str, str]:
                 for kind, pair in identity.marks
             )
         ),
-        "palette" : markdown_table(
+
+        "palette": markdown_table(
             header = ["Role", "Light", "Dark", "Holds"],
             rows   = (
                 [
@@ -969,7 +987,8 @@ def specimens(identity: Identity) -> dict[str, str]:
                 for label, role, holds in roles
             )
         ),
-        "tagline" : f'> *"{identity.tagline.text}"*'
+
+        "tagline": f'> *"{identity.tagline.text}"*'
     }
 
 

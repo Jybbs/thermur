@@ -1,12 +1,12 @@
 # The Interaction Rules
 
-Each drone in *Thermur* steers by the sum of a few rules, and each rule reads only what that one drone senses. The controller has a slot for each part of the motion, meaning the heading a drone turns toward, the rate it aligns with each neighbor at, the random increments driving it, the force holding it at a spacing, the contact keeping two drones apart, the roost holding the flock over one place, and the speed it flies at. Each slot holds a rule borrowed from another physical system, a starling flock, a school of fish, or a swarm of active particles. An open slot starts from a default and flies each candidate rule against it, keeping a candidate only where the measurements favor it. In the flights below one candidate passes that test, the coupling weighted by motion salience, while every default slot still holds its baseline rule until the composite is calibrated as a whole.
+Each drone in *Thermur* steers by the sum of a few rules, and each rule reads only what that one drone senses. The controller has a slot for each part of the motion, meaning the heading a drone turns toward, the rate it aligns with each neighbor at, the random increments driving it, the force holding it at a spacing, the contact keeping two drones apart, the roost holding the flock over one place, the speed it flies at, the response to air hotter than the ambient profile, and the escape from the fire. Each slot holds a rule borrowed from another physical system, a starling flock, a school of fish, or a swarm of active particles. An open slot starts from a default and flies each candidate rule against it, keeping a candidate only where the measurements favor it. In the flights below one candidate passes that test, the coupling weighted by motion salience, while every default slot still holds its baseline rule until the composite is calibrated as a whole.
 
 ## The Neighbors a Drone Senses
 
-A drone senses its seven nearest neighbors by rank rather than within a fixed range, the topological interaction measured in starling flocks[^ballerini2008a]. For each neighbor it reads the offset, the distance, and the velocity as its radio last heard them, together with the velocity a neighbor held half a second before that for the rule that reads a delay, and it reads its own position, its own command, and the excess temperature and the wind of the air at its position. A rule receives that view and nothing else.
+A drone senses its seven nearest neighbors by rank rather than within a fixed range, the topological interaction measured in starling flocks[^ballerini2008a]. For each neighbor it reads the offset, the distance, the velocity, the spin, and the states of the neighbor's noise slot and escape as its radio last heard them, together with the velocity a neighbor held half a second before that for the rule that reads a delay. It also reads the offset of every sender its radio holds, its own position, its own command, its own spin, the states of its own noise slot and its own escape, its own heat strain, the speed the flight sets it to cruise at, and the rate the coupling sets for each neighbor, together with the temperature of the air at its position, that temperature's excess over the ambient profile, the wind and the smoke there, and the distance to the burning front. A rule receives that view and nothing else.
 
-By rank a drone senses the seven nearest of the senders its radio holds, fewer only where it holds fewer than seven, whereas the number within a fixed range swings as a flock gathers and splits. The drawing below flies the front page's flock under a TypeScript copy of the default composite, whose step and radio the site's suite checks against the package's own from the same states and draws. The pointer acts as a falcon through a push the drawing adds beside the composite, whose default slots read no air. The marked bird's lines run to the nearest seven of the senders its radio holds, ranked by where the radio last heard them, and the upper strip counts them, whereas the ring counts the birds within the fixed range by the distance between the drones the drawing flies.
+By rank a drone senses the seven nearest of the senders its radio holds, fewer only where it holds fewer than seven, whereas the number within a fixed range swings as a flock gathers and splits. The drawing below flies the front page's flock under a TypeScript copy of the default composite, whose step and radio the site's suite checks against the package's own from the same states and draws. The pointer acts as a falcon through a push the drawing adds beside the composite, and the drawing flies through air holding no fire, where the thermal response and the escape add nothing, so the copy leaves both out. The marked bird's lines run to the nearest seven of the senders its radio holds, ranked by where the radio last heard them, and the upper strip counts them, whereas the ring counts the birds within the fixed range by the distance between the drones the drawing flies.
 
 <!-- neighbors -->
 
@@ -75,7 +75,7 @@ A drone's autopilot carries its velocity through the air toward its command over
 
 ## The Radio
 
-A drone hears its neighbors only through its radio, which broadcasts each drone's state five times a second and delivers it one second late, the sensor update period and the delay of the setup the outdoor drone flock was simulated under[^vasarhelyi2018], whose update period matches the earlier quadcopter flock's[^viragh2014]. A packet arrives only where its sender sat within 50 m of the drone as it was sent, the distance past which the outdoor flock's radios began to lose long runs of packets, nearly every packet arriving from a peer within 20 m. Each drone holds the 16 nearest senders it hears in a table whose size stays the same at any flock size, and the settings refuse a table holding fewer senders than the seven neighbors a drone ranks from it. It learns a sender beyond the table from the neighbor list each member of the table broadcasts, as the Optimized Link State Routing protocol (OLSR) fills its set of 2-hop neighbors, the nodes its own neighbors hear, in section 8.2 of its specification[^clausen2003], and from the 8 drones before it and the 7 after it along a Z-order curve, which orders the broadcasts by interleaving the bits of their coordinates so that drones near one another mostly sit near one another. The radio is a drone's own, so the starling scale leaves its delay, its rate, its loss, its range, and its table as they are. A drone ranks its seven nearest neighbors by the positions it heard, as a starling interacts with a fixed number of the neighbors it perceives[^ballerini2008a], so a neighbor heard from within range may since have flown past it, and a drone that has heard fewer than seven others reads each missing neighbor as one sitting on the drone at its own command. Each packet from each sender is lost with a chance of 0.4, the middle of the 20 to 60% the outdoor flock's radios lost, and a drone keeps the last state it heard from a sender until another packet arrives. A drone hears a sender for three packet periods after its last packet, 0.6 s, and then forgets it, the neighbor hold time of three refresh intervals that the routing protocols of mobile ad hoc networks set[^clausen2003][^clausen2011]. Each packet carries the sender's position, its velocity, and the state of its noise slot. The replay that scores each composite's drift delivers every packet sent from within range, keeping the delay. The settings table below is written from the radio's record, set under `[tool.thermur.radio]` or through a `--radio.` flag of `thermur fly`, and `mise render` rewrites it.
+A drone hears its neighbors only through its radio, which broadcasts each drone's state five times a second and delivers it one second late, the sensor update period and the delay of the setup the outdoor drone flock was simulated under[^vasarhelyi2018], whose update period matches the earlier quadcopter flock's[^viragh2014]. A packet arrives only where its sender sat within 50 m of the drone as it was sent, the distance past which the outdoor flock's radios began to lose long runs of packets, nearly every packet arriving from a peer within 20 m. Each drone holds the 16 nearest senders it hears in a table whose size stays the same at any flock size, and the settings refuse a table holding fewer senders than the seven neighbors a drone ranks from it. It learns a sender beyond the table from the neighbor list each member of the table broadcasts, as the Optimized Link State Routing protocol (OLSR) fills its set of 2-hop neighbors, the nodes its own neighbors hear, in section 8.2 of its specification[^clausen2003], and from the 8 drones before it and the 7 after it along a Z-order curve, which orders the broadcasts by interleaving the bits of their coordinates so that drones near one another mostly sit near one another. The radio is a drone's own, so the starling scale leaves its delay, its rate, its loss, its range, and its table as they are. A drone ranks its seven nearest neighbors by the positions it heard, as a starling interacts with a fixed number of the neighbors it perceives[^ballerini2008a], so a neighbor heard from within range may since have flown past it, and a drone that has heard fewer than seven others reads each missing neighbor as one sitting on the drone at its own command. Each packet from each sender is lost with a chance of 0.4, the middle of the 20 to 60% the outdoor flock's radios lost, and a drone keeps the last state it heard from a sender until another packet arrives. A drone hears a sender for three packet periods after its last packet, 0.6 s, and then forgets it, the neighbor hold time of three refresh intervals that the routing protocols of mobile ad hoc networks set[^clausen2003][^clausen2011]. Each packet carries the sender's position, its velocity, its spin, the state of its noise slot, and the state of its escape. The replay that scores each composite's drift delivers every packet sent from within range, keeping the delay. The settings table below is written from the radio's record, set under `[tool.thermur.radio]` or through a `--radio.` flag of `thermur fly`, and `mise render` rewrites it.
 
 <!-- radio -->
 
@@ -103,11 +103,22 @@ The roost slot keeps the flock flat through the vertical part of the starling mo
 | `center_m` | `[1000.0, 1000.0]` |  | The disk's center east and north, in meters, by default the launch's |
 | `free_share` | `0.6` | at least 0 and below 1 | The share of the turning radius forming the inner free disk where no horizontal roost return acts |
 | `height_m` | `150.0` |  | The height of the band's middle, in meters above the ground, by default that of the launch's center, which `Composite.from_settings` reads from the plan and raises with the launch for a flock of more than 1,026 drones, a value set here holding as it is |
+| `margin_k` | `2.85` | above 0 | The heat strain at which the horizontal return ends, in kelvin of body temperature, by default the lowest lethal body temperature of towhees Freeman et al. (2020) report from Dawson (1954), 46.2 C, less the mean of the two body temperatures Torre-Bueno (1976) reports for starlings in flight, 43.35 C |
 | `orbit` | `1.0` |  | The chiral tangential share of the orbital return relative to the inward radial pull, positive for counterclockwise banking around the roost |
 | `radius_m` | `1000.0` | above 0 | The disk's radius, in meters |
+| `settling_s` | `569.0` | above 0 | The time constant of the heat a bird stores, in seconds, by default its heat capacity over its dry heat loss per kelvin, 80 grams at the 3.47 joules per gram and kelvin Léger and Larochelle (2006) take from Hart (1951) for a pigeon's body, over the 10.0 watts Ward et al. (1999) measure from a starling across the 20.5 K between its body and air at 22.8 C |
 | `stiffness_per_s2` | `2.5` | at least 0 | The acceleration toward the band per meter outside it, in reciprocal square seconds, at a starling's scale, by default the starling model's vertical weight of 0.2 newtons per meter over its bird's mass of 80 grams, read per meter since the model multiplies it by the height away, although its table of parameters lists it in newtons |
+| `unstrained_k` | `298.15` | above 0 | The air temperature past which a bird stores heat, in kelvin, by default 25 C, above which Ward et al. (1999) report wind-tunnel starlings reluctant to fly for long |
 
 <!-- /roost -->
+
+The horizontal return weakens as a drone's own heat strain $`\theta`$, a rise of body temperature, grows. The strain relaxes toward the excess of the air's temperature $`T`$ over 25 C, above which wind-tunnel starlings were reluctant to fly for long[^ward1999], and the return is weighted by the share of the margin $`m`$ to a lethal body temperature that the strain has left:
+
+```math
+\tau \, \dot{\theta} = \max(T - 298.15, 0) - \theta, \qquad w = \operatorname{clip}(1 - \theta / m, 0, 1)
+```
+
+The margin is 46.2 C, the lowest lethal body temperature of towhees as a later study reports it from Dawson (1954)[^freeman2020], less 43.35 C, the mean of the body temperatures of two starlings in flight[^torrebueno1976]. The time constant $`\tau`$ is a bird's heat capacity, at the value a study of pigeons takes from Hart (1951) for a pigeon's body[^leger2006], over the heat a starling loses per kelvin by convection and radiation[^ward1999]. A drone in air at or below 25 C sheds its strain and takes the roost's pull back at the same rate. Among drones within radio range, the cohesion's pull toward neighbors, strongest at the flock's edge, draws a stray one back, and past that range only the roost does.
 
 ## The Speed
 
@@ -213,14 +224,14 @@ Beside that noise the default holds the zig of a starling model's waves of agita
 
 | **Field** | **Default** | **Bound** | **Holds** |
 |---|---|---|---|
-| `zig.amplitude` | `2.455` | at least 0 | The amplitude, in meters per second per root second, at a starling's scale, by default `10 * sqrt(2 * T)` at 10 meters per second, the temperature `T` of 0.0301 being the relaxation rate `1 / 0.158` over the product of 12.13 and 17.31, the medians of the interaction range and of the coupling over the temperature inferred from starling flocks |
 | `zig.accel_m_s2` | `12.5` | at least 0 | The push across the heading, in meters per second squared, at a starling's scale, by default the model's zig force of 1 newton over its bird's mass of 80 grams |
 | `zig.back_s` | `0.3` | above 0 | The time the drone pushes back toward its first heading, in seconds, at a starling's scale |
+| `zig.reaction_s` | `0.076` | at least 0 | The time between a cue and the start of the zig, in seconds, at a starling's scale, by default the reaction time of a starling |
+| `zig.side_s` | `0.25` | above 0 | The time the drone pushes to its side, in seconds, at a starling's scale |
+| `zig.amplitude` | `2.455` | at least 0 | The amplitude, in meters per second per root second, at a starling's scale, by default `10 * sqrt(2 * T)` at 10 meters per second, the temperature `T` of 0.0301 being the relaxation rate `1 / 0.158` over the product of 12.13 and 17.31, the medians of the interaction range and of the coupling over the temperature inferred from starling flocks |
 | `zig.branching` | `1.0` | at least 0 | The mean number of drones each zig sets off among the neighbors hearing it, by default the critical branching ratio of an excitable network |
 | `zig.cue_s` | `0.05` | at least 0 | The time a drone takes to recognize a neighbor's zig, in seconds, at a starling's scale |
-| `zig.reaction_s` | `0.076` | at least 0 | The time between a cue and the start of the zig, in seconds, at a starling's scale, by default the reaction time of a starling |
 | `zig.refractory_s` | `1.0` | at least 0 | The time after a zig during which the drone starts none, in seconds, at a starling's scale |
-| `zig.side_s` | `0.25` | above 0 | The time the drone pushes to its side, in seconds, at a starling's scale |
 | `intrinsic.copying_per_s` | `1.0` | at least 0 | The rate at which a drone copies a neighbor, in reciprocal seconds |
 | `intrinsic.spontaneous` | `3.7` | at least 0 | The amplitude where every neighbor agrees, in meters per second per root second |
 | `persistent.persistence_s` | `1.0` | above 0 | The time over which the force decorrelates, in seconds |
@@ -255,6 +266,42 @@ The default cohesion is the starling model's[^hildenbrandt2010], a pull along th
 | `projection.target_visibility` | `0.5` | above 0 and below 1 | The target local unoccluded sky fraction evaluated over the senders in `Observation`, holding global flock visibility near marginal opacity |
 
 <!-- /cohesion -->
+
+## The Thermal Response
+
+The thermal response borrows the way a school of fish tracks a field of light no single fish resolves[^berdahl2013]. Each fish slows in the dark it seeks and follows its neighbors far more than the light, so the school turns toward its slower side, and agents adjusting their speed alone reproduce the result. A drone reads only the excess of the air over the ambient profile at its own position, so it cannot tell where the heat lies. It speeds up along its command by 0.26 m/s² per kelvin of excess at a starling's scale and aligns with each neighbor faster by a twentieth of the coupling's rate per kelvin, so a flock reading different values across it turns toward its slower, cooler side, the drones in hot air catching up with those already turned. The push holds the command where the cruise's pull back toward 10 m/s over its relaxation time balances it, so at the parametric threat's anomaly of 20 K it holds the drone at the plant's level bound of 15.2 m/s, and the alignment doubles. The push divides by the factor magnifying the flock as the relaxation time multiplies by it, about 0.0076 m/s² per kelvin at the drones' scale, so an excess holds the same speed at either scale, while the alignment, a share of the coupling's rate, stays as it is. Air cooler than the ambient profile reads as no excess. The table is written from the slot's record, set under `[tool.thermur.thermal]` or through a `--thermal.` flag of `thermur fly`, and `mise render` rewrites it.
+
+<!-- thermal -->
+
+| **Field** | **Default** | **Bound** | **Holds** |
+|---|---|---|---|
+| `aligning_per_k` | `0.05` | at least 0 | The rise of the rate at which a drone aligns with each neighbor, as a share of the coupling's rate per kelvin of excess, by default the value doubling the rate at the parametric threat's anomaly of 20 K |
+| `speeding_m_s2_k` | `0.26` | at least 0 | The acceleration along a drone's command per kelvin of excess, in meters per second squared, at a starling's scale, by default the value holding the cruise's steady speed at the plant's level bound at the parametric threat's anomaly of 20 K, the 5.2 m/s from the cruise's 10 m/s to the bound's 15.2 m/s over 20 K and the cruise's relaxation of 1 s, or about 0.0076 at a drone flock's scale |
+
+<!-- /thermal -->
+
+## The Escape
+
+The escape is an excitable medium on the neighbor graph, each drone a cell of a Greenberg-Hastings medium[^greenberg1978] that rests, fires, and then turns refractory, the structure that carries a stadium's Mexican wave from one person to the next[^farkas2002]. A drone moves through four states, resting, alarmed, firing, and refractory, as the birds of a starling escape model do[^papadopoulou2026]. Its alertness relaxes over 1 s toward a stimulus only the fire produces, $`e^{-\sqrt{d / d_a}}`$ of the distance $`d`$ to the burning front, the model's falloff $`e^{-\sqrt{d} / \sigma}`$ with $`\sigma = \sqrt{d_a}`$, and the drone is alarmed while that alertness holds at or above $`e^{-1}`$, so within $`d_a`$ of the front once it settles. The distance $`d_a`$ defaults to the radio's 50 m range, and air holding no front reads as no stimulus. A resting or alarmed drone that hears a neighbor firing fires a starling's reaction time of 0.076 s after first hearing it. A drone hears a neighbor's state only through the radio, and the radio's delay counts toward that time, so a copy takes the reaction time, or the delay where the delay is longer. An alarmed drone that hears no neighbor firing also fires on its own at its alertness once per firing and refractory time, only while the stimulus stands above its alertness, so only a drone whose reading rises along its own path fires unprompted. A drone fires for the firing time and then rests from firing for the refractory time, the states its neighbors hear.
+
+The zig is off by default, `accel_m_s2` being 0, because it has not lowered the heat a drone takes, so the states pass from drone to drone while no command changes. With the push set to 12.5 m/s², a firing drone runs the zig of a starling model's agitation waves[^hemelrijk2015], pushing to one side across its heading for 0.25 s and then back toward its first heading for 0.30 s. The side comes from the plane a drone fits by least squares, with an intercept, to the alertness each neighbor it hears reports against that neighbor's offset, so it emerges from neighbors reading different distances from the front, as a school of fish tracks a light field no one fish resolves[^berdahl2013]. A drone firing on its own pushes toward the side of its heading on which that plane falls, and holds its course where it hears fewer than three neighbors, their offsets span no plane, or the slope lies along its heading. A drone set off by others takes the side that more of the neighbors it hears firing hold, and holds its course where they split evenly. The starling scale carries the push to 0.363 m/s², the push to the side to 8.60 s and back to 10.32 s, the reaction time to 2.61 s, and the firing and refractory times to 20.9 s each.
+
+A starling agitation wave lasts $`3.5 \pm 0.23`$ s across $`2.88 \pm 0.19`$ pulses, each a mean and its standard error[^storms2019], so the firing time and the refractory time each default to half of the 1.22 s the wave lasts per pulse, at a starling's scale, and a drone the fire keeps alarmed fires at most once per pulse. The table is written from the slot's record, set under `[tool.thermur.escape]` or through a `--escape.` flag of `thermur fly`, and `mise render` rewrites it.
+
+<!-- escape -->
+
+| **Field** | **Default** | **Bound** | **Holds** |
+|---|---|---|---|
+| `accel_m_s2` | `0.0` | at least 0 | The push of a firing drone across its heading, in meters per second squared, at a starling's scale. It is 0 by default, which turns the zig off, because the zig has not lowered the heat a drone takes. The starling model's zig force of 1 newton over its bird's mass of 80 grams is 12.5 |
+| `back_s` | `0.3` | above 0 | The time the drone pushes back toward its first heading, in seconds, at a starling's scale |
+| `reaction_s` | `0.076` | at least 0 | The time between a cue and the start of the zig, in seconds, at a starling's scale, by default the reaction time of a starling |
+| `side_s` | `0.25` | above 0 | The time the drone pushes to its side, in seconds, at a starling's scale |
+| `alarm_m` | `50.0` | above 0 | The distance to the burning front within which a drone's alertness settles at or above the alarm, in meters at a drone's own scale, by default the radio's range |
+| `firing_s` | `0.607638888888889` | above 0 | The time a drone fires, in seconds, at a starling's scale, by default half the time a starling agitation wave lasts per pulse, 3.5 s across 2.88 pulses |
+| `refractory_s` | `0.607638888888889` | above 0 | The time after firing during which the drone fires no more, in seconds, at a starling's scale, by default the other half of that time, so a drone the fire holds alarmed fires at most once per pulse |
+| `relaxation_s` | `1.0` | above 0 | The time over which the alertness relaxes toward the stimulus, in seconds, by default the reciprocal of the starling model's decay rate of 1 per second |
+
+<!-- /escape -->
 
 ## Choosing Among Candidates
 
@@ -316,6 +363,14 @@ On every replayed flight the composite that flew it ranks first by one-step log-
 [^clausen2003]: Clausen and Jacquet 2003. "Optimized Link State Routing Protocol (OLSR)." RFC 3626. <https://doi.org/10.17487/RFC3626>
 
 [^clausen2011]: Clausen et al. 2011. "Mobile Ad Hoc Network (MANET) Neighborhood Discovery Protocol (NHDP)." RFC 6130. <https://doi.org/10.17487/RFC6130>
+
+[^ward1999]: Ward et al. 1999. "Heat transfer from starlings *Sturnus vulgaris* during flight." *Journal of Experimental Biology* 202(12): 1589–1602. <https://doi.org/10.1242/jeb.202.12.1589>
+
+[^freeman2020]: Freeman et al. 2020. "Extreme hyperthermia tolerance in the world's most abundant wild bird." *Scientific Reports* 10(1): 13098. <https://doi.org/10.1038/s41598-020-69997-7>
+
+[^torrebueno1976]: Torre-Bueno 1976. "Temperature regulation and heat dissipation during flight in birds." *Journal of Experimental Biology* 65(2): 471–482. <https://doi.org/10.1242/jeb.65.2.471>
+
+[^leger2006]: Léger and Larochelle 2006. "On the importance of radiative heat exchange during nocturnal flight in birds." *Journal of Experimental Biology* 209(1): 103–114. <https://doi.org/10.1242/jeb.01964>
 
 [^hemelrijk2011]: Hemelrijk and Hildenbrandt 2011. "Some causes of the variable shape of flocks of birds." *PLoS ONE* 6(8): e22479. <https://doi.org/10.1371/journal.pone.0022479>
 
@@ -382,6 +437,16 @@ On every replayed flight the composite that flew it ranks first by one-step log-
 [^pearce2014]: Pearce et al. 2014. "Role of projection in the control of bird flocks." *Proceedings of the National Academy of Sciences* 111(29): 10422–10426. <https://doi.org/10.1073/pnas.1402202111>
 
 [^caprini2023]: Caprini and Löwen 2023. "Flocking without Alignment Interactions in Attractive Active Brownian Particles." *Physical Review Letters* 130(14): 148202. <https://doi.org/10.1103/PhysRevLett.130.148202>
+
+[^berdahl2013]: Berdahl et al. 2013. "Emergent Sensing of Complex Environments by Mobile Animal Groups." *Science* 339(6119): 574–576. <https://doi.org/10.1126/science.1225883>
+
+[^greenberg1978]: Greenberg and Hastings 1978. "Spatial Patterns for Discrete Models of Diffusion in Excitable Media." *SIAM Journal on Applied Mathematics* 34(3): 515–523. <https://doi.org/10.1137/0134040>
+
+[^farkas2002]: Farkas et al. 2002. "Mexican waves in an excitable medium." *Nature* 419(6903): 131–132. <https://doi.org/10.1038/419131a>
+
+[^papadopoulou2026]: Papadopoulou et al. 2026. "A mechanistic understanding of collective escape in starling flocks." *Communications Biology* 9(1): 1055. <https://doi.org/10.1038/s42003-026-10173-4>
+
+[^storms2019]: Storms et al. 2019. "Complex patterns of collective escape in starling flocks under predation." *Behavioral Ecology and Sociobiology* 73(1): 10. <https://doi.org/10.1007/s00265-018-2609-0>
 
 [^torney2018]: Torney et al. 2018. "Inferring the rules of social interaction in migrating caribou." *Philosophical Transactions of the Royal Society B: Biological Sciences* 373(1746): 20170385. <https://doi.org/10.1098/rstb.2017.0385>
 

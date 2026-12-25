@@ -15,17 +15,27 @@ from thermur.metrics.schemas     import Plan
 from thermur.pipeline.settings   import Settings
 
 
-def flock_of(positions: object, velocities: object, commands: object = None) -> Flock:
+def flock_of(
+    positions  : object,
+    velocities : object,
+    commands   : object = None,
+    *,
+    alarms     : object = None
+) -> Flock:
     """
     Builds a flock at `positions` and `velocities`, holding no force and
     no spin, each drone commanding `commands`, or its own velocity where
-    `commands` is `None`.
+    `commands` is `None`, and holding the escape state `alarms`, or resting
+    where `alarms` is `None`.
     """
+    shape = asarray(positions).shape
     return Flock(
+        alarms     = zeros((*shape[:-1], 4)) if alarms is None else asarray(alarms),
         commands   = asarray(velocities if commands is None else commands),
-        forces     = zeros(asarray(positions).shape),
+        forces     = zeros(shape),
         positions  = asarray(positions),
-        spins      = zeros(asarray(positions).shape),
+        spins      = zeros(shape),
+        strains    = zeros(shape[:-1]),
         velocities = asarray(velocities)
     )
 
@@ -70,12 +80,16 @@ def small() -> Settings:
 
 
 def still_air(
-    excess : float = 0.0,
-    wind   : tuple[float, float, float] = (0.0, 0.0, 0.0)
+    excess        : float = 0.0,
+    wind          : tuple[float, float, float] = (0.0, 0.0, 0.0),
+    *,
+    front_m       : float | None = None,
+    temperature_k : float | None = None
 ) -> Air:
     """
-    Builds air holding one `excess` and one `wind`, east, north, and up, at
-    every point of a small grid.
+    Builds air holding one `excess` and one `wind`, east, north, and up,
+    at every point of a small grid, and one distance to the burning front,
+    `front_m`, and one temperature, `temperature_k`, where each is set.
     """
     return Air.from_dataset(
         Dataset(
@@ -89,7 +103,15 @@ def still_air(
                     (excess, *wind),
                     strict = True
                 )
-            },
+            }
+            | (
+                {} if front_m is None
+                else {"front": ("west_east", [front_m] * 2)}
+            )
+            | (
+                {} if temperature_k is None
+                else {"temperature": ("west_east", [temperature_k] * 2)}
+            ),
             coords = {
                 "Time"        : [0.0, 100.0],
                 "height"      : [0.0, 1000.0],
@@ -117,9 +139,15 @@ def viewed(
     distances = linalg.norm(spots, axis=-1)
     return Observation(
         **{
-            "air": {"excess": asarray(excess)} | dict.fromkeys("uvw", asarray(0.0)),
-            "centrality"      : linalg.norm(unit(spots).sum(0))
+            "air": {"excess": asarray(excess)}
+            | dict.fromkeys("uvw", asarray(0.0)),
+
+            "alarm"  : zeros(4),
+            "alarms" : zeros((len(offsets), 4)),
+
+            "centrality": linalg.norm(unit(spots).sum(0))
             / max(int((distances > 0).sum()), 1),
+
             "cruise"          : linalg.norm(own),
             "delayed"         : own * ones((len(offsets), 3)),
             "distances"       : distances,
@@ -127,6 +155,7 @@ def viewed(
             "forces"          : zeros((len(offsets), 3)),
             "heard_distances" : distances,
             "heard_offsets"   : spots,
+            "strain"          : zeros(()),
             "neighbors"       : own * ones((len(offsets), 3)),
             "offsets"         : spots,
             "position"        : array(Plan().center_m),

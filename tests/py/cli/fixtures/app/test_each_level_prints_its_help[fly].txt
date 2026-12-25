@@ -58,6 +58,42 @@ Flies the flock, or computes the steps of the graph named.
 │ --crop.y-m FLOAT FLOAT        The southernmost and the northernmost mass     │
 │   --crop.empty-y-m            point kept, in meters from the domain's        │
 │                               southern edge, or None to keep every row.      │
+│ --escape.accel-m-s2 FLOAT     The push of a firing drone across its heading, │
+│                               in meters per second squared, at a starling's  │
+│                               scale. It is 0 by default, which turns the zig │
+│                               off, because the zig has not lowered the heat  │
+│                               a drone takes. The starling model's zig force  │
+│                               of 1 newton over its bird's mass of 80 grams   │
+│                               is 12.5. [default: 0.0]                        │
+│ --escape.back-s FLOAT         The time the drone pushes back toward its      │
+│                               first heading, in seconds, at a starling's     │
+│                               scale. [default: 0.3]                          │
+│ --escape.reaction-s FLOAT     The time between a cue and the start of the    │
+│                               zig, in seconds, at a starling's scale, by     │
+│                               default the reaction time of a starling.       │
+│                               [default: 0.076]                               │
+│ --escape.side-s FLOAT         The time the drone pushes to its side, in      │
+│                               seconds, at a starling's scale. [default:      │
+│                               0.25]                                          │
+│ --escape.alarm-m FLOAT        The distance to the burning front within which │
+│                               a drone's alertness settles at or above the    │
+│                               alarm, in meters at a drone's own scale, by    │
+│                               default the radio's range. [default: 50.0]     │
+│ --escape.firing-s FLOAT       The time a drone fires, in seconds, at a       │
+│                               starling's scale, by default half the time a   │
+│                               starling agitation wave lasts per pulse, 3.5 s │
+│                               across 2.88 pulses. [default:                  │
+│                               0.607638888888889]                             │
+│ --escape.refractory-s FLOAT   The time after firing during which the drone   │
+│                               fires no more, in seconds, at a starling's     │
+│                               scale, by default the other half of that time, │
+│                               so a drone the fire holds alarmed fires at     │
+│                               most once per pulse. [default:                 │
+│                               0.607638888888889]                             │
+│ --escape.relaxation-s FLOAT   The time over which the alertness relaxes      │
+│                               toward the stimulus, in seconds, by default    │
+│                               the reciprocal of the starling model's decay   │
+│                               rate of 1 per second. [default: 1.0]           │
 │ --heading.centering FLOAT     The rate at which a drone's velocity relaxes   │
 │                               toward its neighbors' mean, as a share of the  │
 │                               coupling's mean rate per neighbor, by default  │
@@ -65,6 +101,20 @@ Flies the flock, or computes the steps of the graph named.
 │                               its alignment strength of 50 per neighbor, so  │
 │                               it carries to any scale the coupling does.     │
 │                               [default: 0.0002]                              │
+│ --noise.accel-m-s2 FLOAT      The push across the heading, in meters per     │
+│                               second squared, at a starling's scale, by      │
+│                               default the model's zig force of 1 newton over │
+│                               its bird's mass of 80 grams. [default: 12.5]   │
+│ --noise.back-s FLOAT          The time the drone pushes back toward its      │
+│                               first heading, in seconds, at a starling's     │
+│                               scale. [default: 0.3]                          │
+│ --noise.reaction-s FLOAT      The time between a cue and the start of the    │
+│                               zig, in seconds, at a starling's scale, by     │
+│                               default the reaction time of a starling.       │
+│                               [default: 0.076]                               │
+│ --noise.side-s FLOAT          The time the drone pushes to its side, in      │
+│                               seconds, at a starling's scale. [default:      │
+│                               0.25]                                          │
 │ --noise.amplitude FLOAT       The amplitude, in meters per second per root   │
 │                               second, at a starling's scale, by default 10 * │
 │                               sqrt(2 * T) at 10 meters per second, the       │
@@ -74,13 +124,6 @@ Flies the flock, or computes the steps of the graph named.
 │                               and of the coupling over the temperature       │
 │                               inferred from starling flocks. [default:       │
 │                               2.455]                                         │
-│ --noise.accel-m-s2 FLOAT      The push across the heading, in meters per     │
-│                               second squared, at a starling's scale, by      │
-│                               default the model's zig force of 1 newton over │
-│                               its bird's mass of 80 grams. [default: 12.5]   │
-│ --noise.back-s FLOAT          The time the drone pushes back toward its      │
-│                               first heading, in seconds, at a starling's     │
-│                               scale. [default: 0.3]                          │
 │ --noise.branching FLOAT       The mean number of drones each zig sets off    │
 │                               among the neighbors hearing it, by default the │
 │                               critical branching ratio of an excitable       │
@@ -88,16 +131,9 @@ Flies the flock, or computes the steps of the graph named.
 │ --noise.cue-s FLOAT           The time a drone takes to recognize a          │
 │                               neighbor's zig, in seconds, at a starling's    │
 │                               scale. [default: 0.05]                         │
-│ --noise.reaction-s FLOAT      The time between a cue and the start of the    │
-│                               zig, in seconds, at a starling's scale, by     │
-│                               default the reaction time of a starling.       │
-│                               [default: 0.076]                               │
 │ --noise.refractory-s FLOAT    The time after a zig during which the drone    │
 │                               starts none, in seconds, at a starling's       │
 │                               scale. [default: 1.0]                          │
-│ --noise.side-s FLOAT          The time the drone pushes to its side, in      │
-│                               seconds, at a starling's scale. [default:      │
-│                               0.25]                                          │
 │ --plan.airspeeds-m-s FLOAT    The slowest and the fastest speed at which a   │
 │   FLOAT                       drone's speed stays stable under one step of   │
 │   --plan.empty-airspeeds-m-s  the integrator, in meters per second, the      │
@@ -263,12 +299,29 @@ Flies the flock, or computes the steps of the graph named.
 │                               reads from the plan and raises with the launch │
 │                               for a flock of more than 1,026 drones, a value │
 │                               set here holding as it is.                     │
+│ --roost.margin-k FLOAT        The heat strain at which the horizontal return │
+│                               ends, in kelvin of body temperature, by        │
+│                               default the lowest lethal body temperature of  │
+│                               towhees Freeman et al. (2020) report from      │
+│                               Dawson (1954), 46.2 C, less the mean of the    │
+│                               two body temperatures Torre-Bueno (1976)       │
+│                               reports for starlings in flight, 43.35 C.      │
+│                               [default: 2.85]                                │
 │ --roost.orbit FLOAT           The chiral tangential share of the orbital     │
 │                               return relative to the inward radial pull,     │
 │                               positive for counterclockwise banking around   │
 │                               the roost. [default: 1.0]                      │
 │ --roost.radius-m FLOAT        The disk's radius, in meters. [default:        │
 │                               1000.0]                                        │
+│ --roost.settling-s FLOAT      The time constant of the heat a bird stores,   │
+│                               in seconds, by default its heat capacity over  │
+│                               its dry heat loss per kelvin, 80 grams at the  │
+│                               3.47 joules per gram and kelvin Léger and      │
+│                               Larochelle (2006) take from Hart (1951) for a  │
+│                               pigeon's body, over the 10.0 watts Ward et al. │
+│                               (1999) measure from a starling across the 20.5 │
+│                               K between its body and air at 22.8 C.          │
+│                               [default: 569.0]                               │
 │ --roost.stiffness-per-s2      The acceleration toward the band per meter     │
 │   FLOAT                       outside it, in reciprocal square seconds, at a │
 │                               starling's scale, by default the starling      │
@@ -277,6 +330,11 @@ Flies the flock, or computes the steps of the graph named.
 │                               per meter since the model multiplies it by the │
 │                               height away, although its table of parameters  │
 │                               lists it in newtons. [default: 2.5]            │
+│ --roost.unstrained-k FLOAT    The air temperature past which a bird stores   │
+│                               heat, in kelvin, by default 25 C, above which  │
+│                               Ward et al. (1999) report wind-tunnel          │
+│                               starlings reluctant to fly for long. [default: │
+│                               298.15]                                        │
 │ --simulation PATH             The WRF-SFIRE output the graph reads, relative │
 │                               to the clone, such as the                      │
 │                               data/samples/wrf_sample.nc the thermur fetch   │
@@ -293,6 +351,22 @@ Flies the flock, or computes the steps of the graph named.
 │                               toward cruise_m_s, in seconds, at a starling's │
 │                               scale, by default the model's speed control of │
 │                               1 second. [default: 1.0]                       │
+│ --thermal.aligning-per-k      The rise of the rate at which a drone aligns   │
+│   FLOAT                       with each neighbor, as a share of the          │
+│                               coupling's rate per kelvin of excess, by       │
+│                               default the value doubling the rate at the     │
+│                               parametric threat's anomaly of 20 K. [default: │
+│                               0.05]                                          │
+│ --thermal.speeding-m-s2-k     The acceleration along a drone's command per   │
+│   FLOAT                       kelvin of excess, in meters per second         │
+│                               squared, at a starling's scale, by default the │
+│                               value holding the cruise's steady speed at the │
+│                               plant's level bound at the parametric threat's │
+│                               anomaly of 20 K, the 5.2 m/s from the cruise's │
+│                               10 m/s to the bound's 15.2 m/s over 20 K and   │
+│                               the cruise's relaxation of 1 s, or about       │
+│                               0.0076 at a drone flock's scale. [default:     │
+│                               0.26]                                          │
 │ --threat.anomaly-k FLOAT      The potential temperature behind the front in  │
 │                               excess of the air ahead of it, in kelvin.      │
 │                               [default: 20.0]                                │

@@ -5,9 +5,9 @@ the seeds of one flight, which the settings nest as `plan`.
 
 from collections.abc import Mapping
 from jax             import Array
-from jax.numpy  import (
+from jax.numpy       import (
     array, cbrt, cos, deg2rad, finfo, linalg, maximum, minimum, pi, sin, stack,
-    where, zeros_like
+    where, zeros, zeros_like
 )
 from jax.random import normal, split
 from math       import gamma, prod, radians
@@ -363,10 +363,12 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
             where(positions[:, 2] < 0, abs(velocities[:, 2]), velocities[:, 2])
         )
         return Flock(
+            alarms     = zeros((self.drones, 4)),
             commands   = velocities,
             forces     = zeros_like(offsets),
             positions  = positions.at[:, 2].max(0.0),
             spins      = zeros_like(offsets),
+            strains    = zeros(self.drones),
             velocities = velocities
         )
 

@@ -28,7 +28,7 @@ from pydantic            import BaseModel, Field
 from pytest              import Subtests, mark
 from typing              import Annotated
 
-from thermur.controller.components import HardSphere, Home
+from thermur.controller.components import Excitable, HardSphere, Home, Kinetic
 from thermur.controller.schemas    import Composite, Flock, Radio
 from thermur.docs.kit              import Piece
 from thermur.docs.measured         import STILL_AIR
@@ -165,14 +165,15 @@ def test_a_norm_row_names_each_part_and_words_an_unstated_one():
     table = normed(
         Norms(
             {
-                "border_density" : Norm(
+                "border_density": Norm(
                     above  = True,
                     doi    = "10.1/a",
                     figure = 1.0,
                     system = "starlings",
                     unit   = ""
                 ),
-                "wave_speed_m_s" : Norm(
+
+                "wave_speed_m_s": Norm(
                     doi    = "10.1/b",
                     figure = 30.0,
                     flocks = 12,
@@ -326,9 +327,7 @@ def test_a_table_bolds_each_heading_above_its_rows():
         ["Step", "Color"],
         [["1", "red"], ["2", "blue"]]
     ) == "\n".join(
-        [
-            "| **Step** | **Color** |", "|---|---|", "| 1 | red |", "| 2 | blue |"
-        ]
+        ["| **Step** | **Color** |", "|---|---|", "| 1 | red |", "| 2 | blue |"]
     )
 
 
@@ -698,24 +697,28 @@ def test_the_rules_page_tables_each_slot_s_default_beside_its_candidates(
 ):
     """
     Asserts that The Interaction Rules carries the fields of the plan, the
-    contact, the plant, the radio, and the roost, and for each open slot
-    those of its default and then each candidate, every field named after
-    its component.
+    contact, the escape, the plant, the radio, the roost, and the thermal
+    response, and for each open slot those of its default and then each
+    candidate, every field named after its component.
     """
     regions = Outputs(checkout=checked).regions[RULES]
     rows    = regions["cohesion"].splitlines()[2:]
 
     assert regions["contact"] == tabled(HardSphere)
+    assert regions["escape"] == tabled(Excitable)
     assert regions["plan"] == tabled(Plan, Plan().model_dump())
     assert regions["plant"] == tabled(Plant)
     assert regions["radio"] == tabled(Radio)
     assert regions["roost"] == tabled(Home, {"height_m": Plan().height_m})
+    assert regions["thermal"] == tabled(Kinetic)
     assert set(regions) == {
         "contact",
+        "escape",
         "plan",
         "plant",
         "radio",
         "roost",
+        "thermal",
         *(trial.slot for trial in Trial.listed())
     }
     assert [row.split("`")[1].partition(".")[0] for row in rows] == [

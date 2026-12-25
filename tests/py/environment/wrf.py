@@ -18,7 +18,7 @@ from common.served  import Served
 from contextlib     import AbstractContextManager, closing, nullcontext
 from itertools      import count
 from netCDF4        import Dataset as NetcdfFile
-from numpy          import arange, array, float32, inf, isfinite, isnan, nan, sqrt, zeros
+from numpy          import arange, array, finfo, float32, inf, isfinite, isnan, nan, sqrt, zeros
 from numpy.testing  import assert_allclose
 from pathlib        import Path
 from pytest         import MonkeyPatch, fixture, mark, param, raises
@@ -805,10 +805,7 @@ def test_an_output_on_disk_reads_as_the_dataset_it_holds(
 
 @mark.parametrize(
     "scale",
-    [
-        param(3.0, id="starting-above-the-floor"),
-        param(0.25, id="ending-below-the-top")
-    ]
+    [param(3.0, id="starting-above-the-floor"), param(0.25, id="ending-below-the-top")]
 )
 def test_the_air_aloft_refuses_a_band_one_column_misses(
     crop   : Crop,
@@ -1509,6 +1506,35 @@ def test_the_plume_reads_the_convection_in_air_the_smoke_has_not_reached(
     ).plume
 
     assert_allclose(plume.convected_k[1:], plume.heated_k[1:])
+
+
+def test_the_quiet_air_keeps_the_winds_and_holds_no_fire(output: WrfOutput):
+    """
+    Asserts that the air with no fire names the channels the air does and
+    carries its winds, holds the ambient temperature at each height and
+    snapshot over every row and column, and reads no excess, no smoke, and
+    the front at the largest finite value.
+    """
+    air    = dict(zip(output.air.names, output.air.channels, strict=True))
+    quiet  = output.quiet
+    values = dict(zip(quiet.names, quiet.channels, strict=True))
+
+    assert quiet.names == output.air.names
+    for wind in "uvw":
+        assert_allclose(values[wind], air[wind])
+    assert_allclose(values["excess"], 0.0)
+    assert_allclose(values["smoke"], 0.0)
+    assert_allclose(
+        values["temperature"] - values["temperature"][..., :1, :1],
+        0.0,
+        atol = 1e-4
+    )
+    assert_allclose(
+        values["temperature"][..., 0, 0],
+        output.ambient.transpose("Time", "height").values,
+        rtol = 1e-6
+    )
+    assert (values["front"] == finfo("float32").max / 2).all()
 
 
 @mark.parametrize(

@@ -15,20 +15,31 @@
     "kind": "Constant",
     "coupling_per_s": 0.026277478192083335
   },
+  "escape": {
+    "kind": "Excitable",
+    "accel_m_s2": 0.0,
+    "back_s": 10.320625062176054,
+    "reaction_s": 2.6145583490846005,
+    "side_s": 8.600520885146713,
+    "alarm_m": 50.0,
+    "firing_s": 20.904043818064928,
+    "refractory_s": 20.904043818064928,
+    "relaxation_s": 1.0
+  },
   "heading": {
     "kind": "Consensus",
     "centering": 0.0002
   },
   "noise": {
     "kind": "Zig",
-    "amplitude": 0.41856133937835693,
     "accel_m_s2": 0.3633500856206213,
     "back_s": 10.320625062176054,
+    "reaction_s": 2.6145583490846005,
+    "side_s": 8.600520885146713,
+    "amplitude": 0.41856133937835693,
     "branching": 1.0,
     "cue_s": 1.7201041770293426,
-    "reaction_s": 2.6145583490846005,
-    "refractory_s": 34.40208354058685,
-    "side_s": 8.600520885146713
+    "refractory_s": 34.40208354058685
   },
   "plant": {
     "kind": "Plant",
@@ -59,15 +70,23 @@
     ],
     "free_share": 0.6,
     "height_m": null,
+    "margin_k": 2.85,
     "orbit": 1.0,
     "radius_m": 1000.0,
-    "stiffness_per_s2": 0.0021123725555282054
+    "settling_s": 569.0,
+    "stiffness_per_s2": 0.0021123725555282054,
+    "unstrained_k": 298.15
   },
   "speed": {
     "kind": "Cruise",
     "fixed": false,
     "cruise_m_s": 10.0,
     "relaxation_s": 34.40208354058685
+  },
+  "thermal": {
+    "kind": "Kinetic",
+    "aligning_per_k": 0.05,
+    "speeding_m_s2_k": 0.007557681780908924
   },
   "plan": {
     "axes": [

@@ -6,12 +6,14 @@
 
 Each norm names the statistic it is set beside, its figure and the spread the study states about it, the flocks it spans, and the study's DOI. Polarization is the length of the mean heading, $`0.96 \pm 0.03`$ across 24 flocks[^cavagna2010]. The speed correlation is the mean over pairs a distance $`r`$ apart of the product of their speed fluctuations about the flock's mean speed, and it first crosses zero at $`0.36\,L`$ across 24 flocks, $`L`$ the largest distance between two birds, so the length over which speeds correlate grows with the flock[^cavagna2010]. Across flocks of 10 to 3,000 starlings the group's mean speed shows no dependence on the number of birds, a Spearman rank correlation of $`-0.13`$[^cavagna2022]. A turn crosses a starling flock at 20 to 40 m/s across 12 flocks[^attanasi2014]. The flock's middle axis over its thinnest measures $`2.8 \pm 0.4`$ and its longest over its thinnest $`5.6 \pm 1.0`$ at 95% confidence across 10 flocks, and the border of a flock is denser than its inside[^ballerini2008b]. An outdoor flock of 30 drones holds its nearest neighbors 12 to 30 m apart[^vasarhelyi2018].
 
-The table is written from `norms.toml`, and `mise render` rewrites it.
+The table is written from `norms.toml`, and `mise render` rewrites it. The two agitation rows describe starling flocks under attack. They set the timing of [the escape](../methods/rules.md) and play no part in the still-air comparison.
 
 <!-- norms -->
 
 | **Statistic** | **Norm** | **Spread** | **Flocks** | **System** | **Source** |
 |---|---|---|---|---|---|
+| `agitation_pulses` | 2.88 pulses | ±0.19, standard error | not stated | starlings | [10.1007/s00265-018-2609-0](https://doi.org/10.1007/s00265-018-2609-0) |
+| `agitation_s` | 3.5 s | ±0.23, standard error | not stated | starlings | [10.1007/s00265-018-2609-0](https://doi.org/10.1007/s00265-018-2609-0) |
 | `anisotropy_rank` | 6.5 | ±0.9, standard error | 10 | starlings | [10.1073/pnas.0711437105](https://doi.org/10.1073/pnas.0711437105) |
 | `aspect_ratio` | 5.6 | ±1, 95% confidence interval | 10 | starlings | [10.1016/j.anbehav.2008.02.004](https://doi.org/10.1016/j.anbehav.2008.02.004) |
 | `border_density` | above 1 | none stated | 10 | starlings | [10.1016/j.anbehav.2008.02.004](https://doi.org/10.1016/j.anbehav.2008.02.004) |
@@ -32,6 +34,7 @@ The table is written from `norms.toml`, and `mise render` rewrites it.
 
 | **Field** | **Default** | **Bound** | **Holds** |
 |---|---|---|---|
+| `approaches_m_s` | `[1.0, 5.0, 10.0]` |  | The front speeds in meters per second, from the parametric threat's default to the flock's cruise speed, with half the cruise between |
 | `longest_s` | `600.0` | above 0 | The longest run past the settling a size flies, in seconds, which holds the sweep's wall time and the frames a size keeps in memory bounded |
 | `pilot_s` | `120.0` | above 0 | The length of the pilot flight each size's relaxation times are read from, and the shortest run past the settling a size flies, in seconds |
 | `pilot_seeds` | `2` | at least 1 | The launches each size's pilot flight flies |
