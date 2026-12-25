@@ -80,8 +80,8 @@ def small() -> Settings:
 
 
 def still_air(
-    excess  : float = 0.0,
-    wind    : tuple[float, float, float] = (0.0, 0.0, 0.0),
+    excess        : float = 0.0,
+    wind          : tuple[float, float, float] = (0.0, 0.0, 0.0),
     *,
     front_m       : float | None = None,
     temperature_k : float | None = None
