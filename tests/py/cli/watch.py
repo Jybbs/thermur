@@ -221,9 +221,10 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
 ):
     """
     Asserts that the server answers `/flight` with the flight of the size
-    its `drones` names as JSON, a 400 where `drones` names no one whole
-    number from 20 to 3,000, a file of the site with that file, and a page's
-    address without its `.html` with that page.
+    its `drones` names as JSON, that same flight where `fire=1` asks for the
+    fire, a 400 where `drones` names no one whole number from 20 to 3,000,
+    a file of the site with that file, and a page's address without its
+    `.html` with that page.
     """
     (tmp_path / "methods").mkdir()
     (tmp_path / "methods/lookout.html").write_text("<p>Lookout</p>")
@@ -261,6 +262,8 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
     assert len(graph) == 1
     assert page[0].startswith(b"HTTP/1.0 200") and page[1] == b"<p>Lookout</p>"
     assert answer("/methods/lookout")[1] == page[1]
+    assert answer("/flight?drones=20&fire=1")[1] == flight[1]
+    assert graph[-1].settings == graph[0].settings
 
 
 @mark.parametrize(

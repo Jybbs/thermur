@@ -1,4 +1,4 @@
-import { Chip, Slider } from '@thermur/kit'
+import { Chip, Slider, Toggle } from '@thermur/kit'
 import { type Ref, defineComponent, h, ref } from 'vue'
 
 import { useStage } from '../lib/canvas/mount.ts'
@@ -19,10 +19,18 @@ type Boxes = Record<keyof Readout, Ref<HTMLElement | undefined>>
 const SHARE = `${(100 * (DRONES.value - DRONES.min)) / (DRONES.max - DRONES.min)}%`
 
 /**
- * Draws the header holding the slider that sets the flock's size at `size`,
- * its default marked on the track, flying the size let go through `fly`.
+ * The line beside the fire button, naming why a press leaves the flight as it
+ * was.
  */
-const bar = (size: Ref<number>, fly: (count: number) => Promise<void>) =>
+const UNFELT = 'The flock reads no heat yet, so it flies the same with the fire set or not.'
+
+/**
+ * Draws the header holding the slider that sets the flock's size at `size`,
+ * its default marked on the track, flying the size let go through `fly`, and
+ * the button that sets the fire beneath the flock at `fire`, flying the flock
+ * again through `fly` at each press.
+ */
+const bar = (fire: Ref<boolean>, size: Ref<number>, fly: (count: number, burning?: boolean) => Promise<void>) =>
   h('div', { class: 'lookout-bar' }, [
     h('span', { class: 'lookout-size' }, [
       h('span', { 'aria-hidden': 'true', class: 'kit-slider-label' }, 'Drones'),
@@ -42,7 +50,19 @@ const bar = (size: Ref<number>, fly: (count: number) => Promise<void>) =>
         }),
         h('span', { 'aria-hidden': 'true', class: 'lookout-default', style: { left: SHARE } })
       ])
-    ])
+    ]),
+    h(
+      Toggle,
+      {
+        'aria-describedby': 'lookout-fire-note',
+        class: 'lookout-fire',
+        label: 'Fire beneath the flock',
+        onChange: (burning: boolean) => fly(size.value, burning),
+        pressed: fire.value
+      },
+      { default: () => 'Fire' }
+    ),
+    h('span', { class: 'lookout-note', id: 'lookout-fire-note' }, UNFELT)
   ])
 
 /**
@@ -56,6 +76,16 @@ const chips = (boxes: Boxes) =>
     h(Chip, { name: 'Polarization', shape: '0.00', value: boxes.polarization }),
     h(Chip, { name: 'Groups', shape: '000', value: boxes.groups })
   ])
+
+/**
+ * Makes the box each reading is written into, empty until the page mounts it.
+ */
+const emptyBoxes = (): Boxes => ({
+  drones: ref<HTMLElement>(),
+  groups: ref<HTMLElement>(),
+  polarization: ref<HTMLElement>(),
+  time: ref<HTMLElement>()
+})
 
 /**
  * Reads the mounted boxes as the readout the Lookout writes into.
@@ -74,21 +104,21 @@ const readout = (boxes: Boxes): Readout => ({
  * polarization, and the number of groups, read as the flight plays. A size let
  * go flies the flight again from the same seed, in the page, or through the
  * package's graph where `thermur watch` opened the page, canceling the request
- * for an earlier size. A size the package refuses leaves the flight playing, the
- * slider back at its size.
+ * for an earlier flight. A button in the header sets the fire beneath the
+ * flock, off to begin with, and flies the flight again from the same seed at
+ * each press. A size or a fire the package refuses leaves the flight playing,
+ * the slider and the button back as they were. A change that fails before any
+ * flight has played requests the default flight once more.
  */
 export default defineComponent({
   name: 'LookoutFlight',
   setup() {
     const size = ref<number>(DRONES.value)
-    const boxes = {
-      drones: ref<HTMLElement>(),
-      groups: ref<HTMLElement>(),
-      polarization: ref<HTMLElement>(),
-      time: ref<HTMLElement>()
-    }
+    const boxes = emptyBoxes()
+    const fire = ref(false)
     let request: AbortController | undefined
     let flown = DRONES.value
+    let lit = false
     let drawing: LookoutStage | undefined
     let served: string | null = null
     let show: ((playing: Playing) => void) | null = null
@@ -107,23 +137,28 @@ export default defineComponent({
         }
       }
     })
-    const fly = async (count: number): Promise<void> => {
+    const fly = async (count: number, burning = fire.value, again = request !== undefined): Promise<void> => {
       request?.abort()
       request = new AbortController()
       const { signal } = request
       size.value = count
+      fire.value = burning
       try {
-        const playing = await played(count, served, signal)
+        const playing = await played(count, served, burning, signal)
         if (signal.aborted) return
         flown = count
+        lit = burning
         show?.(playing)
       } catch {
-        if (!signal.aborted) size.value = flown
+        if (signal.aborted) return
+        size.value = flown
+        fire.value = lit
+        if (!drawing && again) await fly(flown, lit, false)
       }
     }
     return () =>
       h('figure', { class: 'lookout' }, [
-        bar(size, fly),
+        bar(fire, size, fly),
         h('div', { class: 'lookout-flight' }, [h('div', { class: 'lookout-stage', ref: host }), chips(boxes)])
       ])
   }

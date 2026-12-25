@@ -21,17 +21,30 @@ export const DRONES = {
  * Builds the flight of `count` drones the Lookout plays, flown in the page from
  * the plan's seed where `served` is `null`, and otherwise the flight `thermur
  * watch` flies through the package's graph at the address `served`, rejecting
- * where that address answers with an error.
+ * where that address answers with an error. A set `fire` adds `fire=1` to the
+ * request, and the flight is the same with it or without, in the page and under
+ * `thermur watch` alike, since the composite reads no heat from the air. A
+ * canceled `signal` stops the transfer and discards a late answer before
+ * decoding or replaying it.
  */
-export async function played(count: number, served: string | null, signal?: AbortSignal): Promise<Playing> {
+export async function played(
+  count: number,
+  served: string | null,
+  fire = false,
+  signal?: AbortSignal
+): Promise<Playing> {
   if (!Number.isInteger(count) || count < DRONES.min || count > DRONES.max) {
     throw new RangeError(`Expected a flock of ${DRONES.min} to ${DRONES.max} drones`)
   }
   signal?.throwIfAborted()
   if (served === null) return new Flying(count, source.plan.seed)
-  const answer = await fetch(`${served}?${new URLSearchParams({ drones: String(count) })}`, { signal })
+  const asked = new URLSearchParams({ drones: String(count), ...(fire && { fire: '1' }) })
+  const answer = await fetch(`${served}?${asked}`, { signal })
+  signal?.throwIfAborted()
   if (!answer.ok) throw new Error(`${served} answered ${answer.status} for ${count} drones`)
-  return new Replayed((await answer.json()) as Watched)
+  const frames = (await answer.json()) as Watched
+  signal?.throwIfAborted()
+  return new Replayed(frames)
 }
 
 /**

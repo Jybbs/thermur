@@ -9,7 +9,7 @@
 .lookout-size {
   align-items : center;
   display     : inline-flex;
-  flex        : 1 1 100%;
+  flex        : 1;
   gap         : 0.625rem;
   min-width   : 0;
 }
@@ -52,4 +52,40 @@
   flex-wrap : wrap;
   gap       : 0.5rem 1rem;
   padding   : 0.5rem 0 0;
+}
+
+.lookout-fire {
+  border-radius : 999px;
+  padding       : 0.125rem 0.75rem;
+}
+
+.lookout-fire[aria-pressed='true'] {
+  border-color : var(--th-lead);
+  color        : var(--vp-c-text-1);
+}
+
+.lookout-fire::before {
+  border        : 1px solid currentColor;
+  border-radius : 50%;
+  content       : '';
+  height        : 0.5rem;
+  margin-right  : 0.375rem;
+  width         : 0.5rem;
+}
+
+.lookout-fire[aria-pressed='true']::before { background : currentColor; }
+
+.lookout-note {
+  color      : var(--vp-c-text-2);
+  flex-basis : 100%;
+  font-size  : 0.8125rem;
+  text-align : right;
+  text-wrap  : balance;
+}
+
+@media (pointer: coarse) {
+  .lookout-fire {
+    min-height : 2.75rem;
+    min-width  : 2.75rem;
+  }
 }
