@@ -318,8 +318,8 @@ class Inbox(Module):
 @documented
 class Radio(Module):
     """
-    The link each drone broadcasts its position, its velocity, its
-    noise state, its escape state, and its table's senders over, each
+    The link each drone broadcasts its position, its velocity, its spin,
+    its noise state, its escape state, and its table's senders over, each
     packet reaching another drone within range late, at a fixed rate,
     and only where the link does not lose it, after the simulated radios
     of an outdoor drone flock, each receiver forgetting a sender once
