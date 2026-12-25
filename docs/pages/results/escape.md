@@ -1,16 +1,16 @@
 # The Escape From Fire
 
-A flock can reach cooler air simply because it started farther from a fire. To ask what a fire changes, *Thermur* launches the same drones three times from the same positions, with the same headings, wind and random draws.
+A flock can reach cooler air simply because it started farther from a fire. To ask what a fire changes, *Thermur* launches the same drones three times from the same positions, with the same headings, wind, and random draws.
 
 The zig of the [escape rule](../methods/rules.md) is off by default, because it has not lowered the heat a drone takes. Under the defaults the alarm still passes from drone to drone while no command changes, so the `fire` path and the `thermal` path fly the same motion. A push set above 0 under `[tool.thermur.escape]` sets the two apart.
 
 ## Three Paths Through One Field
 
-Run `thermur fly fire_sweep` to record the comparison in `fire_sweep.nc` under the run's folder in `data/runs/`. The default plan flies 1,000 drones for 120 s on four seeds. The synthetic front moves east at 1, 5 and 10 m/s in successive trials. Those speeds span the default front speed to the flock's cruise speed.
+Run `thermur fly fire_sweep` to record the comparison in `fire_sweep.nc` under the run's folder in `data/runs/`. The default plan flies 1,000 drones for 120 s on four seeds. The synthetic front moves east at 1, 5, and 10 m/s in successive trials. Those speeds span the default front speed to the flock's cruise speed.
 
-| Path | What each drone can sense |
+| **Path** | **What Each Drone Can Sense** |
 |---|---|
-| `fire` | Heat at its own position, distance to the front and the alarms its radio hears |
+| `fire` | Heat at its own position, distance to the front, and the alarms its radio hears |
 | `quiet` | The same wind in air at the ambient temperature, without smoke or a burning front |
 | `thermal` | The heat, with the escape slot turned off |
 
@@ -34,7 +34,7 @@ The table also holds three readings of each flight as a whole, so the `fire` pat
 | `end_radius_m` | The root mean square distance of the drones from the flock's center at the last saved frame, in meters |
 | `end_polarization` | The flock's polarization averaged over the last 30 s, from 0 with headings scattered to 1 with every drone heading the same way |
 
-## How Fast the Alarm Spreads
+## The Speed of the Alarm
 
 For the first continuous pulse, *Thermur* measures each firing drone's distance from the nearest drone that fired first, using their positions at the start of the pulse. It fits that distance against the time each drone first fired. The slope in `front_speed_m_s` gives meters per second, and `front_r2` measures how closely the points follow a straight line. Fewer than three distinct firing times leave both values blank.
 
