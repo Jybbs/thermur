@@ -3,7 +3,7 @@
 """
 Chooses which checks of `🐦‍⬛ CI` a run takes, the package's, the site's, or
 both, from the files its pull request changes, as the `gha:scope` task the
-`🧭 Scope` job runs on the runner's own interpreter and the `gh` it carries.
+`🧭 Scope` job runs on the runner's own interpreter and the `gh` mise pins.
 `Scope` holds the filter of each side.
 """
 

@@ -423,6 +423,12 @@ class Step(BaseModel, extra="ignore", frozen=True, use_attribute_docstrings=True
     an action or runs shell lines.
     """
 
+    condition: str = Field("", validation_alias="if")
+    """
+    The expression deciding whether the step runs, or nothing where it runs
+    once every earlier step succeeds.
+    """
+
     env: frozendict[str, Scalar] = frozendict()
     """
     The variables the step sets for what it runs, by name.
@@ -461,6 +467,15 @@ class Step(BaseModel, extra="ignore", frozen=True, use_attribute_docstrings=True
         return key[1] if key else None
 
     @property
+    def cached(self) -> bool:
+        """
+        Tells whether the step lets the action it names restore or save a
+        cache, which it does unless it passes a `cache` reading `false`,
+        quoted or not.
+        """
+        return str(self.inputs.get("cache", "true")).lower() != "false"
+
+    @property
     def pin(self) -> tuple[str, str] | None:
         """
         Splits `uses` into the action from another repository and the commit
@@ -484,9 +499,11 @@ class Step(BaseModel, extra="ignore", frozen=True, use_attribute_docstrings=True
     @property
     def summarizes(self) -> bool:
         """
-        Tells whether the step writes to the workflow step summary, which it
-        does by naming the variable holding the summary's path or by running
-        `gha:brief`, which reads that variable.
+        Tells whether the step writes to the workflow step summary, which
+        it does by naming the variable holding the summary's path or by
+        running `gha:brief`, which reads that variable. A step running
+        `.mise/tasks/gha/report.py`, through which each row writes its task
+        table, is not matched.
         """
         return search(
             r"GITHUB_STEP_SUMMARY|gha:brief",

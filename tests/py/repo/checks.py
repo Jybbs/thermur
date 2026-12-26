@@ -1327,8 +1327,11 @@ def test_a_script_pinning_another_version_than_the_lock_is_named(
     [
         param(
             CI,
-            'mise run "$TASK"',
-            'mise run "$TASK" >> "$GITHUB_STEP_SUMMARY"',
+            'mise run --report-file "$RUNNER_TEMP/report.json" "$TASK"',
+            (
+                'mise run --report-file "$RUNNER_TEMP/report.json" "$TASK" >> '
+                '"$GITHUB_STEP_SUMMARY"'
+            ),
             f"The `check` job in `{CI}`",
             id = "variable"
         ),
@@ -1366,7 +1369,7 @@ def test_a_step_outside_a_gate_writing_the_summary_is_named(
         Finding(
             file    = Path(path),
             message = f"{subject} writes to the workflow step summary, which only a "
-            "`gate` job writes"
+            "`gate` job and `gha/report.py` write"
         )
     ]
 
@@ -2148,7 +2151,8 @@ def test_a_tools_input_to_another_action_installs_no_subset(
         checkout = checkout,
         new      = f"uses : actions/checkout@{pins['checkout']}\n"
         "        with : { tools: bun }\n\n",
-        old  = "uses : $/.github/actions/provision\n\n",
+        old = "uses : $/.github/actions/provision\n"
+        "        with : { cache: 'false', tools: gh }\n\n",
         path = DRAFT
     )
 
@@ -2350,6 +2354,27 @@ def test_an_action_pinned_to_a_second_commit_is_named(
     ]
 
 
+def test_an_uncached_provision_step_requires_no_saved_archive(checkout: Checkout):
+    """
+    Asserts that removing `cache: 'false'` from a job provisioning a tool
+    subset with no Kit job causes `KitCheck` to name that subset, whereas
+    passing `cache: 'false'` passes.
+    """
+    edit(
+        checkout,
+        DRAFT,
+        new = "with : { tools: gh }",
+        old = "with : { cache: 'false', tools: gh }"
+    )
+
+    assert KitCheck(checkout=checkout).findings == [
+        Finding(
+            file    = Path(DRAFT),
+            message = f"`{DRAFT}` installs the `gh` subset, whose archive no job saves"
+        )
+    ]
+
+
 def test_an_undeclared_input_to_a_composite_action_is_named(checkout: Checkout):
     """
     Asserts that a step passing a composite action an input its manifest
@@ -2357,7 +2382,7 @@ def test_an_undeclared_input_to_a_composite_action_is_named(checkout: Checkout):
     """
     edit(
         checkout = checkout,
-        new      = "with : { cache: 'false', tools: *package }",
+        new      = "with : { extra: 'false', tools: *package }",
         old      = "with : { tools: *package }",
         path     = CI
     )
@@ -2365,7 +2390,61 @@ def test_an_undeclared_input_to_a_composite_action_is_named(checkout: Checkout):
     assert ProvisionCheck(checkout=checkout).findings == [
         Finding(
             file    = Path(CI),
-            message = f"`{CI}` passes `$/.github/actions/provision` the input `cache`, "
+            message = f"`{CI}` passes `$/.github/actions/provision` the input `extra`, "
             f"which `{ACTION}` does not declare"
         )
     ]
+
+
+@mark.parametrize(
+    ("path", "job_key", "task_name"),
+    [
+        param(CI, "check", "lock:scan", id="ci-scan"),
+        param(CI, "scope", None, id="ci-scope"),
+        param(DRAFT, "cut", None, id="draft-cut"),
+        param(WARM, "prune", None, id="warm-prune")
+    ]
+)
+def test_every_job_calling_gh_provisions_it(
+    checked   : Checkout,
+    job_key   : str,
+    path      : str,
+    task_name : str | None
+):
+    """
+    Asserts that every workflow job calling `gh`, whether directly through a
+    task script or through a matrix row's task, provisions `gh` through the
+    composite action rather than falling back to the runner's copy.
+    """
+    job       = checked.workflows[Path(path)].jobs[job_key]
+    provision = next(step for step in job.steps if step.uses in checked.composites)
+    expanded  = job.expand(str(provision.inputs.get("tools", "")))
+
+    if task_name is None:
+        assert "gh" in expanded[0].split()
+    else:
+        row_tools = [
+            tools
+            for row, tools in zip(job.rows, expanded, strict=True)
+            if row.get("task") == task_name
+        ]
+        assert row_tools
+        assert all("gh" in tools.split() for tools in row_tools)
+
+
+def test_provision_forwards_cache_input_to_mise_action(checked: Checkout):
+    """
+    Asserts that `.github/actions/provision/action.yml` forwards its
+    `cache` input to `jdx/mise-action`, and that the write-permission jobs
+    provisioning `gh` pass `cache: 'false'` so they restore no archive.
+    """
+    action  = checked.actions[Path(ACTION)]
+    install = next(
+        step for step in action.steps if step.uses.startswith("jdx/mise-action@")
+    )
+    assert install.inputs.get("cache") == "${{ inputs.cache == 'true' }}"
+
+    for path, job_key in ((DRAFT, "cut"), (WARM, "prune")):
+        job       = checked.workflows[Path(path)].jobs[job_key]
+        provision = next(step for step in job.steps if step.uses in checked.composites)
+        assert not provision.cached

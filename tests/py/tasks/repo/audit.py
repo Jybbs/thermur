@@ -139,8 +139,9 @@ def test_a_broken_checkout_fails_naming_each_finding(
     edit(
         checkout = checkout,
         new      = "uses : actions/checkout@0f0f\n\n      - name : Create",
-        old      = "uses : $/.github/actions/provision\n\n      - name : Create",
-        path     = draft
+        old      = "uses : $/.github/actions/provision\n"
+        "        with : { cache: 'false', tools: gh }\n\n      - name : Create",
+        path = draft
     )
     for path in checkout.workflows:
         edit(
