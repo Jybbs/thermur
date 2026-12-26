@@ -425,15 +425,20 @@ class ParametricThreat(
 
         Raises:
             ValueError: Where the front's edge passes that column's center
-                        by the last snapshot.
+                        by the last snapshot, naming the length of the crop
+                        where `columns` holds fewer than the grid does.
         """
         middle = float(columns[(len(columns) - 1) // 2])
         reach  = self.speed_m_s * last_s + 5 * self.edge_m
         if reach > middle:
             raise ValueError(
                 f"The front's edge reaches {reach:g} m by the last snapshot, past "
-                f"the column at {middle:g} m a median reads on a domain "
-                f"{self.grid.length_m:g} m long"
+                f"the column at {middle:g} m a median reads on "
+                + (
+                    f"a crop {len(columns) * self.grid.spacing_m:g} m long of "
+                    if len(columns) < self.grid.columns else ""
+                )
+                + f"a domain {self.grid.length_m:g} m long"
             )
 
     @model_validator(mode="after")

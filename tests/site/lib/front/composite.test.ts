@@ -129,9 +129,11 @@ describe('Composite.advance zig', () => {
     copy.positions.copyWithin(3, 0, 3)
     copy.forces.fill(0)
     copy.forces[3] = model.noise.refractory_s + model.noise.back_s
+    copy.forces[4] = -1
     copy.open()
     copy.advance(STILL, new Float64Array(copy.count), STILL)
     expect(copy.forces[0]).toBeGreaterThan(model.noise.refractory_s)
+    expect(copy.forces[1]).toBe(-1)
   })
 })
 

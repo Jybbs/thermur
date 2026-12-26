@@ -152,7 +152,8 @@ def test_the_quiet_air_step_rejects_a_crop_that_heats_its_ambient_profile(
     """
     Asserts that the `quiet_air` step refuses a crop whose first median
     column the parametric threat's front reaches by the last snapshot, where
-    the ambient profile would hold heated air.
+    the ambient profile would hold heated air, naming the crop's length
+    beside the domain's.
     """
     cropped = settings.model_copy(
         update = {
@@ -160,8 +161,9 @@ def test_the_quiet_air_step_rejects_a_crop_that_heats_its_ambient_profile(
             "threat" : settings.threat.model_copy(update={"speed_m_s": speed_m_s})
         }
     )
+    lengths = f"crop {east_m:g} m long of a domain {settings.threat.grid.length_m:g} m"
 
-    with raises(ValueError, match="median"):
+    with raises(ValueError, match=lengths):
         graphed(clone, cropped).compute("quiet_air")
 
 
