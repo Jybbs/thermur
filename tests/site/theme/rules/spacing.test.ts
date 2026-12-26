@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { Slider } from '@thermur/kit'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import * as measured from '../../../../docs/.vitepress/lib/rules/measured.ts'
 import RulesSpacing from '../../../../docs/.vitepress/theme/rules/spacing.ts'
 import { RELEASED } from '../../common/browser.ts'
 import { type Charted, charted, press } from '../../common/rules.ts'
@@ -154,6 +155,37 @@ describe('the track', () => {
 })
 
 describe('a drag along the track', () => {
+  it('draws comparisons only where both means exist, restoring them at the next measured stop', async () => {
+    const rules = measured.rulesOf(
+      { reference: ['Constant', 'Constant'], metric: ['Metric', 'Metric'], other: ['Other', 'Other'] },
+      {
+        given: { dense: 10, middle: 15, sparse: 25 },
+        measured: {
+          reference: {
+            dense: { error: null, mean: null },
+            middle: { error: 0, mean: 1 },
+            sparse: { error: 0, mean: 1 }
+          },
+          metric: { dense: { error: 0, mean: 0 }, sparse: { error: null, mean: 0.5 } },
+          other: {}
+        }
+      }
+    )
+    vi.spyOn(measured, 'rulesOf').mockReturnValueOnce(rules)
+    const chart = charted(RulesSpacing, 672)
+    expect(parts(chart).values).toEqual(['—', '0.00 ± 0.00', '—'])
+    expect(chart.host.innerHTML).not.toMatch(/NaN|Infinity/u)
+    expect(chart.host.textContent).not.toContain('−')
+    await drag(chart, 20)
+    expect(parts(chart).values).toEqual(['≈ 1.00', '—', '—'])
+    expect(chart.host.textContent).not.toContain('−')
+    await drag(chart, 25)
+    expect(parts(chart).values).toEqual(['1.00 ± 0.00', '0.50', '—'])
+    expect(chart.host.textContent).toContain('−0.50')
+    await drag(chart, 15)
+    expect(chart.host.textContent).not.toContain('−')
+  })
+
   it('reads a dragged handle between the measured spacings and settles it on the nearest once let go', async () => {
     const chart = charted(RulesSpacing, 672)
     await drag(chart, 17.5)

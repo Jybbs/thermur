@@ -1,11 +1,7 @@
 // @vitest-environment happy-dom
-import { idle } from '@thermur/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
 
-import { useStage } from '../../../../docs/.vitepress/lib/canvas/mount.ts'
-import type { Rule } from '../../../../docs/.vitepress/lib/rules/measured.ts'
-import { Reach } from '../../../../docs/.vitepress/lib/rules/reach.ts'
+import * as measured from '../../../../docs/.vitepress/lib/rules/measured.ts'
 import RulesReach from '../../../../docs/.vitepress/theme/rules/reach.ts'
 import { RELEASED } from '../../common/browser.ts'
 import { type Charted, arcs, barsOf, centerOf, charted, roomAfter, xsOf } from '../../common/rules.ts'
@@ -14,13 +10,13 @@ import { type Charted, arcs, barsOf, centerOf, charted, roomAfter, xsOf } from '
  * Two rules on the 20° and 90° turns, the second's farthest drones turning
  * past the first drone on both, out to 44° and 144° with their errors.
  */
-const PAST: readonly Rule[] = [
+const PAST: readonly measured.Rule[] = [
   {
     color: '#bb7733',
     label: 'Within',
     points: [
       { error: null, given: 20, mean: 0.5 },
-      { error: 0.1, given: 90, mean: 0.5 }
+      { error: null, given: 90, mean: null }
     ],
     short: 'Within'
   },
@@ -37,13 +33,10 @@ const PAST: readonly Rule[] = [
 /**
  * The heading chart drawn for `PAST`.
  */
-const Past = defineComponent({
-  name: 'RulesReachPast',
-  setup() {
-    const host = useStage(box => new Reach(box, idle, PAST))
-    return () => h('figure', [h('div', { ref: host })])
-  }
-})
+function pastChart(): Charted {
+  vi.spyOn(measured, 'rulesOf').mockReturnValueOnce([...PAST])
+  return charted(RulesReach, 672)
+}
 
 /**
  * Reads the words of every line of text in the chart.
@@ -223,7 +216,7 @@ describe('the ring sweep', () => {
   it('staggers the rings over the theme’s settling time, outer first', () => {
     document.documentElement.style.setProperty('--th-settle', '240ms')
     vi.spyOn(performance, 'now').mockReturnValue(0)
-    const chart = charted(Past, 672)
+    const chart = pastChart()
     chart.stand.frames.run(1, 300)
     const [outer, inner] = readings(chart).filter(line => line.endsWith('°'))
     expect(Number(outer!.slice(0, -1)) / 10).toBeGreaterThan(Number(inner!.slice(0, -1)) / 40)
@@ -242,13 +235,20 @@ describe('the ring sweep', () => {
 })
 
 describe('the rings past the first drone’s turn', () => {
+  it('clears a missing turn without plotting a zero', () => {
+    const chart = pastChart()
+    knobs(chart)[1]!.click()
+    expect(readings(chart)).toEqual(['135.0°', 'of 90° · 150.0% ± 10.0'])
+    expect(arcs(chart)[0]).toEqual(['', ''])
+  })
+
   it('shows the mean alone where only one seed measured the turn', () => {
-    const chart = charted(Past, 672)
+    const chart = pastChart()
     expect(readings(chart)).toContain('of 20° · 50.0%')
   })
 
   it('draws a lighter ring past the first drone’s turn, on a frame running past the vertical', () => {
-    const chart = charted(Past, 672)
+    const chart = pastChart()
     const [within, past] = arcs(chart)
     expect(within).toEqual([expect.stringMatching(/^M/u), ''])
     expect(past![1]).toMatch(/^M/u)
@@ -260,7 +260,7 @@ describe('the rings past the first drone’s turn', () => {
 
 describe('take A of the heading chart', () => {
   it('draws the lighter band, the frame, and a disc under each stop past the first drone’s turn', () => {
-    const chart = charted(Past, 672)
+    const chart = pastChart()
     const svg = chart.host.querySelector('svg')!
     const own = (name: string): Element[] => [...svg.children].filter(node => node.localName === name)
     const past = [...chart.host.querySelectorAll('g.rules-fade')].findLast(group => group.querySelector('path'))!

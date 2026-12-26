@@ -237,6 +237,38 @@ def test_a_candidate_is_kept_only_past_the_sample_error(
 
 
 @mark.parametrize(
+    ("readings", "favored"),
+    [
+        param([nan, inf], False, id="none"),
+        param([1.0, inf], False, id="one"),
+        param([1.0, 1.0], True, id="two")
+    ]
+)
+def test_a_candidate_needs_a_sample_error_to_beat_a_missing_reference(
+    favored  : bool,
+    readings : list[float]
+):
+    """
+    Asserts that a score missing for the reference favors a candidate only
+    where at least two finite readings support its mean.
+    """
+    table = Dataset(
+        {
+            "spacing_m": (
+                ("candidate", "condition", "seed"),
+                array([[[nan, nan]], [readings]])
+            )
+        },
+        coords = {"candidate": [REFERENCE, "other"], "condition": ["dense"]}
+    )
+    kept = trial(
+        Measure(condition="dense", goal=inf, statistic="spacing_m")
+    ).favored(table)
+
+    assert kept.sel(candidate="other") == favored
+
+
+@mark.parametrize(
     ("conditions", "drones"),
     [
         param({"spontaneous": {}}, 9, id="trial-size"),

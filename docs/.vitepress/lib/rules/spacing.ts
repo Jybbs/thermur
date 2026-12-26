@@ -224,7 +224,7 @@ export function drawRow(layout: Layout, place: number, plot: SVGElement, rule: R
   const { label, left, narrow, row, toX, top, width } = layout
   const named = { fill: rule.color, 'font-weight': place === 0 ? 600 : 400 }
   const cy = top + place * row + (narrow ? 34 : row / 2)
-  const all = rule.points.map(each => each.mean)
+  const all = rule.points.map(each => each.mean).filter(mean => mean !== null)
   const group = markup.svg('g', { class: 'rules-fade' })
   const tie = markup.svg('line', { ...TIE, y1: cy, y2: cy })
   const dot = markup.svg('circle', { ...DOT, cy, fill: rule.color, r: place === 0 ? 8 : 7 })
@@ -232,23 +232,26 @@ export function drawRow(layout: Layout, place: number, plot: SVGElement, rule: R
   const name = narrow
     ? markup.text(markup.FACE.body, 13.5, rule.label, left, cy - 14, named)
     : markup.text(markup.FACE.body, 15, rule.label, label, cy + 5, { ...named, ...END })
-  const span = markup.svg('line', {
-    opacity: 0.16,
-    stroke: rule.color,
-    'stroke-linecap': 'round',
-    'stroke-width': 6,
-    x1: toX(Math.min(...all)),
-    x2: toX(Math.max(...all)),
-    y1: cy,
-    y2: cy
-  })
   group.append(
     markup.svg('rect', { fill: 'transparent', height: row, width, x: 0, y: cy - row / 2 - (narrow ? 8 : 0) }),
-    name,
-    span,
-    ...rule.points.map(each =>
-      markup.svg('circle', { cx: toX(each.mean), cy, fill: rule.color, opacity: 0.55, r: 2.25 })
-    ),
+    name
+  )
+  if (all.length > 1) {
+    group.append(
+      markup.svg('line', {
+        opacity: 0.16,
+        stroke: rule.color,
+        'stroke-linecap': 'round',
+        'stroke-width': 6,
+        x1: toX(Math.min(...all)),
+        x2: toX(Math.max(...all)),
+        y1: cy,
+        y2: cy
+      })
+    )
+  }
+  group.append(
+    ...all.map(mean => markup.svg('circle', { cx: toX(mean), cy, fill: rule.color, opacity: 0.55, r: 2.25 })),
     tie,
     dot,
     value

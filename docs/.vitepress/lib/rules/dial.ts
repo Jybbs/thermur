@@ -162,13 +162,12 @@ function outerFor(cap: number, reach: number, span: number, turns: readonly numb
  * Finds the widest angle any rule's ring or band reaches over every turn,
  * rounded up to a multiple of 15°, never under the quarter.
  */
-const reachOf = (rules: readonly Rule[]): number =>
-  Math.max(
-    90,
-    Math.ceil(
-      Math.max(...rules.flatMap(rule => rule.points.map(point => (point.mean + (point.error ?? 0)) * point.given))) / 15
-    ) * 15
+function reachOf(rules: readonly Rule[]): number {
+  const angles = rules.flatMap(rule =>
+    rule.points.flatMap(({ error, given, mean }) => (mean === null ? [] : [(mean + (error ?? 0)) * given]))
   )
+  return Math.ceil(Math.max(90, ...angles) / 15) * 15
+}
 
 /**
  * Writes the path of an arc `radius` from the dial's center, from `from`

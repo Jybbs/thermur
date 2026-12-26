@@ -96,7 +96,9 @@ def measured(run: Path) -> dict[str, dict[str, dict[str, dict[str, float | None]
 
     Returns:
         Each rule's mean and standard error across seeds by condition,
-        under the name of the trial's slot.
+        under the name of the trial's slot. One finite reading supplies
+        the mean alone. Where a rule has no finite reading, both fields
+        are `None`.
     """
     trials = {trial.slot: trial for trial in Trial.listed()}
     return {

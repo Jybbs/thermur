@@ -228,6 +228,7 @@ def test_the_trials_read_by_slot_rule_and_condition(tmp_path: Path):
         values = array([[[0.5, 0.7], [0.4, 0.4], [float("nan")] * 2]] * 2)
         if name == "coupling_trial":
             values[:, 2] = 0.2
+            values[1, 1] = [nan, inf]
         else:
             values[1, 0, 1] = nan
         Dataset(
@@ -245,6 +246,8 @@ def test_the_trials_read_by_slot_rule_and_condition(tmp_path: Path):
         "error" : 0.0,
         "mean"  : 0.2
     }
+    assert trials["coupling"][REFERENCE]["middle"] == {"error": 0.0, "mean": 0.4}
+    assert trials["coupling"]["other"]["middle"] == {"error": None, "mean": None}
     assert trials["heading"][REFERENCE] == {
         "large" : {"error": 0.1, "mean": 0.6},
         "small" : {"error": 0.0, "mean": 0.4}

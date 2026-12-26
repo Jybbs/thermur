@@ -37,6 +37,17 @@ describe('a rule between its measured points', () => {
     expect(measured.reading({ error: 0.0139, given: 10, mean: 0.9287 })).toBe('0.93 ± 0.01')
   })
 
+  it('keeps a gap at an unmeasured spacing and on either side of it', () => {
+    const rule = {
+      ...RULE,
+      points: [RULE.points[0]!, { error: null, given: 15, mean: null }, RULE.points[2]!]
+    }
+    expect(measured.reading(measured.between(rule, 15))).toBe('—')
+    expect(measured.between(rule, 12)).toEqual({ error: null, given: 12, mean: null })
+    expect(measured.between(rule, 20)).toEqual({ error: null, given: 20, mean: null })
+    expect(measured.between(rule, 25)).toEqual(RULE.points[2])
+  })
+
   it('keeps a missing error distinct from a measured zero and interpolates only between known errors', () => {
     const rule = {
       ...RULE,
@@ -95,6 +106,18 @@ describe('the rules out of a trial', () => {
     expect(measured.setting(changes, 'turn_deg')).toStrictEqual({ large: 90 })
     expect(measured.setting(changes, 'spacing_m')).toStrictEqual({})
   })
+})
+
+it('keeps every turn in place when an entire condition has no readings', () => {
+  const rules = measured.rulesOf(
+    { reference: ['Constant', 'Constant'] },
+    { given: { large: 90, small: 20 }, measured: { reference: { large: { error: null, mean: 0 } } } }
+  )
+  expect(rules[0]!.points).toEqual([
+    { error: null, given: 20, mean: null },
+    { error: null, given: 90, mean: 0 }
+  ])
+  expect(measured.reading(rules[0]!.points[1]!)).toBe('0.00')
 })
 
 describe('the rule drawn in the ink', () => {

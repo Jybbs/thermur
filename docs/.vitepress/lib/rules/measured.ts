@@ -16,7 +16,7 @@ export type Names = Readonly<Record<string, readonly [string, string]>>
 export interface Point {
   error: number | null
   given: number
-  mean: number
+  mean: number | null
 }
 /**
  * One rule as a chart draws it: its color, its name in full and short, and
@@ -62,7 +62,7 @@ export const TRIALS: Readonly<Record<'coupling' | 'heading', Trial>> = {
 
 /**
  * Reads `rule` at `spacing` along the straight line between the two measured
- * spacings around it, the measured point itself where it sits on one.
+ * spacings around it, leaving a gap where either mean is missing.
  */
 export function between(rule: Rule, spacing: number): Point {
   const { points } = rule
@@ -71,6 +71,7 @@ export function between(rule: Rule, spacing: number): Point {
   const [a, b] = [points[upper - 1]!, points[upper]!]
   if (spacing <= a.given) return { ...a, given: spacing }
   if (spacing >= b.given) return { ...b, given: spacing }
+  if (a.mean === null || b.mean === null) return { error: null, given: spacing, mean: null }
   const share = (spacing - a.given) / (b.given - a.given)
   return {
     error: a.error === null || b.error === null ? null : a.error + (b.error - a.error) * share,
@@ -80,23 +81,29 @@ export function between(rule: Rule, spacing: number): Point {
 }
 
 /**
- * Writes the mean alone where a single seed gives no standard error.
+ * Writes a dash where no seed gave a reading and the mean alone for a single seed.
  */
-export const reading = (point: Point): string =>
-  point.error === null ? point.mean.toFixed(2) : `${point.mean.toFixed(2)} ± ${point.error.toFixed(2)}`
+export function reading({ error, mean }: Point): string {
+  if (mean === null) return '—'
+  return error === null ? mean.toFixed(2) : `${mean.toFixed(2)} ± ${error.toFixed(2)}`
+}
 
 /**
  * Lists each rule `names` holds out of `trial`, in that order, each colored
  * by its place among the chart series, the one named `inked` taking the ink
- * and no place of its own.
+ * and no place of its own. Each rule keeps every stop, even where the trial
+ * recorded no readings for a condition.
  */
 export const rulesOf = (names: Names, trial: Trial, inked = ''): Rule[] => {
   let place = 0
   return Object.entries(names).map(([name, [label, short]]) => ({
     color: name === inked ? markup.TONE.ink : series(place++),
     label,
-    points: Object.entries(trial.measured[name]!)
-      .map(([condition, { error, mean }]) => ({ error, given: trial.given[condition]!, mean }))
+    points: Object.entries(trial.given)
+      .map(([condition, given]) => {
+        const point = trial.measured[name]?.[condition]
+        return { error: point?.error ?? null, given, mean: point?.mean ?? null }
+      })
       .toSorted((a, b) => a.given - b.given),
     short
   }))
