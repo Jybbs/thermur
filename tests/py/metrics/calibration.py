@@ -110,6 +110,7 @@ def test_calibration_flown_writes_a_tree_that_round_trips_through_netcdf(
     assert reloaded.attrs["evaluations"] == 24
     assert set(reloaded["held_out"].children) == {"100", "30"}
     assert_allclose(reloaded["fitted"].values, fitted_x)
+    assert_allclose(reloaded["target_error"].values, [0.01, 1.0])
     assert_allclose(reloaded["target_mean"].values, [0.96, 21.0])
     assert tuple(reloaded["field"].values) == cal.fields
 
@@ -329,6 +330,14 @@ def test_calibration_reads_bounds_from_each_fitted_field():
             False,
             False,
             id = "dense-core"
+        ),
+        param(
+            0.36,
+            {100: [nan, nan], 30: [1.3, 1.5]},
+            True,
+            False,
+            False,
+            id = "undefined-border"
         ),
         param(
             0.12,

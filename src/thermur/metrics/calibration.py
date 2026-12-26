@@ -11,7 +11,7 @@ from equinox         import tree_at
 from jax             import Array, jit, vmap
 from jax.numpy       import asarray as jarray, linalg as jlinalg
 from jax.random      import key as seeded, split
-from math            import inf, nan, sqrt
+from math            import inf, nan
 from numpy           import (
     asarray,
     full,
@@ -19,12 +19,14 @@ from numpy           import (
     linalg,
     ndarray,
     newaxis,
-    take_along_axis
+    sqrt,
+    take_along_axis,
+    where
 )
 from numpy.random   import default_rng
 from pydantic       import BaseModel, Field, TypeAdapter, model_validator
 from scipy.optimize import OptimizeResult, differential_evolution
-from scipy.stats    import linregress, t as student_t
+from scipy.stats    import linregress, sem, t as student_t
 from typing         import Annotated, Self
 from xarray         import DataTree, Dataset
 
@@ -33,6 +35,7 @@ from thermur.environment.air     import Air
 from thermur.environment.schemas import Count, Positive
 from thermur.metrics.flight      import Flight, kept, opened
 from thermur.metrics.norms       import Norms
+from thermur.metrics.sweep       import measured_mean
 from thermur.pipeline.settings   import Settings
 
 TARGETS = frozenset({"polarization", "spacing_m"})
@@ -213,24 +216,15 @@ class Calibration(
         `held_out_seeds` launches each and returns each size's still-air
         statistics.
         """
-        air       = Air.still()
-        composite = Composite.from_settings(calibrated)
         tables: dict[int, Dataset] = {}
         for size in sorted(set(self.held_out_sizes)):
-            run = calibrated.plan.changed(
-                drones     = size,
-                duration_s = self.duration_s,
-                neighbors  = self.neighbors,
-                seeds      = self.held_out_seeds
-            )
-            stats        = Flight.flown(air, composite, run).still_statistics
+            stats        = self.still(calibrated, size, self.held_out_seeds)
             tables[size] = stats.assign(
                 speed_correlation_m = (
                     "seed",
-                    asarray(stats["extent_m"])
-                    * asarray(stats["speed_correlation_ratio"])
+                    stats["extent_m"].values * stats["speed_correlation_ratio"].values
                 )
-            ).assign_attrs(drones=size, duration_s=run.duration_s)
+            ).assign_attrs(drones=size, duration_s=self.duration_s)
 
         return tables
 
@@ -249,45 +243,28 @@ class Calibration(
         the held-out flights by size, and the acceptance verdict.
         """
         norms      = Norms.shipped()
-        bounds     = self.bounds(settings)
+        limits     = asarray(self.bounds(settings))  # (n_fields, 2)
         result     = self.searched(settings)
         calibrated = self.applied(settings, result.x)
         held       = self.evaluated(calibrated)
         checked    = self.verdict(held, confidence=self.confidence)
-        if self.drones in held and self.held_out_seeds == self.seeds:
-            fitted_at = held[self.drones]
-        else:
-            run = calibrated.plan.changed(
-                drones     = self.drones,
-                duration_s = self.duration_s,
-                neighbors  = self.neighbors,
-                seeds      = self.seeds
-            )
-            fitted_at = Flight.flown(
-                Air.still(),
-                Composite.from_settings(calibrated),
-                run
-            ).still_statistics
-
-        target_means  = []
-        target_errors = []
-        for name in self.targets:
-            series = asarray(fitted_at[name], dtype=float)
-            finite = series[isfinite(series)]
-            target_means.append(float(finite.mean()) if finite.size else nan)
-            target_errors.append(
-                float(finite.std(ddof=1) / sqrt(finite.size))
-                if finite.size > 1 else nan
-            )
+        fitted_at  = (
+            held[self.drones]
+            if self.drones in held and self.held_out_seeds == self.seeds
+            else self.still(calibrated, self.drones, self.seeds)
+        )
+        target_mean, target_error = asarray(
+            [mean_and_error(fitted_at[name].values) for name in self.targets]
+        ).T
 
         summary = Dataset(
             {
                 "default"       : ("field", self.defaults(settings)),
-                "fitted"        : ("field", asarray(result.x, dtype=float)),
-                "high"          : ("field", asarray([hi for _, hi in bounds])),
-                "low"           : ("field", asarray([lo for lo, _ in bounds])),
-                "target_error"  : ("target", asarray(target_errors, dtype=float)),
-                "target_mean"   : ("target", asarray(target_means, dtype=float)),
+                "fitted"        : ("field", result.x),
+                "high"          : ("field", limits[:, 1]),
+                "low"           : ("field", limits[:, 0]),
+                "target_error"  : ("target", target_error),
+                "target_mean"   : ("target", target_mean),
                 "target_norm"   : (
                     "target",
                     asarray([norms[name].figure for name in self.targets], dtype=float)
@@ -301,25 +278,19 @@ class Calibration(
                 )
             },
             attrs = {
-                "accepted"             : int(checked["accepted"]),
-                "batches"              : int(result.nfev),
-                "border_density_error" : float(checked["border_density_error"]),
-                "border_density_holds" : int(checked["border_density_holds"]),
-                "border_density_mean"  : float(checked["border_density_mean"]),
-                "confidence"           : float(self.confidence),
-                "correlation_holds"    : int(checked["correlation_holds"]),
-                "drones"               : int(self.drones),
-                "duration_s"           : float(self.duration_s),
-                "evaluations"          : int(result.nfev * len(result.population)),
-                "generations"          : int(result.nit),
-                "neighbors"            : int(self.neighbors),
-                "objective"            : float(result.fun),
-                "seed"                 : int(settings.plan.seed),
-                "seeds"                : int(self.seeds),
-                "slope"                : float(checked["slope"]),
-                "slope_error"          : float(checked["slope_error"]),
-                "slope_high"           : float(checked["slope_high"]),
-                "slope_low"            : float(checked["slope_low"])
+                name: int(value) if isinstance(value, bool) else value
+                for name, value in checked.items()
+            } | {
+                "batches"     : result.nfev,
+                "confidence"  : self.confidence,
+                "drones"      : self.drones,
+                "duration_s"  : self.duration_s,
+                "evaluations" : result.nfev * len(result.population),
+                "generations" : result.nit,
+                "neighbors"   : self.neighbors,
+                "objective"   : float(result.fun),
+                "seed"        : settings.plan.seed,
+                "seeds"       : self.seeds
             },
             coords = {"field": list(self.fields), "target": list(self.targets)}
         )
@@ -454,23 +425,15 @@ class Calibration(
                 measured["spacing_m"]         = full(len(candidates), nan)
                 measured["spacing_m"][finite] = spacings.mean(1)
 
-            scores = full(len(candidates), inf, dtype=float)
-            for row, ok in enumerate(valid):
-                if not ok:
-                    continue
-                residuals = []
-                for name in self.targets:
-                    value = float(measured[name][row])
-                    if not isfinite(value):
-                        residuals = []
-                        break
-                    norm  = norms[name]
-                    scale = norm.spread or abs(norm.figure)
-                    residuals.append(((value - norm.figure) / scale) ** 2)
-                if residuals:
-                    scores[row] = sqrt(sum(residuals) / len(residuals))
-
-            return scores
+            departures = asarray(
+                [
+                    (measured[name] - norms[name].figure)
+                    / (norms[name].spread or abs(norms[name].figure))
+                    for name in self.targets
+                ]
+            )  # (n_targets, n_candidates)
+            scores = sqrt((departures**2).mean(0))
+            return where(asarray(valid) & isfinite(scores), scores, inf)
 
         return differential_evolution(
             objective,
@@ -483,6 +446,23 @@ class Calibration(
             updating   = "deferred",
             vectorized = True
         )
+
+    def still(self, calibrated: Settings, drones: int, seeds: int) -> Dataset:
+        """
+        Flies `calibrated` through still air at `drones` over `seeds`
+        launches, for `duration_s` with `neighbors` sensed by each drone,
+        and reads the flight's still-air statistics.
+        """
+        return Flight.flown(
+            Air.still(),
+            Composite.from_settings(calibrated),
+            calibrated.plan.changed(
+                drones     = drones,
+                duration_s = self.duration_s,
+                neighbors  = self.neighbors,
+                seeds      = seeds
+            )
+        ).still_statistics
 
     @model_validator(mode="after")
     def valid(self) -> Self:
@@ -561,64 +541,44 @@ class Calibration(
             pass flag, and whether the fit is accepted.
         """
         norms   = Norms.shipped()
-        extents = []
-        zeros   = []
-        sizes   = set()
-        borders = []
-        per_size_borders: list[float] = []
+        borders = {
+            size: table["border_density"].values for size, table in held_out.items()
+        }
+        points = [
+            (size, extent, extent * ratio)
+            for size, table in sorted(held_out.items())
+            for extent, ratio in zip(
+                table["extent_m"].values,
+                table["speed_correlation_ratio"].values,
+                strict = True
+            )
+            if isfinite((extent, ratio)).all()
+        ]
+        sizes, extents, zeros = asarray(points, dtype=float).reshape(-1, 3).T
 
-        for size, table in sorted(held_out.items()):
-            size_extents = asarray(table["extent_m"], dtype=float)
-            size_ratios  = asarray(table["speed_correlation_ratio"], dtype=float)
-            for extent, ratio in zip(size_extents, size_ratios, strict=True):
-                if isfinite(extent) and isfinite(ratio):
-                    extents.append(float(extent))
-                    zeros.append(float(extent * ratio))
-                    sizes.add(size)
-
-            size_borders = [
-                float(value)
-                for value in asarray(table["border_density"], dtype=float)
-                if isfinite(value)
-            ]
-            borders.extend(size_borders)
-            per_size_borders.append(
-                sum(size_borders) / len(size_borders) if size_borders else nan
+        slope = slope_error = margin = nan
+        if extents.size >= 3 and len(set(sizes)) >= 2 and extents.std() > 0:
+            fit         = linregress(extents, zeros)
+            slope       = float(fit.slope)
+            slope_error = float(fit.stderr)
+            margin      = float(
+                student_t.ppf((1 + confidence) / 2, extents.size - 2) * slope_error
             )
 
-        if len(extents) >= 3 and len(sizes) >= 2 and asarray(extents).std() > 0:
-            fit    = linregress(extents, zeros)
-            margin = float(
-                student_t.ppf((1 + confidence) / 2, len(extents) - 2) * fit.stderr
-            )
-            slope             = float(fit.slope)
-            slope_error       = float(fit.stderr)
-            slope_low         = slope - margin
-            slope_high        = slope + margin
-            correlation_holds = bool(
-                isfinite(margin)
-                and slope_low <= norms["speed_correlation_ratio"].figure <= slope_high
-            )
-        else:
-            slope             = nan
-            slope_error       = nan
-            slope_low         = nan
-            slope_high        = nan
-            correlation_holds = False
-
-        border_array = asarray(borders, dtype=float)
-        border_mean  = float(border_array.mean()) if border_array.size else nan
-        border_error = (
-            float(border_array.std(ddof=1) / sqrt(border_array.size))
-            if border_array.size > 1 else nan
+        slope_low         = slope - margin
+        slope_high        = slope + margin
+        correlation_holds = bool(
+            isfinite(margin)
+            and slope_low <= norms["speed_correlation_ratio"].figure <= slope_high
         )
-        border_norm  = norms["border_density"]
-        border_holds = bool(
-            per_size_borders
-            and all(
-                isfinite(value) and border_norm.holds(value)
-                for value in per_size_borders
+        border_mean, border_error = mean_and_error(
+            readings = asarray(
+                [value for readings in borders.values() for value in readings]
             )
+        )
+        border_holds = bool(borders) and all(
+            norms["border_density"].holds(measured_mean(readings))
+            for readings in borders.values()
         )
         return {
             "accepted"             : correlation_holds and border_holds,
@@ -631,3 +591,12 @@ class Calibration(
             "slope_high"           : slope_high,
             "slope_low"            : slope_low
         }
+
+
+def mean_and_error(readings: ndarray) -> tuple[float, float]:
+    """
+    Averages the finite entries of `readings` and measures the standard
+    error of that mean, which is `nan` for fewer than two finite entries.
+    """
+    finite = readings[isfinite(readings)]
+    return measured_mean(finite), float(sem(finite)) if finite.size > 1 else nan
