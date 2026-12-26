@@ -4,10 +4,11 @@ its frames and statistics as tables, one trial step per open slot, and the
 sweep through still air.
 """
 
+from collections.abc     import Callable
 from common.declarations import PACKAGED
 from common.drones       import short, small, still_air
 from numpy.testing       import assert_array_equal
-from pytest              import MonkeyPatch, mark, raises
+from pytest              import MonkeyPatch, mark, param, raises
 from unittest.mock       import create_autospec
 from xarray              import DataTree, Dataset
 
@@ -118,8 +119,17 @@ def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):
     assert {trial.name for trial in Trial.listed()} <= set(nodes)
 
 
+@mark.parametrize(
+    ("step", "calibrated"),
+    [
+        param(steps.calibration, Calibration(), id="calibration"),
+        param(steps.reduced_calibration, Calibration.reduced(), id="reduced")
+    ]
+)
 def test_the_calibration_steps_fly_the_default_and_reduced_calibrations(
-    monkeypatch: MonkeyPatch
+    calibrated  : Calibration,
+    monkeypatch : MonkeyPatch,
+    step        : Callable[[str, Settings], DataTree]
 ):
     """
     Asserts that the `calibration` and `reduced_calibration` steps fly the
@@ -127,15 +137,14 @@ def test_the_calibration_steps_fly_the_default_and_reduced_calibrations(
     each one's tree.
     """
     settings = Settings(plan=short())
-    trees    = {Calibration(): DataTree(), Calibration.reduced(): DataTree()}
+    tree     = DataTree()
     monkeypatch.setattr(
         Calibration,
         "flown",
-        lambda cal, read: trees[cal] if read == settings else None
+        lambda cal, read: tree if (cal, read) == (calibrated, settings) else None
     )
 
-    assert steps.calibration("digest", settings) is trees[Calibration()]
-    assert steps.reduced_calibration("digest", settings) is trees[Calibration.reduced()]
+    assert step("digest", settings) is tree
 
 
 def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):

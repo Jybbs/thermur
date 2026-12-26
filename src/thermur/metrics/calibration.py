@@ -38,12 +38,6 @@ from thermur.metrics.norms       import Norms
 from thermur.metrics.sweep       import measured_mean
 from thermur.pipeline.settings   import Settings
 
-TARGETS = frozenset({"polarization", "spacing_m"})
-"""
-The norm names the vectorized search objective computes directly from a
-candidate generation's flights.
-"""
-
 
 class Calibration(
     BaseModel,
@@ -247,7 +241,6 @@ class Calibration(
         result     = self.searched(settings)
         calibrated = self.applied(settings, result.x)
         held       = self.evaluated(calibrated)
-        checked    = self.verdict(held, confidence=self.confidence)
         fitted_at  = (
             held[self.drones]
             if self.drones in held and self.held_out_seeds == self.seeds
@@ -279,7 +272,7 @@ class Calibration(
             },
             attrs = {
                 name: int(value) if isinstance(value, bool) else value
-                for name, value in checked.items()
+                for name, value in self.verdict(held).items()
             } | {
                 "batches"     : result.nfev,
                 "confidence"  : self.confidence,
@@ -302,10 +295,10 @@ class Calibration(
     @classmethod
     def reduced(cls) -> Self:
         """
-        Builds a reduced calibration budget that a reviewer runs in minutes,
-        fitting the same parameters against the same targets at 30 drones
-        over two seeds and checking held-out statistics across 30, 100, and
-        300 drones.
+        Builds a reduced calibration budget that runs in minutes, fitting
+        the same parameters against the same targets at 30 drones over
+        two seeds and checking held-out statistics across 30, 100, and 300
+        drones.
         """
         return cls(
             drones         = 30,
@@ -489,7 +482,7 @@ class Calibration(
                 )
         if not self.targets:
             raise ValueError("Calibration requires at least one target norm")
-        unknown_targets = set(self.targets) - TARGETS
+        unknown_targets = set(self.targets) - {"polarization", "spacing_m"}
         if unknown_targets:
             names = ", ".join(sorted(unknown_targets))
             raise ValueError(f"Unsupported calibration target(s): {names}")
@@ -514,17 +507,13 @@ class Calibration(
             )
         return self
 
-    @staticmethod
-    def verdict(
-        held_out   : Mapping[int, Dataset],
-        *,
-        confidence : float = 0.95
-    ) -> dict[str, bool | float]:
+    def verdict(self, held_out: Mapping[int, Dataset]) -> dict[str, bool | float]:
         """
         Checks the two held-out starling norms on `held_out`:
 
-        - The `linregress` interval on the slope of the speed correlation's
-          zero against the flock's extent holds the 0.36 starling norm
+        - The `linregress` interval at `confidence` on the slope of the
+          speed correlation's zero against the flock's extent holds the 0.36
+          starling norm
         - The border is denser than the center (`border_density > 1`, so
           the nearest-neighbor distance grows from the border to the
           center) at every held-out flock size
@@ -532,8 +521,6 @@ class Calibration(
         Args:
             held_out: Each held-out size's `still_statistics` dataset, keyed
                       by flock size.
-            confidence: The confidence level of the `linregress` slope
-                        interval.
 
         Returns:
             The fitted slope, its standard error and interval endpoints,
@@ -562,7 +549,7 @@ class Calibration(
             slope       = float(fit.slope)
             slope_error = float(fit.stderr)
             margin      = float(
-                student_t.ppf((1 + confidence) / 2, extents.size - 2) * slope_error
+                student_t.ppf((1 + self.confidence) / 2, extents.size - 2) * slope_error
             )
 
         slope_low         = slope - margin

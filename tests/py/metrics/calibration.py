@@ -373,7 +373,7 @@ def test_verdict_accepts_only_when_both_held_out_norms_hold(
         for size in (30, 100)
     }
 
-    checked = Calibration.verdict(held)
+    checked = Calibration().verdict(held)
 
     assert checked["correlation_holds"] is expected_corr
     assert checked["border_density_holds"] is expected_border
@@ -476,7 +476,7 @@ def test_verdict_rejects_when_fewer_than_three_finite_points_exist():
         )
     }
 
-    checked = Calibration.verdict(held)
+    checked = Calibration().verdict(held)
 
     assert checked["accepted"] is False
     assert checked["correlation_holds"] is False

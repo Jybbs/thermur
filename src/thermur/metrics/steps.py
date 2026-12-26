@@ -47,8 +47,7 @@ def frames(flight: Flight, metrics_digest: str) -> Dataset:
 
 def reduced_calibration(metrics_digest: str, settings: Settings) -> DataTree:
     """
-    Runs the reduced calibration fit and held-out check a reviewer runs
-    in minutes.
+    Runs the reduced calibration fit and its held-out check in minutes.
     """
     return Calibration.reduced().flown(settings)
 
