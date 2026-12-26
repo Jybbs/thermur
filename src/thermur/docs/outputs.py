@@ -39,15 +39,16 @@ from thermur.environment.schemas import (
     Ranges,
     Sample
 )
-from thermur.identity.schemas  import Identity, Pair, Palette
-from thermur.metrics.flight    import stepped
-from thermur.metrics.norms     import Norms
-from thermur.metrics.schemas   import Plan
-from thermur.metrics.sweep     import Sweep
-from thermur.metrics.trials    import Trial
-from thermur.pipeline.settings import Settings
-from thermur.repo.checkout     import Checkout
-from thermur.repo.schemas      import Finding
+from thermur.identity.schemas    import Identity, Pair, Palette
+from thermur.metrics.calibration import Calibration
+from thermur.metrics.flight      import stepped
+from thermur.metrics.norms       import Norms
+from thermur.metrics.schemas     import Plan
+from thermur.metrics.sweep       import Sweep
+from thermur.metrics.trials      import Trial
+from thermur.pipeline.settings   import Settings
+from thermur.repo.checkout       import Checkout
+from thermur.repo.schemas        import Finding
 
 
 class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -152,9 +153,10 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         those of each open slot's default and each of its candidates, every
         one named for its component, on The Visual Identity the identity as
         `specimens` lays it out, on The Kit the pieces each declaration in
-        the clone records, and on The Flock in Still Air each norm `Norms`
-        declares beside the fields `Sweep` declares and the anisotropy
-        measured on the sweep.
+        the clone records, on The Calibration Fit the fields `Calibration`
+        declares, and on The Flock in Still Air each norm `Norms` declares
+        beside the fields `Sweep` declares and the anisotropy measured on
+        the sweep.
         """
         defaults = Settings()
         return {
@@ -169,12 +171,13 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "sample"  : tabled(Sample),
                 "threat"  : tabled(ParametricThreat)
             },
-            Path("docs/pages/results/still-air.md")  : {
+            Path("docs/pages/methods/fit.md"): {"calibration": tabled(Calibration)},
+            Path("docs/pages/results/still-air.md") : {
                 "anisotropy" : anisotropy_table(self.checkout.root / STILL_AIR),
                 "norms"      : normed(Norms.shipped()),
                 "sweep"      : tabled(Sweep)
             },
-            Path("docs/pages/methods/rules.md")      : {
+            Path("docs/pages/methods/rules.md")     : {
                 slot.name: tabled(
                     kind   = type(getattr(defaults, slot.name)),
                     filled = {"height_m": Plan().height_m}

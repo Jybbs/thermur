@@ -4,5 +4,6 @@ The pages in this section set out how *Thermur* flies its flock, meaning what ea
 
 - [The Lookout](lookout.md) plays a flight of the composite at a flock size a reader sets, beside the measures the composite reports for it
 - [The Interaction Rules](rules.md) describes each rule a drone sums, the physical system each one is borrowed from, and the flights that chose among them
+- [The Calibration Fit](fit.md) sets out the gradient-free search over component parameters, its target norms, and the held-out test across flock sizes
 
 `thermur fly` flies the reference flight through the parametric threat and prints its statistics, and each run it records lands under `data/runs/`, where `mise browse` opens Hamilton's experiment viewer over them.

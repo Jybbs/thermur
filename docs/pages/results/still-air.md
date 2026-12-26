@@ -47,7 +47,7 @@ The turning wave follows the source's method[^attanasi2014]. Within the frames w
 
 ## The Run
 
-The figures and the table below come from one run of `thermur fly sweep` under the default composite and plan at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, ten seeds each, beside the same seeds held at the cruise speed, a full sweep with no size or seed left out. Each size flew a pilot of 120 s over two seeds, and then a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below ten of the slower relaxation time the pilot read at every size, so by the pilot's reading a run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. `mise measure` writes each mean and its standard error across the seeds that measured it out of that run, all ten but for the border density at 10 drones, 2, and the turning wave at 10 drones, 9.
+The figures and the table below come from one run of `thermur fly sweep` under an earlier set of composite and plan defaults than the package now declares, at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, ten seeds each, beside the same seeds held at the cruise speed, a full sweep with no size or seed left out. Each size flew a pilot of 120 s over two seeds, and then a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below ten of the slower relaxation time the pilot read at every size, so by the pilot's reading a run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. `mise measure` writes each mean and its standard error across the seeds that measured it out of that run, all ten but for the border density at 10 drones, 2, and the turning wave at 10 drones, 9.
 
 Each statistic over its norm, by flock size, sets the flock beside the starlings in one unit, so 1.00 is the norm's own figure and the density ratio, whose norm is any value above 1, stands as measured.
 
@@ -135,7 +135,7 @@ The starling studies read a correlation length growing with the flock and a spee
 
 ## What the Sweep Cannot Show
 
-- It flies one composite at its default settings, so it cannot say whether another setting of any slot brings the flock nearer a critical point, which only a sweep across the slots' settings would show
+- It flies one composite at one setting of each slot, so it cannot say whether another setting of any slot brings the flock nearer a critical point, which only a sweep across the slots' settings would show
 - It measures no susceptibility or response to a push, the direct test of a critical point the starling studies infer from correlations
 - Its turns are the flock's own, with no predator or threat, so they are not the startled turns the wave speed norm measures, and the control shows the estimator cannot yet tell the two apart
 - Its sizes stop at 3,000 drones and its seeds at ten, so a trend past 3,000 or a spread across launches wider than ten seeds show is outside what it measured
