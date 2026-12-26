@@ -28,22 +28,19 @@ from thermur.pipeline.settings   import Settings
 
 def test_calibration_applied_replaces_fitted_fields_and_validates():
     """
-    Asserts that `applied` accepts either a sequence or a mapping, builds
-    validated settings carrying the new values while leaving other fields
-    unchanged, and rejects wrong lengths or values outside a bound.
+    Asserts that `applied` builds validated settings carrying the new values
+    while leaving other fields unchanged, and rejects wrong lengths or
+    values outside a bound.
     """
     settings = Settings()
     cal      = Calibration()
-    values   = (15.0, 1.5, 1.2, 2.5)
+    applied  = cal.applied(settings, (15.0, 1.5, 1.2, 2.5))
 
-    from_seq = cal.applied(settings, values)
-
-    assert from_seq == cal.applied(settings, dict(zip(cal.fields, values, strict=True)))
-    assert from_seq.cohesion.weight_m_s2 == 15.0
-    assert from_seq.coupling.coupling_per_s == 1.5
-    assert from_seq.noise.amplitude == 1.2
-    assert from_seq.speed.relaxation_s == 2.5
-    assert from_seq.cohesion.sphere_m == settings.cohesion.sphere_m
+    assert applied.cohesion.weight_m_s2 == 15.0
+    assert applied.coupling.coupling_per_s == 1.5
+    assert applied.noise.amplitude == 1.2
+    assert applied.speed.relaxation_s == 2.5
+    assert applied.cohesion.sphere_m == settings.cohesion.sphere_m
 
     with raises(ValueError, match="Expected 4 fitted values"):
         cal.applied(settings, (1.0, 2.0))
@@ -53,15 +50,14 @@ def test_calibration_applied_replaces_fitted_fields_and_validates():
         cal.applied(settings, (15.0, 99.0, 1.2, 2.5))
 
 
-def test_calibration_flown_writes_netcdf_and_read_restores_settings(
+def test_calibration_flown_writes_a_tree_that_round_trips_through_netcdf(
     monkeypatch : MonkeyPatch,
     tmp_path    : Path
 ):
     """
     Asserts that `flown` records fitted values, bounds, targets, held-out
     statistics by size, and the verdict in a `DataTree` that round-trips
-    through NetCDF4, and that `Calibration.read` applies those fitted values
-    back to `settings`.
+    through NetCDF4.
     """
     settings = Settings(plan=short())
     cal      = Calibration(
@@ -115,7 +111,7 @@ def test_calibration_flown_writes_netcdf_and_read_restores_settings(
     assert set(reloaded["held_out"].children) == {"100", "30"}
     assert_allclose(reloaded["fitted"].values, fitted_x)
     assert_allclose(reloaded["target_mean"].values, [0.96, 21.0])
-    assert Calibration.read(settings, reloaded) == cal.applied(settings, fitted_x)
+    assert tuple(reloaded["field"].values) == cal.fields
 
 
 @mark.parametrize(
@@ -143,10 +139,11 @@ def test_calibration_flown_flies_its_targets_where_no_held_out_flight_matches(
         Calibration,
         "searched",
         lambda self, s: OptimizeResult(
-            fun  = 0.05,
-            nfev = 3,
-            nit  = 2,
-            x    = array([18.0, 2.5, 1.1, 1.8])
+            fun        = 0.05,
+            nfev       = 3,
+            nit        = 2,
+            population = full((8, 4), 1.0),
+            x          = array([18.0, 2.5, 1.1, 1.8])
         )
     )
     monkeypatch.setattr(

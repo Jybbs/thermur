@@ -22,7 +22,7 @@ from numpy           import (
     take_along_axis
 )
 from numpy.random   import default_rng
-from pydantic       import BaseModel, Field, TypeAdapter, ValidationError, model_validator
+from pydantic       import BaseModel, Field, TypeAdapter, model_validator
 from scipy.optimize import OptimizeResult, differential_evolution
 from scipy.stats    import linregress, t as student_t
 from typing         import Annotated, Self
@@ -132,11 +132,14 @@ class Calibration(
     `differential_evolution` stops early.
     """
 
-    def applied(
-        self,
-        settings : Settings,
-        values   : Mapping[str, float] | Sequence[float]
-    ) -> Settings:
+    @property
+    def pairs(self) -> list[list[str]]:
+        """
+        Splits each entry of `fields` into its slot and its field name.
+        """
+        return [path.split(".") for path in self.fields]
+
+    def applied(self, settings: Settings, values: Sequence[float]) -> Settings:
         """
         Builds validated settings with each field in `fields` set to its
         value in `values`.
@@ -144,30 +147,21 @@ class Calibration(
         Args:
             settings: The baseline settings whose fitted fields are
                       replaced.
-            values: One value per entry in `fields`, either as a mapping
-                    keyed by `<slot>.<field>` or in the order of `fields`.
+            values: One value per entry in `fields`, in the order of
+                    `fields`.
 
         Raises:
             ValueError: Where `values` does not match `fields`, or where the
                         resulting settings fail validation.
         """
-        if isinstance(values, Mapping):
-            ordered = [float(values[path]) for path in self.fields]
-        else:
-            if len(values) != len(self.fields):
-                raise ValueError(
-                    f"Expected {len(self.fields)} fitted values, got {len(values)}"
-                )
-            ordered = [float(value) for value in values]
-
-        grouped: dict[str, dict[str, float]] = {}
-        for path, value in zip(self.fields, ordered, strict=True):
-            slot, name = path.split(".")
-            grouped.setdefault(slot, {})[name] = value
+        if len(values) != len(self.fields):
+            raise ValueError(
+                f"Expected {len(self.fields)} fitted values, got {len(values)}"
+            )
 
         data = settings.model_dump()
-        for slot, changes in grouped.items():
-            data[slot] = data[slot] | changes
+        for (slot, name), value in zip(self.pairs, values, strict=True):
+            data[slot][name] = float(value)
         return Settings.model_validate(data)
 
     def bounds(self, settings: Settings) -> list[tuple[float, float]]:
@@ -181,8 +175,7 @@ class Calibration(
                         bound.
         """
         limits: list[tuple[float, float]] = []
-        for path in self.fields:
-            slot, name = path.split(".")
+        for slot, name in self.pairs:
             if not hasattr(settings, slot):
                 raise ValueError(f"Settings declares no slot `{slot}`")
             component  = getattr(settings, slot)
@@ -199,7 +192,7 @@ class Calibration(
             high     = declared.get("maximum", declared.get("exclusiveMaximum"))
             if low is None or high is None:
                 raise ValueError(
-                    f"`{path}` must declare both a lower and an upper bound"
+                    f"`{slot}.{name}` must declare both a lower and an upper bound"
                 )
             limits.append((float(low), float(high)))
 
@@ -210,10 +203,7 @@ class Calibration(
         Reads the current value of each field in `fields` from `settings`.
         """
         return asarray(
-            [
-                float(getattr(getattr(settings, slot), name))
-                for slot, name in (path.split(".") for path in self.fields)
-            ],
+            [getattr(getattr(settings, slot), name) for slot, name in self.pairs],
             dtype = float
         )
 
@@ -290,11 +280,6 @@ class Calibration(
                 if finite.size > 1 else nan
             )
 
-        population_size = (
-            len(result.population)
-            if hasattr(result, "population") and result.population is not None
-            else self.population * len(self.fields)
-        )
         summary = Dataset(
             {
                 "default"       : ("field", self.defaults(settings)),
@@ -325,7 +310,7 @@ class Calibration(
                 "correlation_holds"    : int(checked["correlation_holds"]),
                 "drones"               : int(self.drones),
                 "duration_s"           : float(self.duration_s),
-                "evaluations"          : int(result.nfev * population_size),
+                "evaluations"          : int(result.nfev * len(result.population)),
                 "generations"          : int(result.nit),
                 "neighbors"            : int(self.neighbors),
                 "objective"            : float(result.fun),
@@ -342,22 +327,6 @@ class Calibration(
             f"held_out/{size}": table for size, table in held.items()
         }
         return DataTree.from_dict(nodes)
-
-    @classmethod
-    def read(cls, settings: Settings, tree: DataTree) -> Settings:
-        """
-        Applies the fitted parameter values recorded in `tree` to
-        `settings`.
-        """
-        fitted = {
-            str(name): float(value)
-            for name, value in zip(
-                tree["field"].values,
-                tree["fitted"].values,
-                strict = True
-            )
-        }
-        return cls(fields=tuple(fitted)).applied(settings, fitted)
 
     @classmethod
     def reduced(cls) -> Self:
@@ -397,32 +366,22 @@ class Calibration(
         keys   = split(seeded(plan.seed), plan.seeds)
         factor = plan.similarity
         first_settled = plan.framed(plan.settled_s)
-        parsed        = [tuple(path.split(".")) for path in self.fields]
-        slots         = sorted({slot for slot, _ in parsed})
-        slot_fields   = {
-            slot: [
-                (index, name)
-                for index, (item_slot, name) in enumerate(parsed)
-                if item_slot == slot
-            ]
-            for slot in slots
-        }
-        unscaled = {slot: getattr(settings, slot) for slot in slots}
+        unscaled      = {slot: getattr(settings, slot) for slot, _ in self.pairs}
 
         def build(values: Array) -> Composite:
             """
             Substitutes `values` into `settings`'s slots and scales them by
             `factor`, keeping every substituted leaf traced under `vmap`.
             """
+            fitted = dict(unscaled)
+            for index, (slot, name) in enumerate(self.pairs):
+                fitted[slot] = tree_at(
+                    lambda item, attr=name: getattr(item, attr),
+                    fitted[slot],
+                    values[index]
+                )
             composite = base
-            for slot in slots:
-                component = unscaled[slot]
-                for index, name in slot_fields[slot]:
-                    component = tree_at(
-                        lambda item, attr=name: getattr(item, attr),
-                        component,
-                        values[index]
-                    )
+            for slot, component in fitted.items():
                 composite = tree_at(
                     lambda held, attr=slot: getattr(held, attr),
                     composite,
@@ -476,7 +435,7 @@ class Calibration(
                 try:
                     self.applied(settings, vector)
                     valid.append(True)
-                except (ValidationError, ValueError):
+                except ValueError:
                     valid.append(False)
                     safe[row] = defaults
 
