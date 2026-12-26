@@ -125,9 +125,9 @@ def flown(drones: int, graph: Graph) -> bytes:
     """
     Flies one flight of `drones` drones from the plan's seed through
     `graph`, laid out as the Lookout replays it: the flock's size, the
-    seconds between two frames, the launch spacing in meters, and each
-    frame's positions and velocities in turn, flat and rounded to the
-    centimeter.
+    seconds between two frames, the launch spacing in meters, the roost's
+    center in meters east and north, and each frame's positions and
+    velocities in turn, flat and rounded to the centimeter.
 
     Args:
         drones: The flock's size.
@@ -145,6 +145,7 @@ def flown(drones: int, graph: Graph) -> bytes:
         {
             "drones"    : drones,
             "frame_s"   : plan.frame_s,
+            "roost_m"   : settings.roost.center_m,
             "spacing_m" : plan.spacing_m,
             **{
                 name: around(asarray(frames[name][0], dtype=float), 2).ravel().tolist()

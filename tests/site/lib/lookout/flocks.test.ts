@@ -10,7 +10,15 @@ import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with
  */
 const serving = () =>
   vi.fn<(address: string, options: RequestInit) => Promise<Response>>(() =>
-    Promise.resolve(Response.json({ drones: 1, frame_s: 0.5, positions: [1, 2, 3], velocities: [0, 0, 0] }))
+    Promise.resolve(
+      Response.json({
+        drones: 1,
+        frame_s: 0.5,
+        roost_m: [0, 0],
+        positions: [1, 2, 3],
+        velocities: [0, 0, 0]
+      })
+    )
   )
 
 afterEach(() => {

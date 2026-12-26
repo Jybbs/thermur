@@ -30,6 +30,7 @@ export const served = (count: number): Response =>
   Response.json({
     drones: count,
     frame_s: 0.5,
+    roost_m: [1000, 1000],
     spacing_m: 15,
     positions: Array.from({ length: count * 6 }, (_, at) => at),
     velocities: Array.from({ length: count * 6 }, () => 1)

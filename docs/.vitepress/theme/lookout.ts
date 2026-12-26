@@ -22,7 +22,8 @@ const SHARE = `${(100 * (DRONES.value - DRONES.min)) / (DRONES.max - DRONES.min)
  * The line beside the fire button, naming why a press leaves the flight as it
  * was.
  */
-const UNFELT = 'The flock reads no heat yet, so it flies the same with the fire set or not.'
+const UNFELT =
+  'The flame is only a picture. The flock reads no heat yet, so it flies the same with the fire set or not.'
 
 /**
  * Draws the header holding the slider that sets the flock's size at `size`,
@@ -98,6 +99,16 @@ const readout = (boxes: Boxes): Readout => ({
 })
 
 /**
+ * Plays `playing` on `stage`, building the stage in `box` for the first
+ * flight, and returns it.
+ */
+const staged = (box: HTMLElement, boxes: Boxes, playing: Playing, stage?: LookoutStage): LookoutStage => {
+  if (!stage) return new LookoutStage(box, playing, readout(boxes))
+  stage.play(playing)
+  return stage
+}
+
+/**
  * The Lookout: a flight of the composite seen from the side, beneath a header
  * holding the slider that sets the flock's size, its default marked on the
  * track, and beside the flight the drone count, the time flown, the
@@ -105,8 +116,8 @@ const readout = (boxes: Boxes): Readout => ({
  * go flies the flight again from the same seed, in the page, or through the
  * package's graph where `thermur watch` opened the page, canceling the request
  * for an earlier flight. A button in the header sets the fire beneath the
- * flock, off to begin with, and flies the flight again from the same seed at
- * each press. A size or a fire the package refuses leaves the flight playing,
+ * flock, off to begin with, draws its flame over the hearth, and flies the
+ * flight again from the same seed at each press. A size or a fire the package refuses leaves the flight playing,
  * the slider and the button back as they were. A change that fails before any
  * flight has played requests the default flight once more.
  */
@@ -121,12 +132,12 @@ export default defineComponent({
     let lit = false
     let drawing: LookoutStage | undefined
     let served: string | null = null
-    let show: ((playing: Playing) => void) | null = null
+    let show: ((playing: Playing, burning: boolean) => void) | null = null
     const host = useStage(box => {
       served = new URLSearchParams(window.location.search).get('flight')
-      show = playing => {
-        if (drawing) drawing.play(playing)
-        else drawing = new LookoutStage(box, playing, readout(boxes))
+      show = (playing, burning) => {
+        drawing = staged(box, boxes, playing, drawing)
+        drawing.burn(burning)
       }
       void fly(size.value)
       return {
@@ -148,7 +159,7 @@ export default defineComponent({
         if (signal.aborted) return
         flown = count
         lit = burning
-        show?.(playing)
+        show?.(playing, burning)
       } catch {
         if (signal.aborted) return
         size.value = flown

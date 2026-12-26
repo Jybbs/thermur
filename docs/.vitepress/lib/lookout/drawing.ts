@@ -1,8 +1,12 @@
+import { Marks } from '../canvas/marks.ts'
 import type { Geometry, Part } from '../canvas/part.ts'
 import type { Tones } from '../canvas/tones.ts'
-import { lerp } from '../common.ts'
+import * as common from '../common.ts'
+import identity from '../rendered/identity.json' with { type: 'json' }
+import { Blaze, PLUME } from './blaze.ts'
 import type { Playing } from './flight.ts'
 import { Measures } from './measures.ts'
+import { Plane } from './plane.ts'
 
 /**
  * The boxes the Lookout writes its readings into: the drone count, the
@@ -16,58 +20,44 @@ export interface Readout {
 }
 
 /**
- * How the Lookout draws a flight: each drone's side in pixels, the share of
- * the drawing's half-width and half-height the flock's spread from its middle
- * fills at most, how many of the spread's deviations that share spans, the
- * rate per second the view glides toward the flock at, and the seconds between
- * two readings.
+ * How the Lookout draws a flight: the pixels a bird is long at least and at
+ * most, the meters it is drawn long between them, the rate per second the
+ * flame rises and falls at, and the seconds between two readings.
  */
-export const VIEW = { dot: 2, fill: 0.8, glide: 2, read: 0.25, spread: 3 } as const
+export const VIEW = { bird: [3.5, 6.6], bird_m: 18, ease: 10, read: 0.25 } as const
 
 /**
- * The flight a Lookout plays from the side, east across and height up, its view
- * gliding to keep the flock's middle at the middle of the drawing and its
- * spread inside it, every drone drawn as one dot in the scheme's ink. Beside
- * the flight it reads the drone count, the time flown, and the measures the
- * composite reports for it into `readout` as the flight plays.
+ * The flight a Lookout plays from the side, east across and height up, in a
+ * view fixed on the hearth beneath the roost, every drone drawn as one of the
+ * traced birds in the scheme's ink, and while `lit`, the flame drawn over the
+ * hearth behind them. Beside the flight it reads the drone count, the time
+ * flown, and the measures the composite reports for it into `readout` as the
+ * flight plays.
  */
 export class Lookout implements Part {
-  #across = 0
+  lit = false
+  readonly #blaze: Blaze
+  readonly #marks: Pick<Marks, 'bird' | 'count'>
   #measures: Measures
+  #plane = new Plane(0, 0)
   #playing: Playing
   readonly #readout: Readout
-  #scale = 0
   #since = Infinity
+  #strength = 0
   readonly #tones: Tones
-  #up = 0
 
-  constructor(playing: Playing, readout: Readout, tones: Tones) {
+  constructor(
+    playing: Playing,
+    readout: Readout,
+    tones: Tones,
+    marks: Pick<Marks, 'bird' | 'count'> = Marks.traced(tones, identity)
+  ) {
     this.#playing = playing
     this.#readout = readout
     this.#tones = tones
+    this.#marks = marks
+    this.#blaze = new Blaze(tones)
     this.#measures = new Measures(playing.count, playing.reach)
-  }
-
-  /**
-   * Finds the view the flock's middle and spread set in a drawing `w` by `h`,
-   * as the east and the height at its middle and the pixels one meter spans.
-   */
-  #aim(w: number, h: number): [number, number, number] {
-    const { count, positions } = this.#playing
-    let east = 0,
-      east2 = 0,
-      up = 0,
-      up2 = 0
-    for (let at = 0; at < positions.length; at += 3) {
-      east += positions[at]!
-      up += positions[at + 2]!
-      east2 += positions[at]! ** 2
-      up2 += positions[at + 2]! ** 2
-    }
-    const [x, z] = [east / count, up / count]
-    const wide = Math.sqrt(Math.max(east2 / count - x * x, 0)) * VIEW.spread
-    const tall = Math.sqrt(Math.max(up2 / count - z * z, 0)) * VIEW.spread
-    return [x, z, VIEW.fill * Math.min(w / 2 / Math.max(wide, 1), h / 2 / Math.max(tall, 1))]
   }
 
   /**
@@ -82,19 +72,30 @@ export class Lookout implements Part {
   }
 
   fit(g: Pick<Geometry, 'h' | 'w'>): void {
-    ;[this.#across, this.#up, this.#scale] = this.#aim(g.w, g.h)
+    this.#plane = new Plane(g.h, g.w)
     this.#read()
   }
 
-  paint(ctx: CanvasRenderingContext2D, g: Geometry): void {
-    const { positions } = this.#playing
-    const half = VIEW.dot / 2
-    ctx.fillStyle = this.#tones.ink(g.scheme, 0.85)
-    for (let at = 0; at < positions.length; at += 3) {
-      const x = g.w / 2 + (positions[at]! - this.#across) * this.#scale
-      const y = g.h / 2 - (positions[at + 2]! - this.#up) * this.#scale
-      ctx.fillRect(x - half, y - half, VIEW.dot, VIEW.dot)
+  paint(ctx: CanvasRenderingContext2D, g: Geometry, dpr: number): void {
+    const { hearth, positions, velocities } = this.#playing
+    const { ox, oy, scale } = this.#plane
+    this.#plane.paint(ctx, g.scheme, this.#tones)
+    this.#blaze.paint(ctx, this.#plane, PLUME, g.scheme, g.still ? Number(this.lit) : this.#strength)
+    const length = common.clamp(scale * VIEW.bird_m, ...VIEW.bird)
+    const ink = this.#tones.ink(g.scheme, 0.72)
+    for (let at = 0, i = 0; at < positions.length; at += 3, i++) {
+      this.#marks.bird(
+        ctx,
+        dpr,
+        i % this.#marks.count,
+        ox + (positions[at]! - hearth) * scale,
+        oy - positions[at + 2]! * scale,
+        Math.atan2(-velocities[at + 2]!, velocities[at]!),
+        length,
+        ink
+      )
     }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   }
 
   /**
@@ -107,13 +108,10 @@ export class Lookout implements Part {
     this.fit(g)
   }
 
-  step(dt: number, g: Geometry): void {
+  step(dt: number): void {
     this.#playing.play(dt)
-    const [across, up, scale] = this.#aim(g.w, g.h)
-    const share = 1 - Math.exp(-VIEW.glide * dt)
-    this.#across = lerp(this.#across, across, share)
-    this.#up = lerp(this.#up, up, share)
-    this.#scale = lerp(this.#scale, scale, share)
+    this.#strength += (Number(this.lit) - this.#strength) * Math.min(1, dt * VIEW.ease)
+    this.#blaze.step(dt)
     this.#since += dt
     if (this.#since < VIEW.read) return
     this.#since = 0

@@ -8,6 +8,7 @@ import type { Playing, Watched } from './flight.ts'
  */
 export class Replayed implements Playing {
   readonly count: number
+  readonly hearth: number
   readonly positions: Float64Array
   readonly reach: number
   readonly velocities: Float64Array
@@ -16,6 +17,7 @@ export class Replayed implements Playing {
 
   constructor(watched: Watched) {
     this.count = watched.drones
+    this.hearth = watched.roost_m[0]
     this.reach = 3 * watched.spacing_m
     this.positions = new Float64Array(watched.drones * 3)
     this.velocities = new Float64Array(watched.drones * 3)

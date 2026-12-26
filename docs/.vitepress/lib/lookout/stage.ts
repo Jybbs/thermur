@@ -19,6 +19,14 @@ export class LookoutStage {
     this.#stage = new Stage(host, [this.#part], { pinned: false })
   }
 
+  /**
+   * Draws the flame over the hearth or takes it away, repainting at once.
+   */
+  burn(lit: boolean): void {
+    this.#part.lit = lit
+    this.#stage.repaint()
+  }
+
   destroy(): void {
     this.#stage.destroy()
   }

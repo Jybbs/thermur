@@ -33,6 +33,8 @@
 
 .lookout-stage {
   aspect-ratio  : 2 / 1;
+  background    : var(--vp-c-bg-soft);
+  border        : 1px solid var(--vp-c-divider);
   border-radius : 8px;
   max-height    : 21rem;
   min-height    : 18rem;

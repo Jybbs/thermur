@@ -10,6 +10,7 @@ const WATCHED = {
   drones: 1,
   frame_s: 0.5,
   positions: [0, 0, 100, 10, 0, 100, 20, 0, 100],
+  roost_m: [1000, 2000] as const,
   spacing_m: 15,
   velocities: [1, 0, 0, 2, 0, 0, 3, 0, 0]
 }
@@ -21,6 +22,7 @@ describe('Replayed', () => {
     expect(flight.seconds).toBe(0.5)
     expect(flight.count).toBe(1)
     expect(flight.reach).toBe(45)
+    expect(flight.hearth).toBe(1000)
   })
 
   it('plays between two frames along a straight line', () => {

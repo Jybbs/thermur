@@ -121,6 +121,7 @@ def test_a_flight_is_flown_from_one_seed_and_laid_out_flat(graph: list[Graph]):
     assert loads(watch.flown(8, start)) == {
         "drones"     : 8,
         "frame_s"    : start.settings.plan.frame_s,
+        "roost_m"    : list(start.settings.roost.center_m),
         "spacing_m"  : start.settings.plan.spacing_m,
         "positions"  : [round(k / 500, 2) for k in range(48)],
         "velocities" : [-round(k / 500, 2) for k in range(48)]

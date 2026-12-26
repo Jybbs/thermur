@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
 import { Lookout, type Readout, VIEW } from '../../../../docs/.vitepress/lib/lookout/drawing.ts'
 import type { Playing } from '../../../../docs/.vitepress/lib/lookout/flight.ts'
+import { browser } from '../../common/browser.ts'
 import { geometry } from '../../common/front.ts'
 import { readouts } from '../../common/lookout.ts'
 
@@ -14,6 +15,7 @@ import { readouts } from '../../common/lookout.ts'
 function standing(positions: number[], reach = 45): Playing {
   const flight = {
     count: positions.length / 3,
+    hearth: 1000,
     play: (dt: number) => {
       flight.seconds += dt
     },
@@ -32,19 +34,29 @@ const read = (readout: Readout): Record<string, string | null> =>
   Object.fromEntries(Object.entries(readout).map(([name, box]) => [name, box.textContent]))
 
 /**
- * Paints `lookout` over a drawing 400 by 200 pixels, returning the middle of
- * each dot it drew.
+ * A drawing 1,100 pixels across and 682 down, where a meter spans half a pixel
+ * and the hearth sits at 550 across and 658 down, already at rest.
  */
-function painted(lookout: Lookout): [number, number][] {
-  const dots: [number, number][] = []
-  const ctx = {
-    fillRect: vi.fn<(x: number, y: number) => void>((x, y) => {
-      dots.push([x + VIEW.dot / 2, y + VIEW.dot / 2])
-    })
+const DRAWN = geometry({ h: 682, still: true, w: 1100 })
+
+/**
+ * Paints `lookout` over `g` on a stand-in browser, returning where it put each
+ * bird and how many curves of the flame's licks it drew.
+ */
+function painted(lookout: Lookout, marks: ReturnType<typeof traced>, g = DRAWN): { birds: number[][]; curves: number } {
+  const stand = browser()
+  marks.bird.mockClear()
+  lookout.paint(document.createElement('canvas').getContext('2d')!, g, 1)
+  return {
+    birds: marks.bird.mock.calls.map(([, , , x, y]) => [x as number, y as number]),
+    curves: stand.context['bezierCurveTo']?.mock.calls.length ?? 0
   }
-  lookout.paint(ctx as unknown as CanvasRenderingContext2D, geometry({ h: 200, w: 400 }))
-  return dots
 }
+
+/**
+ * Stands in for the traced birds, recording each one drawn.
+ */
+const traced = () => ({ bird: vi.fn<(...drawn: unknown[]) => void>(), count: 3 })
 
 /**
  * Reads the groups two drones 45.5 meters apart split into where a group's
@@ -52,19 +64,20 @@ function painted(lookout: Lookout): [number, number][] {
  */
 function grouped(reach: number): string | null {
   const readout = readouts()
-  new Lookout(standing([0, 0, 100, 45.5, 0, 100], reach), readout, new Tones()).fit({ h: 200, w: 400 })
+  new Lookout(standing([0, 0, 100, 45.5, 0, 100], reach), readout, new Tones(), traced()).fit({ h: 200, w: 400 })
   return readout.groups.textContent
 }
 
 /**
- * Fits a Lookout of `flight` to a drawing 400 by 200 pixels, with the readout
- * it writes into.
+ * Fits a Lookout of `flight` to `DRAWN`, with the readout it writes into and
+ * the birds it draws with.
  */
-function fitted(flight: Playing): { lookout: Lookout; readout: Readout } {
+function fitted(flight: Playing): { lookout: Lookout; marks: ReturnType<typeof traced>; readout: Readout } {
+  const marks = traced()
   const readout = readouts()
-  const lookout = new Lookout(flight, readout, new Tones())
-  lookout.fit({ h: 200, w: 400 })
-  return { lookout, readout }
+  const lookout = new Lookout(flight, readout, new Tones(), marks)
+  lookout.fit(DRAWN)
+  return { lookout, marks, readout }
 }
 
 describe('Lookout', () => {
@@ -74,7 +87,7 @@ describe('Lookout', () => {
 
   it('counts the groups of a flight of another size and reach played in its place', () => {
     const { lookout, readout } = fitted(standing([0, 0, 100, 500, 0, 100, 1000, 0, 100]))
-    lookout.play(standing([0, 0, 100, 10, 0, 100, 20, 0, 100, 30, 0, 100, 900, 0, 100], 870), { h: 200, w: 400 })
+    lookout.play(standing([0, 0, 100, 10, 0, 100, 20, 0, 100, 30, 0, 100, 900, 0, 100], 870), DRAWN)
     expect(readout.groups.textContent).toBe('1')
   })
 
@@ -83,37 +96,52 @@ describe('Lookout', () => {
     expect(read(readout)).toEqual({ drones: '3', groups: '2', polarization: '1.00', time: '0.0 s' })
   })
 
-  it('draws every drone as one dot, east across and height up, the flock’s middle at the middle', () => {
-    const { lookout } = fitted(standing([-10, 0, 90, 10, 0, 110]))
-    const [low, high] = painted(lookout)
-    expect(low![0] + high![0]).toBeCloseTo(400, 9)
-    expect(low![1] + high![1]).toBeCloseTo(200, 9)
-    expect(low![0]).toBeLessThan(high![0])
-    expect(low![1]).toBeGreaterThan(high![1])
-  })
-
   it('reads again only once the seconds between two readings pass', () => {
     const { lookout, readout } = fitted(standing([0, 0, 100]))
-    const g = geometry({ h: 200, w: 400 })
-    lookout.step(VIEW.read / 2, g)
+    lookout.step(VIEW.read / 2)
     expect(readout.time.textContent).toBe('0.1 s')
-    lookout.step(VIEW.read / 4, g)
+    lookout.step(VIEW.read / 4)
     expect(readout.time.textContent).toBe('0.1 s')
-    lookout.step(VIEW.read, g)
+    lookout.step(VIEW.read)
     expect(readout.time.textContent).toBe('0.4 s')
   })
+})
 
-  it('glides its view toward a flock that moved rather than jumping to it', () => {
-    const east = [0, 0, 100, 10, 0, 100]
-    const flight = standing(east)
-    const { lookout } = fitted(flight)
-    const before = painted(lookout)[0]![0]
-    east[0] = 100
-    east[3] = 110
-    lookout.step(0.1, geometry({ h: 200, w: 400 }))
-    const after = painted(lookout)[0]![0]
-    expect(after).toBeGreaterThan(before)
-    lookout.play(flight, { h: 200, w: 400 })
-    expect(painted(lookout)[0]![0]).toBeCloseTo(before, 9)
+describe('Lookout’s view', () => {
+  it('draws every drone as one bird, east of the hearth across and height up', () => {
+    const { lookout, marks } = fitted(standing([1000, 0, 0, 1100, 0, 200]))
+    expect(painted(lookout, marks).birds).toEqual([
+      [550, 658],
+      [600, 558]
+    ])
+  })
+
+  it('holds its view on the hearth while the flock moves and another flight plays', () => {
+    const at = [1000, 0, 200]
+    const flight = standing(at)
+    const { lookout, marks } = fitted(flight)
+    at[0] = 1400
+    lookout.step(0.1)
+    expect(painted(lookout, marks).birds).toEqual([[750, 558]])
+    lookout.play(standing([600, 0, 200]), DRAWN)
+    expect(painted(lookout, marks).birds).toEqual([[350, 558]])
+  })
+
+  it('draws the flame only while a fire is set, at once where the page holds still', () => {
+    const { lookout, marks } = fitted(standing([1000, 0, 200]))
+    const drawn = [false, true, false].map(lit => {
+      lookout.lit = lit
+      return painted(lookout, marks).curves > 0
+    })
+    expect(drawn).toEqual([false, true, false])
+  })
+
+  it('raises the flame on the frames after a fire is set where the page moves', () => {
+    const { lookout, marks } = fitted(standing([1000, 0, 200]))
+    const moving = { ...DRAWN, still: false }
+    lookout.lit = true
+    expect(painted(lookout, marks, moving).curves).toBe(0)
+    lookout.step(0.1)
+    expect(painted(lookout, marks, moving).curves).toBeGreaterThan(0)
   })
 })
