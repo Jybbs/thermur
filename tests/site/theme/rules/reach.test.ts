@@ -19,7 +19,7 @@ const PAST: readonly Rule[] = [
     color: '#bb7733',
     label: 'Within',
     points: [
-      { error: 0.1, given: 20, mean: 0.5 },
+      { error: null, given: 20, mean: 0.5 },
       { error: 0.1, given: 90, mean: 0.5 }
     ],
     short: 'Within'
@@ -242,6 +242,11 @@ describe('the ring sweep', () => {
 })
 
 describe('the rings past the first drone’s turn', () => {
+  it('shows the mean alone where only one seed measured the turn', () => {
+    const chart = charted(Past, 672)
+    expect(readings(chart)).toContain('of 20° · 50.0%')
+  })
+
   it('draws a lighter ring past the first drone’s turn, on a frame running past the vertical', () => {
     const chart = charted(Past, 672)
     const [within, past] = arcs(chart)

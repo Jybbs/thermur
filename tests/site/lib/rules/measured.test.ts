@@ -36,6 +36,19 @@ describe('a rule between its measured points', () => {
   it('writes a point as its mean beside its standard error, to two places', () => {
     expect(measured.reading({ error: 0.0139, given: 10, mean: 0.9287 })).toBe('0.93 ± 0.01')
   })
+
+  it('keeps a missing error distinct from a measured zero and interpolates only between known errors', () => {
+    const rule = {
+      ...RULE,
+      points: [
+        { error: null, given: 10, mean: 0.9 },
+        { error: 0, given: 15, mean: 0.8 }
+      ]
+    }
+    expect(measured.reading(measured.between(rule, 10))).toBe('0.90')
+    expect(measured.between(rule, 12.5).error).toBeNull()
+    expect(measured.reading(measured.between(rule, 15))).toBe('0.80 ± 0.00')
+  })
 })
 
 describe('the rules out of a trial', () => {

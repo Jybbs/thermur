@@ -4,7 +4,7 @@ the trial tables a run saved, and `swept`, the summary by statistic, flight,
 and size it reads out of the sweep a run saved.
 """
 
-from numpy   import array, nan
+from numpy   import array, inf, nan
 from pathlib import Path
 from xarray  import DataTree, Dataset
 
@@ -47,16 +47,19 @@ def test_a_single_seed_contributes_a_mean_without_a_standard_error():
     """
     data = Dataset(
         {
-            name: (("seed", "rank"), array([[0.7, 0.5, nan], [0.7, nan, nan]]))
+            name: (
+                ("seed", "rank"),
+                array([[0.7, 0.5, nan, 0.6], [0.7, nan, nan, inf]])
+            )
             for name in ("neighbor_anisotropy", "uniform_anisotropy")
         },
-        coords = {"rank": [1, 2, 3]}
+        coords = {"rank": [1, 2, 3, 4]}
     )
 
     for sample in anisotropic({10: data})["10"].values():
-        assert sample["seeds"] == [2, 1, 0]
-        assert sample["mean"] == [0.7, 0.5, None]
-        assert sample["error"] == [0.0, None, None]
+        assert sample["seeds"] == [2, 1, 0, 1]
+        assert sample["mean"] == [0.7, 0.5, None, 0.6]
+        assert sample["error"] == [0.0, None, None, None]
 
 
 def test_no_rank_is_inferred_across_missing_data():
@@ -93,7 +96,7 @@ def test_the_sweep_counts_contributing_seeds_and_omits_single_seed_error(
         {
             path: Dataset(
                 {
-                    "border_density"  : ("seed", array([1.2, nan, nan])),
+                    "border_density"  : ("seed", array([1.2, nan, inf])),
                     "group_speed_m_s" : ("seed", array([size, size + 1.0, size + 2.0])),
                     "wave_speed_m_s"  : ("seed", array([4.0, 6.0, nan]))
                 },
@@ -225,6 +228,8 @@ def test_the_trials_read_by_slot_rule_and_condition(tmp_path: Path):
         values = array([[[0.5, 0.7], [0.4, 0.4], [float("nan")] * 2]] * 2)
         if name == "coupling_trial":
             values[:, 2] = 0.2
+        else:
+            values[1, 0, 1] = nan
         Dataset(
             {statistic: (("candidate", "condition", "seed"), values)},
             coords = {"condition": conditions, "candidate": [REFERENCE, "other"]}
@@ -244,3 +249,4 @@ def test_the_trials_read_by_slot_rule_and_condition(tmp_path: Path):
         "large" : {"error": 0.1, "mean": 0.6},
         "small" : {"error": 0.0, "mean": 0.4}
     }
+    assert trials["heading"]["other"]["large"] == {"error": None, "mean": 0.5}

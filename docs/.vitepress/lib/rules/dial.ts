@@ -166,7 +166,7 @@ const reachOf = (rules: readonly Rule[]): number =>
   Math.max(
     90,
     Math.ceil(
-      Math.max(...rules.flatMap(rule => rule.points.map(point => (point.mean + point.error) * point.given))) / 15
+      Math.max(...rules.flatMap(rule => rule.points.map(point => (point.mean + (point.error ?? 0)) * point.given))) / 15
     ) * 15
   )
 

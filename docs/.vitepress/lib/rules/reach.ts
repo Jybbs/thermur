@@ -110,7 +110,7 @@ export class Reach {
     const spread = [...this.#errors]
     const turned = this.#turn
     const to = this.#rules.map(rule => rule.points[next]!.mean * rule.points[next]!.given)
-    const errors = this.#rules.map(rule => rule.points[next]!.error * rule.points[next]!.given)
+    const errors = this.#rules.map(rule => (rule.points[next]!.error ?? 0) * rule.points[next]!.given)
     const room = 1 - lag * (this.#rules.length - 1)
     this.#index = next
     this.#choose(next)
@@ -152,10 +152,12 @@ export class Reach {
       const low = Math.max(0, shown - spread)
       const high = shown + spread
       markup.set(ring.arc, { d: dial.arc(layout, radius, 0, Math.min(shown, turned)) })
-      markup.set(ring.band, { d: dial.arc(layout, edge, Math.min(low, turned), Math.min(high, turned)) })
+      markup.set(ring.band, {
+        d: error === null ? '' : dial.arc(layout, edge, Math.min(low, turned), Math.min(high, turned))
+      })
       markup.set(ring.pastArc, { d: shown > turned ? dial.arc(layout, radius, turned, shown) : '' })
       markup.set(ring.pastBand, {
-        d: high > turned ? dial.arc(layout, edge, Math.max(low, turned), high) : ''
+        d: error !== null && high > turned ? dial.arc(layout, edge, Math.max(low, turned), high) : ''
       })
       markup.set(ring.bar, { width: Math.max(0, ring.width * Math.min(1, share)) })
       markup.set(ring.whisker, {
@@ -163,7 +165,8 @@ export class Reach {
         x2: x0 + ring.width * Math.min(1.1, share + spread / turned)
       })
       ring.angle.textContent = `${shown.toFixed(1)}°`
-      ring.share.textContent = `of ${Math.round(this.#turn)}° · ${(share * 100).toFixed(1)}% ± ${(error * 100).toFixed(1)}`
+      const suffix = error === null ? '' : ` ± ${(error * 100).toFixed(1)}`
+      ring.share.textContent = `of ${Math.round(this.#turn)}° · ${(share * 100).toFixed(1)}%${suffix}`
     })
     const [x, y] = dial.at(layout, layout.outer + 6, this.#turn)
     markup.set(this.#marker!, { d: `M${layout.center[0]},${layout.center[1]} L${x},${y}` })

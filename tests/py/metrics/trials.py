@@ -7,7 +7,7 @@ table a flown trial returns, and the mean and standard error across seeds.
 from common.drones import short, still_air
 from dataclasses   import fields
 from math          import inf, nan, sqrt
-from numpy         import array
+from numpy         import array, isnan
 from numpy.testing import assert_allclose
 from pytest        import MonkeyPatch, mark, param, raises
 from types         import SimpleNamespace
@@ -204,6 +204,7 @@ def test_a_candidate_is_kept_only_where_no_measure_leaves_it_worse(
     ("gain", "favored", "seeds"),
     [
         param(1.1, True, [3.0, -1.0, -1.0, -1.0], id="past-the-sample-error"),
+        param(1.0, False, [3.0, -1.0, -1.0, -1.0], id="at-the-sample-error"),
         param(0.9, False, [3.0, -1.0, -1.0, -1.0], id="within-the-sample-error"),
         param(9.0, False, [0.0, nan, nan, nan], id="one-seed")
     ]
@@ -277,6 +278,16 @@ def test_a_trial_flies_its_own_flock_size_unless_its_condition_sets_one(
     assert sizes == [drones, 9]
 
 
+def test_a_single_integer_reading_has_no_standard_error():
+    """
+    Asserts that a single count supplies a mean without a sample deviation.
+    """
+    summary = summarized(DataArray([3], dims="seed"))
+
+    assert summary["mean"] == 3
+    assert isnan(summary["error"])
+
+
 def test_a_standard_error_takes_the_deviation_with_one_degree_of_freedom_removed():
     """
     Asserts that seeds of 5, 1, 1, and 1, whose squared departures from
@@ -301,6 +312,17 @@ def test_a_summary_reads_the_mean_across_seeds_beside_its_standard_error():
         [1.0, 0.0],
         [0.0, 2.0]
     ]
+
+
+def test_a_summary_uses_only_the_finite_seeds_for_its_mean_and_error():
+    """
+    Asserts that the same two seeds contribute to the mean, the sample
+    deviation, and the count in the standard error.
+    """
+    summary = summarized(DataArray([1.0, inf, 3.0, nan], dims="seed"))
+
+    assert summary["mean"] == 2.0
+    assert summary["error"] == 1.0
 
 
 def test_a_trial_flies_the_reference_then_each_candidate_then_each_control():

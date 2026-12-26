@@ -11,10 +11,10 @@ import { series } from './chart.ts'
 export type Names = Readonly<Record<string, readonly [string, string]>>
 /**
  * One condition of a trial as a chart reads it: what the condition sets, and
- * the statistic's mean across seeds beside its standard error.
+ * the statistic's mean across seeds beside its standard error, where known.
  */
 export interface Point {
-  error: number
+  error: number | null
   given: number
   mean: number
 }
@@ -35,7 +35,7 @@ export interface Rule {
  */
 export interface Trial {
   given: Readonly<Record<string, number>>
-  measured: Readonly<Record<string, Readonly<Record<string, { error: number; mean: number }>>>>
+  measured: Readonly<Record<string, Readonly<Record<string, Omit<Point, 'given'>>>>>
 }
 
 /**
@@ -69,18 +69,21 @@ export function between(rule: Rule, spacing: number): Point {
   const found = points.findIndex(point => point.given >= spacing)
   const upper = found < 0 ? points.length - 1 : Math.max(1, found)
   const [a, b] = [points[upper - 1]!, points[upper]!]
-  const share = Math.min(1, Math.max(0, (spacing - a.given) / (b.given - a.given)))
+  if (spacing <= a.given) return { ...a, given: spacing }
+  if (spacing >= b.given) return { ...b, given: spacing }
+  const share = (spacing - a.given) / (b.given - a.given)
   return {
-    error: a.error + (b.error - a.error) * share,
+    error: a.error === null || b.error === null ? null : a.error + (b.error - a.error) * share,
     given: spacing,
     mean: a.mean + (b.mean - a.mean) * share
   }
 }
 
 /**
- * Writes a measured point as its mean beside its standard error.
+ * Writes the mean alone where a single seed gives no standard error.
  */
-export const reading = (point: Point): string => `${point.mean.toFixed(2)} ± ${point.error.toFixed(2)}`
+export const reading = (point: Point): string =>
+  point.error === null ? point.mean.toFixed(2) : `${point.mean.toFixed(2)} ± ${point.error.toFixed(2)}`
 
 /**
  * Lists each rule `names` holds out of `trial`, in that order, each colored

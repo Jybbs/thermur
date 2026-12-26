@@ -411,12 +411,16 @@ def summarized(values: DataArray) -> Dataset:
     removed.
 
     Returns:
-        The `mean` and the `error`, over every dimension of `values` but
-        `seed`, the `error` `nan` where fewer than two seeds are finite.
+        The `mean`, the `error`, and the count of finite `seeds`, over every
+        dimension of `values` but `seed`. The error is `nan` where fewer
+        than two seeds are finite.
     """
+    finite = values.where(isfinite(values))
+    seeds  = finite.count("seed")
     return Dataset(
         {
-            "error" : values.std("seed", ddof=1) / sqrt(values.count("seed")),
-            "mean"  : values.mean("seed")
+            "error" : finite.std("seed", ddof=1) / sqrt(seeds),
+            "mean"  : finite.mean("seed"),
+            "seeds" : seeds
         }
     )

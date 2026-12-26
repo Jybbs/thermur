@@ -59,8 +59,7 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
 
         found[str(size)] = {}
         for kind in ("neighbor", "uniform"):
-            values  = table[f"{kind}_anisotropy"]
-            summary = summarized(values)
+            summary = summarized(table[f"{kind}_anisotropy"])
             means   = summary["mean"].values
             under   = flatnonzero(means <= third)
             rank    = None
@@ -76,7 +75,7 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
                 ).values],
                 "mean"  : [nullable(float(value)) for value in means.round(DIGITS)],
                 "rank"  : rank,
-                "seeds" : values.count("seed").values.tolist(),
+                "seeds" : summary["seeds"].values.tolist(),
                 "above" : bool(means[0] > third) if isfinite(means[0]) else None
             }
 
@@ -135,7 +134,7 @@ def summarized_point(size: int, values: DataArray) -> dict[str, int | float | No
     return {
         "error" : nullable(float(summary["error"])),
         "mean"  : nullable(float(summary["mean"])),
-        "seeds" : int(values.count("seed")),
+        "seeds" : int(summary["seeds"]),
         "size"  : size
     }
 
@@ -211,17 +210,17 @@ def swept(run: Path) -> dict[str, object]:
 def tabled(summary: Dataset) -> dict[str, dict[str, dict[str, float | None]]]:
     """
     Lays `summary` out by candidate and then by condition, each entry
-    holding every variable `summary` carries, `None` where it is `nan`.
+    holding the mean and its standard error, `None` where either is `nan`.
     """
     return {
         str(candidate): {
             str(condition): {
                 name: nullable(
                     value = float(
-                        variable.sel(candidate=candidate, condition=condition)
+                        summary[name].sel(candidate=candidate, condition=condition)
                     )
                 )
-                for name, variable in summary.data_vars.items()
+                for name in ("error", "mean")
             }
             for condition in summary.condition.values
         }
