@@ -464,18 +464,18 @@ def test_each_listed_trial_opens_a_slot_of_the_composite_once():
 
 def test_each_recorded_trial_flew_under_the_declared_defaults(pytestconfig: Config):
     """
-    Asserts that the figures of the heading trial, and of any other trial
-    recording what it flew under, were flown at the settings and the
-    candidates as they are declared, so a changed default fails until the
-    trial is flown again.
+    Asserts that every listed trial records what it flew under, meaning the
+    settings and the candidates as they are declared, so a changed default
+    fails until the trial is flown again.
     """
     recorded = loads(
         (pytestconfig.rootpath / MEASURED).read_text(encoding="utf-8")
     )["flown_under"]
     trials = {trial.slot: trial for trial in Trial.listed()}
 
-    assert "heading" in recorded
-    assert recorded == {slot: trials[slot].described(Settings()) for slot in recorded}
+    assert recorded == {
+        slot: trial.described(Settings()) for slot, trial in trials.items()
+    }
 
 
 def test_every_listed_condition_setting_no_size_flies_the_middle_size():

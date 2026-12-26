@@ -19,6 +19,7 @@ from thermur.docs import measured
     [
         param(("coupling_trial.nc",), id="trials"),
         param(("heading_trial.nc",), id="heading"),
+        param(("noise_trial.nc",), id="uncharted"),
         param(("sweep.nc",), id="sweep"),
         param(("coupling_trial.nc", "sweep.nc"), id="both"),
         param((), id="neither")
@@ -58,7 +59,7 @@ def test_the_task_writes_what_the_run_named_saved_and_prints_where(
             (
                 measured.MEASURED,
                 {"trials": "runs/one"},
-                {"coupling_trial.nc", "heading_trial.nc"}
+                {"coupling_trial.nc", "heading_trial.nc", "noise_trial.nc"}
             ),
             (measured.STILL_AIR, {"sweep": "runs/one"}, {"sweep.nc"})
         )
@@ -91,7 +92,6 @@ def test_the_task_keeps_the_trial_the_run_did_not_fly(
     load_task(".mise/tasks/docs/measure.py").main()
 
     assert loads(measured.MEASURED.read_text()) == {
-        "coupling"    : {"kept": 1},
-        "flown_under" : {},
-        "heading"     : {"flown": 2}
+        "coupling" : {"kept": 1},
+        "heading"  : {"flown": 2}
     }

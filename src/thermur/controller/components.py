@@ -911,7 +911,8 @@ class Conserved(InertialSpin):
     The friction on the differences in spin, which relaxes a drone's spin
     toward its neighbors' mean at `friction / inertia_s`, by default the one
     of the 12 values from 0.003 to 3 tried at which the mean polarization
-    over 30, 100, and 200 drones came nearest 0.96, since none held it at 0.96.
+    over 30, 100, and 200 drones came nearest 0.96 at an `inertia_s` of 0.0112,
+    since none held it at 0.96.
     """
 
     def damping(self, observation: Observation) -> Array:

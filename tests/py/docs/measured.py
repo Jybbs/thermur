@@ -1,7 +1,8 @@
 """
-Pins `measured`, meaning the summary by rule and condition it reads out of
-the trial tables a run saved, and `swept`, the summary by statistic, flight,
-and size it reads out of the sweep a run saved.
+Pins `measured`, meaning the summary by rule and condition and the record
+of each trial it reads out of the trial tables a run saved, and `swept`,
+the summary by statistic, flight, and size it reads out of the sweep a run
+saved.
 """
 
 from numpy   import array, inf, nan
@@ -41,6 +42,57 @@ def test_a_crossing_reads_the_means_before_rounding():
     assert found["uniform"]["rank"] is None
 
 
+def test_a_record_holds_each_seed_the_verdict_and_the_replay(tmp_path: Path):
+    """
+    Asserts that a trial no chart draws keeps each statistic its measures
+    read by rule, condition, and seed, and by rank within a seed, with
+    `None` wherever a value is not finite, beside the rules the trial keeps
+    and each drift's likelihood on each replayed flight.
+    """
+    Dataset(
+        {
+            "alignment_by_rank" : (
+                ("candidate", "condition", "seed", "rank"),
+                array([[[[0.5, 0.4], [nan, 0.2]]], [[[0.3, inf], [0.1, 0.00004]]]])
+            ),
+            "favored"           : ("candidate", array([False, True])),
+            "log_likelihood"    : (
+                ("candidate", "model"),
+                array([[-5.0, -4.0], [-3.0, nan]])
+            ),
+            "polarization"      : (
+                ("candidate", "condition", "seed"),
+                array([[[0.987654, 0.9]], [[nan, 0.8]]])
+            )
+        },
+        coords = {
+            "candidate" : [REFERENCE, "salient"],
+            "condition" : ["dense"],
+            "model"     : [REFERENCE, "salient"]
+        }
+    ).to_netcdf(tmp_path / "coupling_trial.nc")
+
+    found = measured(tmp_path)
+
+    assert found["readings"]["coupling"] == {
+        "alignment_by_rank" : {
+            "salient" : {"dense": [[0.3, None], [0.1, 0.0]]},
+            REFERENCE : {"dense": [[0.5, 0.4], [None, 0.2]]}
+        },
+        "polarization"      : {
+            "salient" : {"dense": [None, 0.8]},
+            REFERENCE : {"dense": [0.9877, 0.9]}
+        }
+    }
+    assert found["favored"] == {"coupling": ["salient"]}
+    assert found["log_likelihood"] == {
+        "coupling": {
+            "salient" : {"salient": None, REFERENCE: -3.0},
+            REFERENCE : {"salient": -4.0, REFERENCE: -5.0}
+        }
+    }
+
+
 def test_a_run_of_one_trial_reads_it_with_what_it_flew_under(tmp_path: Path):
     """
     Asserts that a run saving the heading trial alone reads that trial, and
@@ -54,7 +106,8 @@ def test_a_run_of_one_trial_reads_it_with_what_it_flew_under(tmp_path: Path):
 
     assert measured(tmp_path) == {
         "flown_under" : {"heading": {"drones": 100}},
-        "heading"     : {REFERENCE: {"small": {"error": 0.1, "mean": 0.6}}}
+        "heading"     : {REFERENCE: {"small": {"error": 0.1, "mean": 0.6}}},
+        "readings"    : {"heading": {"turn_reach": {REFERENCE: {"small": [0.5, 0.7]}}}}
     }
 
 
@@ -168,6 +221,12 @@ def test_the_sweep_counts_contributing_seeds_and_omits_single_seed_error(
             {"heading": "new"},
             {},
             id = "an-unrecorded-trial-keeps-none"
+        ),
+        param(
+            {"coupling": "old", "flown_under": {"heading": "h"}},
+            {"heading": "new", "flown_under": {"noise": "n"}},
+            {"noise": "n"},
+            id = "an-uncharted-trial-takes-its-record"
         )
     ]
 )
@@ -181,11 +240,9 @@ def test_a_merge_lays_each_flown_trial_over_the_kept_ones(
     takes the ones it did, and holds a record only beside the figures it was
     read with.
     """
-    assert merged(kept, read) == {
-        "coupling"    : "old",
-        "flown_under" : records,
-        "heading"     : "new"
-    }
+    assert merged(kept, read) == {"coupling": "old", "heading": "new"} | (
+        {"flown_under": records} if records else {}
+    )
 
 
 def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
@@ -290,9 +347,10 @@ def test_the_trials_read_by_slot_rule_and_condition(tmp_path: Path):
 
     trials = measured(tmp_path)
 
-    assert {slot: set(rules) for slot, rules in trials.items()} == {
+    assert {name: set(held) for name, held in trials.items()} == {
         "coupling" : {"other", REFERENCE},
-        "heading"  : {"other", REFERENCE}
+        "heading"  : {"other", REFERENCE},
+        "readings" : {"coupling", "heading"}
     }
     assert trials["coupling"]["other"]["sparse"] == {
         "error" : 0.0,

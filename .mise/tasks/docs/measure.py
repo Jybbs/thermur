@@ -3,19 +3,19 @@
 # MISE description = "Write the means the site's charts draw, out of a run"
 # USAGE arg "<run>" help="A run under data/runs holding the trials or the sweep"
 """
-Writes the means and standard errors `thermur.docs.measured` reads out of
-the coupling and heading trials a run saved into the file the charts on The
-Interaction Rules draw from, keeping the figures of a trial the run did not
-fly, and those it reads out of the sweep a run saved into the file The Flock
-in Still Air draws from, as the `docs:measure` task, printing each path
-it wrote.
+Writes what `thermur.docs.measured` reads out of the trials a run saved
+into the file the charts on The Interaction Rules draw from, keeping what
+it holds of a trial the run did not fly, and the means and standard errors
+it reads out of the sweep a run saved into the file The Flock in Still Air
+draws from, as the `docs:measure` task, printing each path it wrote.
 """
 
 from json    import dumps, loads
 from pathlib import Path
 from sys     import argv
 
-from thermur.docs.measured import MEASURED, STILL_AIR, measured, merged, swept
+from thermur.docs.measured  import MEASURED, STILL_AIR, measured, merged, swept
+from thermur.metrics.trials import Trial
 
 
 def main():
@@ -28,7 +28,7 @@ def main():
     saved = [
         (path, read)
         for path, read, tables in (
-            (MEASURED, measured, ("coupling_trial.nc", "heading_trial.nc")),
+            (MEASURED, measured, tuple(f"{trial.name}.nc" for trial in Trial.listed())),
             (STILL_AIR, swept, ("sweep.nc",))
         )
         if any((run / table).exists() for table in tables)

@@ -1,16 +1,16 @@
 """
-Holds `measured`, which reads the means and standard errors the charts on
-The Interaction Rules draw out of the coupling and heading trials a run
-saved, `merged`, which lays them over the trials already written, `swept`,
-which reads those The Flock in Still Air draws out of the sweep a run saved,
-and `MEASURED` and `STILL_AIR`, the files the `docs:measure` task writes
-them into.
+Holds `measured`, which reads out of the trials a run saved the means and
+standard errors the charts on The Interaction Rules draw and the record
+that page's figures and verdicts rest on, `merged`, which lays them over
+the trials already written, `swept`, which reads what The Flock in Still
+Air draws out of the sweep a run saved, and `MEASURED` and `STILL_AIR`, the
+files the `docs:measure` task writes them into.
 """
 
 from collections.abc import Mapping
 from json            import loads
 from math            import isnan
-from numpy           import flatnonzero, interp, isfinite
+from numpy           import flatnonzero, interp, isfinite, where
 from pathlib         import Path
 from scipy.stats     import spearmanr
 from xarray          import DataArray, Dataset, open_dataset, open_datatree
@@ -22,7 +22,7 @@ from thermur.metrics.trials import Trial, summarized
 MEASURED = Path("docs/.vitepress/lib/measured/trials.json")
 """
 The file the charts read the trials' means from, relative to the clone's
-root.
+root, which also holds the record of each trial.
 """
 
 STILL_AIR = MEASURED.with_name("still-air.json")
@@ -33,7 +33,7 @@ relative to the clone's root.
 
 DIGITS = 4
 """
-The decimal places each mean and standard error keeps.
+The decimal places each reading, mean, and standard error keeps.
 """
 
 
@@ -87,44 +87,45 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
 
 def measured(run: Path) -> dict[str, dict[str, object]]:
     """
-    Reads the polarization each coupling rule holds under each condition and
-    the share of each turn each heading rule carries to the farthest drones,
-    out of whichever of the two trial tables the run at `run` saved, leaving
-    what each condition sets to the file `mise render` writes from `Trial`.
+    Reads out of each trial table the run at `run` saved the record
+    `recorded` lays out, beside the polarization each coupling rule holds
+    under each condition and the share of each turn each heading rule
+    carries to the farthest drones, leaving what each condition sets to the
+    file `mise render` writes from `Trial`.
 
     Args:
-        run: The run's folder under `data/runs/`, holding the
-             `coupling_trial.nc` or `heading_trial.nc` that `thermur fly
-             coupling_trial heading_trial` saves.
+        run: The run's folder under `data/runs/`, holding the `*_trial.nc`
+             table `thermur fly` saves for each trial step it names.
 
     Returns:
-        Each rule's mean and standard error across seeds by condition,
-        under the name of the trial's slot. One finite reading supplies
-        the mean alone. Where a rule has no finite reading, both fields
-        are `None`. Under `flown_under`, by slot, what each table records
-        its trial flew under.
+        The mean and standard error across seeds of each coupling and heading
+        rule by condition, under the name of the trial's slot. One finite
+        reading supplies the mean alone. Where a rule has no finite reading,
+        both fields are `None`. Beside them, by section and then by slot,
+        each part of each trial's record.
     """
-    flown  = {}
-    found  = {}
-    trials = {trial.slot: trial for trial in Trial.listed()}
-    for slot, statistic in {
-        "coupling" : "polarization",
-        "heading"  : "turn_reach"
-    }.items():
-        path = run / f"{trials[slot].name}.nc"
+    found = {}
+    for trial in Trial.listed():
+        path = run / f"{trial.name}.nc"
         if not path.exists():
             continue
 
+        charted = {"coupling": "polarization", "heading": "turn_reach"}
         with open_dataset(path) as table:
-            found[slot] = tabled(
-                summary = summarized(
-                    table[statistic].dropna("condition", how="all").astype("float64")
-                ).round(DIGITS)
-            )
-            if "flown_under" in table.attrs:
-                flown[slot] = loads(table.attrs["flown_under"])
+            if trial.slot in charted:
+                found[trial.slot] = tabled(
+                    summary = summarized(
+                        (
+                            table[charted[trial.slot]]
+                            .dropna("condition", how="all")
+                            .astype("float64")
+                        )
+                    ).round(DIGITS)
+                )
+            for section, value in recorded(table, trial).items():
+                found.setdefault(section, {})[trial.slot] = value
 
-    return found | ({"flown_under": flown} if flown else {})
+    return found
 
 
 def merged(
@@ -133,18 +134,26 @@ def merged(
 ) -> dict[str, dict[str, object]]:
     """
     Lays the trials `read` holds over the ones `kept` holds, so a run that
-    flew one trial leaves the other's figures in place.
+    flew one trial leaves the others' figures in place.
 
     Returns:
-        Both sets of figures, each trial's `flown_under` record going with
-        its figures, so a trial `read` replaces without a record keeps none.
+        Both sets of figures, each part of a trial's record going with the
+        trial, so a trial `read` replaces without a part keeps none of it.
     """
-    return {**kept, **read} | {
-        "flown_under": {
-            slot: record
-            for slot, record in kept.get("flown_under", {}).items()
-            if slot not in read
-        } | read.get("flown_under", {})
+    sections = ("favored", "flown_under", "log_likelihood", "readings")
+    replaced = set(read).union(*(read.get(name, {}) for name in sections))
+    records  = {
+        name: {
+            slot: held
+            for slot, held in kept.get(name, {}).items()
+            if slot not in replaced
+        } | read.get(name, {})
+        for name in sections
+    }
+    return {
+        name: held
+        for name, held in ({**kept, **read} | records).items()
+        if name not in sections or held
     }
 
 
@@ -154,6 +163,79 @@ def nullable(value: float) -> float | None:
     no literal for.
     """
     return None if isnan(value) else value
+
+
+def recorded(table: Dataset, trial: Trial) -> dict[str, object]:
+    """
+    Reads what the figures and the verdict of `trial` rest on out of its
+    `table`.
+
+    Returns:
+        Under `readings`, each statistic a measure of the trial reads, beside
+        the polarization and the number of fragments, by candidate and then
+        by condition, one value per seed, and per rank within a seed where
+        the statistic has ranks, leaving out a condition no flight read.
+        Under `favored`, the candidates the trial keeps, under
+        `log_likelihood`, each drift's on each candidate's replayed flight,
+        and under `flown_under`, what the trial flew under, each only where
+        the table holds it.
+    """
+    wanted = {measure.statistic for measure in trial.measures}
+    found  = {
+        "readings": {
+            name: {
+                str(candidate): {
+                    str(condition): rounded(
+                        values = values.sel(candidate=candidate, condition=condition)
+                    )
+                    for condition in values.condition.values
+                }
+                for candidate in values.candidate.values
+            }
+            for name in sorted(wanted | {"fragments", "polarization"})
+            if name in table
+            for values in [
+                (
+                    table[name].dropna("condition", how="all")
+                               .transpose("candidate", "condition", "seed", ...)
+                               .astype("float64")
+                )
+            ]
+        }
+    }
+    if "favored" in table:
+        found["favored"] = table.candidate.values[table.favored.values].tolist()
+
+    if "log_likelihood" in table:
+        models = table.model.values.tolist()
+        found["log_likelihood"] = {
+            str(candidate): dict(
+                zip(
+                    models,
+                    rounded(
+                        values = (
+                            table.log_likelihood.sel(candidate=candidate)
+                                 .astype("float64")
+                        )
+                    ),
+                    strict = True
+                )
+            )
+            for candidate in table.candidate.values
+        }
+
+    if "flown_under" in table.attrs:
+        found["flown_under"] = loads(table.attrs["flown_under"])
+
+    return found
+
+
+def rounded(values: DataArray) -> list:
+    """
+    Lays `values` out as nested lists to `DIGITS` places, `None` wherever a
+    value is not finite, which JSON holds no literal for.
+    """
+    return where(isfinite(values), values.round(DIGITS), None).tolist()
 
 
 def summarized_point(size: int, values: DataArray) -> dict[str, int | float | None]:
