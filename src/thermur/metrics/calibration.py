@@ -532,11 +532,13 @@ class Calibration(
         the flock sizes to non-empty, well-formed declarations.
 
         Raises:
-            ValueError: Where `fields` or `targets` is empty or names an
-                        unknown entry, where `held_out` names any set but
-                        the two statistics `verdict` checks, where any flock
-                        size holds no more drones than `neighbors`, or where
-                        fewer than two distinct held-out sizes are given.
+            ValueError: Where `fields` is empty or holds an entry not
+                        in the form `<slot>.<field>`, where `targets` is
+                        empty or names an unknown entry, where `held_out`
+                        names any set but the two statistics `verdict`
+                        checks, where any flock size holds no more drones
+                        than `neighbors`, or where fewer than two distinct
+                        held-out sizes are given.
         """
         if not self.fields:
             raise ValueError("Calibration requires at least one fitted field")

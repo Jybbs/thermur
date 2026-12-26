@@ -8,7 +8,7 @@ its reduced budget.
 
 from collections.abc import Callable
 from common.drones   import short
-from jax.numpy       import where
+from jax.numpy       import ones, where
 from math            import inf, isfinite, isnan
 from numpy           import array, asarray, full, nan, ndarray
 from numpy.random    import Generator, default_rng
@@ -403,10 +403,10 @@ def test_searched_scores_a_non_finite_statistic_as_infinite(
 ):
     """
     Asserts that the objective `searched` minimizes scores a candidate
-    as `inf` where its values pass `Settings` validation and its flight's
-    `diverged` frames are `nan`, both beside a finite candidate, whose score
-    stays the one it takes alone, and in a generation holding no finite
-    candidate.
+    as `inf` where its values pass `Settings` validation and one drone's
+    `diverged` values are `nan` in one frame of its flight, both beside a
+    finite candidate, whose score stays the one it takes alone, and in a
+    generation holding no finite candidate.
     """
     cal = Calibration(
         drones     = 10,
@@ -417,10 +417,14 @@ def test_searched_scores_a_non_finite_statistic_as_infinite(
     )
 
     def fake_kept(**asked: object) -> tuple[None, SimpleNamespace]:
-        frames = full((asked["count"], cal.drones, 3), 1.0)
+        frames = ones((asked["count"], cal.drones, 3))
         scale  = where(asked["composite"].noise.amplitude > 0, 1.0, nan)
         return None, SimpleNamespace(
-            **{"positions": frames, "velocities": frames, diverged: scale * frames}
+            **{
+                "positions"  : frames,
+                "velocities" : frames,
+                diverged     : frames.at[-2, 0].multiply(scale)
+            }
         )
 
     monkeypatch.setattr(module, "kept", fake_kept)
