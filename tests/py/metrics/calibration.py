@@ -8,8 +8,8 @@ its reduced budget.
 
 from collections.abc import Callable
 from common.drones   import short
-from jax.numpy       import ones, where
-from math            import inf, isfinite, isnan
+from jax.numpy       import arange, isclose, ones, where, zeros
+from math            import inf, isfinite, isnan, sqrt
 from numpy           import array, asarray, full, nan, ndarray
 from numpy.random    import Generator, default_rng
 from numpy.testing   import assert_allclose
@@ -17,7 +17,9 @@ from pathlib         import Path
 from pydantic        import ValidationError
 from pytest          import MonkeyPatch, mark, param, raises
 from scipy.optimize  import OptimizeResult
+from scipy.stats     import sem, t
 from types           import SimpleNamespace
+from unittest.mock   import create_autospec
 from xarray          import Dataset, open_datatree
 
 from thermur.metrics             import calibration as module
@@ -64,10 +66,10 @@ def test_calibration_flown_writes_a_tree_that_round_trips_through_netcdf(
         drones         = 30,
         duration_s     = 2.0,
         generations    = 2,
-        held_out_seeds = 2,
+        held_out_seeds = 3,
         held_out_sizes = (30, 100),
         population     = 2,
-        seeds          = 2
+        seeds          = 3
     )
     fitted_x = array([18.0, 2.5, 1.1, 1.8])
     monkeypatch.setattr(
@@ -88,14 +90,14 @@ def test_calibration_flown_writes_a_tree_that_round_trips_through_netcdf(
         lambda air, composite, run: SimpleNamespace(
             still_statistics = Dataset(
                 {
-                    "border_density"          : ("seed", array([1.2, 1.4])),
+                    "border_density"          : ("seed", array([1.2, 1.3, 1.4])),
                     "extent_m"                : (
                         "seed",
-                        array([run.drones * 5.0, run.drones * 5.2])
+                        run.drones * array([5.0, 5.1, 5.2])
                     ),
-                    "polarization"            : ("seed", array([0.95, 0.97])),
-                    "spacing_m"               : ("seed", array([20.0, 22.0])),
-                    "speed_correlation_ratio" : ("seed", array([0.36, 0.36]))
+                    "polarization"            : ("seed", array([0.95, 0.96, 0.97])),
+                    "spacing_m"               : ("seed", array([20.0, 21.0, 22.0])),
+                    "speed_correlation_ratio" : ("seed", full(run.seeds, 0.36))
                 }
             )
         )
@@ -110,7 +112,11 @@ def test_calibration_flown_writes_a_tree_that_round_trips_through_netcdf(
     assert reloaded.attrs["evaluations"] == 24
     assert set(reloaded["held_out"].children) == {"100", "30"}
     assert_allclose(reloaded["fitted"].values, fitted_x)
-    assert_allclose(reloaded["target_error"].values, [0.01, 1.0])
+    assert_allclose(reloaded["target_error"].values, array([0.01, 1.0]) / sqrt(3))
+    assert_allclose(
+        reloaded.attrs["border_density_error"],
+        sem([1.2, 1.3, 1.4] * 2, ddof=1)
+    )
     assert_allclose(reloaded["target_mean"].values, [0.96, 21.0])
     assert tuple(reloaded["field"].values) == cal.fields
 
@@ -248,6 +254,10 @@ def test_calibration_passes_gradient_free_vectorized_options_and_seeded_rng(
         func     : Callable[[ndarray], ndarray],
         **kwargs : object
     ) -> OptimizeResult:
+        """
+        Records the search options and scores one invalid candidate beside a
+        valid one.
+        """
         recorded["kwargs"] = kwargs
         trial              = array(
             [
@@ -309,6 +319,69 @@ def test_calibration_reads_bounds_from_each_fitted_field():
         Calibration(fields=("coupling.missing",)).bounds(settings)
     with raises(ValueError, match="lower and an upper bound"):
         Calibration(fields=("contact.weight_m_s2",)).bounds(settings)
+
+
+def test_reduced_calibration_holds_seven_neighbors_on_a_smaller_budget():
+    """
+    Asserts that `Calibration.reduced()` keeps seven topological neighbors,
+    the same fitted fields and targets, and a smaller search and held-out
+    budget than the full `Calibration()`.
+    """
+    full_cal    = Calibration()
+    reduced_cal = Calibration.reduced()
+
+    assert reduced_cal.neighbors == 7
+    assert reduced_cal.fields == full_cal.fields
+    assert reduced_cal.targets == full_cal.targets
+    assert reduced_cal.held_out == full_cal.held_out
+    assert reduced_cal.drones < full_cal.drones
+    assert reduced_cal.generations < full_cal.generations
+    assert reduced_cal.seeds < full_cal.seeds
+
+
+def test_searched_scales_fitted_components_and_scores_rms_norm_departure(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Asserts that the search scales both fitted components before flight and
+    scores a fully aligned flock with 12 m spacing against both norms.
+    """
+    settings = Settings(plan=short())
+    cal      = Calibration(
+        drones     = 10,
+        duration_s = 1.5,
+        fields     = ("coupling.coupling_per_s", "noise.amplitude"),
+        seeds      = 1
+    )
+    factor          = settings.plan.similarity
+    coupling, noise = 1.5, 2.0
+
+    def fake_kept(**asked: object) -> tuple[None, SimpleNamespace]:
+        """
+        Sets the velocities to `nan` for any unexpected coupling or noise.
+        """
+        composite = asked["composite"]
+        scaled    = isclose(
+            composite.coupling.coupling_per_s,
+            coupling / factor
+        ) & isclose(
+            composite.noise.amplitude, noise / sqrt(factor)
+        )
+        frames = zeros((asked["count"], cal.drones, 3))
+        return None, SimpleNamespace(
+            positions  = frames.at[..., 0].set(12.0 * arange(cal.drones)),
+            velocities = frames.at[..., 0].set(where(scaled, 1.0, nan))
+        )
+
+    monkeypatch.setattr(module, "kept", fake_kept)
+    monkeypatch.setattr(
+        module,
+        "differential_evolution",
+        lambda objective, **kwargs: objective(array([[coupling], [noise]]))
+    )
+
+    expected = sqrt((((1.0 - 0.96) / 0.03) ** 2 + ((12.0 - 21.0) / 9.0) ** 2) / 2)
+    assert_allclose(cal.searched(settings), [expected])
 
 
 @mark.parametrize(
@@ -381,22 +454,49 @@ def test_verdict_accepts_only_when_both_held_out_norms_hold(
     assert_allclose(checked["slope"], slope_true, atol=1e-6)
 
 
-def test_reduced_calibration_holds_seven_neighbors_on_a_smaller_budget():
+def test_still_matches_roost_height_to_the_raised_launch(monkeypatch: MonkeyPatch):
     """
-    Asserts that `Calibration.reduced()` keeps seven topological neighbors,
-    the same fitted fields and targets, and a smaller search and held-out
-    budget than the full `Calibration()`.
+    Asserts that the default roost follows the raised launch of a large
+    flock even when the original plan specifies a smaller flock.
     """
-    full_cal    = Calibration()
-    reduced_cal = Calibration.reduced()
+    settings = Settings(plan=short())
+    flown    = create_autospec(Flight.flown)
+    monkeypatch.setattr(Flight, "flown", flown)
 
-    assert reduced_cal.neighbors == 7
-    assert reduced_cal.fields == full_cal.fields
-    assert reduced_cal.targets == full_cal.targets
-    assert reduced_cal.held_out == full_cal.held_out
-    assert reduced_cal.drones < full_cal.drones
-    assert reduced_cal.generations < full_cal.generations
-    assert reduced_cal.seeds < full_cal.seeds
+    Calibration().still(settings, drones=2000, seeds=1)
+
+    _, composite, run = flown.call_args.args
+    assert run.height_m > settings.plan.height_m
+    assert composite.roost.height_m == run.height_m
+
+
+def test_verdict_rejects_when_fewer_than_three_finite_points_exist():
+    """
+    Asserts that `verdict` returns `nan` for the slope and rejects when too
+    few finite speed correlation readings exist for a regression.
+    """
+    held = {
+        30  : Dataset(
+            {
+                "border_density"          : ("seed", array([1.5, nan])),
+                "extent_m"                : ("seed", array([200.0, nan])),
+                "speed_correlation_ratio" : ("seed", array([0.36, nan]))
+            }
+        ),
+        100 : Dataset(
+            {
+                "border_density"          : ("seed", array([1.4, nan])),
+                "extent_m"                : ("seed", array([500.0, nan])),
+                "speed_correlation_ratio" : ("seed", array([0.36, nan]))
+            }
+        )
+    }
+
+    checked = Calibration().verdict(held)
+
+    assert checked["accepted"] is False
+    assert checked["correlation_holds"] is False
+    assert isnan(checked["slope"])
 
 
 @mark.parametrize(
@@ -427,6 +527,10 @@ def test_searched_scores_a_non_finite_statistic_as_infinite(
     )
 
     def fake_kept(**asked: object) -> tuple[None, SimpleNamespace]:
+        """
+        Marks one drone's reading as nonfinite in the penultimate frame when
+        the candidate has zero noise.
+        """
         frames = ones((asked["count"], cal.drones, 3))
         scale  = where(asked["composite"].noise.amplitude > 0, 1.0, nan)
         return None, SimpleNamespace(
@@ -454,33 +558,67 @@ def test_searched_scores_a_non_finite_statistic_as_infinite(
     assert_allclose(none_finite, [inf, inf])
 
 
-def test_verdict_rejects_when_fewer_than_three_finite_points_exist():
+def test_verdict_rejects_when_only_one_size_has_finite_correlation_readings():
     """
-    Asserts that `verdict` returns `nan` for the slope and rejects when too
-    few finite speed correlation readings exist for a regression.
+    Asserts that three distinct extents at one flock size cannot establish a
+    slope across sizes.
     """
     held = {
-        30  : Dataset(
+        size: Dataset(
             {
-                "border_density"          : ("seed", array([1.5, nan])),
-                "extent_m"                : ("seed", array([200.0, nan])),
-                "speed_correlation_ratio" : ("seed", array([0.36, nan]))
+                "border_density"          : ("seed", full(3, 1.3)),
+                "extent_m"                : ("seed", array(extents)),
+                "speed_correlation_ratio" : ("seed", full(3, ratio))
             }
-        ),
-        100 : Dataset(
-            {
-                "border_density"          : ("seed", array([1.4, nan])),
-                "extent_m"                : ("seed", array([500.0, nan])),
-                "speed_correlation_ratio" : ("seed", array([0.36, nan]))
-            }
+        )
+        for size, extents, ratio in (
+            (30, [200.0, 210.0, 220.0], 0.36),
+            (100, [500.0, 510.0, 520.0], nan)
         )
     }
 
     checked = Calibration().verdict(held)
 
-    assert checked["accepted"] is False
-    assert checked["correlation_holds"] is False
+    assert checked["border_density_holds"] is True
     assert isnan(checked["slope"])
+    assert checked["correlation_holds"] is False
+    assert checked["accepted"] is False
+
+
+def test_verdict_uses_the_t_interval_at_calibration_confidence():
+    """
+    Asserts that the noisy slope's 95% Student's t interval includes the
+    starling norm and its 50% interval excludes it.
+    """
+    held = {
+        size: Dataset(
+            {
+                "border_density"          : ("seed", full(2, 1.3)),
+                "extent_m"                : ("seed", full(2, extent)),
+                "speed_correlation_ratio" : ("seed", array(ratios))
+            }
+        )
+        for size, extent, ratios in (
+            (30, 100.0, [0.34, 0.38]),
+            (100, 300.0, [0.28, 0.32])
+        )
+    }
+
+    wide   = Calibration(confidence=0.95).verdict(held)
+    narrow = Calibration(confidence=0.50).verdict(held)
+    margin = t.ppf(0.975, df=2) * sqrt(0.001)
+    shift  = margin - t.ppf(0.75, df=2) * sqrt(0.001)
+
+    assert_allclose(wide["slope"], 0.27)
+    assert_allclose(wide["slope_error"], sqrt(0.001))
+    assert_allclose(wide["slope_low"], 0.27 - margin)
+    assert_allclose(wide["slope_high"], 0.27 + margin)
+    assert narrow["slope"] == wide["slope"]
+    assert narrow["slope_error"] == wide["slope_error"]
+    assert_allclose(narrow["slope_low"] - wide["slope_low"], shift)
+    assert_allclose(wide["slope_high"] - narrow["slope_high"], shift)
+    assert wide["accepted"] is True
+    assert narrow["accepted"] is False
 
 
 @mark.slow

@@ -446,15 +446,16 @@ class Calibration(
         launches, for `duration_s` with `neighbors` sensed by each drone,
         and reads the flight's still-air statistics.
         """
+        run = calibrated.plan.changed(
+            drones     = drones,
+            duration_s = self.duration_s,
+            neighbors  = self.neighbors,
+            seeds      = seeds
+        )
         return Flight.flown(
             Air.still(),
-            Composite.from_settings(calibrated),
-            calibrated.plan.changed(
-                drones     = drones,
-                duration_s = self.duration_s,
-                neighbors  = self.neighbors,
-                seeds      = seeds
-            )
+            Composite.from_settings(calibrated.model_copy(update={"plan": run})),
+            run
         ).still_statistics
 
     @model_validator(mode="after")
