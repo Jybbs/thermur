@@ -41,6 +41,7 @@ from thermur.environment.schemas import Count
 from thermur.metrics.flight      import Flight
 from thermur.metrics.norms       import Norms
 from thermur.metrics.schemas     import Plan
+from thermur.pipeline.settings   import Settings
 
 REFERENCE = "reference"
 """
@@ -193,6 +194,27 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 )
                 for name, slots in self.controls.items()
             }
+        }
+
+    def described(self, settings: Settings) -> dict[str, object]:
+        """
+        Lays out what the trial flies under as JSON values, meaning every
+        value `settings` holds beside the trial's candidates, controls,
+        conditions, flock size, and flight lengths.
+
+        Returns:
+            The `settings` and the `trial`, leaving out the measures, which
+            read a flight once it has flown. Each candidate and control
+            carries the fields of its own class, rather than those of
+            `Component` alone.
+        """
+        return {
+            "settings" : settings.model_dump(mode="json"),
+            "trial"    : self.model_dump(
+                exclude          = {"measures"},
+                mode             = "json",
+                serialize_as_any = True
+            )
         }
 
     def favored(self, table: Dataset) -> DataArray:

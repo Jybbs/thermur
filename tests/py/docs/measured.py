@@ -6,9 +6,10 @@ and size it reads out of the sweep a run saved.
 
 from numpy   import array, inf, nan
 from pathlib import Path
+from pytest  import mark, param
 from xarray  import DataTree, Dataset
 
-from thermur.docs.measured   import anisotropic, measured, swept
+from thermur.docs.measured   import anisotropic, measured, merged, swept
 from thermur.docs.still_air  import SweepSettings
 from thermur.metrics.schemas import Plan
 from thermur.metrics.sweep   import CONTROL, Sweep
@@ -38,6 +39,23 @@ def test_a_crossing_reads_the_means_before_rounding():
 
     assert found["neighbor"]["rank"] == 3.6667
     assert found["uniform"]["rank"] is None
+
+
+def test_a_run_of_one_trial_reads_it_with_what_it_flew_under(tmp_path: Path):
+    """
+    Asserts that a run saving the heading trial alone reads that trial, and
+    the record its table carries, under `flown_under`.
+    """
+    Dataset(
+        {"turn_reach": (("candidate", "condition", "seed"), array([[[0.5, 0.7]]]))},
+        attrs  = {"flown_under": '{"drones": 100}'},
+        coords = {"candidate": [REFERENCE], "condition": ["small"]}
+    ).to_netcdf(tmp_path / "heading_trial.nc")
+
+    assert measured(tmp_path) == {
+        "flown_under" : {"heading": {"drones": 100}},
+        "heading"     : {REFERENCE: {"small": {"error": 0.1, "mean": 0.6}}}
+    }
 
 
 def test_a_single_seed_contributes_a_mean_without_a_standard_error():
@@ -134,6 +152,40 @@ def test_the_sweep_counts_contributing_seeds_and_omits_single_seed_error(
         "size"  : 10
     }
     assert summary["statistics"]["group_speed_m_s"]["flocking"][0]["seeds"] == 3
+
+
+@mark.parametrize(
+    ("kept", "read", "records"),
+    [
+        param(
+            {"coupling": "old", "flown_under": {"coupling": "c", "heading": "h"}},
+            {"heading": "new", "flown_under": {"heading": "i"}},
+            {"coupling": "c", "heading": "i"},
+            id = "a-reflown-trial-takes-its-record"
+        ),
+        param(
+            {"coupling": "old", "flown_under": {"heading": "h"}},
+            {"heading": "new"},
+            {},
+            id = "an-unrecorded-trial-keeps-none"
+        )
+    ]
+)
+def test_a_merge_lays_each_flown_trial_over_the_kept_ones(
+    kept    : dict,
+    read    : dict,
+    records : dict
+):
+    """
+    Asserts that a merge keeps the figures of a trial the run did not fly,
+    takes the ones it did, and holds a record only beside the figures it was
+    read with.
+    """
+    assert merged(kept, read) == {
+        "coupling"    : "old",
+        "flown_under" : records,
+        "heading"     : "new"
+    }
 
 
 def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):

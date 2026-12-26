@@ -74,82 +74,261 @@
   "heading": {
     "reference": {
       "large": {
-        "error": 0.0025,
-        "mean": 0.0028
+        "error": 0.014,
+        "mean": 0.0564
       },
       "small": {
-        "error": 0.0065,
-        "mean": 0.0093
+        "error": 0.0144,
+        "mean": 0.05
       }
     },
     "conserved": {
       "large": {
-        "error": 0.0038,
-        "mean": 0.0062
+        "error": 0.0528,
+        "mean": 0.1158
       },
       "small": {
-        "error": 0.0029,
-        "mean": 0.0042
+        "error": 0.0907,
+        "mean": 0.2462
       }
     },
     "delayed": {
       "large": {
-        "error": 0.0024,
-        "mean": 0.0033
+        "error": 0.0176,
+        "mean": 0.0299
       },
       "small": {
-        "error": 0.0035,
-        "mean": 0.0041
+        "error": 0.0094,
+        "mean": 0.023
       }
     },
     "inertial": {
       "large": {
-        "error": 0.0039,
-        "mean": 0.0046
+        "error": 0.039,
+        "mean": 0.0745
       },
       "small": {
-        "error": 0.0239,
-        "mean": 0.0277
+        "error": 0.0272,
+        "mean": 0.0442
       }
     },
     "nonmutual": {
       "large": {
-        "error": 0.003,
-        "mean": 0.0051
+        "error": 0.0369,
+        "mean": 0.0989
       },
       "small": {
-        "error": 0.0244,
-        "mean": 0.0258
+        "error": 0.041,
+        "mean": 0.079
       }
     },
     "overdamped": {
       "large": {
-        "error": 0.0023,
-        "mean": 0.003
+        "error": 0.0185,
+        "mean": 0.0304
       },
       "small": {
-        "error": 0.0029,
-        "mean": 0.0048
+        "error": 0.0103,
+        "mean": 0.0254
       }
     },
     "quartic": {
       "large": {
-        "error": 0.0181,
-        "mean": 0.0201
+        "error": 0.0722,
+        "mean": 0.2078
       },
       "small": {
-        "error": 0.0253,
-        "mean": 0.0255
+        "error": 0.0647,
+        "mean": 0.1745
       }
     },
     "salient": {
       "large": {
-        "error": 0.0055,
-        "mean": 0.0083
+        "error": 0.0292,
+        "mean": 0.1149
       },
       "small": {
-        "error": 0.0315,
-        "mean": 0.0324
+        "error": 0.0075,
+        "mean": 0.012
+      }
+    }
+  },
+  "flown_under": {
+    "heading": {
+      "settings": {
+        "cohesion": {
+          "blind_deg": 90.0,
+          "sphere_m": 0.2,
+          "weight_m_s2": 12.5
+        },
+        "contact": {
+          "sphere_m": 0.2,
+          "spread_m": 0.461,
+          "weight_m_s2": 12.5
+        },
+        "coupling": {
+          "coupling_per_s": 0.904
+        },
+        "crop": {
+          "floor_m": 20.0,
+          "levels": 25,
+          "spacing_m": 20.0,
+          "window_s": null,
+          "x_m": null,
+          "y_m": null
+        },
+        "heading": {
+          "centering": 0.0002
+        },
+        "noise": {
+          "amplitude": 2.455,
+          "accel_m_s2": 12.5,
+          "back_s": 0.3,
+          "branching": 1.0,
+          "cue_s": 0.05,
+          "reaction_s": 0.076,
+          "refractory_s": 1.0,
+          "side_s": 0.25
+        },
+        "plan": {
+          "airspeeds_m_s": [
+            6.9,
+            15.2
+          ],
+          "axes": [
+            5.6,
+            2.8,
+            1.0
+          ],
+          "center_m": [
+            1000.0,
+            1000.0,
+            150.0
+          ],
+          "clearance_sd": 4.0,
+          "course_deg": 180.0,
+          "cruise_m_s": 10.0,
+          "drones": 1000,
+          "duration_s": 120.0,
+          "frame_every": 25,
+          "neighbors": 7,
+          "reach_m": 960.0,
+          "resolution_s": 0.005,
+          "scatter_deg": 10.0,
+          "seed": 0,
+          "seeds": 4,
+          "settled_s": 20.0,
+          "shape_every_s": 1.0,
+          "spacing_m": 15.0,
+          "starling_m": 0.69,
+          "step_s": 0.02,
+          "turn_at_s": 25.0,
+          "turn_deg": 0.0,
+          "turn_fraction": 0.08,
+          "turn_ramp_s": 0.35,
+          "turning_deg_s": 2.0,
+          "turning_window_s": 5.0
+        },
+        "plant": {
+          "climb_m_s": 3.0,
+          "climbing_m_s2": 4.0,
+          "descending_m_s2": 4.0,
+          "descent_m_s": 3.0,
+          "lag_s": 1.0,
+          "level_m_s": 15.2,
+          "level_m_s2": 5.0
+        },
+        "radio": {
+          "delay_s": 1.0,
+          "hold_periods": 3,
+          "loss": 0.4,
+          "range_m": 50.0,
+          "rate_hz": 5.0,
+          "slots": 16
+        },
+        "roost": {
+          "band_m": 5.33,
+          "bound_m_s2": 5.0,
+          "center_m": [
+            1000.0,
+            1000.0
+          ],
+          "free_share": 0.6,
+          "height_m": null,
+          "orbit": 1.0,
+          "radius_m": 1000.0,
+          "stiffness_per_s2": 2.5
+        },
+        "simulation": null,
+        "speed": {
+          "fixed": false,
+          "cruise_m_s": 10.0,
+          "relaxation_s": 1.0
+        },
+        "threat": {
+          "anomaly_k": 20.0,
+          "edge_m": 40.0,
+          "grid": {
+            "columns": 100,
+            "interval_s": 15.0,
+            "level_m": 20.0,
+            "levels": 30,
+            "rows": 50,
+            "snapshots": 9,
+            "spacing_m": 40.0
+          },
+          "speed_m_s": 1.0
+        }
+      },
+      "trial": {
+        "candidates": {
+          "conserved": {
+            "friction": 0.1,
+            "inertia_s": 0.00187
+          },
+          "delayed": {
+            "lag_s": 0.5
+          },
+          "inertial": {
+            "friction": 0.3,
+            "inertia_s": 0.00187
+          },
+          "nonmutual": {
+            "friction": 0.3,
+            "inertia_s": 0.00187,
+            "asymmetry": 0.5
+          },
+          "overdamped": {},
+          "quartic": {
+            "friction": 0.08,
+            "inertia_s": 0.00187,
+            "quartic": 35.0
+          }
+        },
+        "conditions": {
+          "large": {
+            "frame_every": 5,
+            "turn_deg": 90.0
+          },
+          "small": {
+            "frame_every": 5,
+            "turn_deg": 20.0
+          },
+          "spontaneous": {}
+        },
+        "slot": "heading",
+        "controls": {
+          "salient": {
+            "coupling": {
+              "lag_s": 0.5,
+              "alpha": 1.0,
+              "coupling_per_s": 0.904
+            }
+          }
+        },
+        "drones": 100,
+        "duration_s": 60.0,
+        "replay_s": 10.0
       }
     }
   }

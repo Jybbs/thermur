@@ -5,16 +5,18 @@ table a flown trial returns, and the mean and standard error across seeds.
 """
 
 from common.drones import short, still_air
-from dataclasses   import fields
+from dataclasses   import asdict, fields
+from json          import loads
 from math          import inf, nan, sqrt
 from numpy         import array, isnan
 from numpy.testing import assert_allclose
-from pytest        import MonkeyPatch, mark, param, raises
+from pytest        import Config, MonkeyPatch, mark, param, raises
 from types         import SimpleNamespace
 from xarray        import DataArray, Dataset, concat
 
 from thermur.controller.components import Constant, Cruise, Elastic, InertialSpin, Projection, Weighted
 from thermur.controller.schemas    import Composite
+from thermur.docs.measured         import MEASURED
 from thermur.environment.air       import Air
 from thermur.metrics.flight        import Flight
 from thermur.metrics.norms         import Norms
@@ -435,6 +437,18 @@ def test_a_trial_scales_each_candidate_and_control_as_the_reference_is_scaled():
     assert composites["fixed"].speed == Cruise(fixed=True).scaled(similarity)
 
 
+def test_a_trials_record_carries_each_candidates_own_fields():
+    """
+    Asserts that what a trial flies under holds the fields of each
+    candidate's own class, so a changed candidate default changes it.
+    """
+    (heading,) = (held for held in Trial.listed() if held.slot == "heading")
+
+    assert heading.described(Settings())["trial"]["candidates"] == {
+        name: asdict(held) for name, held in heading.candidates.items()
+    }
+
+
 def test_each_listed_trial_opens_a_slot_of_the_composite_once():
     """
     Asserts that each trial names a slot the composite declares, no slot
@@ -446,6 +460,22 @@ def test_each_listed_trial_opens_a_slot_of_the_composite_once():
     assert len(set(slots)) == len(slots)
     assert set(slots) <= {field.name for field in fields(Composite)}
     assert [trial.name for trial in trials] == [f"{slot}_trial" for slot in slots]
+
+
+def test_each_recorded_trial_flew_under_the_declared_defaults(pytestconfig: Config):
+    """
+    Asserts that the figures of the heading trial, and of any other trial
+    recording what it flew under, were flown at the settings and the
+    candidates as they are declared, so a changed default fails until the
+    trial is flown again.
+    """
+    recorded = loads(
+        (pytestconfig.rootpath / MEASURED).read_text(encoding="utf-8")
+    )["flown_under"]
+    trials = {trial.slot: trial for trial in Trial.listed()}
+
+    assert "heading" in recorded
+    assert recorded == {slot: trials[slot].described(Settings()) for slot in recorded}
 
 
 def test_every_listed_condition_setting_no_size_flies_the_middle_size():

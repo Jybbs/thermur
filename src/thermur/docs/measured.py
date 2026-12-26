@@ -1,16 +1,19 @@
 """
-Holds `measured`, which reads the means and standard errors the charts
-on The Interaction Rules draw out of the coupling and heading trials a
-run saved, `swept`, which reads those The Flock in Still Air draws out
-of the sweep a run saved, and `MEASURED` and `STILL_AIR`, the files the
-`docs:measure` task writes them into.
+Holds `measured`, which reads the means and standard errors the charts on
+The Interaction Rules draw out of the coupling and heading trials a run
+saved, `merged`, which lays them over the trials already written, `swept`,
+which reads those The Flock in Still Air draws out of the sweep a run saved,
+and `MEASURED` and `STILL_AIR`, the files the `docs:measure` task writes
+them into.
 """
 
-from math        import isnan
-from numpy       import flatnonzero, interp, isfinite
-from pathlib     import Path
-from scipy.stats import spearmanr
-from xarray      import DataArray, Dataset, open_dataset, open_datatree
+from collections.abc import Mapping
+from json            import loads
+from math            import isnan
+from numpy           import flatnonzero, interp, isfinite
+from pathlib         import Path
+from scipy.stats     import spearmanr
+from xarray          import DataArray, Dataset, open_dataset, open_datatree
 
 from thermur.metrics.norms  import Norms
 from thermur.metrics.sweep  import CONTROL, Sweep
@@ -82,39 +85,66 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
     return found
 
 
-def measured(run: Path) -> dict[str, dict[str, dict[str, dict[str, float | None]]]]:
+def measured(run: Path) -> dict[str, dict[str, object]]:
     """
-    Reads the polarization each coupling rule holds under each condition
-    and the share of each turn each heading rule carries to the farthest
-    drones, out of the trial tables the run at `run` saved, leaving what
-    each condition sets to the file `mise render` writes from `Trial`.
+    Reads the polarization each coupling rule holds under each condition and
+    the share of each turn each heading rule carries to the farthest drones,
+    out of whichever of the two trial tables the run at `run` saved, leaving
+    what each condition sets to the file `mise render` writes from `Trial`.
 
     Args:
         run: The run's folder under `data/runs/`, holding the
-             `coupling_trial.nc` and `heading_trial.nc` that `thermur fly
+             `coupling_trial.nc` or `heading_trial.nc` that `thermur fly
              coupling_trial heading_trial` saves.
 
     Returns:
         Each rule's mean and standard error across seeds by condition,
         under the name of the trial's slot. One finite reading supplies
         the mean alone. Where a rule has no finite reading, both fields
-        are `None`.
+        are `None`. Under `flown_under`, by slot, what each table records
+        its trial flew under.
     """
+    flown  = {}
+    found  = {}
     trials = {trial.slot: trial for trial in Trial.listed()}
-    return {
-        slot: tabled(
-            summary = summarized(
-                (
-                    open_dataset(run / f"{trials[slot].name}.nc")[statistic]
-                    .dropna("condition", how="all")
-                    .astype("float64")
-                )
-            ).round(DIGITS)
-        )
-        for slot, statistic in {
-            "coupling" : "polarization",
-            "heading"  : "turn_reach"
-        }.items()
+    for slot, statistic in {
+        "coupling" : "polarization",
+        "heading"  : "turn_reach"
+    }.items():
+        path = run / f"{trials[slot].name}.nc"
+        if not path.exists():
+            continue
+
+        with open_dataset(path) as table:
+            found[slot] = tabled(
+                summary = summarized(
+                    table[statistic].dropna("condition", how="all").astype("float64")
+                ).round(DIGITS)
+            )
+            if "flown_under" in table.attrs:
+                flown[slot] = loads(table.attrs["flown_under"])
+
+    return found | ({"flown_under": flown} if flown else {})
+
+
+def merged(
+    kept : Mapping[str, dict[str, object]],
+    read : Mapping[str, dict[str, object]]
+) -> dict[str, dict[str, object]]:
+    """
+    Lays the trials `read` holds over the ones `kept` holds, so a run that
+    flew one trial leaves the other's figures in place.
+
+    Returns:
+        Both sets of figures, each trial's `flown_under` record going with
+        its figures, so a trial `read` replaces without a record keeps none.
+    """
+    return {**kept, **read} | {
+        "flown_under": {
+            slot: record
+            for slot, record in kept.get("flown_under", {}).items()
+            if slot not in read
+        } | read.get("flown_under", {})
     }
 
 
