@@ -237,32 +237,39 @@ def test_a_candidate_is_kept_only_past_the_sample_error(
 
 
 @mark.parametrize(
-    ("readings", "favored"),
+    ("conditions", "favored", "readings"),
     [
-        param([nan, inf], False, id="none"),
-        param([1.0, inf], False, id="one"),
-        param([1.0, 1.0], True, id="two")
+        param(["dense"], False, [nan, inf], id="none"),
+        param(["dense"], False, [1.0, inf], id="one"),
+        param(["dense"], True, [1.0, 1.0], id="two"),
+        param(["dense", "sparse"], True, [nan, inf], id="none-beside-a-win"),
+        param(["dense", "sparse"], True, [1.0, inf], id="one-beside-a-win")
     ]
 )
 def test_a_candidate_needs_a_sample_error_to_beat_a_missing_reference(
-    favored  : bool,
-    readings : list[float]
+    conditions : list[str],
+    favored    : bool,
+    readings   : list[float]
 ):
     """
     Asserts that a score missing for the reference favors a candidate only
-    where at least two finite readings support its mean.
+    where at least two finite readings support its mean, and that fewer
+    readings leave it no worse, so a win on another score keeps it.
     """
     table = Dataset(
         {
             "spacing_m": (
                 ("candidate", "condition", "seed"),
-                array([[[nan, nan]], [readings]])
+                array([[[nan, nan], [0.0, 0.0]], [readings, [9.0, 9.0]]])
             )
         },
-        coords = {"candidate": [REFERENCE, "other"], "condition": ["dense"]}
+        coords = {"candidate": [REFERENCE, "other"], "condition": ["dense", "sparse"]}
     )
     kept = trial(
-        Measure(condition="dense", goal=inf, statistic="spacing_m")
+        *(
+            Measure(condition=condition, goal=inf, statistic="spacing_m")
+            for condition in conditions
+        )
     ).favored(table)
 
     assert kept.sel(candidate="other") == favored

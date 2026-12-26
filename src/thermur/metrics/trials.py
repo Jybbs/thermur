@@ -200,8 +200,8 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Keeps each candidate no measure leaves worse than the reference
         and at least one leaves better, each difference compared with the
         standard error of the two means across seeds. Where the reference
-        has no reading, a candidate with a sample error wins, and two
-        missing scores tie. A single reading supplies no sample error.
+        has no reading, no candidate is left worse, and one with a sample
+        error wins. A single reading supplies no sample error.
 
         Args:
             table: The statistics of every flight, by candidate, condition,
@@ -222,10 +222,9 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         reference = mean.sel(candidate=REFERENCE)
         gain      = mean - reference
         missing   = ~isfinite(reference)
-        unopposed = missing & isfinite(error)
         return (
-            ((gain >= -margin) | unopposed | missing & ~isfinite(mean)).all("measure")
-            & ((gain > margin) | unopposed).any("measure")
+            ((gain >= -margin) | missing).all("measure")
+            & ((gain > margin) | missing & isfinite(error)).any("measure")
             & table.candidate.isin(list(self.candidates))
         )
 

@@ -46,7 +46,7 @@ const words = ({ host }: Charted): string[] => [...host.querySelectorAll('text')
 /**
  * Reads each rule's angle beside the share of the turn it reaches.
  */
-const readings = (chart: Charted): string[] => words(chart).filter(line => /^\d+\.\d°$|^of /u.test(line))
+const readings = (chart: Charted): string[] => words(chart).filter(line => /^\d+\.\d°$|^—$|^of /u.test(line))
 
 /**
  * Finds the radios standing over the stops on the dial's rim, one per turn.
@@ -238,8 +238,11 @@ describe('the rings past the first drone’s turn', () => {
   it('clears a missing turn without plotting a zero', () => {
     const chart = pastChart()
     knobs(chart)[1]!.click()
-    expect(readings(chart)).toEqual(['135.0°', 'of 90° · 150.0% ± 10.0'])
+    const whiskers = [...chart.host.querySelectorAll('g.rules-fade line')]
+    expect(readings(chart)).toEqual(['—', '135.0°', 'of 90° · 150.0% ± 10.0'])
     expect(arcs(chart)[0]).toEqual(['', ''])
+    expect(whiskers[0]!.previousElementSibling!.getAttribute('width')).toBe('0')
+    expect(whiskers.map(line => line.getAttribute('visibility'))).toEqual(['hidden', 'visible'])
   })
 
   it('shows the mean alone where only one seed measured the turn', () => {

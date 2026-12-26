@@ -37,6 +37,26 @@ function parts({ host }: Charted): Parts {
 }
 
 /**
+ * Lists the places in `marks` of the hidden ones.
+ */
+const hiddenAmong = (marks: Element[]): number[] =>
+  marks.flatMap((mark, place) => (mark.getAttribute('visibility') === 'hidden' ? [place] : []))
+
+/**
+ * Reads each row's reading beside the rows hiding their dot and their tie,
+ * and the default's guide where it is hidden.
+ */
+function drawn(chart: Charted): Record<'dots' | 'guide' | 'ties', number[]> & { values: string[] } {
+  const readings = parts(chart).rows.map(row => row.lastElementChild!)
+  return {
+    dots: hiddenAmong(readings.map(reading => reading.previousElementSibling!)),
+    guide: hiddenAmong([chart.host.querySelector('line[stroke-dasharray="3 3"]')!]),
+    ties: hiddenAmong(readings.map(reading => reading.previousElementSibling!.previousElementSibling!)),
+    values: parts(chart).values
+  }
+}
+
+/**
  * Moves the slider over the track to `spacing`, as a drag along it does, and
  * lets it go there where `released` is set.
  */
@@ -173,16 +193,16 @@ describe('a drag along the track', () => {
     )
     vi.spyOn(measured, 'rulesOf').mockReturnValueOnce(rules)
     const chart = charted(RulesSpacing, 672)
-    expect(parts(chart).values).toEqual(['—', '0.00 ± 0.00', '—'])
-    expect(chart.host.innerHTML).not.toMatch(/NaN|Infinity/u)
-    expect(chart.host.textContent).not.toContain('−')
+    expect(drawn(chart)).toEqual({ dots: [0, 2], guide: [0], ties: [0, 1, 2], values: ['—', '0.00 ± 0.00', '—'] })
+    expect(chart.host.innerHTML).not.toMatch(/NaN|Infinity|−/u)
     await drag(chart, 20)
-    expect(parts(chart).values).toEqual(['≈ 1.00', '—', '—'])
+    expect(drawn(chart)).toEqual({ dots: [1, 2], guide: [], ties: [1, 2], values: ['≈ 1.00', '—', '—'] })
     expect(chart.host.textContent).not.toContain('−')
     await drag(chart, 25)
-    expect(parts(chart).values).toEqual(['1.00 ± 0.00', '0.50', '—'])
+    expect(drawn(chart)).toEqual({ dots: [2], guide: [], ties: [2], values: ['1.00 ± 0.00', '0.50', '—'] })
     expect(chart.host.textContent).toContain('−0.50')
     await drag(chart, 15)
+    expect(drawn(chart)).toMatchObject({ dots: [1, 2], guide: [], ties: [1, 2] })
     expect(chart.host.textContent).not.toContain('−')
   })
 
