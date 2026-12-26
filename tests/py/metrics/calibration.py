@@ -188,7 +188,11 @@ def test_calibration_flown_flies_its_targets_where_no_held_out_flight_matches(
             id = "one-held-out"
         ),
         param(
-            {"held_out": ("border_density", "wave_speed_m_s")},
+            {
+                "held_out": (
+                    "border_density", "speed_correlation_ratio", "wave_speed_m_s"
+                )
+            },
             "`held_out` must name",
             id = "unchecked-held-out"
         ),
