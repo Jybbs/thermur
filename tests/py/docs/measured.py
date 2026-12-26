@@ -8,9 +8,11 @@ from numpy   import array, nan
 from pathlib import Path
 from xarray  import DataTree, Dataset
 
-from thermur.docs.measured  import anisotropic, measured, swept
-from thermur.metrics.sweep  import CONTROL
-from thermur.metrics.trials import REFERENCE
+from thermur.docs.measured   import anisotropic, measured, swept
+from thermur.docs.still_air  import SweepSettings
+from thermur.metrics.schemas import Plan
+from thermur.metrics.sweep   import CONTROL, Sweep
+from thermur.metrics.trials  import REFERENCE
 
 
 def test_a_crossing_reads_the_means_before_rounding():
@@ -78,15 +80,69 @@ def test_no_rank_is_inferred_across_missing_data():
     assert found["100"]["uniform"]["seeds"] == [2, 0, 2]
 
 
+def test_the_sweep_counts_contributing_seeds_and_omits_single_seed_error(
+    tmp_path: Path
+):
+    """
+    Asserts that `swept` records the finite seed count behind each mean,
+    leaves the standard error unset when fewer than two seeds contributed,
+    and writes an unread pilot relaxation time, and the settings of a tree
+    saved without them, as `None`.
+    """
+    DataTree.from_dict(
+        {
+            path: Dataset(
+                {
+                    "border_density"  : ("seed", array([1.2, nan, nan])),
+                    "group_speed_m_s" : ("seed", array([size, size + 1.0, size + 2.0])),
+                    "wave_speed_m_s"  : ("seed", array([4.0, 6.0, nan]))
+                },
+                attrs = {
+                    "autocorrelation_s" : 2.0,
+                    "drones"            : size,
+                    "duration_s"        : 30.0,
+                    "rearrangement_s"   : nan
+                } if path == str(size) else {}
+            )
+            for size in (10, 100)
+            for path in (str(size), f"{size}/{CONTROL}")
+        }
+    ).to_netcdf(tmp_path / "sweep.nc")
+
+    summary = swept(tmp_path)
+
+    assert summary["settings"] is None
+    assert summary["runs"]["10"] == {
+        "autocorrelation_s" : 2.0,
+        "duration_s"        : 30.0,
+        "rearrangement_s"   : None,
+        "seeds"             : 3
+    }
+    assert summary["statistics"]["border_density"]["flocking"][0] == {
+        "error" : None,
+        "mean"  : 1.2,
+        "seeds" : 1,
+        "size"  : 10
+    }
+    assert summary["statistics"]["wave_speed_m_s"]["flocking"][0] == {
+        "error" : 0.7071,
+        "mean"  : 5.0,
+        "seeds" : 2,
+        "size"  : 10
+    }
+    assert summary["statistics"]["group_speed_m_s"]["flocking"][0]["seeds"] == 3
+
+
 def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
     """
     Asserts that the sweep's means and standard errors sit by statistic,
     flight, and size, a mean no seed measured written as `None`, beside each
-    size's run, the slopes against the size, and the rank correlation of the
-    group speed with the size.
+    size's run, the settings the tree carries, the slopes against the size,
+    and the rank correlation of the group speed with the size.
     """
+    settings = Sweep(pilot_seeds=3).settings(Plan(settled_s=5.0))
     DataTree.from_dict(
-        {
+        {"/": Dataset(attrs=settings)} | {
             path: Dataset(
                 {
                     "group_speed_m_s"     : ("seed", array([size, size + 1.0])),
@@ -115,18 +171,27 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
 
     summary = swept(tmp_path)
 
+    assert summary["settings"] == settings
+    assert SweepSettings.model_validate(summary["settings"]).pilot_seeds == 3
     assert summary["sizes"] == [10, 100]
     assert summary["runs"]["100"] == {
         "autocorrelation_s" : 2.0,
         "duration_s"        : 30.0,
-        "rearrangement_s"   : 3.0
+        "rearrangement_s"   : 3.0,
+        "seeds"             : 2
     }
     assert summary["statistics"]["group_speed_m_s"]["flocking"][1] == {
         "error" : 0.3536,
         "mean"  : 100.5,
+        "seeds" : 2,
         "size"  : 100
     }
-    assert summary["statistics"]["wave_speed_m_s"][CONTROL][0]["mean"] is None
+    assert summary["statistics"]["wave_speed_m_s"][CONTROL][0] == {
+        "error" : None,
+        "mean"  : None,
+        "seeds" : 0,
+        "size"  : 10
+    }
     assert summary["anisotropy"]["flocking"]["100"] == {
         "neighbor" : {
             "above" : True,

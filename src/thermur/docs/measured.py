@@ -10,7 +10,7 @@ from math        import isnan
 from numpy       import flatnonzero, interp, isfinite
 from pathlib     import Path
 from scipy.stats import spearmanr
-from xarray      import Dataset, open_dataset, open_datatree
+from xarray      import DataArray, Dataset, open_dataset, open_datatree
 
 from thermur.metrics.norms  import Norms
 from thermur.metrics.sweep  import CONTROL, Sweep
@@ -127,15 +127,32 @@ def nullable(value: float) -> float | None:
     return None if isnan(value) else value
 
 
+def summarized_point(size: int, values: DataArray) -> dict[str, int | float | None]:
+    """
+    Summarizes one statistic's values across seeds at `size`, recording its
+    mean, its standard error where at least two seeds contributed, and its
+    count of contributing seeds.
+    """
+    count   = int(values.count("seed"))
+    summary = summarized(values).round(DIGITS)
+    return {
+        "error" : nullable(float(summary["error"])) if count >= 2 else None,
+        "mean"  : nullable(float(summary["mean"])),
+        "seeds" : count,
+        "size"  : size
+    }
+
+
 def swept(run: Path) -> dict[str, object]:
     """
-    Reads each statistic's mean and standard error across seeds at each
-    size of the sweep a run saved, for the composite and for its fixed-speed
-    control, beside each size's run length and pilot relaxation times,
-    each norm `Norms` declares, each statistic's slope against the size on
-    logarithmic axes, the rank correlation of the group speed with the size
-    across every flight, and the anisotropy of each rank by flight and size
-    that `anisotropic` reads.
+    Reads each statistic's mean, standard error, and contributing seed count
+    across seeds at each size of the sweep a run saved, for the composite
+    and for its fixed-speed control, beside each size's run length, total
+    seeds, and pilot relaxation times, the settings the sweep flew under,
+    `None` where it was saved without them, each norm `Norms` declares,
+    each statistic's slope against the size on logarithmic axes, the rank
+    correlation of the group speed with the size across every flight, and
+    the anisotropy of each rank by flight and size that `anisotropic` reads.
 
     Args:
         run: The run's folder under `data/runs/`, holding the `sweep.nc`
@@ -165,12 +182,13 @@ def swept(run: Path) -> dict[str, object]:
         "norms"      : Norms.shipped().model_dump(mode="json"),
         "runs"       : {
             str(size): {
-                name: round(float(value), DIGITS)
+                name: nullable(round(float(value), DIGITS))
                 for name, value in table.attrs.items()
                 if name != "drones"
-            }
+            } | {"seeds": int(table.sizes["seed"])}
             for size, table in flocking.items()
         },
+        "settings"   : {name: kept.item() for name, kept in tree.attrs.items()} or None,
         "sizes"      : sizes,
         "slopes"     : (
             Sweep.slopes(tree)
@@ -184,17 +202,7 @@ def swept(run: Path) -> dict[str, object]:
         },
         "statistics"    : {
             str(name): {
-                flight: [
-                    {"size": size} | {
-                        key: nullable(float(value))
-                        for key, value in (
-                            summarized(table[size][name])
-                            .round(DIGITS)
-                            .data_vars.items()
-                        )
-                    }
-                    for size in sizes
-                ]
+                flight: [summarized_point(size, table[size][name]) for size in sizes]
                 for flight, table in tables.items()
             }
             for name, variable in flocking[sizes[0]].data_vars.items()

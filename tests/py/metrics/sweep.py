@@ -21,9 +21,10 @@ from thermur.pipeline.settings  import Settings
 @mark.slow
 def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
     """
-    Asserts that a sweep of two sizes holds each size's statistics under the
-    size, beside its control holding every drone at the cruise speed, each
-    run no longer than the settling plus `longest_s`.
+    Asserts that a sweep of two sizes holds each size's statistics under
+    the size, beside its control holding every drone at the cruise speed,
+    each run no longer than the settling plus `longest_s`, and that the tree
+    carries the settings the sweep flew under.
     """
     plan  = short()
     sweep = Sweep(
@@ -35,6 +36,14 @@ def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
 
     tree = sweep.flown(Composite.from_settings(Settings(plan=plan)), plan)
 
+    assert tree.attrs == {
+        "alpha_m"     : 3 * plan.spacing_m,
+        "longest_s"   : 1.0,
+        "pilot_s"     : 2.0,
+        "pilot_seeds" : 2,
+        "settled_s"   : plan.settled_s,
+        "spans"       : 10.0
+    }
     assert set(tree.children) == {"12", "9"}
     for size in sweep.sizes:
         node = tree[str(size)]

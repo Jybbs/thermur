@@ -472,12 +472,12 @@ class Flight(Module):
     @property
     def reach_m(self) -> float:
         """
-        Triples `spacing_m`, the hop under which two drones fly in one group
-        and the scale of the α-shape whose border `border_density` reads,
-        so a gap narrower than the hop joining two drones is no gap in the
-        flock, in meters.
+        Reads the plan's `alpha_m`, the hop under which two drones fly in
+        one group and the scale of the α-shape whose border `border_density`
+        reads, so a gap narrower than the hop joining two drones is no gap
+        in the flock, in meters.
         """
-        return 3 * self.plan.spacing_m
+        return self.plan.alpha_m
 
     @property
     def rearrangement_s(self) -> ndarray:

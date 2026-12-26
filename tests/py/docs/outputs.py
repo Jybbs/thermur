@@ -25,7 +25,7 @@ from json                import dumps, loads
 from numpy               import asarray, linalg, minimum
 from pathlib             import Path
 from pydantic            import BaseModel, Field
-from pytest              import Subtests, mark
+from pytest              import MonkeyPatch, Subtests, mark
 from typing              import Annotated
 
 from thermur.controller.components import HardSphere, Home
@@ -64,13 +64,14 @@ from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
 from thermur.repo.schemas      import Finding
 
-# `DATA`, `IDENTITY`, `KIT`, and `RULES` hold the pages whose regions the
-# render writes, from the fire data's records, the identity's, the kit's,
-# and the flight's.
-DATA     = Path("docs/pages/data/index.md")
-IDENTITY = Path("docs/pages/reference/identity.md")
-KIT      = Path("docs/pages/reference/kit.md")
-RULES    = Path("docs/pages/methods/rules.md")
+# `DATA`, `IDENTITY`, `KIT`, `RULES`, and `STILL_AIR_PAGE` hold the pages whose
+# regions the render writes, from the fire data's records, the identity's, the
+# kit's, the flight's, and the measured still-air sweep.
+DATA           = Path("docs/pages/data/index.md")
+IDENTITY       = Path("docs/pages/reference/identity.md")
+KIT            = Path("docs/pages/reference/kit.md")
+RULES          = Path("docs/pages/methods/rules.md")
+STILL_AIR_PAGE = Path("docs/pages/results/still-air.md")
 
 pytestmark = mark.reads(*RENDERED)
 
@@ -117,6 +118,54 @@ class Outer(BaseModel, use_attribute_docstrings=True):
     """
     The name.
     """
+
+
+def test_a_changed_norm_reaches_every_still_air_region_quoting_it(
+    checkout    : Checkout,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that editing a figure in `norms.toml` while `still-air.json`
+    keeps the old one makes the still-air page drift, and that rewriting it
+    sets the norms table, the scaling table, and the alignment paragraph to
+    the new figure.
+    """
+    edit(
+        checkout,
+        "src/thermur/metrics/norms.toml",
+        new = "figure = 0.9\n",
+        old = "figure = 0.96\n"
+    )
+    monkeypatch.setattr(
+        "thermur.metrics.norms.read_text",
+        lambda package, name: checkout.read(Path("src", *package.split("."), name))
+    )
+
+    assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
+    page = checkout.read(STILL_AIR_PAGE)
+    assert "| `polarization` | 0.9 | ±0.03, standard deviation |" in page
+    assert "| `polarization` | 0.95 |" in page
+    assert "the starlings' $`0.9 \\pm 0.03`$" in page
+
+
+def test_a_hand_changed_still_air_sweep_drifts_the_still_air_page(checkout: Checkout):
+    """
+    Asserts that editing a measured value in `still-air.json` makes the
+    still-air page drift and rewriting updates the affected regions back to
+    zero drift.
+    """
+    edit(
+        checkout,
+        str(STILL_AIR),
+        new = '"mean": 0.91',
+        old = '"mean": 0.8558'
+    )
+
+    assert Outputs(checkout=checkout).drifted == [STILL_AIR_PAGE]
+    assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
+    assert "0.91 at 10 drones" in checkout.read(STILL_AIR_PAGE)
+    assert "| `polarization` | 0.95 |" in checkout.read(STILL_AIR_PAGE)
+    assert Outputs(checkout=checkout).drifted == []
 
 
 def test_a_missing_or_edited_copy_drifts_and_is_written_again(checkout: Checkout):
@@ -309,12 +358,20 @@ def test_a_sweep_reports_the_flock_and_its_null_by_rank(checkout: Checkout):
     assert "| First crossing | 1.33 |" in text
     assert "At 1,000 drones, the flock shows no excess" in text
 
-    sample = {"neighbor": null, "uniform": flock}
-    path.write_text(
-        dumps({"anisotropy": {"flocking": {"1000": sample}}}),
-        encoding = "utf-8"
-    )
-    assert "no excess" not in anisotropy_table(path)
+    unread = {
+        "above" : None,
+        "rank"  : None,
+        "error" : [None, None],
+        "mean"  : [None, None],
+        "seeds" : [0, 0]
+    }
+    for neighbor in (null, unread):
+        sample = {"neighbor": neighbor, "uniform": flock}
+        path.write_text(
+            dumps({"anisotropy": {"flocking": {"1000": sample}}}),
+            encoding = "utf-8"
+        )
+        assert "no excess" not in anisotropy_table(path)
 
 
 def test_a_table_bolds_each_heading_above_its_rows():
@@ -441,7 +498,7 @@ def test_each_region_is_written_from_its_record(checked: Checkout, subtests: Sub
         "sample"  : tabled(Sample),
         "threat"  : tabled(ParametricThreat)
     }
-    assert not {DATA, IDENTITY, RULES} & set(outputs.drifted)
+    assert not {DATA, IDENTITY, RULES, STILL_AIR_PAGE} & set(outputs.drifted)
     for page, regions in outputs.regions.items():
         for name, body in regions.items():
             with subtests.test(page=str(page), region=name):
