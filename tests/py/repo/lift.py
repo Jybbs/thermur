@@ -1439,6 +1439,7 @@ def test_tools_reads_each_tool_mise_reports_newer_and_the_floor(
     ) == {"floor": "3.99", "required_version": "==9.0.0", "target_version": "3.99"}
     assert from_toml(checkout.read(CONFIG))["tools"][lychee] == "9.9.9"
     assert '# requires-python = ">=3.99"' in checkout.read(Path(BRIEF))
+    assert 'alt="3.99+"' in checkout.read(checkout.manifest.readme)
     assert ParityCheck(checkout=Checkout(root=checkout.root)).findings == []
 
 

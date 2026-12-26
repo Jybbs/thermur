@@ -17,6 +17,7 @@ vi.mock('../../../docs/.vitepress/theme/identity/marks.ts', () => ({ default: 'I
 vi.mock('../../../docs/.vitepress/theme/identity/palette.ts', () => ({ default: 'IdentityPalette' }))
 vi.mock('../../../docs/.vitepress/theme/kit/catalog.ts', () => ({ default: 'KitCatalog' }))
 vi.mock('../../../docs/.vitepress/theme/lookout.ts', () => ({ default: 'LookoutFlight' }))
+vi.mock('../../../docs/.vitepress/theme/roost.ts', () => ({ default: 'RoostView' }))
 vi.mock('../../../docs/.vitepress/theme/front/hero.ts', () => ({ default: 'FrontHero' }))
 vi.mock('../../../docs/.vitepress/theme/front/sky.ts', () => ({ default: 'FrontSky' }))
 vi.mock('../../../docs/.vitepress/theme/not-found/page.ts', () => ({ default: 'NotFoundPage' }))
@@ -42,6 +43,7 @@ const MOCKED = [
   '../../../docs/.vitepress/theme/identity/palette.ts',
   '../../../docs/.vitepress/theme/kit/catalog.ts',
   '../../../docs/.vitepress/theme/lookout.ts',
+  '../../../docs/.vitepress/theme/roost.ts',
   '../../../docs/.vitepress/theme/front/hero.ts',
   '../../../docs/.vitepress/theme/front/sky.ts',
   '../../../docs/.vitepress/theme/not-found/page.ts',
@@ -79,6 +81,7 @@ describe('the theme', () => {
       ['IdentityPalette', 'IdentityPalette'],
       ['KitCatalog', 'KitCatalog'],
       ['LookoutFlight', 'LookoutFlight'],
+      ['RoostView', 'RoostView'],
       ['ResultsScaling', 'ResultsScaling'],
       ['RulesNeighbors', 'RulesNeighbors'],
       ['RulesReach', 'RulesReach'],

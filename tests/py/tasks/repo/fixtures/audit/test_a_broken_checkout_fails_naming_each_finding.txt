@@ -19,6 +19,7 @@
 ::error file=docs/package.json::The pin on `@vitest/coverage-v8` in `docs/package.json` reads `0.0.1`, where the pin on `vitest` there reads `0.0.2`
 ::error file=pyproject.toml::The `requires` of `[build-system]` holds no exact pin on hatchling
 ::error file=.github/workflows/warm.yml::The push filter of `.github/workflows/warm.yml` leaves out `.mise/mise.lock`, which `.github/actions/provision/action.yml` hashes
+::error file=docs/pages/public/readme/flight.stamp::`docs/.vitepress/lib/rendered/identity.json` has changed since the flight recordings were made from it, which `mise run site:record` makes again
 ::error file=docs/.vitepress/lib/rendered/identity.json::`docs/.vitepress/lib/rendered/identity.json` has drifted from the declaration it is written from, which `mise render` writes again
 ::error file=docs/pages/index.md::The footnote definitions in `docs/pages/index.md` have drifted from their entries in `docs/pages/references.bib`, and `mise render` writes them again
 ::error file=.github/rulesets/main.json::`.github/rulesets/main.json` requires the `📡 Readout` check, which no gate of a workflow running on a pull request names

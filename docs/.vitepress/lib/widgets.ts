@@ -28,6 +28,7 @@ const MARKERS: Readonly<Record<string, string>> = {
   credits: '<CreditsSection>\n',
   crop: FOLD,
   faces: `<IdentityFaces />\n${FOLD}`,
+  flight: '<RoostView />\n',
   heat: `<IdentityHeat />\n${FOLD}`,
   kept: '<CropKept />\n',
   lookout: '<LookoutFlight />\n',

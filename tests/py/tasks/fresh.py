@@ -22,7 +22,7 @@ CHECK = (
 LINKS = (
     ".github/CONTRIBUTING.md", ".github/README.md", ".mise/config.toml",
     ".mise/mise.lock", "LICENSE", "docs/.vitepress/dist/index.html",
-    "docs/.vitepress/lib/paths.ts", "docs/bun.lock", "docs/mathematical-framework.md",
+    "docs/.vitepress/lib/paths.ts", "docs/bun.lock",
     "docs/package.json", "pyproject.toml"
 )
 LINT = (
@@ -51,9 +51,8 @@ PY = (
 )
 SITE = (
     *LINT,
-    "docs/pages/index.md", ".github/README.md", ".gitignore",
-    ".mise/mise.lock", "docs/mathematical-framework.md", "pyproject.toml",
-    "src/thermur/identity/fonts/stand-in.woff2", "uv.lock"
+    "docs/pages/index.md", ".github/README.md", ".gitignore", ".mise/mise.lock",
+    "pyproject.toml", "src/thermur/identity/fonts/stand-in.woff2", "uv.lock"
 )
 
 TASKS = [

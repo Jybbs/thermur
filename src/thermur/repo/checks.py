@@ -8,6 +8,7 @@ beside them.
 from collections     import Counter
 from collections.abc import Iterator
 from filecmp         import cmp
+from hashlib         import sha256
 from itertools       import product
 from packaging.utils import canonicalize_name
 from pathlib         import Path
@@ -564,11 +565,11 @@ class ParityCheck(Check):
     README's badge, the formatter's `target-version`, and the minor of
     the `python` mise pins each restate. The `uv` mise pins is the release
     `[tool.uv]` requires, and the manifest's license and authors are what
-    the README's badge and the title and the copyright line of `LICENSE`
-    restate. `CITATION.cff` restates the manifest's version, license,
-    repository, and authors. Vitest's coverage provider restates the release
-    of Vitest it ships beside, and the major of Node's types restates the
-    major of the `node` mise pins.
+    the README's license link and the title and the copyright line of
+    `LICENSE` restate. `CITATION.cff` restates the manifest's version,
+    license, repository, and authors. Vitest's coverage provider restates
+    the release of Vitest it ships beside, and the major of Node's types
+    restates the major of the `node` mise pins.
     """
 
     @property
@@ -583,12 +584,12 @@ class ParityCheck(Check):
         license_path = Path("LICENSE")
         readme       = self.checkout.read(manifest.readme)
         notice       = self.checkout.read(license_path)
-        badge        = self.extract(r"badge/License-((?:--|[^-])+)-", readme)
+        license_link = self.extract(r"\[([^\]]+) License\]\(\.\./LICENSE\)", readme)
         python       = f"the floor of `requires-python` in `{manifest.file}`"
 
         return [
             Parity(
-                copied   = self.extract(r"badge/python-(\d+\.\d+)\+", readme),
+                copied   = self.extract(r"badge/(\d+\.\d+)\+", readme),
                 file     = manifest.readme,
                 label    = f"The Python badge in `{manifest.readme}`",
                 origin   = python,
@@ -616,9 +617,9 @@ class ParityCheck(Check):
                 original = f"=={config.uv}"
             ),
             Parity(
-                copied   = badge.replace("--", "-") if badge else None,
+                copied   = license_link,
                 file     = manifest.readme,
-                label    = f"The License badge in `{manifest.readme}`",
+                label    = f"The license link in `{manifest.readme}`",
                 origin   = f"the `license` in `{manifest.file}`",
                 original = manifest.license
             ),
@@ -805,6 +806,116 @@ class ProvisionCheck(Check):
                             "only a value fixed across the saves of one tool subset "
                             "keeps `gha:prune` grouping them"
                         )
+
+
+class RecordingCheck(Check):
+    """
+    Where the README shows the flight recordings, the stamp beside them
+    names each source the roost view and the composite it flies are written
+    in, with the SHA-256 of each as the recording was made, so an edit to
+    any of them leaves the recordings showing a flight the page no longer
+    flies until `mise run site:record` makes them again.
+    """
+
+    SOURCES: ClassVar[tuple[str, ...]] = (
+        "docs/.vitepress/config/record.ts", "docs/.vitepress/lib/record/webp.ts",
+        "docs/pages/roost.md", "docs/pages/public/readme/flight-*.webp",
+        "docs/.vitepress/lib/canvas/marks.ts", "docs/.vitepress/lib/canvas/part.ts",
+        "docs/.vitepress/lib/canvas/stage.ts", "docs/.vitepress/lib/canvas/tones.ts",
+        "docs/.vitepress/lib/common.ts", "docs/.vitepress/lib/front/composite.ts",
+        "docs/.vitepress/lib/front/curve.ts", "docs/.vitepress/lib/front/drawing.ts",
+        "docs/.vitepress/lib/front/flight.ts", "docs/.vitepress/lib/front/flock.ts",
+        "docs/.vitepress/lib/front/flown.ts", "docs/.vitepress/lib/front/heat.ts",
+        "docs/.vitepress/lib/front/launch.ts", "docs/.vitepress/lib/front/lines.ts",
+        "docs/.vitepress/lib/front/plume.ts",
+        "docs/.vitepress/lib/front/pointer-heat.ts",
+        "docs/.vitepress/lib/front/radio.ts",
+        "docs/.vitepress/lib/front/ring.ts",
+        "docs/.vitepress/lib/front/sky.ts",
+        "docs/.vitepress/lib/front/slots.ts",
+        "docs/.vitepress/lib/identity.ts",
+        "docs/.vitepress/lib/rendered/composite.json",
+        "docs/.vitepress/lib/rendered/identity.json",
+        "docs/.vitepress/lib/roost/*.ts",
+        "docs/.vitepress/lib/scene.ts",
+        "docs/.vitepress/theme/roost.ts",
+        "docs/.vitepress/theme/styles/roost.css",
+        "docs/kit/src/chrome/chip.tsx",
+        "docs/kit/src/controls/radios.tsx",
+        "docs/kit/src/motion/gate.ts",
+        "docs/kit/src/motion/loop.ts",
+        "docs/kit/src/motion/timing.ts",
+        "docs/kit/src/styles/chip.css",
+        "docs/kit/src/styles/label.css",
+        "docs/kit/src/styles/radios.css"
+    )
+    """
+    The patterns of the sources a recording is made from, which the record
+    task's own list matches.
+    """
+
+    STAMP: ClassVar[Path] = Path("docs/pages/public/readme/flight.stamp")
+    """
+    The file listing each source's digest, one line to a source, in the form
+    `sha256sum` writes.
+    """
+
+    def scan(self) -> Iterator[Finding]:
+        """
+        Finds nothing where the README shows no recording, and otherwise
+        names a missing stamp, each source the stamp lists that is gone or
+        whose digest differs, and each source it leaves out.
+        """
+        readme = self.checkout.manifest.readme
+        if "readme/flight-" not in self.checkout.read(readme):
+            return
+
+        if not (self.checkout.root / self.STAMP).is_file():
+            yield Finding(
+                file    = readme,
+                message = f"`{readme}` shows the flight recordings, which "
+                f"`{self.STAMP}` stamps with the sources they were made from and "
+                "which `mise run site:record` writes"
+            )
+            return
+
+        stamped = {
+            Path(path): digest
+            for digest, path in (
+                line.split("  ", 1)
+                for line in self.checkout.read(self.STAMP).splitlines()
+            )
+        }
+        sources = {
+            path
+            for pattern in self.SOURCES
+            for path in self.checkout.glob(pattern)
+        }
+        for path in sorted(stamped.keys() | sources):
+            if path not in sources:
+                message = (
+                    f"`{path}` is stamped as a source of the flight "
+                    "recordings, and is gone"
+                )
+            elif path not in stamped:
+                message = (
+                    f"`{path}` is a source of the flight recordings the "
+                    "stamp leaves out"
+                )
+            elif sha256(
+                (self.checkout.root / path).read_bytes()
+            ).hexdigest() != stamped[path]:
+                message = (
+                    f"`{path}` has changed since the flight recordings "
+                    "were made from it"
+                )
+            else:
+                continue
+
+            yield Finding(
+                file    = self.STAMP,
+                message = f"{message}, which `mise run site:record` makes again"
+            )
 
 
 class RenderCheck(Check):
