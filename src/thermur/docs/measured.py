@@ -6,7 +6,6 @@ of the sweep a run saved, and `MEASURED` and `STILL_AIR`, the files the
 `docs:measure` task writes them into.
 """
 
-from math        import isnan
 from numpy       import flatnonzero, interp, isfinite
 from pathlib     import Path
 from scipy.stats import spearmanr
@@ -121,10 +120,9 @@ def measured(run: Path) -> dict[str, dict[str, dict[str, dict[str, float]]]]:
 
 def nullable(value: float) -> float | None:
     """
-    Leaves `value` as it is, or `None` where it is `nan`, which JSON holds
-    no literal for.
+    Keeps finite values and maps undefined results to JSON null.
     """
-    return None if isnan(value) else value
+    return value if isfinite(value) else None
 
 
 def summarized_point(size: int, values: DataArray) -> dict[str, int | float | None]:
@@ -158,7 +156,9 @@ def swept(run: Path) -> dict[str, object]:
         run: The run's folder under `data/runs/`, holding the `sweep.nc`
              that `thermur fly sweep` saves.
     """
-    tree   = open_datatree(run / "sweep.nc")
+    with open_datatree(run / "sweep.nc") as tree:
+        tree.load()
+
     tables = {
         flight: {
             size: table.astype("float64")
@@ -175,8 +175,22 @@ def swept(run: Path) -> dict[str, object]:
         (size, float(value))
         for size, table in flocking.items()
         for value in table["group_speed_m_s"].values
+        if isfinite(value)
     ]
-    ranked = spearmanr(*zip(*speeds, strict=True))
+    trend = {"p": None, "rho": None}
+    if len({size for size, _ in speeds}) > 1 and len({v for _, v in speeds}) > 1:
+        ranked = spearmanr(*zip(*speeds, strict=True))
+        trend  = {
+            "p"   : nullable(round(float(ranked.pvalue), DIGITS)),
+            "rho" : nullable(round(float(ranked.statistic), DIGITS))
+        }
+
+    slopes = (
+        Sweep.slopes(tree)
+             .round(DIGITS)
+             .to_dataframe()
+             .to_dict("index")
+    )
     return {
         "anisotropy" : {flight: anisotropic(table) for flight, table in tables.items()},
         "norms"      : Norms.shipped().model_dump(mode="json"),
@@ -190,16 +204,12 @@ def swept(run: Path) -> dict[str, object]:
         },
         "settings"   : {name: kept.item() for name, kept in tree.attrs.items()} or None,
         "sizes"      : sizes,
-        "slopes"     : (
-            Sweep.slopes(tree)
-                 .round(DIGITS)
-                 .to_dataframe()
-                 .to_dict("index")
-        ),
-        "speed_by_size" : {
-            "p"   : round(float(ranked.pvalue), DIGITS),
-            "rho" : round(float(ranked.statistic), DIGITS)
+        "slopes"     : {
+            name: {"slope": fit["slope"], "error": nullable(fit["error"])}
+            for name, fit in slopes.items()
+            if isfinite(fit["slope"])
         },
+        "speed_by_size" : trend,
         "statistics"    : {
             str(name): {
                 flight: [summarized_point(size, table[size][name]) for size in sizes]

@@ -7,10 +7,11 @@ holds to `main`, and a `main` tracking an upstream, beside the writer of an
 executable file each of them and the stand-ins share.
 """
 
-from json    import dumps
+from json    import dumps, loads
 from pathlib import Path
 from re      import sub
 
+from thermur.docs.measured import STILL_AIR
 from thermur.repo.checkout import Checkout
 
 
@@ -20,6 +21,18 @@ def append(checkout: Checkout, path: str, text: str):
     """
     with (checkout.root / path).open("a", encoding="utf-8") as file:
         file.write(text)
+
+
+def change_polarization(checkout: Checkout) -> tuple[int, float]:
+    """
+    Changes the first measured polarization enough to alter both displayed
+    figures and returns the size and replacement mean.
+    """
+    data          = loads(checkout.read(STILL_AIR))
+    point         = data["statistics"]["polarization"]["flocking"][0]
+    point["mean"] = 0.71 if point["mean"] is not None and point["mean"] > 0.8 else 0.91
+    (checkout.root / STILL_AIR).write_text(dumps(data), encoding="utf-8")
+    return point["size"], point["mean"]
 
 
 def committed(checkout: Checkout):

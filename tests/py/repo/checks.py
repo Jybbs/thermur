@@ -7,12 +7,14 @@ leaves every case as it stands.
 """
 
 from common.declarations import DECLARED
-from common.edits        import append, edit, task
+from common.edits        import append, change_polarization, edit, task
+from json                import dumps, loads
 from pathlib             import Path
 from pydantic            import TypeAdapter, ValidationError
 from pytest              import MonkeyPatch, mark, param, raises
 from shutil              import copystat
 
+from thermur.docs.measured import STILL_AIR
 from thermur.docs.outputs  import Outputs
 from thermur.repo.checkout import Checkout
 from thermur.repo.checks   import (
@@ -885,18 +887,38 @@ def test_a_drifted_page_is_named_once_for_each_drift(
 
 
 @mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
+@mark.parametrize(
+    ("field", "value"),
+    [("mean", "invalid"), ("seeds", -1), ("seeds", 11)]
+)
+def test_a_bad_sweep_names_the_measured_file(
+    checkout : Checkout,
+    field    : str,
+    value    : str | int
+):
+    """
+    Asserts that malformed readings and impossible counts produce findings
+    on the measured file.
+    """
+    data  = loads(checkout.read(STILL_AIR))
+    point = data["statistics"]["polarization"]["flocking"][0]
+    data["runs"][str(point["size"])]["seeds"] = 10
+    point[field] = value
+    (checkout.root / STILL_AIR).write_text(dumps(data), encoding="utf-8")
+
+    finding, = RenderCheck(checkout=checkout).findings
+    assert finding.file == STILL_AIR
+    assert "polarization" in finding.message
+
+
+@mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
 def test_a_hand_changed_still_air_sweep_is_named_on_the_page(checkout: Checkout):
     """
     Asserts that hand-changing a figure in `still-air.json` makes
     `RenderCheck` name the still-air page for every region reading that
     figure.
     """
-    edit(
-        checkout,
-        "docs/.vitepress/lib/measured/still-air.json",
-        new = '"mean": 0.91',
-        old = '"mean": 0.8558'
-    )
+    change_polarization(checkout)
 
     page = Path("docs/pages/results/still-air.md")
     assert RenderCheck(checkout=checkout).findings == [

@@ -17,7 +17,7 @@ repository holds:
 """
 
 from common.declarations import RENDERED
-from common.edits        import append, edit
+from common.edits        import append, change_polarization, edit
 from dataclasses         import asdict, fields
 from jax                 import numpy as jnp
 from jax.random          import key as seeded, uniform
@@ -144,7 +144,11 @@ def test_a_changed_norm_reaches_every_still_air_region_quoting_it(
     assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
     page = checkout.read(STILL_AIR_PAGE)
     assert "| `polarization` | 0.9 | ±0.03, standard deviation |" in page
-    assert "| `polarization` | 0.95 |" in page
+    mean = loads(
+        checkout.read(STILL_AIR)
+    )["statistics"]["polarization"]["flocking"][0]["mean"]
+    cell = "unread" if mean is None else f"{mean / 0.9:.2f}"
+    assert f"| `polarization` | {cell} |" in page
     assert "the starlings' $`0.9 \\pm 0.03`$" in page
 
 
@@ -154,17 +158,14 @@ def test_a_hand_changed_still_air_sweep_drifts_the_still_air_page(checkout: Chec
     still-air page drift and rewriting updates the affected regions back to
     zero drift.
     """
-    edit(
-        checkout,
-        str(STILL_AIR),
-        new = '"mean": 0.91',
-        old = '"mean": 0.8558'
-    )
+    size, mean = change_polarization(checkout)
+    norm       = Norms.shipped().root["polarization"].figure
 
     assert Outputs(checkout=checkout).drifted == [STILL_AIR_PAGE]
     assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
-    assert "0.91 at 10 drones" in checkout.read(STILL_AIR_PAGE)
-    assert "| `polarization` | 0.95 |" in checkout.read(STILL_AIR_PAGE)
+    page = checkout.read(STILL_AIR_PAGE)
+    assert f"{mean:.2f} at {size:,} drones" in page
+    assert f"| `polarization` | {mean / norm:.2f} |" in page
     assert Outputs(checkout=checkout).drifted == []
 
 

@@ -1,8 +1,7 @@
 """
 Holds `Sweep`, the flock flown through still air at each of several sizes
-over one set of seeds, beside the same flock held at its cruise speed, which
-the `sweep` step reads, and the slope of each statistic against the size on
-logarithmic axes.
+over one set of seeds, beside a control with a fixed speed command, and the
+slope of each statistic against the size on logarithmic axes.
 """
 
 from dataclasses import replace
@@ -19,8 +18,8 @@ from thermur.metrics.schemas     import Plan
 
 CONTROL = "fixed"
 """
-The name of the child under each size holding the flight whose speed slot
-holds each drone at the cruise speed.
+The child under each size for the flight with each drone's commanded
+speed fixed at cruise before the flight limits apply.
 """
 
 
@@ -74,7 +73,7 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Flies each size through still air, first over a pilot flight whose
         heading autocorrelation and neighbor rearrangement times set the
         run's length, then over every seed with `composite`, and then with
-        its speed slot holding each drone at the cruise speed. A caller
+        its speed slot commanding cruise speed for each drone. A caller
         supplying a composite keeps its band height. The sweep step sets
         `follow_launch` where the settings leave that height unset, so each
         size's band follows its own launch.

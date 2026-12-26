@@ -118,7 +118,8 @@ function axes(chart: Scaling) {
   const range = [ends[0] - pad, ends[1] + pad] as const
   const sizes = chart.flocking.map(point => point.size)
   const logs = [Math.log(Math.min(...sizes)), Math.log(Math.max(...sizes))] as const
-  const x = (size: number) => left + ((Math.log(size) - logs[0]) / (logs[1] - logs[0])) * (width - left - right)
+  const x = (size: number) =>
+    left + (logs[0] === logs[1] ? 0.5 : (Math.log(size) - logs[0]) / (logs[1] - logs[0])) * (width - left - right)
   const y = (value: number) =>
     height - bottom - ((scale(value) - range[0]) / (range[1] - range[0])) * (height - top - bottom)
   return { bounds, kept, logged, range, sizes, x, y }

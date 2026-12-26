@@ -38,6 +38,7 @@ describe('formatting and scale helpers', () => {
 
     expect(stillAir.counted(3000)).toBe('3,000')
     expect(stillAir.ratio(0.894)).toBe('0.89')
+    expect(stillAir.signed(null)).toBe('—')
     expect(stillAir.signed(0.564)).toBe('+0.56')
     expect(stillAir.signed(-0.072)).toBe('−0.07')
     expect(stillAir.rawLabel(wave, 5)).toMatch(/^\d+\.\d m\/s$/u)
@@ -58,6 +59,14 @@ describe('formatting and scale helpers', () => {
     expect(stillAir.ratioBarWidth(0.1)).toBe(6)
     expect(stillAir.ratioBarWidth(1)).toBeCloseTo(50, 4)
     expect(stillAir.ratioBarWidth(10)).toBe(100)
+  })
+})
+
+describe('companion chart scales', () => {
+  it('keeps a finite scale for a single reading without an error estimate', () => {
+    const { high, low } = stillAir.companionScale([{ error: null, mean: 10, size: 10 }])
+    expect(low).toBeLessThan(10)
+    expect(high).toBeGreaterThan(10)
   })
 
   it('lays a companion domain around every measured mean and its error', () => {

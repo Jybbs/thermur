@@ -50,6 +50,10 @@ describe('the ticks across a logarithmic range', () => {
   })
 })
 
+it('centers a single size with no error estimate', () => {
+  expect(plotted([0.5])).not.toMatch(/NaN|Infinity/u)
+})
+
 describe('a figure of a statistic by flock size', () => {
   it('draws a point and a bar per measured size, leaving out a size no seed measured', () => {
     const drawn = scaling.scaling(CHART, 'light')

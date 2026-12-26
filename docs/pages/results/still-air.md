@@ -26,7 +26,7 @@ The table is written from `norms.toml`, and `mise render` rewrites it.
 
 ## The Sweep
 
-`Sweep` flies each size with its seeds batched together, first over a short pilot flight and then over a run whose length the pilot sets. A run spans ten of the slower of two relaxation times past its first 20 s, the heading's autocorrelation time and the time over which each drone's seven neighbors rearrange, the alignment and network relaxation times a starling flock shows[^mora2016]. Each time is read through [emcee's integrated autocorrelation time](https://emcee.readthedocs.io/en/stable/user/autocorr/), one plus twice the sum of the autocorrelation over the first lags, up to the first lag at least five times that time, which leaves the noise past that window out of the sum. The heading's time reads `integrated_time` over every component of every drone's heading relative to the flock's, and the rearrangement time takes the same window over the share of each drone's neighbors still among them, which is already an autocorrelation. Every size then flies again with each drone held at its cruise speed, which leaves no speed to fluctuate, so its speed correlation is the negative control a measured correlation is read against[^cavagna2010]. The table is written from `Sweep`, and `mise render` rewrites it.
+`Sweep` flies each size with its seeds batched together, first over a short pilot flight and then over a run whose length the pilot sets. By default, a run targets ten times the slower of two relaxation times after 20 s of settling, the heading's autocorrelation time and the time over which each drone's seven neighbors rearrange, the alignment and network relaxation times a starling flock shows[^mora2016]. Each time is read through [emcee's integrated autocorrelation time](https://emcee.readthedocs.io/en/stable/user/autocorr/), one plus twice the sum of the autocorrelation over the first lags, up to the first lag at least five times that time, which leaves the noise past that window out of the sum. The heading's time reads `integrated_time` over every component of every drone's heading relative to the flock's, and the rearrangement time takes the same window over the share of each drone's neighbors still among them, which is already an autocorrelation. Every size then flies again with each drone's commanded speed fixed at cruise before flight limits apply. The drone's velocity follows the limited command with a lag, so its actual speed can still vary. This control gives a comparison for the flock's speed correlation[^cavagna2010]. The table is written from `Sweep`, and `mise render` rewrites it.
 
 <!-- sweep -->
 
@@ -51,7 +51,7 @@ The run summary below is written from the measured sweep, and `mise render` rewr
 
 <!-- run -->
 
-The figures and the table below come from one run of `thermur fly sweep` under the default composite and plan at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, 10 seeds each, beside the same seeds held at the cruise speed. Each size flew a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below 10 of the slower relaxation time the pilot read at every size. By the pilot's reading, the settled run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads, it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. The pilot behind each reading flew 2 seeds for 120 s. `mise measure` writes each mean and its standard error across all 10 seeds at every size except border density at 10 drones (2) and turning wave speed at 10 drones (9). This sweep did not record the seeds behind the control's means.
+The figures and the table below come from one run of `thermur fly sweep` at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, 10 seeds each, beside the same seeds in the fixed-speed control. Each size flew a run of 620 s, the first 20 s settling, which the 600 s cap holds below 10 of the slower relaxation time the pilot read at every size. By the pilot's reading, the settled run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads, it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. The pilot behind each reading flew 2 seeds for 120 s. The flock's means include all 10 seeds except border density at 10 drones (2) and turning wave speed at 10 drones (9). This sweep did not record the seeds behind the control's means.
 
 <!-- /run -->
 
@@ -95,7 +95,7 @@ This sweep did not record neighbor directions by rank. It cannot show whether th
 
 <!-- alignment -->
 
-The flock holds a polarization of 0.86 at 10 drones and falls to 0.73 at 3,000, below the starlings' $`0.96 \pm 0.03`$ at every size. The control falls to 0.66, so holding the speed fixed changes how well the flock aligns by at most 0.09.
+The flock holds a polarization of 0.86 at 10 drones and falls to 0.73 at 3,000, below the starlings' $`0.96 \pm 0.03`$ at every size. The control falls to 0.66, so fixing the commanded speed changes how well the flock aligns by at most 0.09.
 
 <!-- /alignment -->
 
@@ -105,7 +105,7 @@ The sweep's speed correlation length is drawn from the same run.
 
 <!-- correlation -->
 
-The length over which speeds correlate reads 0.26 at 10 drones, 0.18 at 30, and 0.13 to 0.15 of the extent from 100 drones up, below the starlings' $`0.36`$ at every size, with a slope against size on logarithmic axes of $`-0.07 \pm 0.02`$. The control, whose speeds hold only numerical noise about the cruise, reads 0.03 to 0.08 up to 1,000 drones and 0.11 at 3,000, leaving the flock's share 0.04 above the control at the largest size.
+The length over which speeds correlate reads 0.26 at 10 drones, 0.18 at 30, and 0.13 to 0.15 of the extent from 100 drones up, below the starlings' $`0.36`$ at every size, with a slope against size on logarithmic axes of $`-0.07 \pm 0.02`$. The control reads 0.03 to 0.08 up to 1,000 drones and 0.11 at 3,000 drones, leaving the flock's share 0.04 above the control there.
 
 <!-- /correlation -->
 

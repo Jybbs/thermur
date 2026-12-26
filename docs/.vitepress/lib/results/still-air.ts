@@ -28,8 +28,8 @@ export interface Point {
  * A log-log slope against flock size beside its standard error.
  */
 interface Slope {
-  error: number
-  slope: number
+  error: number | null
+  slope: number | null
 }
 
 /**
@@ -65,7 +65,8 @@ export interface Unnormed {
 
 const rawStats = swept.statistics as unknown as Record<string, { fixed: Point[]; flocking: Point[] }>
 const rawNorms = swept.norms as unknown as Record<string, Norm>
-const rawSlopes = swept.slopes as unknown as Record<string, Slope>
+const rawSlopes = swept.slopes as Record<string, Slope>
+const unavailable: Slope = { error: null, slope: null }
 
 /**
  * The seven normed statistics in the order the stage lays them out, each with
@@ -135,7 +136,7 @@ export const STATISTICS: readonly Statistic[] = NORMED.map(entry => {
     over: scaled(stat.flocking, norm.figure),
     pillar: entry.pillar,
     short: entry.short,
-    slope: rawSlopes[entry.key]!,
+    slope: rawSlopes[entry.key] ?? unavailable,
     spread: norm.spread === null ? null : norm.spread / norm.figure,
     system: norm.system,
     unit: norm.unit
@@ -148,7 +149,7 @@ export const STATISTICS: readonly Statistic[] = NORMED.map(entry => {
 export const UNNORMED: readonly Unnormed[] = [
   { key: 'group_speed_m_s', name: 'Group speed' },
   { key: 'connected', name: 'Radio connectivity' }
-].map(({ key, name }) => ({ key, name, over: rawStats[key]!.flocking, slope: rawSlopes[key]! }))
+].map(({ key, name }) => ({ key, name, over: rawStats[key]!.flocking, slope: rawSlopes[key] ?? unavailable }))
 
 /**
  * Spearman rank correlation of group speed with flock size beside the starling
@@ -193,7 +194,8 @@ export const rawLabel = (stat: Statistic, sizeIndex: number): string => {
 /**
  * Formats a figure with an explicit plus or minus sign to two decimal places.
  */
-export const signed = (value: number): string => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`
+export const signed = (value: number | null): string =>
+  value === null ? '—' : `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`
 
 /**
  * Keeps `value` within `[low, high]`.
@@ -232,7 +234,8 @@ export const ratioBarWidth = (mean: number | null): number =>
  */
 export const companionScale = (points: readonly Point[]): { high: number; low: number; ticks: number[] } => {
   const bounds = points.flatMap(({ error, mean }) => (mean === null ? [] : [mean - (error ?? 0), mean + (error ?? 0)]))
-  const span = Math.max(...bounds) - Math.min(...bounds)
+  if (bounds.length === 0) return { high: 1, low: 0, ticks: [] }
+  const span = Math.max(...bounds) - Math.min(...bounds) || Math.abs(bounds[0]!) || 1
   const low = Math.min(...bounds) - span * 0.1
   const high = Math.max(...bounds) + span * 0.1
   const round = ticks(low, high)

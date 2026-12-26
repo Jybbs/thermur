@@ -10,6 +10,7 @@ from thermur.docs.still_air import (
     SweepRun,
     SweepSettings,
     SweepSlope,
+    border_verdict,
     oxford,
     rank_reading,
     ratio_text,
@@ -392,6 +393,47 @@ def test_empty_sweep_reports_missing_measurements():
         assert "recorded no" in regions[key]
 
 
+def test_equal_endpoints_do_not_hide_intermediate_readings():
+    """
+    Checks the range across sizes when both endpoints round alike.
+    """
+    points = (
+        SweepPoint(mean=0.86, size=10),
+        SweepPoint(mean=0.7, size=30),
+        SweepPoint(mean=0.861, size=100)
+    )
+    sweep = sample_sweep(
+        sizes      = (10, 30, 100),
+        statistics = {
+            "group_speed_m_s" : {"flocking": points},
+            "polarization"    : {"flocking": points, CONTROL: points}
+        }
+    )
+    assert sweep.alignment.count("ranges from 0.70 to 0.86") == 2
+    assert "ranges from 0.70 to 0.86 m/s" in sweep.group_speed
+
+
+def test_even_density_and_decimal_error_boundaries():
+    """
+    Checks both sides of the two-error boundary and equality with the core.
+    """
+    even = SweepPoint(error=0.1, mean=1.0, size=10)
+    assert border_verdict([even]) == "equal to an even density of 1"
+    for mean, side in ((0.8, "below"), (1.2, "above")):
+        point   = SweepPoint(error=0.1, mean=mean, size=10)
+        verdict = border_verdict([point])
+        assert f"{side} an even density by at least 2 standard errors" in verdict
+        assert f"at or {side}" in border_verdict([even, point])
+        sparse = sample_sweep(
+            sizes      = (10,),
+            statistics = {
+                "spacing_m"      : {"flocking": (SweepPoint(mean=90, size=10),)},
+                "border_density" : {"flocking": (point,)}
+            }
+        )
+        assert "within two standard errors" in sparse.spacing
+
+
 def test_group_speed_covers_flight_counts_and_confinement():
     """
     Asserts that `group_speed` reports total flight counts when seeds are
@@ -448,7 +490,7 @@ def test_group_speed_covers_flight_counts_and_confinement():
             }
         }
     ).group_speed
-    assert "close to constant across flock sizes." in small_rho
+    assert "no stronger than the starling reference." in small_rho
 
     borderline_rho = sample_sweep(
         sizes      = (10, 30),
@@ -462,7 +504,7 @@ def test_group_speed_covers_flight_counts_and_confinement():
             }
         }
     ).group_speed
-    assert "close to constant across flock sizes." in borderline_rho
+    assert "no stronger than the starling reference." in borderline_rho
 
     legacy = sample_sweep(
         sizes      = (10, 3000),
@@ -476,7 +518,7 @@ def test_group_speed_covers_flight_counts_and_confinement():
             }
         }
     ).group_speed
-    assert "across every flight" in legacy
+    assert "across the measured flights" in legacy
     assert "$`-0.94`$" in legacy
     assert "[^cavagna2022]" in legacy
     assert "not confined the way a starling flock's is" in legacy
@@ -511,13 +553,31 @@ def test_helpers_format_lists_ratios_spans_and_directions():
     assert shift_verb(0.861, 0.864) == "holds"
 
 
+def test_incomplete_controls_compare_only_paired_sizes():
+    """
+    Checks missing controls at both ends and includes the exact combined
+    standard error in the wave comparison.
+    """
+    sizes    = (10, 100, 300, 1000)
+    points   = tuple(SweepPoint(error=3, mean=30, size=size) for size in sizes)
+    controls = tuple(SweepPoint(error=4, mean=25, size=size) for size in (100, 300))
+    flights  = {"flocking": points, CONTROL: controls}
+    sweep    = sample_sweep(
+        sizes      = sizes,
+        statistics = {"speed_correlation_ratio": flights, "wave_speed_m_s": flights}
+    )
+    assert "within their standard errors at 100 and 300 drones" in sweep.turning_wave
+    assert "every size" not in sweep.turning_wave
+    assert "25.00 at 300 drones" in sweep.correlation
+    assert "largest size" not in sweep.correlation
+
+
 def test_run_and_border_read_the_settings_the_sweep_recorded():
     """
     Asserts that the settling, the cap, the spans, the pilot, and the
     α-shape's scale come from the sweep's own settings, and that a sweep
     saved without them says so while keeping its spacing.
     """
-    spacing  = {"spacing_m": {"flocking": (SweepPoint(mean=50.0, size=10),)}}
     recorded = sample_sweep(
         settings = SweepSettings(
             alpha_m     = 60.0,
@@ -528,16 +588,22 @@ def test_run_and_border_read_the_settings_the_sweep_recorded():
             spans       = 8.0
         ),
         sizes      = (10,),
-        statistics = spacing | {
-            "border_density": {"flocking": (SweepPoint(mean=1.4, size=10),)}
+        statistics = {
+            "spacing_m"      : {"flocking": (SweepPoint(mean=50.0, size=10),)},
+            "border_density" : {"flocking": (SweepPoint(mean=1.4, size=10),)}
         }
     )
-    assert "the first 30 s of it settling" in recorded.run_summary
+    assert "the first 30 s settling" in recorded.run_summary
     assert "which the 590 s cap holds below 8 of" in recorded.run_summary
     assert "flew 1 seed for 90 s." in recorded.run_summary
+    assert "default composite" not in recorded.run_summary
     assert "within the α-shape's 60 m" in recorded.spacing
 
-    unrecorded = sample_sweep(settings=None, sizes=(10,), statistics=spacing)
+    unrecorded = recorded.model_copy(update={"settings": None})
+    assert "620 s" in unrecorded.run_summary
+    assert "10 seeds each" in unrecorded.run_summary
+    assert "spans" not in unrecorded.run_summary
+    assert "border reads 1.40" in unrecorded.spacing
     assert "did not record the settings" in unrecorded.run_summary
     assert unrecorded.spacing.startswith("The nearest-neighbor distance")
     assert "did not record the scale of the α-shape" in unrecorded.spacing
@@ -572,8 +638,8 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             }
         }
     ).run_summary
-    assert "beside the same launches held at the cruise speed." in legacy
-    assert "Each size flew a run of 620 s, the first 20 s of it settling" in legacy
+    assert "beside the same launches in the fixed-speed control." in legacy
+    assert "Each size flew a run of 620 s, the first 20 s settling" in legacy
     assert (
         "holds below 10 of the slower relaxation time the pilot read at every size"
         in legacy
@@ -585,9 +651,9 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
     all_ok = sample_sweep(
         runs = {
             "10": SweepRun(
-                autocorrelation_s = 5.0,
+                autocorrelation_s = 10.0,
                 duration_s        = 140.0,
-                rearrangement_s   = 10.0,
+                rearrangement_s   = 5.0,
                 seeds             = 1
             )
         },
@@ -599,10 +665,10 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             }
         }
     ).run_summary
-    assert "1 seed each, beside the same seed held at the cruise speed." in all_ok
+    assert "1 seed each, beside the same seed in the fixed-speed control." in all_ok
     assert "cap" not in all_ok
     assert "spans 12.0 of the slower relaxation time at 10 drones" in all_ok
-    assert "averages the single seed for every statistic at every size." in all_ok
+    assert "The flock's means include the single seed." in all_ok
 
     unread_first = sample_sweep(
         runs = {
@@ -725,8 +791,8 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
     assert "The runs lasted 620 s at 10 drones and 220 s at 30 drones" in partial
     assert "holding 10 drones below 10" in partial
     assert "4.0 of it at 10 drones and unread at 30" in partial
-    assert "across every seed except border density at 10 drones (2)" in partial
-    assert "fixed-speed control except border density at 30 drones (5)." in partial
+    assert "include every seed except border density at 10 drones (2)" in partial
+    assert "include every seed except border density at 30 drones (5)." in partial
 
     flock_only = sample_sweep(
         sizes      = (10,),
@@ -737,7 +803,8 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             }
         }
     ).run_summary
-    assert flock_only.endswith("except turning wave speed at 10 drones (9).")
+    assert "seed counts were turning wave speed at 10 drones (9)." in flock_only
+    assert flock_only.endswith("The control's means include all 10 seeds.")
 
     uncounted_control = sample_sweep(
         sizes      = (10,),
@@ -749,7 +816,7 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
         }
     ).run_summary
     assert uncounted_control.endswith(
-        "except turning wave speed at 10 drones (9). This sweep did not record "
+        "turning wave speed at 10 drones (9). This sweep did not record "
         "the seeds behind the control's means."
     )
 
@@ -773,11 +840,8 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             }
         }
     ).run_summary
-    assert (
-        "across every seed for every flocking statistic, and in the fixed-speed "
-            "control except"
-        in control_only
-    )
+    assert "every seed" not in control_only
+    assert "seed counts were polarization at 10 drones (10)" in control_only
     assert "turning wave speed at 10 drones (7)." in control_only
 
     uncounted_point = sample_sweep(
@@ -789,7 +853,8 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             }
         }
     ).run_summary
-    assert "averages all 10 seeds for every statistic at every size." in uncounted_point
+    assert "means with recorded counts include all 10 seeds" in uncounted_point
+    assert "unknown for turning wave speed at 10 drones" in uncounted_point
 
 
 def test_scaling_table_divides_by_norm_keeps_above_and_marks_unread():
@@ -1026,7 +1091,7 @@ def test_spacing_covers_norm_membership_and_border_density_regimes():
     ).spacing
     assert "reads 20 m at 100 drones" in dense_above
     assert dense_above.endswith(
-        "reads 1.40, above an even density by more than 7 standard errors, "
+        "reads 1.40, above an even density by at least 8 standard errors, "
         "matching the denser border of a starling flock."
     )
 

@@ -139,6 +139,7 @@ def test_a_run_spans_its_share_of_the_slower_relaxation_time(monkeypatch: Monkey
         plan
     )
 
+    assert tree.attrs["spans"] == 2.0
     assert tree["9"].attrs["duration_s"] == plan.settled_s + 10.0
 
 

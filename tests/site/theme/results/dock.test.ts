@@ -20,7 +20,31 @@ it.each([
   const readings = SIZES.map((size, index) => `${counted(size)} drones ${values[index]!}`)
   const chart = (await mountAt(624, 594)).find(`.sb-mini-svg[aria-label^="${name}"]`)
 
-  expect(chart.attributes('aria-label')).toBe(`${name} across six flock sizes: ${readings.join(', ')}`)
+  expect(chart.attributes('aria-label')).toBe(`${name} across ${SIZES.length} flock sizes: ${readings.join(', ')}`)
+})
+
+it('keeps a single measurement when slopes and rank correlation are unavailable', async () => {
+  const path = '../../../../docs/.vitepress/lib/measured/still-air.json'
+  const swept = structuredClone((await import(path, { with: { type: 'json' } })).default)
+  swept.sizes = swept.sizes.slice(0, 1)
+  swept.slopes = {}
+  swept.speed_by_size = { p: null, rho: null }
+  for (const key of Object.keys(swept.statistics)) {
+    const statistic = swept.statistics[key]
+    statistic.flocking = statistic.flocking.slice(0, 1)
+    statistic.fixed = statistic.fixed.slice(0, 1)
+  }
+  vi.resetModules()
+  vi.doMock(path, () => ({ default: swept }))
+  const { mountAt: mountSparse } = await import('../../common/still-air.ts')
+  const wrapper = await mountSparse(624, 594)
+
+  expect(wrapper.findAll('.sb-dock-btn')).toHaveLength(1)
+  expect(wrapper.find('.sb-dock-top').text()).toContain('β —')
+  expect(wrapper.find('.sb-mini-note').text()).toContain('ρ —')
+  expect(wrapper.html()).not.toMatch(/NaN|Infinity/u)
+  vi.doUnmock(path)
+  vi.resetModules()
 })
 
 it('names a flock size no seed measured as not measured', () => {

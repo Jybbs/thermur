@@ -4,12 +4,13 @@ the trial tables a run saved, and `swept`, the summary by statistic, flight,
 and size it reads out of the sweep a run saved.
 """
 
+from json    import dumps
 from numpy   import array, nan
 from pathlib import Path
 from xarray  import DataTree, Dataset
 
 from thermur.docs.measured   import anisotropic, measured, swept
-from thermur.docs.still_air  import SweepSettings
+from thermur.docs.still_air  import StillAir, SweepSettings
 from thermur.metrics.schemas import Plan
 from thermur.metrics.sweep   import CONTROL, Sweep
 from thermur.metrics.trials  import REFERENCE
@@ -80,6 +81,40 @@ def test_no_rank_is_inferred_across_missing_data():
     assert found["100"]["uniform"]["seeds"] == [2, 0, 2]
 
 
+def test_sparse_sweeps_write_strict_json_and_keep_defined_readings(tmp_path: Path):
+    """
+    Checks a single size and a two-point fit with no finite uncertainty.
+    """
+    for sizes in ((10,), (10, 100)):
+        DataTree.from_dict(
+            {
+                path: Dataset(
+                    {
+                        "group_speed_m_s" : ("seed", array([9.0, 10.0])),
+                        "wave_speed_m_s"  : ("seed", array([float(size), nan]))
+                    },
+                    attrs = {"drones": size, "duration_s": 30.0} if path == str(
+                        size
+                    ) else {}
+                )
+                for size in sizes
+                for path in (str(size), f"{size}/{CONTROL}")
+            }
+        ).to_netcdf(tmp_path / "sweep.nc")
+
+        summary = swept(tmp_path)
+        sweep   = StillAir.model_validate_json(dumps(summary, allow_nan=False))
+        assert "30 s" in sweep.run_summary
+        assert "turning wave speed" in sweep.run_summary
+        if len(sizes) == 1:
+            assert summary["speed_by_size"] == {"p": None, "rho": None}
+            assert "Spearman" not in sweep.group_speed
+            assert "constant" not in sweep.group_speed
+        else:
+            assert summary["slopes"]["wave_speed_m_s"] == {"error": None, "slope": 1.0}
+            assert "a slope of $`1.00`$," in sweep.turning_wave
+
+
 def test_the_sweep_counts_contributing_seeds_and_omits_single_seed_error(
     tmp_path: Path
 ):
@@ -111,6 +146,9 @@ def test_the_sweep_counts_contributing_seeds_and_omits_single_seed_error(
 
     summary = swept(tmp_path)
 
+    legacy = StillAir.model_validate(summary)
+    assert "border reads 1.20 across 1 of the 3 seeds" in legacy.spacing
+    assert "border density at 100 drones (1)" in legacy.run_summary
     assert summary["settings"] is None
     assert summary["runs"]["10"] == {
         "autocorrelation_s" : 2.0,
@@ -140,7 +178,7 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
     size's run, the settings the tree carries, the slopes against the size,
     and the rank correlation of the group speed with the size.
     """
-    settings = Sweep(pilot_seeds=3).settings(Plan(settled_s=5.0))
+    settings = Sweep(pilot_seeds=3, spans=7.0).settings(Plan(settled_s=5.0))
     DataTree.from_dict(
         {"/": Dataset(attrs=settings)} | {
             path: Dataset(
@@ -154,7 +192,10 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
                         ("seed", "rank"),
                         array([[0.3, 0.3, 0.3]] * 2)
                     ),
-                    "wave_speed_m_s"      : ("seed", array([nan, nan]))
+                    "wave_speed_m_s"      : (
+                        "seed",
+                        array([nan, nan] if path == str(size) else [3.0, 5.0])
+                    )
                 },
                 coords = {"rank": [1, 2, 3]},
                 attrs  = {
@@ -171,6 +212,7 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
 
     summary = swept(tmp_path)
 
+    assert summary["settings"]["spans"] == 7.0
     assert summary["settings"] == settings
     assert SweepSettings.model_validate(summary["settings"]).pilot_seeds == 3
     assert summary["sizes"] == [10, 100]
@@ -186,10 +228,11 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
         "seeds" : 2,
         "size"  : 100
     }
+    assert summary["statistics"]["wave_speed_m_s"]["flocking"][0]["seeds"] == 0
     assert summary["statistics"]["wave_speed_m_s"][CONTROL][0] == {
-        "error" : None,
-        "mean"  : None,
-        "seeds" : 0,
+        "error" : 0.7071,
+        "mean"  : 4.0,
+        "seeds" : 2,
         "size"  : 10
     }
     assert summary["anisotropy"]["flocking"]["100"] == {
