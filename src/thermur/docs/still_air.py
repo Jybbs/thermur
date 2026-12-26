@@ -1146,7 +1146,10 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             for point in self.series(name, CONTROL)
         ]
         uncounted = (
-            " This sweep did not record the seeds behind the control's means."
+            " This sweep did not record the seeds behind the control's means, so "
+            "each of the control's standard errors divides the squared departures "
+            "by the count of seeds instead of one fewer, and reads short of the "
+            "sample's."
             if control and all(count is None for count in control)
             else ""
         )

@@ -39,13 +39,8 @@ from thermur.controller.schemas  import Component, Composite
 from thermur.environment.air     import Air
 from thermur.environment.schemas import Count
 from thermur.metrics.flight      import Flight
+from thermur.metrics.norms       import Norms
 from thermur.metrics.schemas     import Plan
-
-POLARIZATION = 0.96
-"""
-The polarization measured on starling flocks, which a flight is favored
-nearest to.
-"""
 
 REFERENCE = "reference"
 """
@@ -86,10 +81,11 @@ class Measure(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
     """
     The value a flatness reads its spread about, as the root-mean-square
     departure from it across every condition, or `None` for the statistic's
-    own mean, its standard deviation. About `POLARIZATION`, the departure
-    grows with the polarization's distance from a starling flock's order at
-    each condition as well as with its spread, after Ginelli and Chaté's
-    comparison of order across densities within the ordered phase
+    own mean, its standard deviation. About the polarization `Norms`
+    declares, the departure grows with the polarization's distance from a
+    starling flock's order at each condition as well as with its spread,
+    after Ginelli and Chaté's comparison of order across densities within
+    the ordered phase
     (https://doi.org/10.1103/PhysRevLett.105.168103).
     """
 
@@ -203,7 +199,9 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         """
         Keeps each candidate no measure leaves worse than the reference
         and at least one leaves better, each difference compared with the
-        standard error of the two means across seeds.
+        standard error of the two means across seeds. A mean fewer than
+        two finite seeds stand behind has no standard error, so a finite
+        difference from it keeps no candidate.
 
         Args:
             table: The statistics of every flight, by candidate, condition,
@@ -301,7 +299,10 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Lists each open slot's trial, flying the coupling's metric rule with
         its onset below any excess, so the rule reads metric from launch,
         and each cohesion candidate at the reference flock's spacing.
+        Each measure of polarization is favored nearest the figure `Norms`
+        declares for starling flocks.
         """
+        polarization = Norms.shipped()["polarization"].figure
         return [
             cls(
                 candidates = {
@@ -335,7 +336,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                     "sparse" : {"spacing_m": 25.0}
                 },
                 measures = (
-                    Measure(level=POLARIZATION, statistic="polarization"),
+                    Measure(level=polarization, statistic="polarization"),
                     Measure(statistic="alignment_by_rank")
                 ),
                 slot = "coupling"
@@ -364,7 +365,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                     Measure(condition="spontaneous", statistic="spectral_peak_hz"),
                     Measure(
                         condition = "spontaneous",
-                        goal      = POLARIZATION,
+                        goal      = polarization,
                         statistic = "polarization"
                     )
                 ),
@@ -381,7 +382,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                     *(
                         Measure(
                             condition = size,
-                            goal      = POLARIZATION,
+                            goal      = polarization,
                             statistic = "polarization"
                         )
                         for size in SIZES
@@ -395,7 +396,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 conditions = SIZES,
                 controls   = {"fixed": {"speed": Cruise(fixed=True)}},
                 measures   = tuple(
-                    Measure(condition=size, goal=POLARIZATION, statistic="polarization")
+                    Measure(condition=size, goal=polarization, statistic="polarization")
                     for size in SIZES
                 ),
                 slot = "speed"
@@ -406,15 +407,16 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
 def summarized(values: DataArray) -> Dataset:
     """
     Reads the mean of `values` across seeds beside the standard error of
-    that mean.
+    that mean, the deviation across seeds taken with one degree of freedom
+    removed.
 
     Returns:
         The `mean` and the `error`, over every dimension of `values` but
-        `seed`.
+        `seed`, the `error` `nan` where fewer than two seeds are finite.
     """
     return Dataset(
         {
-            "error" : values.std("seed") / sqrt(values.count("seed")),
+            "error" : values.std("seed", ddof=1) / sqrt(values.count("seed")),
             "mean"  : values.mean("seed")
         }
     )

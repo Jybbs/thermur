@@ -11,14 +11,15 @@ from numpy         import array
 from numpy.testing import assert_allclose
 from pytest        import MonkeyPatch, mark, param, raises
 from types         import SimpleNamespace
-from xarray        import Dataset, concat
+from xarray        import DataArray, Dataset, concat
 
 from thermur.controller.components import Constant, Cruise, Elastic, InertialSpin, Projection, Weighted
 from thermur.controller.schemas    import Composite
 from thermur.environment.air       import Air
 from thermur.metrics.flight        import Flight
+from thermur.metrics.norms         import Norms
 from thermur.metrics.schemas       import Plan
-from thermur.metrics.trials        import Measure, POLARIZATION, REFERENCE, SIZES, Trial, summarized
+from thermur.metrics.trials        import Measure, REFERENCE, SIZES, Trial, summarized
 from thermur.pipeline.settings     import Settings
 
 TABLE = Dataset(
@@ -94,6 +95,29 @@ def measure_of(slot: str, statistic: str) -> Measure:
         for each in held.measures if each.statistic == statistic
     )
     return measure
+
+
+def test_a_changed_polarization_norm_reaches_every_measure_of_polarization(
+    monkeypatch: MonkeyPatch
+):
+    """
+    Asserts that every polarization measure of every listed trial is favored
+    nearest the figure `Norms` declares once that figure changes.
+    """
+    norms = Norms.shipped()
+    moved = norms["polarization"].model_copy(update={"figure": 0.5})
+    monkeypatch.setattr(
+        Norms,
+        "shipped",
+        lambda: Norms(norms.root | {"polarization": moved})
+    )
+
+    assert {
+        (trial.slot, measure.goal if measure.level is None else measure.level)
+        for trial in Trial.listed()
+        for measure in trial.measures
+        if measure.statistic == "polarization"
+    } == {(slot, 0.5) for slot in ("coupling", "heading", "noise", "speed")}
 
 
 def test_a_flown_trial_tables_every_flight_beside_its_ranks():
@@ -177,6 +201,41 @@ def test_a_candidate_is_kept_only_where_no_measure_leaves_it_worse(
 
 
 @mark.parametrize(
+    ("gain", "favored", "seeds"),
+    [
+        param(1.1, True, [3.0, -1.0, -1.0, -1.0], id="past-the-sample-error"),
+        param(0.9, False, [3.0, -1.0, -1.0, -1.0], id="within-the-sample-error"),
+        param(9.0, False, [0.0, nan, nan, nan], id="one-seed")
+    ]
+)
+def test_a_candidate_is_kept_only_past_the_sample_error(
+    favored : bool,
+    gain    : float,
+    seeds   : list[float]
+):
+    """
+    Asserts that a gain over a reference with no spread keeps a candidate
+    past a standard error of 1, that one of 0.9 falls inside it though past
+    the 0.87 dividing by the count of seeds gives, and that a gain resting
+    on one seed keeps none.
+    """
+    table = Dataset(
+        {
+            "spacing_m": (
+                ("candidate", "condition", "seed"),
+                array([[[0.0] * 4] * 2, [[gain + seed for seed in seeds]] * 2])
+            )
+        },
+        coords = {"candidate": [REFERENCE, "other"], "condition": ["dense", "sparse"]}
+    )
+    kept = trial(
+        Measure(condition="dense", goal=inf, statistic="spacing_m")
+    ).favored(table)
+
+    assert kept.sel(candidate="other") == favored
+
+
+@mark.parametrize(
     ("conditions", "drones"),
     [
         param({"spontaneous": {}}, 9, id="trial-size"),
@@ -218,18 +277,29 @@ def test_a_trial_flies_its_own_flock_size_unless_its_condition_sets_one(
     assert sizes == [drones, 9]
 
 
+def test_a_standard_error_takes_the_deviation_with_one_degree_of_freedom_removed():
+    """
+    Asserts that seeds of 5, 1, 1, and 1, whose squared departures from
+    their mean of 2 sum to 12, deviate by the root of 12 over 3, which is 2,
+    for a standard error of 2 over the root of 4, which is 1.
+    """
+    summary = summarized(DataArray([5.0, 1.0, 1.0, 1.0], dims="seed"))
+
+    assert summary["mean"] == 2.0
+    assert summary["error"] == 1.0
+
+
 def test_a_summary_reads_the_mean_across_seeds_beside_its_standard_error():
     """
     Asserts that the summary keeps every dimension but the seed, the mean of
-    each pair of seeds beside half their population spread over the root of
-    the count.
+    each pair of seeds beside half the distance between them.
     """
     summary = summarized(TABLE["spacing_m"])
 
     assert summary["mean"].values.tolist() == [[5.0, 1.0], [2.0, 2.0]]
     assert summary["error"].values.tolist() == [
-        [1 / 2**0.5, 0.0],
-        [0.0, 2 / 2**0.5]
+        [1.0, 0.0],
+        [0.0, 2.0]
     ]
 
 
@@ -335,11 +405,12 @@ def test_the_cohesion_trial_lists_projection_and_scores_opacity_and_giant_fracti
 def test_the_coupling_trial_favors_a_flat_polarization_only_near_a_starling_flock():
     """
     Asserts that the coupling trial scores a flock holding a disordered
-    polarization of 0.15 at every spacing, and one holding 0.999, below one
-    holding a polarization near `POLARIZATION` that changes modestly across
-    the spacings, and that one holding `POLARIZATION` everywhere scores
-    zero.
+    polarization of 0.15 at every spacing, and one holding 0.999, below
+    one holding a polarization near the figure `Norms` declares that
+    changes modestly across the spacings, and that one holding that figure
+    everywhere scores zero.
     """
+    norm  = Norms.shipped()["polarization"].figure
     table = Dataset(
         {
             "polarization": (
@@ -347,9 +418,9 @@ def test_the_coupling_trial_favors_a_flat_polarization_only_near_a_starling_floc
                 array(
                     [
                         [[0.15], [0.15], [0.15]],
-                        [[POLARIZATION + 0.02], [POLARIZATION], [POLARIZATION - 0.03]],
+                        [[norm + 0.02], [norm], [norm - 0.03]],
                         [[0.999], [0.999], [0.999]],
-                        [[POLARIZATION], [POLARIZATION], [POLARIZATION]]
+                        [[norm], [norm], [norm]]
                     ]
                 )
             )

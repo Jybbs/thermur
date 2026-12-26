@@ -125,7 +125,7 @@ def test_the_sweep_counts_contributing_seeds_and_omits_single_seed_error(
         "size"  : 10
     }
     assert summary["statistics"]["wave_speed_m_s"]["flocking"][0] == {
-        "error" : 0.7071,
+        "error" : 1.0,
         "mean"  : 5.0,
         "seeds" : 2,
         "size"  : 10
@@ -181,7 +181,7 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
         "seeds"             : 2
     }
     assert summary["statistics"]["group_speed_m_s"]["flocking"][1] == {
-        "error" : 0.3536,
+        "error" : 0.5,
         "mean"  : 100.5,
         "seeds" : 2,
         "size"  : 100
@@ -241,6 +241,6 @@ def test_the_trials_read_by_slot_rule_and_condition(tmp_path: Path):
         "mean"  : 0.2
     }
     assert trials["heading"][REFERENCE] == {
-        "large" : {"error": 0.0707, "mean": 0.6},
+        "large" : {"error": 0.1, "mean": 0.6},
         "small" : {"error": 0.0, "mean": 0.4}
     }

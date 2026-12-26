@@ -60,9 +60,7 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
         found[str(size)] = {}
         for kind in ("neighbor", "uniform"):
             values  = table[f"{kind}_anisotropy"]
-            counts  = values.count("seed")
             summary = summarized(values)
-            errors  = summary["error"].where(counts >= 2)
             means   = summary["mean"].values
             under   = flatnonzero(means <= third)
             rank    = None
@@ -73,19 +71,19 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
                     DIGITS
                 )
             found[str(size)][kind] = {
-                "error" : [nullable(float(value)) for value in errors.round(
+                "error" : [nullable(float(value)) for value in summary["error"].round(
                     DIGITS
                 ).values],
                 "mean"  : [nullable(float(value)) for value in means.round(DIGITS)],
                 "rank"  : rank,
-                "seeds" : counts.values.tolist(),
+                "seeds" : values.count("seed").values.tolist(),
                 "above" : bool(means[0] > third) if isfinite(means[0]) else None
             }
 
     return found
 
 
-def measured(run: Path) -> dict[str, dict[str, dict[str, dict[str, float]]]]:
+def measured(run: Path) -> dict[str, dict[str, dict[str, dict[str, float | None]]]]:
     """
     Reads the polarization each coupling rule holds under each condition
     and the share of each turn each heading rule carries to the farthest
@@ -133,12 +131,11 @@ def summarized_point(size: int, values: DataArray) -> dict[str, int | float | No
     mean, its standard error where at least two seeds contributed, and its
     count of contributing seeds.
     """
-    count   = int(values.count("seed"))
     summary = summarized(values).round(DIGITS)
     return {
-        "error" : nullable(float(summary["error"])) if count >= 2 else None,
+        "error" : nullable(float(summary["error"])),
         "mean"  : nullable(float(summary["mean"])),
-        "seeds" : count,
+        "seeds" : int(values.count("seed")),
         "size"  : size
     }
 
@@ -211,15 +208,19 @@ def swept(run: Path) -> dict[str, object]:
     }
 
 
-def tabled(summary: Dataset) -> dict[str, dict[str, dict[str, float]]]:
+def tabled(summary: Dataset) -> dict[str, dict[str, dict[str, float | None]]]:
     """
     Lays `summary` out by candidate and then by condition, each entry
-    holding every variable `summary` carries.
+    holding every variable `summary` carries, `None` where it is `nan`.
     """
     return {
         str(candidate): {
             str(condition): {
-                name: float(variable.sel(candidate=candidate, condition=condition))
+                name: nullable(
+                    value = float(
+                        variable.sel(candidate=candidate, condition=condition)
+                    )
+                )
                 for name, variable in summary.data_vars.items()
             }
             for condition in summary.condition.values

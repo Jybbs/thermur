@@ -194,37 +194,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 107.21,
+          "error": 113.0093,
           "mean": 801.9571,
           "seeds": 10
         },
         {
           "size": 30,
-          "error": 69.2943,
+          "error": 73.0426,
           "mean": 1156.5844,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 26.3981,
+          "error": 27.826,
           "mean": 1328.5807,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 11.8714,
+          "error": 12.5136,
           "mean": 1515.8562,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 11.3431,
+          "error": 11.9567,
           "mean": 1623.8562,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 9.5766,
+          "error": 10.0946,
           "mean": 1704.2381,
           "seeds": 10
         }
@@ -266,37 +266,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 0.0501,
+          "error": 0.0528,
           "mean": 0.2588,
           "seeds": 10
         },
         {
           "size": 30,
-          "error": 0.0212,
+          "error": 0.0223,
           "mean": 0.1761,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 0.0107,
+          "error": 0.0113,
           "mean": 0.1295,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 0.0038,
+          "error": 0.004,
           "mean": 0.1255,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 0.006,
+          "error": 0.0063,
           "mean": 0.1375,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 0.01,
+          "error": 0.0105,
           "mean": 0.1474,
           "seeds": 10
         }
@@ -338,37 +338,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 6.0105,
+          "error": 6.3356,
           "mean": 44.5338,
           "seeds": 10
         },
         {
           "size": 30,
-          "error": 4.9773,
+          "error": 5.2465,
           "mean": 35.5048,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 3.2148,
+          "error": 3.3887,
           "mean": 36.7138,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 0.6854,
+          "error": 0.7225,
           "mean": 37.3597,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 1.262,
+          "error": 1.3303,
           "mean": 27.3188,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 1.0912,
+          "error": 1.1502,
           "mean": 23.7454,
           "seeds": 10
         }
@@ -410,37 +410,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 3.2927,
+          "error": 3.4708,
           "mean": 36.8174,
           "seeds": 10
         },
         {
           "size": 30,
-          "error": 1.6981,
+          "error": 1.79,
           "mean": 40.1526,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 0.7307,
+          "error": 0.7702,
           "mean": 40.0049,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 0.3041,
+          "error": 0.3205,
           "mean": 40.9163,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 0.4923,
+          "error": 0.5189,
           "mean": 38.4691,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 0.265,
+          "error": 0.2793,
           "mean": 39.8755,
           "seeds": 10
         }
@@ -482,37 +482,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 0.5921,
+          "error": 0.8374,
           "mean": 1.059,
           "seeds": 2
         },
         {
           "size": 30,
-          "error": 0.6195,
+          "error": 0.653,
           "mean": 1.8062,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 0.0972,
+          "error": 0.1025,
           "mean": 0.5923,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 0.0987,
+          "error": 0.104,
           "mean": 0.5081,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 0.0794,
+          "error": 0.0837,
           "mean": 0.4458,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 0.0304,
+          "error": 0.032,
           "mean": 0.2583,
           "seeds": 10
         }
@@ -554,37 +554,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 0.0633,
+          "error": 0.0667,
           "mean": 0.77,
           "seeds": 10
         },
         {
           "size": 30,
-          "error": 0.0505,
+          "error": 0.0532,
           "mean": 0.6733,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 0.0664,
+          "error": 0.07,
           "mean": 0.528,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 0.0263,
+          "error": 0.0277,
           "mean": 0.4107,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 0.0548,
+          "error": 0.0578,
           "mean": 0.7806,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 0.0555,
+          "error": 0.0585,
           "mean": 0.7554,
           "seeds": 10
         }
@@ -626,37 +626,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 0.0272,
+          "error": 0.0287,
           "mean": 9.4256,
           "seeds": 10
         },
         {
           "size": 30,
-          "error": 0.0127,
+          "error": 0.0134,
           "mean": 9.4218,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 0.0435,
+          "error": 0.0459,
           "mean": 9.1449,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 0.0376,
+          "error": 0.0396,
           "mean": 8.7679,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 0.0311,
+          "error": 0.0328,
           "mean": 8.6234,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 0.0219,
+          "error": 0.0231,
           "mean": 8.4539,
           "seeds": 10
         }
@@ -698,37 +698,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 1.5997,
+          "error": 1.6862,
           "mean": 6.4295,
           "seeds": 10
         },
         {
           "size": 30,
-          "error": 1.456,
+          "error": 1.5348,
           "mean": 8.5298,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 0.9317,
+          "error": 0.9821,
           "mean": 9.2621,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 0.2681,
+          "error": 0.2826,
           "mean": 10.621,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 0.4366,
+          "error": 0.4602,
           "mean": 8.3243,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 0.2171,
+          "error": 0.2288,
           "mean": 7.45,
           "seeds": 10
         }
@@ -770,37 +770,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 0.0405,
+          "error": 0.0427,
           "mean": 0.8558,
           "seeds": 10
         },
         {
           "size": 30,
-          "error": 0.0329,
+          "error": 0.0347,
           "mean": 0.8315,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 0.0304,
+          "error": 0.032,
           "mean": 0.7651,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 0.0119,
+          "error": 0.0125,
           "mean": 0.7054,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 0.0176,
+          "error": 0.0186,
           "mean": 0.7546,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 0.0142,
+          "error": 0.015,
           "mean": 0.7309,
           "seeds": 10
         }
@@ -842,37 +842,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 70.0689,
+          "error": 73.8591,
           "mean": 393.0157,
           "seeds": 10
         },
         {
           "size": 30,
-          "error": 33.0474,
+          "error": 34.835,
           "mean": 320.0028,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 15.286,
+          "error": 16.1129,
           "mean": 224.9721,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 3.8688,
+          "error": 4.0781,
           "mean": 145.5982,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 0.982,
+          "error": 1.0351,
           "mean": 90.229,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 0.2914,
+          "error": 0.3072,
           "mean": 75.752,
           "seeds": 10
         }
@@ -914,37 +914,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 17.9502,
+          "error": 18.9212,
           "mean": 99.2218,
           "seeds": 10
         },
         {
           "size": 30,
-          "error": 5.2691,
+          "error": 5.5541,
           "mean": 46.617,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 1.5473,
+          "error": 1.631,
           "mean": 21.9491,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 0.5022,
+          "error": 0.5294,
           "mean": 14.191,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 0.2254,
+          "error": 0.2376,
           "mean": 11.3405,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 0.218,
+          "error": 0.2298,
           "mean": 8.9117,
           "seeds": 10
         }
@@ -986,37 +986,37 @@
       "flocking": [
         {
           "size": 10,
-          "error": 1.2774,
+          "error": 1.3549,
           "mean": 4.8823,
           "seeds": 9
         },
         {
           "size": 30,
-          "error": 1.8148,
+          "error": 1.913,
           "mean": 6.7865,
           "seeds": 10
         },
         {
           "size": 100,
-          "error": 1.3748,
+          "error": 1.4492,
           "mean": 15.1302,
           "seeds": 10
         },
         {
           "size": 300,
-          "error": 4.4875,
+          "error": 4.7302,
           "mean": 37.9939,
           "seeds": 10
         },
         {
           "size": 1000,
-          "error": 3.6944,
+          "error": 3.8942,
           "mean": 51.0868,
           "seeds": 10
         },
         {
           "size": 3000,
-          "error": 3.1185,
+          "error": 3.2872,
           "mean": 77.722,
           "seeds": 10
         }

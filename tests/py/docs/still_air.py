@@ -750,7 +750,9 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
     ).run_summary
     assert uncounted_control.endswith(
         "except turning wave speed at 10 drones (9). This sweep did not record "
-        "the seeds behind the control's means."
+        "the seeds behind the control's means, so each of the control's standard "
+        "errors divides the squared departures by the count of seeds instead of "
+        "one fewer, and reads short of the sample's."
     )
 
     control_only = sample_sweep(
