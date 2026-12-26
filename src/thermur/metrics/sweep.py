@@ -101,11 +101,7 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 threat.model_dump() | {"speed_m_s": speed}
             )
             output = WrfOutput.from_threat(front, crop=settings.crop)
-            if settings.crop.x_m is not None:
-                front.check_ambient(
-                    output.dataset.west_east,
-                    float(output.dataset.Time[-1])
-                )
+            output.check_crop(front)
             air = output.air
             if plan.duration_s > air.spacing[0] * (air.channels.shape[1] - 1):
                 raise ValueError("The fire sweep outlasts the cropped snapshots")

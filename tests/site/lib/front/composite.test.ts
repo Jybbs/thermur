@@ -123,6 +123,18 @@ describe('Composite.advance', () => {
   })
 })
 
+describe('Composite.advance zig', () => {
+  it('starts a resting drone’s zig off a zigging neighbor sitting on its point', () => {
+    const copy = inside()
+    copy.positions.copyWithin(3, 0, 3)
+    copy.forces.fill(0)
+    copy.forces[3] = model.noise.refractory_s + model.noise.back_s
+    copy.open()
+    copy.advance(STILL, new Float64Array(copy.count), STILL)
+    expect(copy.forces[0]).toBeGreaterThan(model.noise.refractory_s)
+  })
+})
+
 describe('Composite.ranks', () => {
   it('ranks each drone’s senders by where its radio heard them rather than where they now fly', () => {
     const copy = launched()

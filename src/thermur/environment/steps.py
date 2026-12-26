@@ -18,10 +18,20 @@ def air(environment_digest: str, wrf_output: WrfOutput) -> Air:
     return wrf_output.air
 
 
-def quiet_air(environment_digest: str, wrf_output: WrfOutput) -> Air:
+def quiet_air(
+    environment_digest : str,
+    settings           : Settings,
+    wrf_output         : WrfOutput
+) -> Air:
     """
     Lays out the air the output's winds blow through with no fire.
+
+    Raises:
+        ValueError: Where the settings name no simulation and the parametric
+                    threat's front heats the median of the crop.
     """
+    if settings.simulation is None:
+        wrf_output.check_crop(settings.threat)
     return wrf_output.quiet
 
 

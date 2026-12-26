@@ -1755,12 +1755,10 @@ class Zig(White, Zigzag):
         """
         countdown, side, _ = observation.force
         start              = self.refractory_s + self.zig_s
-        zigging            = (observation.distances > 0) & self.zigging(
-            observation.forces[:, 0]
-        )
-        hazard  = branched(self.branching, zigging) / self.zig_s
-        resting = countdown <= 0
-        walled  = resting & (linalg.norm(turn[:2]) >= self.accel_m_s2)
+        zigging            = observation.filled & self.zigging(observation.forces[:, 0])
+        hazard             = branched(self.branching, zigging) / self.zig_s
+        resting            = countdown <= 0
+        walled             = resting & (linalg.norm(turn[:2]) >= self.accel_m_s2)
         return select(
             [walled, resting & ~walled & (draw < -expm1(-hazard * step_s))],
             [

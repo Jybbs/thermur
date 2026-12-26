@@ -902,22 +902,20 @@ def test_a_thermal_only_control_flock_never_fires_beside_the_one_with_the_escape
     assert EXCITABLE.excited(0.0, draws, view, 0.1)[2] > 0
 
 
-def test_a_zig_s_chance_of_spreading_grows_with_each_zigging_neighbor():
+def test_a_zig_copies_a_neighbor_whose_reported_position_the_drone_has_reached():
     """
-    Asserts that a resting drone hearing two of its seven neighbors zig
-    through one whole zig copies them where the draw of 0.2 falls below the
-    chance of 1 - (6/7)**2, about 0.265, which one zigging neighbor's 1/7
-    would leave it short of.
+    Asserts that a zigging neighbor a sender fills at no distance sets a
+    resting drone off toward its side.
     """
     assert_allclose(
         ZIG.excited(
             delay_s     = 1.0,
-            draw        = array(0.2),
+            draw        = array(0.0),
             observation = viewed(
-                [[10.0 * (index + 1), 0.0, 0.0] for index in range(7)],
-                forces = array([[4.5, -1.0, 0.0]] * 2 + [[0.0, 0.0, 0.0]] * 5)
+                [[0.0, 0.0, 0.0], [0.0, 10.0, 0.0]],
+                forces = array([[4.5, -1.0, 0.0], [0.0, 0.0, 0.0]])
             ),
-            step_s = ZIG.zig_s,
+            step_s = 0.1,
             turn   = array([0.0, 0.0, 0.0])
         ),
         (6.0, -1.0, 0.0),
@@ -1079,6 +1077,29 @@ def test_a_zig_starts_at_the_rim_or_from_a_zigging_neighbor(
     )
 
 
+def test_a_zig_s_chance_of_spreading_grows_with_each_zigging_neighbor():
+    """
+    Asserts that a resting drone hearing two of its seven neighbors zig
+    through one whole zig copies them where the draw of 0.2 falls below the
+    chance of 1 - (6/7)**2, about 0.265, which one zigging neighbor's 1/7
+    would leave it short of.
+    """
+    assert_allclose(
+        ZIG.excited(
+            delay_s     = 1.0,
+            draw        = array(0.2),
+            observation = viewed(
+                [[10.0 * (index + 1), 0.0, 0.0] for index in range(7)],
+                forces = array([[4.5, -1.0, 0.0]] * 2 + [[0.0, 0.0, 0.0]] * 5)
+            ),
+            step_s = ZIG.zig_s,
+            turn   = array([0.0, 0.0, 0.0])
+        ),
+        (6.0, -1.0, 0.0),
+        atol = 1e-6
+    )
+
+
 def test_an_excitable_escape_can_fire_on_its_own_with_one_resting_neighbor():
     """
     Asserts that one quiet neighbor starts no wait and leaves a rising
@@ -1093,27 +1114,6 @@ def test_an_excitable_escape_can_fire_on_its_own_with_one_resting_neighbor():
     )
 
     assert stepped[0] == Alarm.FIRING
-
-
-def test_an_excitable_escape_hears_no_firing_from_a_slot_holding_no_sender():
-    """
-    Asserts that a resting drone copies nothing from a table slot at no
-    distance, the slot holding no sender, whatever state it reads.
-    """
-    assert_allclose(
-        EXCITABLE.excited(
-            delay_s     = 0.0,
-            draws       = zeros(2),
-            observation = viewed(
-                [[0.0, 0.0, 0.0]],
-                alarms = array([[2.0, 1.0, 0.3, 1.0]]),
-                filled = array([False])
-            ),
-            step_s = 0.1
-        ),
-        (0.0, 0.0, 0.0, 0.0),
-        atol = 1e-6
-    )
 
 
 @mark.parametrize(("margin", "copied"), [(-1e-4, True), (1e-4, False)])
@@ -1139,27 +1139,52 @@ def test_one_zigging_neighbor_sets_a_drone_off_at_the_branching_ratio_over_the_c
     assert bool(result[0] > 0) is copied
 
 
+def test_an_excitable_escape_hears_no_firing_from_a_slot_holding_no_sender():
+    """
+    Asserts that a resting drone copies nothing from a table slot at no
+    distance, the slot holding no sender, whatever state it reads.
+    """
+    assert_allclose(
+        EXCITABLE.excited(
+            delay_s     = 0.0,
+            draws       = zeros(2),
+            observation = viewed(
+                [[0.0, 0.0, 0.0]],
+                alarms = array([[2.0, 1.0, 0.3, 1.0]]),
+                filled = array([False])
+            ),
+            step_s = 0.1
+        ),
+        (0.0, 0.0, 0.0, 0.0),
+        atol = 1e-6
+    )
+
+
 @mark.parametrize(
-    ("offsets", "forces"),
+    ("offsets", "filled", "forces"),
     [
         param(
             [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]],
+            [False, True],
             [[4.5, 1.0, 0.0], [0.0, 0.0, 0.0]],
             id = "unfilled-rank"
         ),
         param(
             [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0]],
+            [True, True],
             [[6.0, 1.0, 0.0], [0.0, 0.0, 0.0]],
             id = "waiting-neighbor"
         ),
         param(
             [[10.0, 0.0, 0.0], [0.0, 10.0, 0.0]],
+            [True, True],
             [[2.0, 1.0, 0.0], [0.0, 0.0, 0.0]],
             id = "refractory-neighbor"
         )
     ]
 )
 def test_a_zig_copies_no_neighbor_short_of_its_push(
+    filled  : list[bool],
     forces  : list[list[float]],
     offsets : list[list[float]]
 ):
@@ -1173,6 +1198,7 @@ def test_a_zig_copies_no_neighbor_short_of_its_push(
             draw        = array(0.0),
             observation = viewed(
                 offsets,
+                filled = array(filled),
                 force  = array([0.0, 0.0, 0.0]),
                 forces = array(forces)
             ),

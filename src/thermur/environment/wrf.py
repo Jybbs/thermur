@@ -326,6 +326,19 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
             }
         ).map(checked, bounds=self.ranges.wind_m_s, unit="m/s")
 
+    def check_crop(self, threat: ParametricThreat):
+        """
+        Holds `threat`, which built this output, behind the first median
+        column of the neighborhood cropped from it through the last snapshot
+        kept, the full field being held by the threat's own validation.
+
+        Raises:
+            ValueError: Where the front's edge passes that column's center
+                        by that snapshot.
+        """
+        if self.crop.x_m is not None:
+            threat.check_ambient(self.dataset.west_east, float(self.dataset.Time[-1]))
+
     @classmethod
     def from_dataset(cls, dataset: Dataset, *, crop: Crop) -> Self:
         """
