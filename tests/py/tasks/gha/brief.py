@@ -140,16 +140,22 @@ def job(result: str = "success", **outputs: str) -> dict:
             id = "pages-unpressed"
         ),
         param(
-            "site.yml",
-            {"check": job(**{"site-coverage": "https://example.invalid/2"})},
+            "ci.yml",
+            {
+                "coverage" : job(coverage="https://example.invalid/1"),
+                "site"     : job(**{"site-coverage": "https://example.invalid/2"})
+            },
             None,
-            id = "site"
+            id = "ci-site"
         ),
         param(
-            "site.yml",
-            {"check": job("failure", **{"site-coverage": ""})},
+            "ci.yml",
+            {
+                "coverage" : job("skipped"),
+                "site"     : job("failure", **{"site-coverage": ""})
+            },
             None,
-            id = "site-failed"
+            id = "ci-site-failed"
         ),
         param("warm.yml", {"kit": job(), "prune": job()}, None, id="warm"),
         param(
@@ -196,7 +202,6 @@ def test_the_gate_read_from_the_runner_hashes_alike_across_reads(
         param("ci.yml", {"check": job(), "coverage": job()}, id="ci"),
         param("draft.yml", {"cut": job("failure")}, id="draft"),
         param("pages.yml", {"deploy": job("skipped"), "press": job()}, id="pages"),
-        param("site.yml", {"check": job()}, id="site"),
         param("warm.yml", {"kit": job()}, id="warm")
     ]
 )
