@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://thermur.fyi/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://thermur.fyi/wordmark-dark.png"><img alt="Thermur" src="https://thermur.fyi/wordmark-light.png" width="395"></picture></a>
+<a href="https://thermur.fyi/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/pages/public/readme/nameplate-dark.svg"><img alt="Thermur. Drones that see fire as starlings see hawks." src="../docs/pages/public/readme/nameplate-light.svg" width="900"></picture></a>
 
 ### *A starling murmuration that breaks around a wildfire the way it breaks around a falcon.*
 
