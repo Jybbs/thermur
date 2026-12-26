@@ -276,6 +276,41 @@ def test_a_candidate_needs_a_sample_error_to_beat_a_missing_reference(
 
 
 @mark.parametrize(
+    ("favored", "reference", "candidate"),
+    [
+        param(True, [0.0, 0.0], [0.0, 0.0], id="two-on-both-sides"),
+        param(False, [0.0, 0.0], [1.0, inf], id="one-for-the-candidate"),
+        param(False, [0.0, 0.0], [nan, inf], id="none-for-the-candidate"),
+        param(False, [1.0, inf], [1.0, 1.0], id="one-for-the-reference")
+    ]
+)
+def test_a_candidate_fails_where_a_score_cannot_show_it_is_no_worse(
+    candidate : list[float],
+    favored   : bool,
+    reference : list[float]
+):
+    """
+    Asserts that a candidate with a clear win on one score is kept only
+    where both sides of the other score have at least two finite readings.
+    """
+    table = Dataset(
+        {
+            "spacing_m": (
+                ("candidate", "condition", "seed"),
+                array([[reference, [0.0, 0.0]], [candidate, [9.0, 9.0]]])
+            )
+        },
+        coords = {"candidate": [REFERENCE, "other"], "condition": ["dense", "sparse"]}
+    )
+    kept = trial(
+        Measure(condition="dense", goal=inf, statistic="spacing_m"),
+        Measure(condition="sparse", goal=inf, statistic="spacing_m")
+    ).favored(table)
+
+    assert kept.sel(candidate="other") == favored
+
+
+@mark.parametrize(
     ("conditions", "drones"),
     [
         param({"spontaneous": {}}, 9, id="trial-size"),

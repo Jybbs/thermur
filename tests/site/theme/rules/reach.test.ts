@@ -248,6 +248,8 @@ describe('the rings past the first drone’s turn', () => {
   it('shows the mean alone where only one seed measured the turn', () => {
     const chart = pastChart()
     expect(readings(chart)).toContain('of 20° · 50.0%')
+    const whiskers = [...chart.host.querySelectorAll('g.rules-fade line')]
+    expect(whiskers.map(line => line.getAttribute('visibility'))).toEqual(['hidden', 'visible'])
   })
 
   it('draws a lighter ring past the first drone’s turn, on a frame running past the vertical', () => {
@@ -257,6 +259,7 @@ describe('the rings past the first drone’s turn', () => {
     expect(past![1]).toMatch(/^M/u)
     expect(Math.min(...xsOf(chart))).toBeLessThan(centerOf(chart))
     const [whole, bar] = barsOf(chart, '#5069ad')
+    expect(whole).toBeGreaterThan(0)
     expect(bar).toBe(whole)
   })
 })

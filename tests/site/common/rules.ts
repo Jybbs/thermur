@@ -73,7 +73,7 @@ export const roomAfter = (angle: Element, texts: readonly Element[]): number =>
  */
 export const barsOf = ({ host }: Charted, color: string): number[] =>
   [...host.querySelectorAll('rect')]
-    .filter(rect => rect.getAttribute('fill') === color && rect.getAttribute('rx') === '2')
+    .filter(rect => rect.style.getPropertyValue('fill') === color && rect.getAttribute('rx') === '2')
     .map(rect => Number(rect.getAttribute('width')))
 
 /**

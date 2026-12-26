@@ -201,7 +201,10 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         and at least one leaves better, each difference compared with the
         standard error of the two means across seeds. Where the reference
         has no reading, no candidate is left worse, and one with a sample
-        error wins. A single reading supplies no sample error.
+        error wins. A single reading supplies no sample error, so where
+        the reference has a reading, a score with fewer than two readings
+        on either side cannot show that a candidate is no worse, and the
+        candidate fails.
 
         Args:
             table: The statistics of every flight, by candidate, condition,
