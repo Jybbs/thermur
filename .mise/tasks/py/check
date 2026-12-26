@@ -1,9 +1,16 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "check"
-#MISE description = "Report every formatting rewrite and lint finding, as annotations under GitHub Actions, passing any further arguments to the formatter"
-#MISE sources     = [".mise/lib/**", ".mise/tasks/**", "pyproject.toml", "src/**", "tests/**", "uv.lock"]
+#MISE description = "Report every formatting rewrite, lint finding, and stale mise lockfile outside GitHub Actions, as annotations under GitHub Actions, passing any further arguments to the formatter"
+#MISE sources     = [".mise/config.toml", ".mise/lib/**", ".mise/mise.lock", ".mise/tasks/**", "pyproject.toml", "src/**", "tests/**", "uv.lock"]
 
-format=text
-[[ -z "${GITHUB_ACTIONS:-}" ]] || format=github
+if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+  exec uv run --exact --locked --only-dev prose check --output-format github "$@" .mise/lib .mise/tasks src tests
+fi
 
-prose check --output-format "$format" "$@" .mise/lib .mise/tasks src tests
+status=0
+report=$(MISE_LOCKED_SCOPES=project mise lock --check --json) || {
+  [[ -z "$report" ]] || echo "$report" >&2
+  status=1
+}
+prose check --output-format text "$@" .mise/lib .mise/tasks src tests || status=$?
+exit "$status"
