@@ -50,7 +50,8 @@ from thermur.controller.components import (
     Persistent,
     Salient,
     White,
-    Zig
+    Zig,
+    downhill
 )
 from thermur.controller.schemas import (
     Alarm,
@@ -184,6 +185,51 @@ def test_the_grid_finds_the_senders_the_pairwise_search_does(drones: int):
         where(heard, -1, senders),
         where(expected, -1, arange(drones)[:, newaxis])
     )
+
+
+def test_a_drone_hears_a_sender_whose_reported_position_it_has_reached(
+    subtests: Subtests
+):
+    """
+    Asserts that a drone reaching the first sender's reported position
+    during the radio delay copies its firing and includes its alertness in
+    the fitted plane. The fourth rank has the same offset but no sender.
+    """
+    sent = flock_of(
+        [
+            [0.0, 0.0, 100.0],
+            [10.0, 0.0, 100.0],
+            [12.0, 0.0, 100.0],
+            [10.0, 2.0, 100.0]
+        ],
+        [[10.0, 0.0, 0.0]] * 4,
+        alarms = [
+            [0.0] * 4,
+            [2.0, 1.0, 0.3, -1.0],
+            [1.0, 1.0, 0.0, 0.0],
+            [1.0, 0.5, 0.0, 0.0]
+        ]
+    )
+    built = composite(escape=Excitable(), radio=Radio(delay_s=1.0))
+    now   = replace(sent, positions=sent.positions + sent.velocities)
+    view  = Observation.sensed(
+        still_air(),
+        4,
+        10.0,
+        now,
+        Inbox.from_broadcast(sent, built.radio, sent),
+        1.0
+    )
+
+    assert_allclose(view.distances[0], [0.0, 2.0, 2.0, 0.0])
+    with subtests.test("copied alarm"):
+        assert_allclose(
+            built.excited(now, key(0), view, 0.1).alarms[0],
+            [0.0, 0.0, 0.1, -1.0]
+        )
+    with subtests.test("fitted plane"):
+        assert_allclose(vmap(downhill)(view)[0], [0.0, 0.25, 0.0], atol=1e-6)
+    assert_array_equal(view.filled[0], [True, True, True, False])
 
 
 def test_a_drone_learns_a_sender_beyond_its_table_from_a_member_s_list():

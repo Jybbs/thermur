@@ -16,6 +16,8 @@ Run `thermur fly fire_sweep` to record the comparison in `fire_sweep.nc` under t
 
 At each saved frame the comparison reads the moving fire field at the drones' positions on all three paths. On the quiet path this answers how hot the air would have been there had the front passed through. The drones flying that path felt only the ambient air.
 
+At each height the median air temperature across the grid supplies the ambient temperature. If you crop the grid, keep the first of its middle columns at least five times `edge_m` ahead of the front at the last snapshot you keep. The sweep rejects a narrower margin because heat from the fire could otherwise reach the quiet path.
+
 The table subtracts the quiet path from the fire path in `fire_quiet` and the thermal path from the fire path in `fire_thermal`, within each seed and speed. A negative difference in `hottest_k` means the hottest air anywhere along the path was cooler, in kelvin. A positive difference in `closest_m` means the nearest approach to burning ground was farther away, in meters. The closest approach stays blank when the field shows no burning ground.
 
 ## The Flock Under Alarm

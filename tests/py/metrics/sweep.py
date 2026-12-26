@@ -52,20 +52,58 @@ def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
 def test_a_fire_sweep_checks_the_snapshots_left_after_cropping():
     """
     Asserts that keeping only the first half of a thirty-second field leaves
-    a sixteen-second launch one second short of data.
+    a sixteen-second launch one second short of data. At fifteen seconds the
+    front and its edge just reach the western median column at 60 m.
     """
     settings = small()
     grid     = settings.threat.grid.model_copy(update={"snapshots": 3})
     cropped  = settings.model_copy(
         update = {
-            "crop"   : settings.crop.model_copy(update={"window_s": (0.0, 15.0)}),
+            "crop"   : settings.crop.model_copy(
+                update = {"window_s": (0.0, 15.0), "x_m": (0.0, 160.0)}
+            ),
             "plan"   : short(duration_s=16.0),
             "threat" : settings.threat.model_copy(update={"grid": grid})
         }
     )
 
     with raises(ValueError, match="outlasts the cropped"):
-        Sweep(approaches_m_s=(1.0,)).approached(
+        Sweep(approaches_m_s=(2 / 3,)).approached(
+            Composite.from_settings(cropped),
+            cropped
+        )
+
+
+@mark.parametrize(
+    ("speed", "east_m"),
+    [
+        param(5.0, 80.0, id="heated-columns"),
+        param(1.0, 160.0, id="western-middle-column")
+    ]
+)
+def test_a_fire_sweep_rejects_a_crop_that_heats_its_ambient_profile(
+    east_m      : float,
+    monkeypatch : MonkeyPatch,
+    speed       : float
+):
+    """
+    Asserts that the front and its edge must stay at or west of the first
+    median column of the crop through its last snapshot, even where the full
+    field keeps its median ahead of the front.
+    """
+    settings = small()
+    crop     = settings.crop.model_copy(update={"x_m": (0.0, east_m)})
+    cropped  = settings.model_copy(update={"crop": crop})
+
+    def flown(air: Air, composite: Composite, plan: Plan) -> Flight:
+        """
+        Rejects any flight through a field with a heated reference.
+        """
+        raise AssertionError("The sweep flew before checking the cropped median")
+
+    monkeypatch.setattr(Flight, "flown", flown)
+    with raises(ValueError, match="median"):
+        Sweep(approaches_m_s=(speed,)).approached(
             Composite.from_settings(cropped),
             cropped
         )

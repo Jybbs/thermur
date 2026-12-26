@@ -83,8 +83,9 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             Each path's statistics by speed, condition, and seed.
 
         Raises:
-            ValueError: Where the plan outlasts the parametric threat or the
-                        settings name a simulation.
+            ValueError: Where the plan outlasts the parametric threat, the
+                        crop leaves no ambient median, or the settings name
+                        a simulation.
         """
         plan   = settings.plan
         threat = settings.threat
@@ -96,12 +97,15 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         trials   = []
         previous = None
         for speed in self.approaches_m_s:
-            output = WrfOutput.from_threat(
-                ParametricThreat.model_validate(
-                    threat.model_dump() | {"speed_m_s": speed}
-                ),
-                crop = settings.crop
+            front = ParametricThreat.model_validate(
+                threat.model_dump() | {"speed_m_s": speed}
             )
+            output = WrfOutput.from_threat(front, crop=settings.crop)
+            if settings.crop.x_m is not None:
+                front.check_ambient(
+                    output.dataset.west_east,
+                    float(output.dataset.Time[-1])
+                )
             air = output.air
             if plan.duration_s > air.spacing[0] * (air.channels.shape[1] - 1):
                 raise ValueError("The fire sweep outlasts the cropped snapshots")

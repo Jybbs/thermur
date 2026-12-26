@@ -98,9 +98,10 @@ class Alarm(IntEnum):
 
 class Flock(Module):
     """
-    The state of every drone, each array laid out as `(..., n_drones, 3)`
-    but the four columns of `alarms`, so a property reads one flock, a
-    flight's frames, or a batch of seeds alike.
+    The state of every drone. The shape of `strains` is `(..., n_drones)`,
+    that of `alarms` is `(..., n_drones, 4)`, and all other arrays have
+    shape `(..., n_drones, 3)`. The leading axes can hold a flight's frames
+    or a batch of seeds.
     """
 
     alarms: Array
@@ -555,9 +556,8 @@ class Radio(Module):
             inbox: What each drone heard by the step before.
             key: The key each packet's loss derives from.
             lag: The number of steps `Composite.lag_s` spans.
-            sent: The flock at each of the last steps the radio keeps, each
-                  array laid out as `(n_kept, n_drones, 3)`, the step `s`
-                  under the index `s % n_kept`.
+            sent: The last `n_kept` broadcasts, with a leading axis on each
+                  `Flock` array holding step `s` at `s % n_kept`.
             step: The number of steps since launch.
             step_s: The step of the integrator, in seconds.
 
@@ -671,6 +671,12 @@ class Observation(Module):
     """
     The distance to each neighbor, `(n_neighbors,)`, in meters, in the order
     of its rank.
+    """
+
+    filled: Array
+    """
+    Whether a sender fills each rank, `(n_neighbors,)`. A drone can reach
+    a sender's reported position before the packet arrives.
     """
 
     force: Array
@@ -843,6 +849,7 @@ class Observation(Module):
             cruise          = full(drones, cruise),
             delayed         = told(inbox.delayed, flock.commands),
             distances       = linalg.norm(offsets, axis=-1),
+            filled          = filled,
             force           = flock.forces,
             forces          = told(inbox.forces, flock.forces),
             heard_distances = linalg.norm(heard_offsets, axis=-1),

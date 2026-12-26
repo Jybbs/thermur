@@ -415,21 +415,20 @@ class ParametricThreat(
             attrs = {"DX": grid.spacing_m, "DY": grid.spacing_m}
         ).astype("float32")
 
-    @model_validator(mode="after")
-    def held(self) -> Self:
+    def check_ambient(self, columns: DataArray, last_s: float):
         """
         Holds the front and five times `edge_m` ahead of it at or west of
-        the center of the first column a median over the columns reads,
-        through the last snapshot, so the median `WrfOutput.ambient` takes
-        still reads the air ahead of the front, the anomaly having fallen
-        under 0.005% of itself that far ahead.
+        the first median column of `columns` through the last snapshot at
+        `last_s` seconds, so the median `WrfOutput.ambient` takes still
+        reads the air ahead of the front, the anomaly having fallen under
+        0.005% of itself that far ahead.
 
         Raises:
             ValueError: Where the front's edge passes that column's center
                         by the last snapshot.
         """
-        middle = float(self.grid.centers[(self.grid.columns - 1) // 2])
-        reach  = self.speed_m_s * self.grid.span_s + 5 * self.edge_m
+        middle = float(columns[(len(columns) - 1) // 2])
+        reach  = self.speed_m_s * last_s + 5 * self.edge_m
         if reach > middle:
             raise ValueError(
                 f"The front's edge reaches {reach:g} m by the last snapshot, past "
@@ -437,6 +436,13 @@ class ParametricThreat(
                 f"{self.grid.length_m:g} m long"
             )
 
+    @model_validator(mode="after")
+    def held(self) -> Self:
+        """
+        Checks that the full grid retains an ambient profile throughout
+        the run.
+        """
+        self.check_ambient(self.grid.centers, self.grid.span_s)
         return self
 
 

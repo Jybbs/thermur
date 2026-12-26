@@ -1101,11 +1101,15 @@ def test_an_excitable_escape_hears_no_firing_from_a_slot_holding_no_sender():
     distance, the slot holding no sender, whatever state it reads.
     """
     assert_allclose(
-        alarmed(
-            alarm   = (0.0, 0.0, 0.0, 0.0),
-            alarms  = [[2.0, 1.0, 0.3, 1.0]] + [[0.0] * 4] * 6,
-            draws   = (0.0, 0.0),
-            offsets = [[0.0, 0.0, 0.0]] + SEVEN[1:]
+        EXCITABLE.excited(
+            delay_s     = 0.0,
+            draws       = zeros(2),
+            observation = viewed(
+                [[0.0, 0.0, 0.0]],
+                alarms = array([[2.0, 1.0, 0.3, 1.0]]),
+                filled = array([False])
+            ),
+            step_s = 0.1
         ),
         (0.0, 0.0, 0.0, 0.0),
         atol = 1e-6
@@ -1757,7 +1761,7 @@ def test_an_excitable_escape_takes_the_side_down_the_fitted_plane(
 @mark.parametrize(
     "offsets",
     [
-        param(PLANE[:2] + [[0.0, 0.0, 0.0]] * 2, id="two-heard"),
+        param(PLANE[:2], id="two-heard"),
         param([[1.0, 0.0, 0.0]] * 4, id="one-offset"),
         param(
             [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0], [4.0, 0.0, 0.0]],
@@ -1772,7 +1776,7 @@ def test_an_excitable_escape_takes_no_side_where_the_neighbors_span_no_plane(
     Asserts that a drone hearing fewer than three neighbors, or neighbors
     whose offsets lie on one point or one line, takes neither side.
     """
-    assert sided([0.9, 0.7, 0.5, 0.3], offsets) == 0.0
+    assert sided([0.9, 0.7, 0.5, 0.3][:len(offsets)], offsets) == 0.0
 
 
 def test_inertial_spin_and_quartic_defaults_match_the_three_dimensional_dispersion():

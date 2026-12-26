@@ -432,15 +432,16 @@ class Excitable(Escape, Zigzag):
     sigma)` of the starling model with `sigma` the square root of `alarm_m`,
     air holding no front reading as no stimulus, and the drone is alarmed
     while its alertness holds at or above `exp(-1)`. A resting or alarmed
-    drone that hears a neighbor firing fires `reaction_s` after first
-    hearing it, the radio's delay counting toward that time, so a firing
-    passes from each drone's topological neighbors to it at a steady pace.
-    An alarmed drone hearing none also fires on its own at its alertness
-    over `firing_s + refractory_s`, only while the stimulus stands above
-    the alertness it held a step before, which lags the stimulus by
-    `relaxation_s`, so only a drone whose reading rises along its own path
-    fires unprompted. A drone fires for `firing_s`, after which it rests
-    from firing for `refractory_s`, the states its neighbors hear.
+    drone starts a countdown at the end of the step in which it first hears
+    a neighbor firing. The countdown lasts `reaction_s` less the radio's
+    delay, at least one step. The drone fires at the end of the first step
+    that exhausts the countdown. An alarmed drone hearing none also fires
+    on its own at its alertness over `firing_s + refractory_s`, only while
+    the stimulus stands above the alertness it held a step before, which
+    lags the stimulus by `relaxation_s`, so only a drone whose reading rises
+    along its own path fires unprompted. A drone fires for `firing_s`, after
+    which it rests from firing for `refractory_s`, the states its neighbors
+    hear.
 
     A firing drone runs the zig of a starling agitation wave, pushing
     toward the side of its heading on which the direction down the alertness
@@ -532,10 +533,8 @@ class Excitable(Escape, Zigzag):
         )
         alert   = stimulus + (alertness - stimulus) * exp(-step_s / self.relaxation_s)
         alarmed = where(alert >= exp(-1.0), Alarm.ALARMED, Alarm.RESTING)
-        firing  = (observation.distances > 0) & (
-            observation.alarms[:, 0] == Alarm.FIRING
-        )
-        own = where(
+        firing  = observation.filled & (observation.alarms[:, 0] == Alarm.FIRING)
+        own     = where(
             (alarmed == Alarm.ALARMED) & (stimulus > alertness),
             alert,
             0.0
@@ -1834,7 +1833,7 @@ def downhill(observation: Observation) -> Array:
     against its offset, a zero vector where fewer than three neighbors are
     heard or their offsets span no plane.
     """
-    heard     = (observation.distances > 0)[:, newaxis]
+    heard     = observation.filled[:, newaxis]
     count     = maximum(heard.sum(), 1)
     offsets   = where(heard, observation.offsets[:, :2], 0.0)
     centered  = where(heard, offsets - offsets.sum(0) / count, 0.0)

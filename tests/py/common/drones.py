@@ -151,6 +151,7 @@ def viewed(
             "cruise"          : linalg.norm(own),
             "delayed"         : own * ones((len(offsets), 3)),
             "distances"       : distances,
+            "filled"          : ones(len(offsets), dtype=bool),
             "force"           : zeros(3),
             "forces"          : zeros((len(offsets), 3)),
             "heard_distances" : distances,

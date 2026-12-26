@@ -139,9 +139,10 @@ class Turn(Module):
 
 class Flight(Module):
     """
-    The kept frames of one flock per seed, `(n_seeds, n_frames, n_drones,
-    3)`, beside the composite and the plan that flew them, and under a plan
-    setting a turn, the frames of the same flocks flown with no turn.
+    The kept frames of one flock per seed, beside the composite and the
+    plan that flew them. Each `Flock` array has two leading axes, `(n_seeds,
+    n_frames)`. Under a plan setting a turn, the flight also holds the
+    frames of the same flocks flown with no turn.
 
     Each statistic reads the frames on the host, one value per seed unless
     it says otherwise.
