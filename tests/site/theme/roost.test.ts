@@ -63,9 +63,9 @@ describe('RoostView layout and telemetry', () => {
 
   it('switches camera presets and updates telemetry chips as frames run', async () => {
     const { stand, view } = mounted()
-    stand.frames.run(12, 50)
+    stand.frames.run(35, 40)
     await view.vm.$nextTick()
-    expect(chips(view)[0]).toMatch(/^Time\d+ s$/u)
+    expect(chips(view)[0]).toBe('Time6 s')
     expect(chips(view)[1]).toMatch(/^Ringed\d+ m$/u)
     expect(view.findAll('.roost-metric-num').map(num => num.text())).toEqual([
       expect.stringMatching(/^\d\.\d{2}$/u),

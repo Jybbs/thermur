@@ -65,7 +65,6 @@ export class Roost3DPart implements Part {
     mode: 'orbit',
     orbit: BASE_FACING
   }
-  #seconds = 0
   #since = 0
   readonly #tones: Tones
   #trailCount = 0
@@ -126,14 +125,12 @@ export class Roost3DPart implements Part {
     this.#flock = new Flock({ ...FLIGHT, count: MURMUR.count, glyphs: this.#marks.count, spacing: FLIGHT.spacing })
     this.#flock.region({ x0: 0, x1: span / pxScale, y0: 0, y1: 2 })
     this.#before = new Float64Array(MURMUR.count * 3)
-    this.#seconds = 0
     this.#since = 0
     this.#trailHead = 0
     this.#trailCount = 0
     this.#reading(false)
     for (let step = 0; step < PRE_STEPS; step++) {
       this.#flock.settle(EVERY, COLD)
-      this.#seconds += EVERY
       this.#pushTrail()
       this.#reading(true)
     }
@@ -153,7 +150,7 @@ export class Roost3DPart implements Part {
       facing: this.#camera.facing,
       ledHeight: positions[LED * 3 + 2]!,
       pitch: this.#camera.pitch,
-      seconds: this.#seconds,
+      seconds: this.#flock.seconds,
       spacing: spacing(positions)
     })
     this.#before.set(positions)
@@ -256,9 +253,7 @@ export class Roost3DPart implements Part {
   }
 
   step(dt: number): void {
-    const flown = Math.min(dt, FLIGHT.stretch)
-    this.#flock.step(flown, COLD)
-    this.#seconds += flown
+    this.#flock.step(dt, COLD)
     this.#since += dt
     this.#trailTick += dt
     if (this.#rig.mode === 'orbit') this.#rig.orbit += dt * ORBIT_RATE

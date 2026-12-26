@@ -145,6 +145,16 @@ describe('Roost3DPart follow tracking', () => {
   })
 })
 
+it('reports whole simulation steps through warmup and 60 Hz playback', () => {
+  const { part: scene, readings } = part()
+  expect(readings[0]?.seconds).toBe(0)
+  expect(readings[1]?.seconds).toBeCloseTo(0.26, 9)
+  expect(readings.at(-1)?.seconds).toBeCloseTo(4.68, 9)
+
+  for (let frame = 0; frame < 80; frame++) scene.step(1 / 60)
+  expect(readings.at(-1)?.seconds).toBe(6)
+})
+
 describe('Roost3DPart painting and stepping', () => {
   it('pre-steps into an established murmuration and emits readings at EVERY intervals', () => {
     const { part: scene, readings } = part()
