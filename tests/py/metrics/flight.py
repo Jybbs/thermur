@@ -47,7 +47,6 @@ from pytest                 import CaptureFixture, FixtureRequest, MonkeyPatch, 
 from scipy.signal           import lfilter
 from scipy.spatial          import ConvexHull, KDTree, QhullError
 from scipy.spatial.distance import pdist
-from xarray                 import Dataset
 from xarray.testing         import assert_allclose as assert_datasets_close
 
 from thermur.controller.components import (
@@ -67,7 +66,6 @@ from thermur.controller.components import (
     White
 )
 from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
-from thermur.environment.air    import Air
 from thermur.environment.plant  import Plant
 from thermur.environment.wrf    import WrfOutput
 from thermur.metrics            import flight as flights
@@ -630,52 +628,6 @@ def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
     assert_array_equal(again.frames.positions, flight.frames.positions)
     assert (flight.frames.positions[0] != flight.frames.positions[1]).any()
     assert (another.frames.positions != flight.frames.positions).any()
-
-
-def test_a_flight_s_exposure_averages_the_air_each_drone_flew_through():
-    """
-    Asserts that a flight's exposure reads the air at each drone's position
-    in each frame at the frame's own time, through air whose excess rises
-    by 1 K per 100 m east and per second and whose updraft rises by 1 m/s
-    per 500 m east, and averages the excess and the share of readings rising
-    faster than the plant's 3 m/s descent bound over each seed's drones
-    and frames.
-    """
-    slope = arange(2.0)
-    grid  = ones((2, 2, 2, 2))
-    air   = Air.from_dataset(
-        Dataset(
-            {
-                "excess" : (
-                    Air.axes,
-                    (100 * slope[:, None, None, None] + 40 * slope) * grid
-                ),
-                "u"      : (Air.axes, 0 * grid),
-                "v"      : (Air.axes, 0 * grid),
-                "w"      : (Air.axes, 8 * slope * grid)
-            },
-            coords = dict(
-                zip(
-                    Air.axes,
-                    ([0.0, 100.0], [0.0, 1000.0], [0.0, 4000.0], [0.0, 4000.0])
-                )
-            )
-        )
-    )
-    east = asarray(
-        [[[1000.0, 2000.0], [1000.0, 2000.0]], [[1000.0, 1600.0], [3000.0, 3000.0]]]
-    )
-
-    exposure = laid(
-        drones      = 2,
-        frame_every = 50,
-        neighbors   = 1,
-        positions   = east[..., None] * [1.0, 0.0, 0.0] + [0.0, 1000.0, 100.0],
-        velocities  = zeros(3)
-    ).exposure(air)
-
-    assert_allclose(exposure["excess_k"], [16.5, 23.0], rtol=1e-5)
-    assert_allclose(exposure["rising"], [0.5, 0.75])
 
 
 @mark.slow

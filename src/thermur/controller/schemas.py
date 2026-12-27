@@ -798,6 +798,13 @@ class Component(Module):
         """
         raise NotImplementedError
 
+    def planted(self, plant: Plant) -> Self:
+        """
+        Fills each value the slot leaves to the bounds of `plant` from them,
+        leaving a slot that leaves none as it stands.
+        """
+        return self
+
     def scaled(self, factor: float) -> Self:
         """
         Carries the slot from a starling flock to one magnified by `factor`
@@ -990,16 +997,17 @@ class Composite(Module):
     updraft: Component
     """
     The acceleration steering a drone out of air rising faster than the
-    plant descends.
+    plant descends, each value it leaves to the plant's bounds read from
+    `plant`.
     """
 
     def __call__(self, observation: Observation) -> tuple[Array, Array]:
         """
         Turns the cohesion, the contact, the noise, the roost, and the
-        updraft through the heading, which reads the weights the coupling
-        sets, then adds the speed slot's acceleration, or keeps only the
-        part across the drone's command where the speed slot holds the speed
-        fixed.
+        updraft, its bounds filled from `plant`, through the heading, which
+        reads the weights the coupling sets, then adds the speed slot's
+        acceleration, or keeps only the part across the drone's command
+        where the speed slot holds the speed fixed.
 
         Returns:
             The rate of the drone's command, in meters per second squared,
@@ -1016,7 +1024,7 @@ class Composite(Module):
             + self.contact(observation)
             + self.noise(observation)
             + self.roost(observation)
-            + self.updraft(observation),
+            + self.updraft.planted(self.plant)(observation),
             weighted
         )
         return (

@@ -7,13 +7,13 @@ of the sweep a run saved, and `MEASURED` and `STILL_AIR`, the files the
 """
 
 from math        import isnan
-from numpy       import flatnonzero, interp, isfinite
+from numpy       import isfinite
 from pathlib     import Path
 from scipy.stats import spearmanr
 from xarray      import Dataset, open_dataset, open_datatree
 
 from thermur.metrics.norms  import Norms
-from thermur.metrics.sweep  import CONTROL, Sweep
+from thermur.metrics.sweep  import CONTROL, Sweep, third_rank
 from thermur.metrics.trials import Trial, summarized
 
 MEASURED = Path("docs/.vitepress/lib/measured/trials.json")
@@ -51,7 +51,6 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
         an error only where at least two seeds contributed, and `above`
         records whether the first mean exceeds a third before rounding.
     """
-    third = 1 / 3
     found = {}
     for size, table in tables.items():
         if "neighbor_anisotropy" not in table and "uniform_anisotropy" not in table:
@@ -64,22 +63,16 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
             summary = summarized(values)
             errors  = summary["error"].where(counts >= 2)
             means   = summary["mean"].values
-            under   = flatnonzero(means <= third)
-            rank    = None
-            if under.size and under[0] and isfinite(means[:under[0]]).all():
-                pair = [under[0], under[0] - 1]
-                rank = round(
-                    float(interp(third, means[pair], table["rank"].values[pair])),
-                    DIGITS
-                )
             found[str(size)][kind] = {
                 "error" : [nullable(float(value)) for value in errors.round(
                     DIGITS
                 ).values],
                 "mean"  : [nullable(float(value)) for value in means.round(DIGITS)],
-                "rank"  : rank,
+                "rank"  : nullable(
+                    value = round(third_rank(means, table["rank"].values), DIGITS)
+                ),
                 "seeds" : counts.values.tolist(),
-                "above" : bool(means[0] > third) if isfinite(means[0]) else None
+                "above" : bool(means[0] > 1 / 3) if isfinite(means[0]) else None
             }
 
     return found

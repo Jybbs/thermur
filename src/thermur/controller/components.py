@@ -5,8 +5,9 @@ them, meaning the headings, the couplings, the noises, the cohesions, the
 one contact, the roost, the speeds, and the updraft's push.
 """
 
-from equinox import tree_at
-from jax     import Array, grad, hessian
+from dataclasses import replace
+from equinox     import tree_at
+from jax         import Array, grad, hessian
 from jax.numpy  import (
     arctan2,
     array,
@@ -1240,16 +1241,17 @@ class Upwind(Component):
     in rising air holding no horizontal wind takes none.
     """
 
-    bound_m_s2: NonNegative = Plant().level_m_s2
+    bound_m_s2: NonNegative | None = None
     """
-    The push at full strength, in meters per second squared, by default the
-    plant's bound on a horizontal acceleration, and none at zero.
+    The push at full strength, in meters per second squared, none at zero,
+    or `None` for the composite's plant's bound on a horizontal
+    acceleration.
     """
 
-    descent_m_s: Positive = Plant().descent_m_s
+    descent_m_s: Positive | None = None
     """
-    The upward wind the push starts past, in meters per second, by default
-    the fastest descent the plant's command holds.
+    The upward wind the push starts past, in meters per second, or `None`
+    for the fastest descent the composite's plant's command holds.
     """
 
     ramp_m_s: Positive = 3.0
@@ -1262,13 +1264,38 @@ class Upwind(Component):
         """
         Multiplies `bound_m_s2` by the share of `ramp_m_s` the upward wind
         has risen past `descent_m_s`, held between zero and one, against the
-        direction of the horizontal wind.
+        direction of the horizontal wind, from the bounds `planted` fills.
+
+        The wind counts as past `descent_m_s` only by more than 16 times the
+        precision of the reading relative to it, past the rounding of the
+        weighted sum `Air.sampled` interpolates air holding `descent_m_s` at
+        every grid point around the drone with.
         """
         wind = observation.wind
         return (
             -self.bound_m_s2
-            * clip((wind[2] - self.descent_m_s) / self.ramp_m_s, 0.0, 1.0)
+            * clip(
+                (wind[2] - self.descent_m_s * (1 + 16 * finfo(wind.dtype).eps))
+                / self.ramp_m_s,
+                0.0,
+                1.0
+            )
             * unit(wind * asarray([1.0, 1.0, 0.0]))
+        )
+
+    def planted(self, plant: Plant) -> Self:
+        """
+        Fills `bound_m_s2` with the horizontal acceleration bound of `plant`
+        and `descent_m_s` with its descent bound, each only where it is
+        `None`.
+        """
+        bounds = {"bound_m_s2": plant.level_m_s2, "descent_m_s": plant.descent_m_s}
+        return replace(
+            self,
+            **{name: bound for name, bound in bounds.items() if getattr(
+                self,
+                name
+            ) is None}
         )
 
 

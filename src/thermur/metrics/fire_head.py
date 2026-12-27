@@ -59,6 +59,25 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             )[:, None, None, None, None]
         )
 
+    def checked(self, air: Air):
+        """
+        Checks that `center_m` falls inside the ground `air` covers.
+
+        Raises:
+            ValueError: Where `center_m` falls outside that ground, past
+                        which `Air.sampled` holds the edge's values.
+        """
+        _, _, north, east = air.extent
+        if not all(
+            low <= point <= high
+            for point, (low, high) in zip(self.center_m, (east, north), strict=True)
+        ):
+            raise ValueError(
+                f"The fire head at {self.center_m} m falls outside the air, which "
+                f"covers {east} m east and {north} m north, so set `simulation` to "
+                "the sample"
+            )
+
     def composite_at(self, composite: Composite) -> Composite:
         """
         Moves the roost's disk to `center_m`.
@@ -89,21 +108,9 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             across seeds.
 
         Raises:
-            ValueError: Where `center_m` falls outside the ground `air`
-                        covers, past which `Air.sampled` holds the edge's
-                        values.
+            ValueError: Where `checked` finds `center_m` outside `air`.
         """
-        _, _, north, east = air.extent
-        if not all(
-            low <= point <= high
-            for point, (low, high) in zip(self.center_m, (east, north), strict=True)
-        ):
-            raise ValueError(
-                f"The fire head at {self.center_m} m falls outside the air, which "
-                f"covers {east} m east and {north} m north, so set `simulation` to "
-                "the sample"
-            )
-
+        self.checked(air)
         launch  = self.plan_at(plan)
         housing = self.composite_at(composite)
         scores  = concat(

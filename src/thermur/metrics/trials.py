@@ -406,8 +406,9 @@ def compared(reference: str, values: DataArray) -> Dataset:
         Whether each candidate `gained`, its mean past the reference's by
         more than that error or measured where the reference's is not, and
         whether it `held`, its mean no more than that error short of the
-        reference's or neither mean measured, over every dimension of
-        `values` but `seed`.
+        reference's or neither mean measured, beside whether both means and
+        that error are `measured`, over every dimension of `values` but
+        `seed`.
     """
     scores = summarized(values)
     error  = scores["error"]
@@ -418,8 +419,9 @@ def compared(reference: str, values: DataArray) -> Dataset:
     alone  = isfinite(mean) & ~isfinite(base)
     return Dataset(
         {
-            "gained" : (gain > margin) | alone,
-            "held"   : (gain >= -margin) | alone | ~isfinite(mean) & ~isfinite(base)
+            "gained"   : (gain > margin) | alone,
+            "held"     : (gain >= -margin) | alone | ~isfinite(mean) & ~isfinite(base),
+            "measured" : isfinite(mean) & isfinite(base) & isfinite(margin)
         }
     )
 

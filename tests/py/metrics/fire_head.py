@@ -260,6 +260,59 @@ def test_a_fire_response_lowers_the_heat_only_beyond_the_standard_error(
     assert FireHead().lowers_heat(scores) is lowers
 
 
+def test_a_flight_s_exposure_averages_the_air_each_drone_flew_through(
+    composite: Composite
+):
+    """
+    Asserts that the scores of a flight's exposure read the air at each
+    drone's position in each frame at the frame's own time, through air
+    whose excess rises by 1 K per 100 m east and per second and whose
+    updraft rises by 1 m/s per 500 m east, and average the excess and the
+    share of readings rising faster than the plant's 3 m/s descent bound
+    over each seed's drones and frames.
+    """
+    slope = arange(2.0)
+    grid  = ones((2, 2, 2, 2))
+    air   = Air.from_dataset(
+        Dataset(
+            {
+                "excess"      : (
+                    Air.axes,
+                    (100 * slope[:, None, None, None] + 40 * slope) * grid
+                ),
+                "temperature" : (Air.axes, 300 * grid),
+                "u"           : (Air.axes, 0 * grid),
+                "v"           : (Air.axes, 0 * grid),
+                "w"           : (Air.axes, 8 * slope * grid)
+            },
+            coords = dict(
+                zip(
+                    Air.axes,
+                    ([0.0, 100.0], [0.0, 1000.0], [0.0, 4000.0], [0.0, 4000.0])
+                )
+            )
+        )
+    )
+    east = asarray(
+        [[[1000.0, 2000.0], [1000.0, 2000.0]], [[1000.0, 1600.0], [3000.0, 3000.0]]]
+    )
+
+    scores = FireHead().scored(
+        air,
+        Flight(
+            composite = composite,
+            frames    = flock_of(
+                east[..., None] * [1.0, 0.0, 0.0] + [0.0, 1000.0, 100.0],
+                full((2, 2, 2, 3), 0.0)
+            ),
+            plan = short(drones=2, frame_every=50, neighbors=1)
+        )
+    )
+
+    assert_allclose(scores["heat_k"], [16.5, 23.0], rtol=1e-5)
+    assert_allclose(scores["rising_share"], [0.5, 0.75])
+
+
 def test_a_flock_in_air_of_known_values_scores_them(composite: Composite):
     """
     Asserts that a flock holding one height in air with an excess of 2 K,

@@ -1,8 +1,8 @@
 """
 Holds `Ablation`, one slot of the composite flown against the composite
-holding that slot idle on the same seeds, through the air a run reads and
-through still air, the slot kept only where its measurements favor it, which
-the `ablation` step reads and `thermur fly ablation` saves.
+holding that slot idle on the same seeds, from the fire head through the air
+a run reads and through still air, the slot kept only where its measurements
+favor it, which the `ablation` step reads and `thermur fly ablation` saves.
 """
 
 from dataclasses import replace
@@ -12,6 +12,7 @@ from xarray      import DataArray, DataTree, Dataset, concat
 from thermur.controller.components import Upwind
 from thermur.controller.schemas    import Component, Composite
 from thermur.environment.air       import Air
+from thermur.metrics.fire_head     import FireHead
 from thermur.metrics.flight        import Flight
 from thermur.metrics.norms         import Norms
 from thermur.metrics.schemas       import Plan
@@ -33,11 +34,17 @@ class Ablation(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     seeds.
     """
 
-    holds: tuple[str, ...] = ("connected",)
+    fire_head: FireHead = FireHead()
     """
-    The statistics through the air a run reads that the slot may lower by no
-    more than the error, by default the share of the drones in the largest
-    group at the flight's end.
+    The place each composite launches from and roosts over in the air a run
+    reads, and the scores read off the air each drone flew through there.
+    """
+
+    holds: tuple[str, ...] = ("largest_share",)
+    """
+    The scores `FireHead.scored` reads that the slot may lower by no more
+    than the error, by default the share of the drones in the largest group
+    at the flight's end.
     """
 
     idle: InstanceOf[Component] = Upwind(bound_m_s2=0.0)
@@ -46,11 +53,12 @@ class Ablation(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     the upwind push at no strength.
     """
 
-    lowers: tuple[str, ...] = ("excess_k", "rising")
+    lowers: tuple[str, ...] = ("heat_k", "rising_share")
     """
-    The statistics through the air a run reads that the slot lowers, each by
-    more than the error, by default the mean excess temperature and the
-    share of drone-time in air rising faster than the plant descends.
+    The scores `FireHead.scored` reads that the slot lowers, each by more
+    than the error, by default the mean excess temperature and the share of
+    drone-time in air rising faster than the plant descends, each over the
+    drone-time inside the air's grid.
     """
 
     slot: str = "updraft"
@@ -82,25 +90,30 @@ class Ablation(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         follow_launch : bool = False
     ) -> DataTree:
         """
-        Flies each composite through `air` to `plan`, and through still air
-        at each size of `sweep` as `Sweep.flown` does, each pair of flights
-        launched from the same seeds.
+        Flies each composite through `air` to `plan` from the launch and
+        under the roost `fire_head` moves, and through still air at each
+        size of `sweep` as `Sweep.flown` does, each pair of flights launched
+        from the same seeds.
 
         Returns:
-            What `Flight.exposure` reads through `air` beside the share of
-            the drones in the largest group at the end, by candidate and
+            What `FireHead.scored` reads through `air`, by candidate and
             seed, under `fire`, what `Sweep.normed` reads through still air,
             by candidate, size, and seed, under `still`, and whether the
             slot is `kept`.
+
+        Raises:
+            ValueError: Where `FireHead.checked` finds the fire head outside
+                        `air`.
         """
+        self.fire_head.checked(air)
         composites = self.composites(composite)
+        launch     = self.fire_head.plan_at(plan)
         named      = DataArray(list(composites), dims="candidate")
         fire       = concat(
             [
-                (
-                    (flight := Flight.flown(air, item, plan))
-                    .exposure(air)
-                    .assign(connected=("seed", flight.connected))
+                self.fire_head.scored(
+                    air,
+                    Flight.flown(air, self.fire_head.composite_at(item), launch)
                 )
                 for item in composites.values()
             ],
@@ -126,8 +139,9 @@ class Ablation(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         Tells whether the slot is kept, which holds only where the composite
         holding it reads each statistic of `lowers` lower than the idle one
         by more than the error, reads each statistic of `holds` no lower by
-        more than the error, and leaves no statistic of `still` farther from
-        its norm, at any size, by more than the error.
+        more than the error, both composites' means and the error of each
+        measured, and leaves no statistic of `still` farther from its norm,
+        at any size, by more than the error.
 
         Args:
             fire: The statistics `lowers` and `holds` name, by candidate
@@ -137,20 +151,22 @@ class Ablation(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         """
         norms = Norms.shipped()
 
-        def read(scores: Dataset, verdict: str) -> DataArray:
+        def read(scores: Dataset, verdicts: list[str]) -> DataArray:
             """
             Reads whether every score of the composite holding the slot, a
-            larger one favored, takes `verdict` against the idle one's.
+            larger one favored, takes each of `verdicts` against the idle
+            one's.
             """
             return (
-                compared(IDLE, scores.to_dataarray("statistic"))[verdict]
+                compared(IDLE, scores.to_dataarray("statistic"))[verdicts]
+                .to_dataarray("verdict")
                 .sel(candidate=self.slot)
                 .all()
             )
 
         return (
-            read(-fire[list(self.lowers)], "gained")
-            & read(fire[list(self.holds)], "held")
+            read(-fire[list(self.lowers)], ["gained", "measured"])
+            & read(fire[list(self.holds)], ["held", "measured"])
             & read(
                 -Dataset(
                     {
@@ -158,6 +174,6 @@ class Ablation(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                         for name, values in still.data_vars.items()
                     }
                 ),
-                "held"
+                ["held"]
             )
         )

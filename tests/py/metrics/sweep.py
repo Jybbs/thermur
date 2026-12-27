@@ -7,15 +7,48 @@ norm is set beside, and the slope of each statistic against the size.
 from common.drones import short
 from numpy         import array, isnan, nan
 from numpy.testing import assert_allclose
-from pytest        import MonkeyPatch, mark, param
+from pytest        import MonkeyPatch, mark, param, raises
 from types         import SimpleNamespace
 from xarray        import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.metrics.flight     import Flight
+from thermur.metrics.norms      import Norms
 from thermur.metrics.schemas    import Plan
 from thermur.metrics.sweep      import CONTROL, Sweep
 from thermur.pipeline.settings  import Settings
+
+
+def swept(anisotropies: list[list[float]], speeds: dict[int, list[float]]) -> DataTree:
+    """
+    Builds the tree a sweep of two seeds returns at each size `speeds`
+    holds, beside each size's control, each flight reading each statistic
+    a norm names that `Sweep.normed` reads as it stands a thousandth of
+    the size on the first seed and a hundredth more on the second, the
+    group speed `speeds` holds at the size, the neighbor anisotropy by rank
+    `anisotropies` holds, and one statistic no norm names, each size keeping
+    its drones and its length.
+    """
+    return DataTree.from_dict(
+        {
+            path: Dataset(
+                {
+                    name: ("seed", array([size / 1000, size / 1000 + 0.01]))
+                    for name in Norms.shipped().root
+                    if name not in {"anisotropy_rank", "speed_by_size"}
+                }
+                | {
+                    "fragments"           : ("seed", array([1.0, 2.0])),
+                    "group_speed_m_s"     : ("seed", array(speed)),
+                    "neighbor_anisotropy" : (("seed", "rank"), array(anisotropies))
+                },
+                attrs  = {"drones": size, "duration_s": size / 10},
+                coords = {"rank": [1, 2, 3]}
+            )
+            for size, speed in speeds.items()
+            for path in (str(size), f"{size}/{CONTROL}")
+        }
+    )
 
 
 @mark.slow
@@ -159,6 +192,21 @@ def test_a_statistic_growing_as_a_power_of_the_size_reads_that_power():
     assert_allclose(slopes.error, [0.0], atol=1e-12)
 
 
+def test_a_tree_missing_a_statistic_a_norm_names_is_refused():
+    """
+    Asserts that `normed` refuses flights holding no statistic for a norm,
+    rather than comparing the composites on the norms left.
+    """
+    tree = swept([[0.9, 0.6, 0.2]] * 2, {10: [9.0, 11.0], 100: [10.0, 10.5]})
+
+    with raises(KeyError, match="wave_speed_m_s"):
+        Sweep.normed(
+            tree.map_over_datasets(
+                lambda table: table.drop_vars("wave_speed_m_s", errors="ignore")
+            )
+        )
+
+
 def test_a_tree_reads_its_sizes_in_ascending_order_by_flight():
     """
     Asserts that `sized` reads a tree holding its sizes largest first in
@@ -183,31 +231,54 @@ def test_a_tree_reads_its_sizes_in_ascending_order_by_flight():
 
 def test_a_tree_reads_the_statistics_a_norm_is_set_beside_by_size_and_seed():
     """
-    Asserts that `normed` keeps of the composite's flights only the
-    statistics the shipped norms name, by size in ascending order and by
-    seed, leaving out a statistic no norm is set beside and the control's
-    flights.
+    Asserts that `normed` keeps of the composite's flights every statistic
+    the shipped norms name and no other, by size in ascending order and by
+    seed, the rank correlation of the speed with the size by seed alone,
+    leaving out the control's flights and the attributes each size keeps.
     """
-    tree = DataTree.from_dict(
-        {
-            path: Dataset(
-                {
-                    "group_speed_m_s" : ("seed", array([10.0, 10.0])),
-                    "polarization"    : ("seed", array([value, value + 0.01]))
-                },
-                attrs = {"drones": size}
-            )
-            for size in (100, 10)
-            for path, value in ((str(size), size / 1000), (f"{size}/{CONTROL}", 0.0))
-        }
+    normed = Sweep.normed(
+        swept([[0.9, 0.6, 0.2]] * 2, {10: [11.0, 9.0], 100: [10.0, 10.5]})
     )
 
-    normed = Sweep.normed(tree)
-
-    assert list(normed.data_vars) == ["polarization"]
-    assert normed["polarization"].dims == ("size", "seed")
+    assert list(normed.data_vars) == list(Norms.shipped().root)
+    assert {name: normed[name].dims for name in ("polarization", "speed_by_size")} == {
+        "polarization"  : ("size", "seed"),
+        "speed_by_size" : ("seed",)
+    }
     assert normed["size"].values.tolist() == [10, 100]
     assert_allclose(normed["polarization"], [[0.01, 0.02], [0.1, 0.11]])
+    assert normed.attrs == {}
+
+
+@mark.parametrize(
+    ("anisotropies", "rank"),
+    [
+        param([0.9, 0.6, 0.2], 3 - (1 / 3 - 0.2) / 0.4, id="falling-past-a-third"),
+        param([0.3, 0.2, 0.1], nan, id="starting-under-a-third"),
+        param([nan, 0.6, 0.2], nan, id="missing-before-the-crossing"),
+        param([0.9, 0.6, 0.4], nan, id="never-falling-to-a-third")
+    ]
+)
+def test_each_seed_reads_its_anisotropy_rank_and_its_speed_by_size(
+    anisotropies : list[float],
+    rank         : float
+):
+    """
+    Asserts that each seed reads the rank where its neighbor anisotropy
+    first falls to a third, interpolated between the two ranks about it,
+    and none where it starts there, misses a rank before it, or never gets
+    there, beside the rank correlation of its group speed with the size,
+    rising on the first seed and falling on the second.
+    """
+    normed = Sweep.normed(
+        swept(
+            anisotropies = [anisotropies, [0.9, 0.6, 0.2]],
+            speeds       = {10: [9.0, 11.0], 100: [10.0, 10.5], 1000: [11.0, 10.0]}
+        )
+    )
+
+    assert_allclose(normed["anisotropy_rank"].sel(seed=0), rank)
+    assert_allclose(normed["speed_by_size"], [1.0, -1.0])
 
 
 @mark.parametrize(

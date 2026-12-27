@@ -698,9 +698,9 @@ def test_the_rules_page_tables_each_slot_s_default_beside_its_candidates(
 ):
     """
     Asserts that The Interaction Rules carries the fields of the plan, the
-    contact, the plant, the radio, the roost, and the updraft, and for each
-    open slot those of its default and then each candidate, every field
-    named after its component.
+    contact, the plant, the radio, the roost, and the updraft, the updraft's
+    bounds read from the plant, and for each open slot those of its default
+    and then each candidate, every field named after its component.
     """
     regions = Outputs(checkout=checked).regions[RULES]
     rows    = regions["cohesion"].splitlines()[2:]
@@ -710,7 +710,10 @@ def test_the_rules_page_tables_each_slot_s_default_beside_its_candidates(
     assert regions["plant"] == tabled(Plant)
     assert regions["radio"] == tabled(Radio)
     assert regions["roost"] == tabled(Home, {"height_m": Plan().height_m})
-    assert regions["updraft"] == tabled(Upwind)
+    assert regions["updraft"] == tabled(
+        Upwind,
+        {"bound_m_s2": Plant().level_m_s2, "descent_m_s": Plant().descent_m_s}
+    )
     assert set(regions) == {
         "contact",
         "plan",

@@ -10,7 +10,7 @@ from jax           import Array, lax, tree, vmap
 from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, isfinite, linalg, linspace, newaxis, sqrt
 from jax.numpy     import zeros
 from jax.random    import key, normal, split
-from numpy.testing import assert_allclose
+from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import mark, param, raises
 
 from thermur.controller.components import (
@@ -1361,17 +1361,43 @@ def test_projection_steers_toward_silhouette_edges_and_regulates_opacity():
     assert float(dense_core[0]) < 0.0
 
 
-def test_upwind_holds_the_plant_s_bounds_by_default():
+@mark.parametrize(
+    "plant",
+    [
+        param(Plant(), id="default"),
+        param(Plant(descent_m_s=4.0, level_m_s2=2.0), id="set")
+    ]
+)
+def test_upwind_holds_the_plant_s_bounds_by_default(plant: Plant):
     """
-    Asserts that the push starts past the fastest descent the plant's
-    command holds and reaches the plant's bound on a horizontal acceleration
-    3 m/s past it.
+    Asserts that the push starts past the fastest descent the command of
+    the plant it is planted in holds and reaches that plant's bound on a
+    horizontal acceleration 3 m/s past it, and that a bound the push sets
+    holds whatever the plant.
     """
-    upwind = Upwind()
+    upwind = Upwind().planted(plant)
+    set_up = Upwind(bound_m_s2=1.0, descent_m_s=2.0).planted(plant)
 
-    assert upwind.descent_m_s == Plant().descent_m_s
-    assert upwind.bound_m_s2 == Plant().level_m_s2
+    assert upwind.descent_m_s == plant.descent_m_s
+    assert upwind.bound_m_s2 == plant.level_m_s2
     assert upwind.ramp_m_s == 3.0
+    assert (set_up.bound_m_s2, set_up.descent_m_s) == (1.0, 2.0)
+
+
+def test_upwind_reads_air_holding_the_descent_bound_as_at_it():
+    """
+    Asserts that the push adds nothing on a drone in air holding the plant's
+    3 m/s descent bound at every grid point, though the interpolation rounds
+    the reading there past the bound.
+    """
+    read = still_air(wind=(3.0, 4.0, 3.0)).sampled(array([[0.0, 100.0, 300.0]]), 0.0)
+    wind = tuple(float(read[name][0]) for name in "uvw")
+
+    assert wind[2] > 3.0
+    assert_array_equal(
+        Upwind(bound_m_s2=5.0, descent_m_s=3.0)(viewed([[1.0, 0.0, 0.0]], wind=wind)),
+        zeros(3)
+    )
 
 
 @mark.parametrize(
@@ -1400,7 +1426,7 @@ def test_upwind_pushes_against_the_horizontal_wind_past_the_descent_bound(
     air holding no horizontal wind.
     """
     assert_allclose(
-        Upwind()(viewed([[1.0, 0.0, 0.0]], wind=wind)),
+        Upwind().planted(Plant())(viewed([[1.0, 0.0, 0.0]], wind=wind)),
         expected,
         atol = 1e-5
     )
@@ -1424,10 +1450,11 @@ def test_upwind_reads_only_the_wind_at_the_drone_s_own_position(
     else the drone senses, meaning the heat, its neighbors, its position,
     its command, and its noise state.
     """
-    wind = (3.0, 4.0, 4.5)
+    upwind = Upwind().planted(Plant())
+    wind   = (3.0, 4.0, 4.5)
 
     assert_allclose(
-        Upwind()(viewed(**{"wind": wind, "offsets": [[1.0, 0.0, 0.0]]} | changes)),
-        Upwind()(viewed([[1.0, 0.0, 0.0]], wind=wind)),
+        upwind(viewed(**{"wind": wind, "offsets": [[1.0, 0.0, 0.0]]} | changes)),
+        upwind(viewed([[1.0, 0.0, 0.0]], wind=wind)),
         rtol = 0
     )

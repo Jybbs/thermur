@@ -65,7 +65,8 @@ from thermur.controller.schemas import (
     unit,
     zorder
 )
-from thermur.pipeline.settings  import Settings
+from thermur.environment.plant import Plant
+from thermur.pipeline.settings import Settings
 
 EASTWARD = flock_of(zeros((8, 3)), array([10.0, 0.0, 0.0]) * ones((8, 3)))
 """
@@ -651,10 +652,10 @@ def test_exciting_the_flock_starts_no_zig_on_a_drone_the_updraft_pushes():
 
     assert_allclose(
         vmap(built)(sensed)[0] - vmap(idle)(sensed)[0],
-        [[0.0, -Upwind().bound_m_s2, 0.0]] * 3,
+        [[0.0, -built.plant.level_m_s2, 0.0]] * 3,
         atol = 1e-5
     )
-    assert Upwind().bound_m_s2 >= built.noise.accel_m_s2
+    assert built.plant.level_m_s2 >= built.noise.accel_m_s2
     assert_array_equal(excited.forces, zeros((3, 3)))
     assert_array_equal(excited.forces, idle.excited(flock, key(0), sensed, 0.1).forces)
 
@@ -941,6 +942,36 @@ def test_the_composite_turns_a_drone_upwind_in_air_rising_past_the_descent_bound
     assert_allclose(
         composite()(view)[0] - composite(updraft=Upwind(bound_m_s2=0.0))(view)[0],
         expected,
+        atol = 1e-5
+    )
+
+
+@mark.parametrize(
+    ("rising", "expected"),
+    [
+        param(4.0, 0.0, id="at-the-plant-s-descent-bound"),
+        param(5.5, 1.0, id="halfway-up-the-ramp"),
+        param(7.0, 2.0, id="at-the-ramp-s-top"),
+        param(9.0, 2.0, id="past-the-ramp-s-top")
+    ]
+)
+def test_the_composite_bounds_the_updraft_s_push_by_its_own_plant(
+    expected : float,
+    rising   : float
+):
+    """
+    Asserts that the updraft slot, its bounds left unset, starts the push
+    past the 4 m/s descent bound of the plant the composite flies with and
+    holds it to that plant's 2 m/s^2 horizontal bound, rather than to the
+    default plant's.
+    """
+    plant = Plant(descent_m_s=4.0, level_m_s2=2.0)
+    view  = viewed([[20.0, 0.0, 0.0]] * 7, wind=(0.0, 5.0, rising))
+
+    assert_allclose(
+        composite(plant=plant, updraft=Upwind())(view)[0]
+        - composite(plant=plant, updraft=Upwind(bound_m_s2=0.0))(view)[0],
+        (0.0, -expected, 0.0),
         atol = 1e-5
     )
 

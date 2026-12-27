@@ -6,10 +6,10 @@ logarithmic axes.
 """
 
 from dataclasses import replace
-from numpy       import asarray, isfinite, log, nan, ndarray
+from numpy       import asarray, flatnonzero, interp, isfinite, log, nan, ndarray
 from pydantic    import BaseModel
-from scipy.stats import linregress
-from xarray      import DataArray, DataTree, Dataset, concat
+from scipy.stats import linregress, spearmanr
+from xarray      import DataArray, DataTree, Dataset, apply_ufunc, concat
 
 from thermur.controller.schemas  import Composite
 from thermur.environment.air     import Air
@@ -132,17 +132,38 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
     def normed(tree: DataTree) -> Dataset:
         """
         Reads each statistic `Norms` sets a norm beside out of the
-        composite's flights in a tree `flown` returns, by size and seed.
+        composite's flights in a tree `flown` returns, by size and seed,
+        dropping the attributes each size keeps. Two are read off the
+        others, `anisotropy_rank` as `third_rank` reads it from each seed's
+        neighbor anisotropy at each size, and `speed_by_size`, by seed
+        alone, as the rank correlation of each seed's group speed with the
+        size.
+
+        Raises:
+            KeyError: Where the flights hold no statistic a norm names.
         """
         tables = Sweep.sized(tree)
-        norms  = Norms.shipped().root
-        return concat(
-            [
-                table[[name for name in norms if name in table]]
-                for table in tables.values()
-            ],
-            DataArray(list(tables), dims="size")
+        flown  = concat(
+            list(tables.values()),
+            DataArray(list(tables), dims="size"),
+            combine_attrs = "drop"
         )
+        return flown.assign(
+            anisotropy_rank = apply_ufunc(
+                third_rank,
+                flown["neighbor_anisotropy"],
+                flown["rank"],
+                input_core_dims = [["rank"], ["rank"]],
+                vectorize       = True
+            ),
+            speed_by_size = apply_ufunc(
+                size_correlation,
+                flown["size"],
+                flown["group_speed_m_s"],
+                input_core_dims = [["size"], ["size"]],
+                vectorize       = True
+            )
+        )[list(Norms.shipped().root)]
 
     @staticmethod
     def sized(tree: DataTree, flight: str | None = None) -> dict[int, Dataset]:
@@ -205,3 +226,30 @@ def measured_mean(times: ndarray) -> float:
     """
     finite = times[isfinite(times)]
     return float(finite.mean()) if finite.size else nan
+
+
+def size_correlation(sizes: ndarray, speeds: ndarray) -> float:
+    """
+    Reads the Spearman rank correlation of `speeds`, one flight's group
+    speed at each of `sizes`, with the size, `nan` where a speed is missing.
+    """
+    return float(spearmanr(sizes, speeds).statistic)
+
+
+def third_rank(anisotropies: ndarray, ranks: ndarray) -> float:
+    """
+    Interpolates the neighbor rank at which `anisotropies`, by rank in
+    `ranks`, first falls to a third, the uniform null's, between the two
+    ranks about it.
+
+    Returns:
+        The rank, or `nan` where the first rank's anisotropy sits at or
+        under a third, a rank before the crossing is missing, or none falls
+        to a third.
+    """
+    under = flatnonzero(anisotropies <= 1 / 3)
+    if not under.size or not under[0] or not isfinite(anisotropies[:under[0]]).all():
+        return nan
+
+    pair = [under[0], under[0] - 1]
+    return float(interp(1 / 3, anisotropies[pair], ranks[pair]))

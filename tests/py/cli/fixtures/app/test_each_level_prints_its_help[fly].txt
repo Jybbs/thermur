@@ -319,13 +319,12 @@ Flies the flock, or computes the steps of the graph named.
 │ --threat.speed-m-s FLOAT      The speed at which the front advances east, in │
 │                               meters per second. [default: 1.0]              │
 │ --updraft.bound-m-s2 FLOAT    The push at full strength, in meters per       │
-│                               second squared, by default the plant's bound   │
-│                               on a horizontal acceleration, and none at      │
-│                               zero. [default: 5.0]                           │
+│                               second squared, none at zero, or None for the  │
+│                               composite's plant's bound on a horizontal      │
+│                               acceleration.                                  │
 │ --updraft.descent-m-s FLOAT   The upward wind the push starts past, in       │
-│                               meters per second, by default the fastest      │
-│                               descent the plant's command holds. [default:   │
-│                               3.0]                                           │
+│                               meters per second, or None for the fastest     │
+│                               descent the composite's plant's command holds. │
 │ --updraft.ramp-m-s FLOAT      The upward wind past descent_m_s at which the  │
 │                               push reaches bound_m_s2, in meters per second. │
 │                               [default: 3.0]                                 │
