@@ -6,7 +6,7 @@ flock per seed, beside each statistic its frames give, which the `flight`,
 
 from collections.abc import Callable, Iterable, Iterator
 from diffrax         import AbstractPath, ControlTerm, Euler, MultiTerm, ODETerm, VirtualBrownianTree
-from emcee.autocorr  import auto_window, function_1d
+from emcee.autocorr  import auto_window
 from equinox         import Module, field, filter_jit, tree_at
 from jax             import Array, lax, numpy as jnp, tree, vmap
 from jax.numpy       import cross, where
@@ -32,10 +32,10 @@ from numpy           import (
     fft,
     finfo,
     flatnonzero,
+    float64,
     full,
     gradient,
     histogram,
-    hypot,
     inf,
     interp,
     isfinite,
@@ -82,20 +82,21 @@ from thermur.controller.schemas    import (
     nearest,
     unit
 )
+from thermur.core.native     import autocorrelation_s, sky_visibility
 from thermur.environment.air import Air
 from thermur.metrics.schemas import Plan
+
+CLOUD_BLOCK = 128
+"""
+The most drones in one block of pair distances.
+"""
+
 
 CHUNK_S = 10.0
 """
 The seconds of flight each chunk of `Flight.flown` covers between two
 progress lines, a length chosen for output cadence, whose frames differ
 from a single pass only by float rounding.
-"""
-
-
-CLOUD_BLOCK = 128
-"""
-The most drones in one block of distances or optical depths.
 """
 
 
@@ -208,23 +209,13 @@ class Flight(Module):
         """
         Reads the integrated autocorrelation time of each drone's heading
         relative to the flock's as emcee's `integrated_time` does, averaging
-        `function_1d` over each component of each drone's heading as a
-        walker before `integrated` sums it, in seconds.
+        the autocorrelation of each component of each drone's heading as
+        a walker before summing it up to the window `integrated` reads, in
+        compiled code, in seconds.
         """
-        headings = asarray(self.settled.headings)
-        return asarray(
-            [
-                integrated(
-                    curve = asarray(
-                        [function_1d(series) for series in seed.reshape(
-                            len(seed),
-                            -1
-                        ).T]
-                    ).mean(0),
-                    step = self.plan.frame_s
-                )
-                for seed in headings - headings.mean(2, keepdims=True)
-            ]
+        return autocorrelation_s(
+            asarray(self.settled.headings, dtype=float64),
+            self.plan.frame_s
         )
 
     @property
@@ -1512,35 +1503,17 @@ def mean_sky_visibility(
     Computes the mean unoccluded sky fraction over the 64-direction
     Fibonacci sphere across every drone in `cloud`, evaluating Beer-Lambert
     radiative-transfer optical depth from every other drone at silhouette
-    radius `radius_m` and peak optical depth `opacity_scale`.
+    radius `radius_m` and peak optical depth `opacity_scale`, in compiled
+    code.
     """
-    if len(cloud) == 0:
-        return 1.0
-
-    visible = 0.0
-    for start in range(0, len(cloud), CLOUD_BLOCK):
-        observers = cloud[start:start + CLOUD_BLOCK]
-        depth     = zeros((len(observers), len(SKY_RAYS)))
-        for first in range(0, len(cloud), CLOUD_BLOCK):
-            offsets   = cloud[first:first + CLOUD_BLOCK] - observers[:, newaxis]
-            distances = linalg.norm(offsets, axis=-1)
-            others    = distances > 0
-            bearings  = divide(
-                offsets,
-                distances[..., newaxis],
-                out   = zeros(offsets.shape),
-                where = others[..., newaxis]
-            )
-            dots   = einsum("ijd,md->ijm", bearings, SKY_RAYS)
-            hyp    = hypot(distances, radius_m)
-            cap    = clip(radius_m**2 / (hyp * (hyp + distances)), 1e-12, None)
-            depth += np_where(
-                others[..., newaxis],
-                exp(-clip(1.0 - dots, 0.0, None) / cap[..., newaxis]),
-                0.0
-            ).sum(axis=1)
-        visible += exp(-opacity_scale * depth).sum()
-    return float(visible / (len(cloud) * len(SKY_RAYS)))
+    return float(
+        sky_visibility(
+            asarray(cloud, dtype=float64)[newaxis],
+            opacity_scale,
+            radius_m,
+            SKY_RAYS.astype(float64)
+        )[0]
+    )
 
 
 def moving(motion: ndarray) -> ndarray:

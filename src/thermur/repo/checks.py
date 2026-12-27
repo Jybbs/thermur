@@ -687,9 +687,9 @@ class ParityCheck(Check):
 
 class PinCheck(Check):
     """
-    The hatchling build requirement and every build constraint `[tool.uv]`
+    The build backend's requirement and every build constraint `[tool.uv]`
     declares each name one version, since uv resolves the build requirements
-    of hatchling and of each package it builds from source outside
+    of the backend and of each package it builds from source outside
     `uv.lock`, and each package a manifest of the site's workspace installs
     is declared at one release. The audit fails on any range in a site
     manifest, such as the caret range `bun add` writes without `--exact`.
@@ -700,21 +700,22 @@ class PinCheck(Check):
 
     def scan(self) -> Iterator[Finding]:
         """
-        Names a `[build-system]` holding no exact pin on hatchling, under
-        any spelling its normalized name allows, then each build constraint
-        naming a range, then each specifier in a manifest of the site's
-        workspace that is neither a release nor the `workspace:` protocol.
+        Names a `[build-system]` holding no exact pin on the package that
+        ships its backend, under any spelling its normalized name allows,
+        then each build constraint naming a range, then each specifier in a
+        manifest of the site's workspace that is neither a release nor the
+        `workspace:` protocol.
         """
         manifest = self.checkout.manifest
         if not any(
-            canonicalize_name(requirement.name) == "hatchling"
+            canonicalize_name(requirement.name) == canonicalize_name(manifest.maker)
             and read_pin(requirement)
             for requirement in manifest.requires
         ):
             yield Finding(
                 file    = manifest.file,
                 message = "The `requires` of `[build-system]` holds no exact pin on "
-                "hatchling"
+                f"{manifest.maker}"
             )
 
         for constraint in manifest.constraints:
@@ -996,45 +997,40 @@ class TaskCheck(Check):
 
 class WheelCheck(Check):
     """
-    Every `packages` entry of the wheel holds a module, and every script
-    `[project.scripts]` declares targets a module the wheel carries, since
-    hatchling skips a `packages` entry naming nothing and still writes the
-    wheel.
+    The package the wheel carries holds a module, and every script
+    `[project.scripts]` declares targets a module the wheel carries, since a
+    script whose module the wheel leaves out installs and then fails on its
+    first run.
     """
 
     @property
-    def modules(self) -> dict[Path, set[str]]:
+    def modules(self) -> set[str]:
         """
-        Maps each `packages` entry of the wheel to the dotted name of every
-        module under it, the import name opening on the entry's last folder
-        as hatchling installs it.
+        Names every module of the package the wheel carries, the import name
+        opening on the package's folder as maturin installs it.
         """
-        root = self.checkout.root
+        package = self.checkout.root / self.checkout.manifest.package
         return {
-            entry: {
-                ".".join(
-                    path.relative_to((root / entry).parent).with_suffix("").parts
-                ).removesuffix(".__init__")
-                for path in (root / entry).rglob("*.py")
-            }
-            for entry in self.checkout.manifest.packages
+            (
+                ".".join(path.relative_to(package.parent).with_suffix("").parts)
+                   .removesuffix(".__init__")
+            )
+            for path in package.rglob("*.py")
         }
 
     def scan(self) -> Iterator[Finding]:
         """
-        Names each `packages` entry holding no module, then each script
-        targeting a module no entry holds.
+        Names a package holding no module, then each script targeting a
+        module the package does not hold.
         """
         manifest = self.checkout.manifest
-        modules  = self.modules
-        for entry, names in modules.items():
-            if not names:
-                yield Finding(
-                    file    = manifest.file,
-                    message = f"The wheel `packages` entry `{entry}` holds no module"
-                )
+        carried  = self.modules
+        if not carried:
+            yield Finding(
+                file    = manifest.file,
+                message = f"The wheel's package `{manifest.package}` holds no module"
+            )
 
-        carried = set().union(*modules.values())
         for script, target in manifest.scripts.items():
             if (module := target.partition(":")[0]) not in carried:
                 yield Finding(

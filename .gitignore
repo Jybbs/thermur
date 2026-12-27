@@ -3,7 +3,9 @@
 /.mise/.mise.lock.*
 
 *.pyc
+*.so
 __pycache__/
+/target/
 
 .venv/
 .env

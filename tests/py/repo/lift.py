@@ -338,7 +338,7 @@ def test_builds_reads_each_build_pin_against_every_build_pin_unpinned(
     """
     Asserts that `Builds` resolves the build requirement and every build
     constraint unpinned together and reports each build pin the resolution
-    moves past, a constraint no dependency of hatchling names among them,
+    moves past, a constraint no dependency of maturin names among them,
     leaving out one it resolves at its pin and one it does not resolve, and
     that writing its edits lifts each constraint in `pyproject.toml`.
     """
@@ -347,9 +347,9 @@ def test_builds_reads_each_build_pin_against_every_build_pin_unpinned(
     tree     = {
         "resolution": {
             "h" : package(
-                name     = "hatchling",
+                name     = "maturin",
                 uploaded = "2026-09-20T00:00:00Z",
-                version  = pins["hatchling"]
+                version  = pins["maturin"]
             ),
             "p" : package("pluggy", uploaded="2026-10-15T00:00:00Z", version="9.9.9"),
             "s" : package(

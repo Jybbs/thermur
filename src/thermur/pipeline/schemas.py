@@ -8,6 +8,7 @@ from ast       import Import, ImportFrom, parse, walk
 from functools import cache
 from hamilton.caching.fingerprinting import hash_value
 from hamilton.graph_types            import hash_source_code
+from importlib.machinery             import EXTENSION_SUFFIXES
 from importlib.resources             import files
 from pathlib  import Path
 from platform import platform
@@ -99,7 +100,8 @@ class Subpackage(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
         - Each module of the package that one of those modules imports, and
           each module those modules import in turn
         - Each file other than a module under the folder of a subpackage
-          holding one of the added modules
+          holding one of the added modules, which for a compiled module
+          takes in the Rust source it was built from
         """
         root    = self.folder.parent
         reached = self.contents
@@ -110,7 +112,8 @@ class Subpackage(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
                 reached |= {module} | {
                     path for path in holder.contents if path.suffix != ".py"
                 }
-                pending.append(module)
+                if module.suffix == ".py":
+                    pending.append(module)
 
         return reached
 
@@ -156,15 +159,23 @@ class Subpackage(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
         """
         Lists each module of the package that the module at `module`
         imports, by the file under the package's folder Python imports it
-        from.
+        from, a compiled module by its extension's file.
         """
         root  = self.folder.parent
-        paths = {
-            root.joinpath(*name.split(".")[1:]).with_suffix(".py")
+        stems = [
+            root.joinpath(*name.split(".")[1:])
             for name in imported_names(module.read_text(encoding="utf-8"))
             if name.startswith(f"{root.name}.")
+        ]
+        return {
+            path
+            for stem in stems
+            for path in (
+                stem.with_suffix(".py"),
+                *(stem.with_name(stem.name + suffix) for suffix in EXTENSION_SUFFIXES)
+            )
+            if path.is_file()
         }
-        return {path for path in paths if path.is_file()}
 
     @classmethod
     def listed(cls) -> list[Self]:

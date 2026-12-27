@@ -17,7 +17,7 @@
 ::error file=LICENSE::The title of `LICENSE` reads `BSD License`, where the full name of the `license` in `pyproject.toml` reads `MIT License`
 ::error file=LICENSE::The copyright holder list in `LICENSE` is missing, where the author list in `pyproject.toml` reads `James Parkington`
 ::error file=docs/package.json::The pin on `@vitest/coverage-v8` in `docs/package.json` reads `0.0.1`, where the pin on `vitest` there reads `0.0.2`
-::error file=pyproject.toml::The `requires` of `[build-system]` holds no exact pin on hatchling
+::error file=pyproject.toml::The `requires` of `[build-system]` holds no exact pin on maturin
 ::error file=.github/workflows/warm.yml::The push filter of `.github/workflows/warm.yml` leaves out `.mise/mise.lock`, which `.github/actions/provision/action.yml` hashes
 ::error file=docs/.vitepress/lib/rendered/identity.json::`docs/.vitepress/lib/rendered/identity.json` has drifted from the declaration it is written from, which `mise render` writes again
 ::error file=docs/pages/index.md::The footnote definitions in `docs/pages/index.md` have drifted from their entries in `docs/pages/references.bib`, and `mise render` writes them again
@@ -25,5 +25,5 @@
 ::error file=.mise/tasks/gha/brief.py::The pin on `minijinja` in `.mise/tasks/gha/brief.py` reads `==0.0.1`, where the version `uv.lock` resolves reads `==9.9.9`
 ::error file=.github/workflows/draft.yml::The `cut` job in `.github/workflows/draft.yml` writes to the workflow step summary, which only a `gate` job and `gha/report.py` write
 ::error file=.mise/tasks/py/sweep::`mise tasks validate` reports `Alias 'inspect' is used by multiple tasks` on `py:sweep` (`Tasks: py:sweep, repo:audit.py`)
-::error file=pyproject.toml::The wheel `packages` entry `src/thermur` holds no module
+::error file=pyproject.toml::The wheel's package `src/thermur` holds no module
 ::error file=pyproject.toml::The `thermur` script targets `thermur.cli`, which the wheel does not carry

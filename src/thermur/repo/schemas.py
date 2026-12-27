@@ -535,13 +535,19 @@ class Manifest(Document, title="pyproject.toml"):
     The authors `[project]` names.
     """
 
+    backend: str = Field(validation_alias=AliasPath("build-system", "build-backend"))
+    """
+    The build constraints `[tool.uv]` declares, each pinning one build
+    requirement of the build backend or of a package uv builds from source.
+    """
+
     constraints: list[Dependency] = Field(
         [],
         validation_alias = AliasPath("tool", "uv", "build-constraint-dependencies")
     )
     """
-    The build constraints `[tool.uv]` declares, each pinning one build
-    requirement of hatchling or of a package uv builds from source.
+    The module `[build-system]` builds the wheel through, opening on the name
+    of the package that ships it.
     """
 
     description: str = Field(validation_alias=AliasPath("project", "description"))
@@ -581,18 +587,10 @@ class Manifest(Document, title="pyproject.toml"):
     The SPDX expression `[project].license` declares.
     """
 
-    packages: list[Path] = Field(
-        validation_alias = AliasPath(
-            "tool",
-            "hatch",
-            "build",
-            "targets",
-            "wheel",
-            "packages"
-        )
-    )
+    module: str = Field(validation_alias=AliasPath("tool", "maturin", "module-name"))
     """
-    The folders the wheel carries, relative to the root.
+    The dotted name the compiled core imports under, whose first part names
+    the package the wheel carries.
     """
 
     readme: Path = Field(validation_alias=AliasPath("project", "readme"))
@@ -627,6 +625,11 @@ class Manifest(Document, title="pyproject.toml"):
     )
     """
     The object each script `[project.scripts]` declares targets, by script.
+    """
+
+    source: Path = Field(validation_alias=AliasPath("tool", "maturin", "python-source"))
+    """
+    The folder holding the package the wheel carries, relative to the root.
     """
 
     target_version: str = Field(
@@ -664,6 +667,22 @@ class Manifest(Document, title="pyproject.toml"):
         Joins the authors' names the way a copyright line names its holders.
         """
         return join_names([author.name for author in self.authors])
+
+    @property
+    def maker(self) -> str:
+        """
+        Names the package shipping the build backend, the first part of
+        its module.
+        """
+        return self.backend.partition(".")[0]
+
+    @property
+    def package(self) -> Path:
+        """
+        Locates the folder of the package the wheel carries, relative to the
+        root, under `source` at the first part of `module`.
+        """
+        return self.source / self.module.partition(".")[0]
 
     @property
     def requests(self) -> list[Request]:

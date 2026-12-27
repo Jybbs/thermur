@@ -482,22 +482,22 @@ def test_a_guide_without_its_label_table_describes_no_label(checkout: Checkout):
     ("old", "new", "message"),
     [
         param(
-            '"hatchling=={hatchling}"',
-            '"hatchling>={hatchling}"',
-            "The `requires` of `[build-system]` holds no exact pin on hatchling",
-            id = "hatchling-range"
+            '"maturin=={maturin}"',
+            '"maturin>={maturin}"',
+            "The `requires` of `[build-system]` holds no exact pin on maturin",
+            id = "maturin-range"
         ),
         param(
-            '"hatchling=={hatchling}"',
-            '"hatchling==1.*"',
-            "The `requires` of `[build-system]` holds no exact pin on hatchling",
-            id = "hatchling-wildcard"
+            '"maturin=={maturin}"',
+            '"maturin==1.*"',
+            "The `requires` of `[build-system]` holds no exact pin on maturin",
+            id = "maturin-wildcard"
         ),
         param(
-            '"hatchling=={hatchling}"',
+            '"maturin=={maturin}"',
             '"setuptools==80.9.0"',
-            "The `requires` of `[build-system]` holds no exact pin on hatchling",
-            id = "hatchling-absent"
+            "The `requires` of `[build-system]` holds no exact pin on maturin",
+            id = "maturin-absent"
         ),
         param(
             '"pluggy=={pluggy}"',
@@ -506,10 +506,10 @@ def test_a_guide_without_its_label_table_describes_no_label(checkout: Checkout):
             id = "constraint-range"
         ),
         param(
-            '"hatchling=={hatchling}"',
-            '"hatchling"',
-            "The `requires` of `[build-system]` holds no exact pin on hatchling",
-            id = "hatchling-unpinned"
+            '"maturin=={maturin}"',
+            '"maturin"',
+            "The `requires` of `[build-system]` holds no exact pin on maturin",
+            id = "maturin-unpinned"
         ),
         param(
             '"pluggy=={pluggy}"',
@@ -518,10 +518,10 @@ def test_a_guide_without_its_label_table_describes_no_label(checkout: Checkout):
             id = "constraint-unpinned"
         ),
         param(
-            '"hatchling=={hatchling}"',
-            '"hatchling=={hatchling},<99"',
-            "The `requires` of `[build-system]` holds no exact pin on hatchling",
-            id = "hatchling-second-specifier"
+            '"maturin=={maturin}"',
+            '"maturin=={maturin},<99"',
+            "The `requires` of `[build-system]` holds no exact pin on maturin",
+            id = "maturin-second-specifier"
         )
     ]
 )
@@ -533,8 +533,8 @@ def test_a_build_requirement_naming_a_range_is_named(
     pins     : dict[str, str]
 ):
     """
-    Asserts that a hatchling requirement naming a range, a wildcard, or no
-    hatchling at all, and a build constraint naming a range, are each named,
+    Asserts that a maturin requirement naming a range, a wildcard, or no
+    maturin at all, and a build constraint naming a range, are each named,
     since uv resolves both outside `uv.lock`.
     """
     edit(checkout, "pyproject.toml", new=new.format_map(pins), old=old.format_map(pins))
@@ -609,23 +609,21 @@ def test_a_site_manifest_naming_a_range_is_named(
     )
 
 
-def test_a_hatchling_pin_in_another_spelling_passes(
+def test_a_job_on_a_second_runner_image_is_named(
     checkout : Checkout,
     pins     : dict[str, str]
 ):
     """
-    Asserts that an exact pin naming hatchling in another spelling its
-    normalized name allows passes, since a package's name compares case
-    insensitively.
+    Asserts that each job running on an image other than the first job's is
+    named against that first job, in path order.
     """
-    edit(
-        checkout,
-        "pyproject.toml",
-        new = f'"Hatchling=={pins["hatchling"]}"',
-        old = f'"hatchling=={pins["hatchling"]}"'
-    )
+    edit(checkout, WARM, new="&image ubuntu-24.04", old=f"&image {pins['image']}")
 
-    assert PinCheck(checkout=checkout).findings == []
+    assert [finding.message for finding in ImageCheck(checkout=checkout).findings] == [
+        f"The runner image of the `{key}` job in `{WARM}` reads `ubuntu-24.04`, where "
+        f"the one the `check` job in `{CI}` runs on reads `{pins['image']}`"
+        for key in checkout.workflows[Path(WARM)].jobs
+    ]
 
 
 @mark.parametrize(
@@ -652,12 +650,12 @@ def test_a_hatchling_pin_in_another_spelling_passes(
         ),
         param(
             "pyproject.toml",
-            '"hatchling=={hatchling}"',
-            '"hatchling={hatchling}"',
+            '"maturin=={maturin}"',
+            '"maturin={maturin}"',
             [
                 "`build-system.requires.0` in `pyproject.toml`: Value error, Expected "
                 "semicolon (after name with no version specifier) or end\n    "
-                "hatchling={hatchling}\n             ^"
+                "maturin={maturin}\n           ^"
             ],
             id = "malformed-requirement"
         ),
@@ -765,23 +763,6 @@ def test_a_toml_task_running_uv_run_unlocked_is_named_on_its_configuration(
     ]
 
 
-def test_a_job_on_a_second_runner_image_is_named(
-    checkout : Checkout,
-    pins     : dict[str, str]
-):
-    """
-    Asserts that each job running on an image other than the first job's is
-    named against that first job, in path order.
-    """
-    edit(checkout, WARM, new="&image ubuntu-24.04", old=f"&image {pins['image']}")
-
-    assert [finding.message for finding in ImageCheck(checkout=checkout).findings] == [
-        f"The runner image of the `{key}` job in `{WARM}` reads `ubuntu-24.04`, where "
-        f"the one the `check` job in `{CI}` runs on reads `{pins['image']}`"
-        for key in checkout.workflows[Path(WARM)].jobs
-    ]
-
-
 def test_a_linked_program_is_named(checkout: Checkout):
     """
     Asserts that a program written as a symlink is named once, and is left
@@ -819,23 +800,47 @@ def test_a_marker_naming_no_entry_is_named_at_its_line(checkout: Checkout):
     ]
 
 
-@mark.reads("src/**")
-def test_a_packages_entry_holding_no_module_is_named(checkout: Checkout):
+def test_a_maturin_pin_in_another_spelling_passes(
+    checkout : Checkout,
+    pins     : dict[str, str]
+):
     """
-    Asserts that a wheel `packages` entry naming a folder that holds no
-    module, which hatchling skips while still writing the wheel, is named.
+    Asserts that an exact pin naming maturin in another spelling its
+    normalized name allows passes, since a package's name compares case
+    insensitively.
+    """
+    edit(
+        checkout,
+        "pyproject.toml",
+        new = f'"Maturin=={pins["maturin"]}"',
+        old = f'"maturin=={pins["maturin"]}"'
+    )
+
+    assert PinCheck(checkout=checkout).findings == []
+
+
+@mark.reads("src/**")
+def test_a_package_holding_no_module_is_named(checkout: Checkout):
+    """
+    Asserts that a `module-name` opening on a folder that holds no module is
+    named, beside the script whose module the wheel then leaves out.
     """
     edit(
         checkout = checkout,
-        new      = 'packages = ["src/config", "src/thermur"]',
-        old      = 'packages = ["src/thermur"]',
+        new      = 'module-name   = "config.core.native"',
+        old      = 'module-name   = "thermur.core.native"',
         path     = "pyproject.toml"
     )
 
     assert WheelCheck(checkout=checkout).findings == [
         Finding(
             file    = Path("pyproject.toml"),
-            message = "The wheel `packages` entry `src/config` holds no module"
+            message = "The wheel's package `src/config` holds no module"
+        ),
+        Finding(
+            file    = Path("pyproject.toml"),
+            message = "The `thermur` script targets `thermur.cli`, which the wheel "
+            "does not carry"
         )
     ]
 

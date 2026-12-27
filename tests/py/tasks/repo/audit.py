@@ -71,8 +71,8 @@ def test_a_broken_checkout_fails_naming_each_finding(
     edit(
         checkout,
         "pyproject.toml",
-        new = '"hatchling>=1"',
-        old = f'"hatchling=={pins["hatchling"]}"'
+        new = '"maturin>=1"',
+        old = f'"maturin=={pins["maturin"]}"'
     )
     edit(checkout, ".github/release.yml", new='["🐛 bug"]', old='["🐞 bug"]')
     edit(
