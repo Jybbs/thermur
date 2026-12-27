@@ -239,6 +239,49 @@ def test_air_lays_its_points_out_from_each_first_point_spacing_and_last_point(
     "built",
     [
         param(
+            lambda air: Air(air.channels, air.names, air.origin, air.spacing),
+            id = "by-position"
+        ),
+        param(
+            lambda air: Air(air.channels, air.names, air.origin, spacing=air.spacing),
+            id = "spacing-by-keyword"
+        ),
+        param(
+            lambda air: Air(
+                channels = air.channels,
+                names    = air.names,
+                origin   = air.origin,
+                spacing  = air.spacing
+            ),
+            id = "by-keyword"
+        )
+    ]
+)
+def test_air_spans_the_channels_from_the_origin_and_spacing(
+    air   : Air,
+    built : Callable[[Air], Air]
+):
+    """
+    Asserts that the channel shape fixes the extent when only the origin and
+    spacing are supplied, including a descending axis and one row.
+    """
+    grid = replace(
+        air,
+        channels = taken_along(air, south_north=[0]),
+        points   = placed_along(
+            air,
+            height      = (15.0, 10.0, 5.0),
+            south_north = (20.0,)
+        )
+    )
+
+    assert tree_equal(built(grid), grid)
+
+
+@mark.parametrize(
+    "built",
+    [
+        param(
             lambda air: Air(air.channels, air.names, air.points),
             id = "names-and-points-by-position"
         ),
@@ -461,6 +504,24 @@ def test_air_spans_a_grid_built_with_its_own_points(
             {"height": (50.0, 50.000001, 50.000002)},
             r"\['height'\] coincide in single precision",
             id = "heights-a-micrometer-apart"
+        ),
+        param(
+            {"height": [0]},
+            {"height": (float("nan"),)},
+            r"\['height'\] must be finite",
+            id = "missing-only-height"
+        ),
+        param(
+            {},
+            {"south_north": (20.0, inf)},
+            r"\['south_north'\] must be finite",
+            id = "unbounded-north"
+        ),
+        param(
+            {},
+            {"height": (0.0, 4e-9, 2e-9)},
+            r"\['height'\] are unevenly spaced",
+            id = "heights-reverse-direction"
         )
     ]
 )

@@ -341,6 +341,18 @@ def test_a_flight_wholly_outside_the_air_scores_no_reading(composite: Composite)
             id = "within-error"
         ),
         param(
+            [299.0, 301.0, nan],
+            [300.0, 302.0, 500.0],
+            False,
+            id = "exactly-one-standard-error-on-shared-seeds"
+        ),
+        param(
+            [299.0, 301.0],
+            [300.0, 302.001],
+            True,
+            id = "just-over-one-standard-error"
+        ),
+        param(
             [350.0, 360.0, 370.0, 360.0],
             [350.0, 360.0, 370.0, 360.0],
             False,

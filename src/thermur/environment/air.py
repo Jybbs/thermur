@@ -64,8 +64,8 @@ class Air(Module):
         Raises:
             ValueError: Where an axis holds no point, where the channels
                         hold other than one value per point along it, where
-                        its points are unevenly spaced, or where two of them
-                        coincide in single precision.
+                        its points are unevenly spaced, or where they are
+                        nonfinite or coincide in single precision.
         """
         along = dict(zip(self.axes, self.points, strict=True))
         empty = [axis for axis, points in along.items() if not points]
@@ -88,10 +88,22 @@ class Air(Module):
                 f"{unmatched}"
             )
 
+        limit     = float(finfo("float32").max)
+        unbounded = [
+            axis
+            for axis, points in zip(self.axes, self.timed, strict=True)
+            if not all(abs(point) <= limit for point in points)
+        ]
+        if unbounded:
+            raise ValueError(
+                f"The points along {unbounded} must be finite in single precision"
+            )
+
         uneven = [
             axis
             for axis, points in along.items()
             if not allclose(step := diff(points), step[:1])
+            or ((step < 0).any() and (step > 0).any())
         ]
         if uneven:
             raise ValueError(f"The points along {uneven} are unevenly spaced")
@@ -120,17 +132,18 @@ class Air(Module):
         Lays the grid out on `points`, or, where `origin`, `spacing`, or
         `last` is given, on points evenly spaced from each axis's first
         point to its last, with `points` supplying each of the three not
-        given, so a replacement naming a new first point, spacing, or last
-        point lays out a new grid along each axis it moves. Each of the five
-        is taken by keyword, or after `channels` by position in the order
+        given, so a replacement naming a new first point, spacing, or
+        last point lays out a new grid along each axis it moves. With only
+        `origin` and `spacing`, the channel shape sets the last point.
+        Each argument is taken by keyword or by position in the order
         `positional` reads off the first of `placed`.
 
         Raises:
             TypeError: Where more values are given by position than that
                        order holds, where one is given both by position
                        and by keyword, where `names` is not given, or where
-                       neither `points` nor all of `origin`, `spacing`, and
-                       `last` are given.
+                       neither `points` nor both `origin` and `spacing`
+                       are given.
             ValueError: Where the last point along an axis differs in any
                         bit from the one the first point and the spacing
                         reach across the channels' points along it.
@@ -154,14 +167,25 @@ class Air(Module):
 
         given |= dict(zip(order, placed, strict=False))
         laid   = (given["origin"], given["spacing"], given["last"])
-        if given["names"] is None or (given["points"] is None and None in laid):
+        if given["names"] is None or (given["points"] is None and None in laid[:2]):
             raise TypeError(
-                "Air takes its names, and its points or each first point, "
-                "spacing, and last point"
+                "Air takes its names, and its points or each first point and spacing"
             )
 
         self.channels = channels
         self.names    = given["names"]
+        if given["points"] is None and given["last"] is None:
+            self.points = tuple(
+                tuple(start + index * step for index in range(count))
+                for start, step, count in zip(
+                    given["origin"],
+                    given["spacing"],
+                    channels.shape[1:],
+                    strict = True
+                )
+            )
+            return
+
         if given["points"] is not None:
             self.points = given["points"]
 
@@ -326,12 +350,15 @@ class Air(Module):
     def positional(placed: tuple[object, ...]) -> tuple[str, ...]:
         """
         Orders the values `__init__` takes after `channels` by position,
-        `names` and then `points` where the first of `placed` holds strings
-        alone, as the names of the channels do, and otherwise `last`,
-        `names`, `origin`, and `spacing`, the first of which holds a number
-        per axis.
+        with `names` first where the first tuple holds strings. A tuple
+        of numbers after the names gives the origin, and a tuple of tuples
+        gives all the points. A tuple of numbers before the names gives the
+        last point.
         """
         if all(isinstance(name, str) for name in next(iter(placed), ())):
+            if len(placed) > 1 and placed[1] and not isinstance(placed[1][0], tuple):
+                return ("names", "origin", "spacing")
+
             return ("names", "points")
 
         return ("last", "names", "origin", "spacing")

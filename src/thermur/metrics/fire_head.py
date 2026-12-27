@@ -14,7 +14,6 @@ from thermur.controller.schemas import Composite
 from thermur.environment.air    import Air
 from thermur.metrics.flight     import Flight
 from thermur.metrics.schemas    import Plan
-from thermur.metrics.trials     import summarized
 
 
 class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -121,12 +120,17 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         the no-fire path's by more than the standard error of the two means,
         each read across the seeds both paths score a dose in, so a seed
         missing from one path counts toward neither mean. Two paths sharing
-        no such seed lower nothing.
+        no such seed lower nothing. Both means use the same seed count, so
+        the variances can be added before taking the square root. This keeps
+        rounding of the individual errors from breaking a tie.
         """
-        summary = summarized(scores["dose_p90_k_s"].dropna("seed"))
-        mean    = summary["mean"]
-        error   = summary["error"]
-        margin  = sqrt(error.sel(air="fire") ** 2 + error.sel(air="quiet") ** 2)
+        doses = scores["dose_p90_k_s"].sel(air=["fire", "quiet"]).dropna("seed")
+        seeds = doses.sizes["seed"]
+        if not seeds:
+            return False
+
+        mean   = doses.mean("seed")
+        margin = sqrt(doses.var("seed").sum("air") / seeds)
         return bool(mean.sel(air="quiet") - mean.sel(air="fire") > margin)
 
     def past(self, air: Air, flight: Flight) -> DataArray:
@@ -182,11 +186,12 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     def scored(self, air: Air, flight: Flight) -> Dataset:
         """
         Scores a flight through `air`, each frame standing for the seconds
-        to the next. A drone past the grid `air` holds, in time, height,
-        northing, or easting, where `Air.sampled` would hold the grid's
-        edge values, counts as outside the data in `outside_share` and is
-        left out of every other score of the air. A score with no drone-time
-        inside the grid to read is `nan`, which a mean across seeds skips.
+        since launch or the previous frame. A drone past the grid in time,
+        height, northing, or easting, where `Air.sampled` would hold the
+        grid's edge values, counts as outside the data in `outside_share`
+        and is left out of every other score of the air. A score with no
+        drone-time inside the grid to read is `nan`, which a mean across
+        seeds skips.
 
         Returns:
             By seed, and by drone where noted:
