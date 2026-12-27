@@ -50,14 +50,18 @@ class Air(Module):
     def __check_init__(self):
         """
         Refuses a grid holding no point along an axis, a grid whose
-        `channels` hold other than one value per point along an axis, and
-        a grid whose points along an axis are unevenly spaced, so the edges
-        `extent` reads are always the points the values stand on.
+        `channels` hold other than one value per point along an axis, a grid
+        whose points along an axis are unevenly spaced, and a grid whose
+        points along an axis, as `timed` counts them, coincide in the single
+        precision a flight samples them in, so the edges `extent` reads are
+        always the points the values stand on, and a drone on a point reads
+        that point's value.
 
         Raises:
             ValueError: Where an axis holds no point, where the channels
-                        hold other than one value per point along it, or
-                        where its points are unevenly spaced.
+                        hold other than one value per point along it, where
+                        its points are unevenly spaced, or where two of them
+                        coincide in single precision.
         """
         along = dict(zip(self.axes, self.points, strict=True))
         empty = [axis for axis, points in along.items() if not points]
@@ -85,6 +89,16 @@ class Air(Module):
         ]
         if uneven:
             raise ValueError(f"The points along {uneven} are unevenly spaced")
+
+        coincident = [
+            axis
+            for axis, points in zip(self.axes, self.timed, strict=True)
+            if (diff(asarray(points, dtype="float32")) == 0).any()
+        ]
+        if coincident:
+            raise ValueError(
+                f"The points along {coincident} coincide in single precision"
+            )
 
     @property
     def extent(self) -> tuple[tuple[float, float], ...]:
@@ -138,10 +152,16 @@ class Air(Module):
         a coordinate on a point that point's index exactly, a coordinate
         between two points the share of the way across the gap, and a
         coordinate past either end the index of the nearer end. The points
-        are handed over lowest first, whichever end the axis starts on.
+        are handed over lowest first, whichever end the axis starts on, and
+        in the precision of `coordinates`, so a coordinate on a point stays
+        on it with 64-bit mode on.
         """
         order = slice(None, None, 1 if points[-1] >= points[0] else -1)
-        return interp(coordinates, asarray(points[order]), arange(len(points))[order])
+        return interp(
+            coordinates,
+            asarray(points[order], dtype=coordinates.dtype),
+            arange(len(points))[order]
+        )
 
     def sampled(self, positions: Array, t: ArrayLike) -> dict[str, Array]:
         """
