@@ -10,7 +10,7 @@ from json          import loads
 from math          import inf, nan, sqrt
 from numpy         import array, isnan
 from numpy.testing import assert_allclose
-from pytest        import Config, MonkeyPatch, mark, param, raises
+from pytest        import Config, MonkeyPatch, fixture, mark, param, raises
 from types         import SimpleNamespace
 from xarray        import DataArray, Dataset, concat
 
@@ -87,6 +87,43 @@ def test_a_measure_scores_each_candidate_and_seed_so_larger_is_favored(
     assert_allclose(measure.score(TABLE), expected)
 
 
+@fixture(scope="module")
+def saved(pytestconfig: Config) -> dict[str, dict[str, object]]:
+    """
+    Reads the record of every trial the site's charts and the rules page's
+    figures rest on.
+    """
+    return loads((pytestconfig.rootpath / MEASURED).read_text(encoding="utf-8"))
+
+
+@mark.parametrize(
+    "level",
+    [param(None, id="about-its-mean"), param(0.96, id="about-a-level")]
+)
+def test_a_spread_across_conditions_has_no_reading_where_a_condition_has_none(
+    level: float | None
+):
+    """
+    Asserts that a seed holding 0.96 under one condition and no reading
+    under the other scores no flatness, about its own mean or about a level,
+    while a seed holding 0.96 under both scores a spread of zero.
+    """
+    table = Dataset(
+        {
+            "polarization": (
+                ("candidate", "condition", "seed"),
+                array([[[0.96, 0.96], [nan, 0.96]]])
+            )
+        },
+        coords = {"candidate": ["other"], "condition": ["dense", "sparse"]}
+    )
+
+    assert_allclose(
+        Measure(level=level, statistic="polarization").score(table),
+        [[nan, 0.0]]
+    )
+
+
 def measure_of(slot: str, statistic: str) -> Measure:
     """
     Reads the measure of `statistic` the listed trial of `slot` holds.
@@ -97,6 +134,33 @@ def measure_of(slot: str, statistic: str) -> Measure:
         for each in held.measures if each.statistic == statistic
     )
     return measure
+
+
+def table_of(
+    held     : Trial,
+    readings : dict[str, dict[str, dict[str, list[object]]]]
+) -> Dataset:
+    """
+    Lays the `readings` recorded for `held`, by statistic, candidate, and
+    condition, out as the table its measures score, with `nan` wherever a
+    seed, or a whole condition, recorded no reading.
+    """
+    return Dataset(
+        {
+            name: DataArray(
+                values,
+                coords = {
+                    "candidate" : list(rules),
+                    "condition" : list(next(iter(rules.values())))
+                },
+                dims = ("candidate", "condition", "seed", "rank")[:values.ndim]
+            )
+            for name, rules in readings.items()
+            for values in [
+                array([list(rule.values()) for rule in rules.values()], dtype=float)
+            ]
+        }
+    ).reindex(condition=list(held.conditions))
 
 
 def test_a_changed_polarization_norm_reaches_every_measure_of_polarization(
@@ -120,30 +184,6 @@ def test_a_changed_polarization_norm_reaches_every_measure_of_polarization(
         for measure in trial.measures
         if measure.statistic == "polarization"
     } == {(slot, 0.5) for slot in ("coupling", "heading", "noise", "speed")}
-
-
-def test_a_flown_trial_tables_every_flight_beside_its_ranks():
-    """
-    Asserts that flying a trial returns its statistics by candidate,
-    condition, and seed, whether each candidate is favored, and the rank
-    of each model on each candidate's replayed flight, a replay as short as
-    the flights.
-    """
-    flown = Trial(
-        candidates = {"elastic": Elastic()},
-        conditions = {"small": {"drones": 10}},
-        drones     = 10,
-        duration_s = 2.0,
-        measures   = (Measure(statistic="spacing_m"),),
-        replay_s   = 2.0,
-        slot       = "cohesion"
-    ).flown(still_air(), Composite.from_settings(Settings()), short())
-
-    assert dict(flown.sizes)["candidate"] == 2
-    assert flown.spacing_m.dims == ("candidate", "condition", "seed")
-    assert list(flown.model.values) == [REFERENCE, "elastic"]
-    assert flown.log_likelihood.dims == ("candidate", "model")
-    assert not flown.favored.sel(candidate=REFERENCE)
 
 
 @mark.parametrize(
@@ -233,6 +273,49 @@ def test_a_candidate_is_kept_only_past_the_sample_error(
     )
     kept = trial(
         Measure(condition="dense", goal=inf, statistic="spacing_m")
+    ).favored(table)
+
+    assert kept.sel(candidate="other") == favored
+
+
+@mark.parametrize(
+    ("dense", "favored", "sparse"),
+    [
+        param([0.0, 0.0, 1.4, 0.0], False, 0.0, id="ahead-by-the-error"),
+        param([1e-6, 1e-6, 1.400001, 1e-6], True, 0.0, id="ahead-past-the-error"),
+        param([0.0, 0.0, -1.4, 0.0], True, 9.0, id="behind-by-the-error"),
+        param(
+            [-1e-6, -1e-6, -1.400001, -1e-6],
+            False,
+            9.0,
+            id = "behind-past-the-error"
+        )
+    ]
+)
+def test_a_gain_equal_to_the_sample_error_neither_wins_nor_falls_behind(
+    dense   : list[float],
+    favored : bool,
+    sparse  : float
+):
+    """
+    Asserts that seeds of 0, 0, 1.4, and 0 over a reference of zeros, a gain
+    of 0.35 whose standard error of 0.35 floating-point arithmetic computes
+    as just under it, win nothing on that score, that the same gain behind
+    leaves the candidate no worse, so a win on the other score keeps it, and
+    that a millionth past the error on either side reverses each.
+    """
+    table = Dataset(
+        {
+            "spacing_m": (
+                ("candidate", "condition", "seed"),
+                array([[[0.0] * 4] * 2, [dense, [sparse] * 4]])
+            )
+        },
+        coords = {"candidate": [REFERENCE, "other"], "condition": ["dense", "sparse"]}
+    )
+    kept = trial(
+        Measure(condition="dense", goal=inf, statistic="spacing_m"),
+        Measure(condition="sparse", goal=inf, statistic="spacing_m")
     ).favored(table)
 
     assert kept.sel(candidate="other") == favored
@@ -354,6 +437,30 @@ def test_a_trial_flies_its_own_flock_size_unless_its_condition_sets_one(
     assert sizes == [drones, 9]
 
 
+def test_a_flown_trial_tables_every_flight_beside_its_ranks():
+    """
+    Asserts that flying a trial returns its statistics by candidate,
+    condition, and seed, whether each candidate is favored, and the rank
+    of each model on each candidate's replayed flight, a replay as short as
+    the flights.
+    """
+    flown = Trial(
+        candidates = {"elastic": Elastic()},
+        conditions = {"small": {"drones": 10}},
+        drones     = 10,
+        duration_s = 2.0,
+        measures   = (Measure(statistic="spacing_m"),),
+        replay_s   = 2.0,
+        slot       = "cohesion"
+    ).flown(still_air(), Composite.from_settings(Settings()), short())
+
+    assert dict(flown.sizes)["candidate"] == 2
+    assert flown.spacing_m.dims == ("candidate", "condition", "seed")
+    assert list(flown.model.values) == [REFERENCE, "elastic"]
+    assert flown.log_likelihood.dims == ("candidate", "model")
+    assert not flown.favored.sel(candidate=REFERENCE)
+
+
 def test_a_single_integer_reading_has_no_standard_error():
     """
     Asserts that a single count supplies a mean without a sample deviation.
@@ -449,6 +556,24 @@ def test_a_trials_record_carries_each_candidates_own_fields():
     }
 
 
+@mark.parametrize("held", Trial.listed(), ids=lambda held: held.slot)
+def test_each_recorded_replay_ranks_every_composite_on_every_flight(
+    held  : Trial,
+    saved : dict[str, dict[str, object]]
+):
+    """
+    Asserts that every listed trial records the likelihood of each composite
+    it flies on the replayed flight of each, the reference first, then each
+    candidate, then each control.
+    """
+    composites = [REFERENCE, *held.candidates, *held.controls]
+
+    assert {
+        name: list(models)
+        for name, models in saved["log_likelihood"][held.slot].items()
+    } == dict.fromkeys(composites, composites)
+
+
 def test_each_listed_trial_opens_a_slot_of_the_composite_once():
     """
     Asserts that each trial names a slot the composite declares, no slot
@@ -462,18 +587,35 @@ def test_each_listed_trial_opens_a_slot_of_the_composite_once():
     assert [trial.name for trial in trials] == [f"{slot}_trial" for slot in slots]
 
 
-def test_each_recorded_trial_flew_under_the_declared_defaults(pytestconfig: Config):
+@mark.parametrize("held", Trial.listed(), ids=lambda held: held.slot)
+def test_each_recorded_verdict_follows_from_the_recorded_readings(
+    held  : Trial,
+    saved : dict[str, dict[str, object]]
+):
+    """
+    Asserts that the measures each listed trial declares keep, out of the
+    readings recorded for it, the candidates its record names, so a changed
+    measure, or a changed norm a measure reads, fails until the trial is
+    flown again.
+    """
+    table = table_of(held, saved["readings"][held.slot])
+
+    assert table.candidate.values[held.favored(table).values].tolist() == (
+        saved["favored"][held.slot]
+    )
+
+
+def test_each_recorded_trial_flew_under_the_declared_defaults(
+    saved: dict[str, dict[str, object]]
+):
     """
     Asserts that every listed trial records what it flew under, meaning the
     settings and the candidates as they are declared, so a changed default
     fails until the trial is flown again.
     """
-    recorded = loads(
-        (pytestconfig.rootpath / MEASURED).read_text(encoding="utf-8")
-    )["flown_under"]
     trials = {trial.slot: trial for trial in Trial.listed()}
 
-    assert recorded == {
+    assert saved["flown_under"] == {
         slot: trial.described(Settings()) for slot, trial in trials.items()
     }
 

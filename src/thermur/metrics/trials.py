@@ -69,7 +69,8 @@ class Measure(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
     condition: str | None = None
     """
     The condition the statistic reads, or `None` for its spread about `level`
-    across every condition, which `goal` then reads as a flatness.
+    across every condition, which `goal` then reads as a flatness. A seed
+    with no reading under any one condition has no spread.
     """
 
     goal: float = 0.0
@@ -98,8 +99,10 @@ class Measure(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         values = table[self.statistic]
         if self.condition is None:
             picked = (
-                values.std("condition") if self.level is None
-                else sqrt(((values - self.level) ** 2).mean("condition"))
+                values.std("condition", skipna=False) if self.level is None
+                else sqrt(
+                    ((values - self.level) ** 2).mean("condition", skipna=False)
+                )
             )
         else:
             picked = values.sel(condition=self.condition, drop=True)
@@ -221,7 +224,9 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         """
         Keeps each candidate no measure leaves worse than the reference
         and at least one leaves better, each difference compared with the
-        standard error of the two means across seeds. Where the reference
+        standard error of the two means across seeds. A difference within
+        floating-point rounding of that error counts as equal to it, which
+        leaves the candidate neither better nor worse. Where the reference
         has no reading, no candidate is left worse, and one with a sample
         error wins. A single reading supplies no sample error, so where
         the reference has a reading, a score with fewer than two readings
@@ -247,9 +252,11 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         reference = mean.sel(candidate=REFERENCE)
         gain      = mean - reference
         missing   = ~isfinite(reference)
+        # Rounding leaves a tie within a billionth of the error, or 1e-12 at zero.
+        tied = abs(abs(gain) - margin) <= 1e-9 * margin + 1e-12
         return (
-            ((gain >= -margin) | missing).all("measure")
-            & ((gain > margin) | missing & isfinite(error)).any("measure")
+            ((gain >= -margin) | tied | missing).all("measure")
+            & ((gain > margin) & ~tied | missing & isfinite(error)).any("measure")
             & table.candidate.isin(list(self.candidates))
         )
 
