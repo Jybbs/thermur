@@ -26,6 +26,7 @@ from numpy.testing  import assert_allclose
 from pathlib        import Path
 from pytest         import MonkeyPatch, fixture, mark, param, raises
 from threading      import Barrier, get_ident
+from typing         import BinaryIO
 from xarray         import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
 from xarray.testing import assert_equal, assert_identical
 
@@ -551,6 +552,51 @@ def test_a_fetched_window_is_read_from_the_clone(
         "installed",
         classmethod(lambda _: Checkout(root=tmp_path))
     )
+    window = Sample(
+        digest = sha256(path.read_bytes()).hexdigest(),
+        file   = Path(path.name)
+    )
+
+    assert_identical(
+        WrfOutput.from_fetched(window, crop=crop).dataset.load(),
+        output.dataset
+    )
+
+
+def test_a_fetched_window_replaced_once_verified_is_read_as_verified(
+    crop        : Crop,
+    monkeypatch : MonkeyPatch,
+    output      : WrfOutput,
+    threat      : ParametricThreat,
+    tmp_path    : Path
+):
+    """
+    Asserts that a fetched window is opened from the very bytes its digest
+    was verified over, so a file put in its place after the verification and
+    before the opening is never read as that window.
+    """
+    path = tmp_path / Sample().folder / "wrf_W3F7R4.nc"
+    path.parent.mkdir(parents=True)
+    threat.dataset.to_netcdf(path, engine="netcdf4")
+    monkeypatch.setattr(
+        Checkout,
+        "installed",
+        classmethod(lambda _: Checkout(root=tmp_path))
+    )
+    verify = Sample.verify
+
+    def replaced(sample: Sample, file: BinaryIO, /):
+        """
+        Verifies `file` as `Sample.verify` does, then writes another
+        simulation's air over the window's path.
+        """
+        verify(sample, file)
+        threat.dataset.assign(T=threat.dataset.T + 1.0).to_netcdf(
+            path,
+            engine = "netcdf4"
+        )
+
+    monkeypatch.setattr(Sample, "verify", replaced)
     window = Sample(
         digest = sha256(path.read_bytes()).hexdigest(),
         file   = Path(path.name)

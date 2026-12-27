@@ -943,22 +943,94 @@ def test_a_renamed_copy_of_a_held_out_window_is_refused(name: str, tmp_path: Pat
 
 
 @mark.parametrize("name", list(Fires().windows))
+@mark.parametrize(
+    "attributed",
+    [
+        param(lambda window: window.attributes["source"], id="as-a-cut-writes-it"),
+        param(
+            lambda window: f"{window.attributes['source']}.",
+            id = "with-a-period-appended"
+        ),
+        param(lambda window: window.attributes["source"].upper(), id="in-uppercase"),
+        param(lambda window: window.simulation, id="as-the-simulation-alone"),
+        param(
+            lambda window: ["Rewritten by hand", window.simulation],
+            id = "as-one-of-several-strings"
+        )
+    ]
+)
 def test_a_file_carrying_a_held_out_window_s_source_is_refused(
-    name     : str,
-    tmp_path : Path
+    attributed : Callable[[Sample], str | list[str]],
+    name       : str,
+    tmp_path   : Path
 ):
     """
     Asserts that a file under a name no window carries, whose bytes match no
-    pinned digest, is refused as a fire a setting may be chosen on where it
-    carries the `source` attribute a cut of a held-out window writes, naming
-    the simulation that window is cut from.
+    pinned digest, is refused as a fire a setting may be chosen on where its
+    `source` attribute names the simulation a held-out window is cut from,
+    however that attribute is cased, punctuated, or split into strings,
+    naming that simulation.
     """
     path = tmp_path / "data/outputs/rewritten.nc"
     path.parent.mkdir(parents=True)
-    Dataset(attrs=Fires().windows[name].attributes).to_netcdf(path, engine="netcdf4")
+    Dataset(attrs={"source": attributed(Fires().windows[name])}).to_netcdf(
+        path,
+        engine = "netcdf4"
+    )
 
     with raises(ValueError, match=f"held out.*cut from `{name}`"):
         Fires().chosen(path.relative_to(tmp_path), root=tmp_path)
+
+
+@mark.parametrize("name", list(Fires().windows))
+@mark.parametrize(
+    "attributed",
+    [
+        param(
+            lambda _: [Sample().attributes["source"], "Rewritten by hand"],
+            id = "several-strings-naming-the-sample"
+        ),
+        param(
+            lambda window: f"Cut from {window.simulation}E",
+            id = "a-simulation-whose-name-extends-a-held-out-one"
+        )
+    ]
+)
+def test_a_file_whose_source_names_no_held_out_simulation_may_be_chosen_on(
+    attributed : Callable[[Sample], str | list[str]],
+    name       : str,
+    tmp_path   : Path
+):
+    """
+    Asserts that a file whose `source` attribute names no held-out window's
+    simulation as a whole name passes as a fire a setting may be chosen on,
+    whether that attribute holds several strings or names a simulation whose
+    name only begins with a held-out one's.
+    """
+    simulation = Path("data/outputs/other.nc")
+    (tmp_path / simulation).parent.mkdir(parents=True)
+    Dataset(attrs={"source": attributed(Fires().windows[name])}).to_netcdf(
+        tmp_path / simulation,
+        engine = "netcdf4"
+    )
+
+    assert Fires().chosen(simulation, root=tmp_path) == simulation
+
+
+@mark.parametrize("name", list(Fires().windows))
+@mark.parametrize("suffix", [param("", id="bare"), param(".nc", id="as-netcdf")])
+def test_an_output_named_for_a_held_out_simulation_is_refused(
+    name     : str,
+    suffix   : str,
+    tmp_path : Path
+):
+    """
+    Asserts that a file named for the simulation a held-out window is cut
+    from, as that simulation's whole output is, is refused as a fire a
+    setting may be chosen on before anything is read from it.
+    """
+    with raises(ValueError, match=f"held out.*cut from `{name}`"):
+        Fires().chosen(Path(f"data/outputs/{name}{suffix}"), root=tmp_path)
 
 
 @mark.parametrize("name", list(Fires().windows))

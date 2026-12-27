@@ -15,10 +15,10 @@ from importlib.metadata import version
 from inspect            import cleandoc, getsource
 from itertools          import pairwise
 from math               import isnan
-from numpy              import arange, tanh, zeros
+from numpy              import arange, atleast_1d, tanh, zeros
 from pathlib            import Path, PurePosixPath
 from pydantic           import BaseModel, Field, model_validator
-from re                 import fullmatch
+from re                 import IGNORECASE, escape, fullmatch, search
 from shutil             import copyfileobj
 from textwrap           import dedent
 from typing             import Annotated, BinaryIO, ClassVar, Self
@@ -782,6 +782,18 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
 
         return target
 
+    def named_in(self, text: str) -> bool:
+        """
+        Finds `simulation` in `text` as a whole name in any case, so
+        that `wrfout_W3F7R4` stands in `Cut from WRFOUT_W3F7R4.` and in
+        `wrfout_W3F7R4.nc` but not in `wrfout_W3F7R4L1`.
+        """
+        return search(
+            rf"(?<![^\W_]){escape(self.simulation)}(?![^\W_])",
+            text,
+            IGNORECASE
+        ) is not None
+
     def verify(self, file: BinaryIO):
         """
         Holds what `file` reads from its current position to `digest`
@@ -960,43 +972,20 @@ class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
     def chosen(self, simulation: Path | None, *, root: Path) -> Path | None:
         """
         Passes on the output a setting may be chosen on, `None` standing for
-        the parametric threat, once nothing marks the file at `simulation`
-        under `root` as a held-out window, meaning neither:
-
-        - Its name, in any case and in whichever folder it sits
-        - Its SHA-256 digest, which a renamed copy or a link keeps
-        - Its `source` attribute, which a cut writes and a copy keeps
+        the parametric threat, once `holding` finds no held-out window in
+        the file at `simulation` under `root`.
 
         Returns:
             `simulation`, unchanged.
 
         Raises:
-            ValueError: Where any of those matches a held-out window's,
-                        naming the simulation that window is cut from.
+            ValueError: Where the file holds a held-out window, naming the
+                        simulation that window is cut from.
         """
         if simulation is None:
             return None
 
-        path  = root / simulation
-        marks = {simulation.name.casefold()}
-        if path.is_file():
-            with path.open("rb") as file, open_dataset(
-                path,
-                engine = "netcdf4"
-            ) as opened:
-                marks |= {
-                    file_digest(file, "sha256").hexdigest(),
-                    opened.attrs.get("source")
-                }
-        if held := [
-            window.simulation
-            for window in self.windows.values()
-            if marks & {
-                window.attributes["source"],
-                window.digest,
-                window.file.name.casefold()
-            }
-        ]:
+        if held := self.holding(root / simulation):
             raise ValueError(
                 f"`{simulation}` is held out, so no setting is chosen on it, as it "
                 f"holds the window cut from {', '.join(f'`{name}`' for name in held)}. "
@@ -1021,6 +1010,46 @@ class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             )
 
         return self.windows[name]
+
+    def holding(self, path: Path) -> list[str]:
+        """
+        Finds the held-out windows the file at `path` holds, by the first of
+        these that names any:
+
+        - Its name, matching a window's file or naming its simulation, in any
+          case and in whichever folder it sits
+        - Its `source` attribute naming a window's simulation, in any case
+          and however it is punctuated, its strings joined where it holds
+          several
+        - Its SHA-256 digest, which a renamed copy or a link keeps
+
+        Returns:
+            The simulation each window is cut from, in the order the picks
+            are declared, and none where no file stands at `path`.
+        """
+        windows = self.windows.values()
+        if named := [
+            window.simulation
+            for window in windows
+            if path.name.casefold() == window.file.name.casefold()
+            or window.named_in(path.name)
+        ]:
+            return named
+        if not path.is_file():
+            return []
+
+        with open_dataset(path, engine="netcdf4") as opened:
+            source = " ".join(map(str, atleast_1d(opened.attrs.get("source", ""))))
+        if attributed := [
+            window.simulation
+            for window in windows
+            if window.named_in(source)
+        ]:
+            return attributed
+
+        with path.open("rb") as file:
+            digest = file_digest(file, "sha256").hexdigest()
+        return [window.simulation for window in windows if window.digest == digest]
 
     @model_validator(mode="after")
     def spanned(self) -> Self:

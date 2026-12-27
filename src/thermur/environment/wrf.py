@@ -9,6 +9,7 @@ The `wrf_output` step builds the record and the `air` step reads it, and the
 from concurrent.futures import ThreadPoolExecutor
 from functools          import cached_property, partial
 from hashlib            import sha256
+from io                 import BytesIO
 from json               import dumps
 from math               import prod
 from netCDF4            import default_fillvals
@@ -375,9 +376,9 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
     @classmethod
     def from_fetched(cls, sample: Sample, *, crop: Crop) -> Self:
         """
-        Opens the file a fetch or a cut of `sample` wrote under the clone,
-        as `from_path` opens an output, once `Sample.verify` holds it to the
-        digest `sample` pins.
+        Reads the file a fetch or a cut of `sample` wrote under the clone
+        into memory once, and opens those same bytes as `from_path` opens an
+        output, once `Sample.verify` holds them to the digest `sample` pins.
 
         Raises:
             FileNotFoundError: Where the clone holds no such file, naming
@@ -391,20 +392,20 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                 f"The clone holds no `{sample.path}`. Fetch it, or cut it from "
                 f"`{sample.simulation}`"
             )
-        with path.open("rb") as file:
-            sample.verify(file)
+        contents = path.read_bytes()
+        sample.verify(BytesIO(contents))
 
-        return cls.from_path(path, crop=crop)
+        return cls.from_path(contents, crop=crop)
 
     @classmethod
-    def from_path(cls, path: Path, *, crop: Crop) -> Self:
+    def from_path(cls, source: Path | bytes, *, crop: Crop) -> Self:
         """
-        Opens the WRF-SFIRE output at `path` through netCDF4 and crops it
-        as `from_dataset` does, which reads the times and the base-state
-        geopotential, leaving every other value unread until a caller reads
-        it.
+        Opens the WRF-SFIRE output at `source`, or the one it holds where
+        it is a file's bytes, through netCDF4 and crops it as `from_dataset`
+        does, which reads the times and the base-state geopotential, leaving
+        every other value unread until a caller reads it.
         """
-        full = open_dataset(path, engine="netcdf4")
+        full = open_dataset(source, engine="netcdf4")
         try:
             output = cls.from_dataset(full, crop=crop)
             output.dataset.set_close(full.close)
