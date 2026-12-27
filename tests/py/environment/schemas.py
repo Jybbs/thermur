@@ -956,6 +956,17 @@ def test_a_renamed_copy_of_a_held_out_window_is_refused(name: str, tmp_path: Pat
         param(
             lambda window: ["Rewritten by hand", window.simulation],
             id = "as-one-of-several-strings"
+        ),
+        param(
+            lambda window: [*window.simulation.partition("_")],
+            id = "split-about-its-underscore"
+        ),
+        param(
+            lambda window: [
+                f"Cut from {window.simulation[:-2]}",
+                window.simulation[-2:]
+            ],
+            id = "split-before-its-last-two-characters"
         )
     ]
 )
@@ -993,6 +1004,13 @@ def test_a_file_carrying_a_held_out_window_s_source_is_refused(
         param(
             lambda window: f"Cut from {window.simulation}E",
             id = "a-simulation-whose-name-extends-a-held-out-one"
+        ),
+        param(
+            lambda window: [
+                f"Cut from {window.simulation[:-2]}",
+                f"{window.simulation[-2:]}E"
+            ],
+            id = "a-simulation-extending-a-held-out-one-split-across-strings"
         )
     ]
 )
@@ -1031,6 +1049,37 @@ def test_an_output_named_for_a_held_out_simulation_is_refused(
     """
     with raises(ValueError, match=f"held out.*cut from `{name}`"):
         Fires().chosen(Path(f"data/outputs/{name}{suffix}"), root=tmp_path)
+
+
+@mark.parametrize("name", list(Fires().windows))
+@mark.parametrize(
+    "target",
+    [
+        param(lambda window: window.simulation, id="the-simulation"),
+        param(lambda window: f"{window.simulation}.nc", id="the-simulation-as-netcdf"),
+        param(lambda window: window.file.name, id="the-window-s-file")
+    ]
+)
+def test_a_link_to_an_output_named_for_a_held_out_window_is_refused(
+    name     : str,
+    target   : Callable[[Sample], str],
+    tmp_path : Path
+):
+    """
+    Asserts that a link under a name no window carries is refused as a fire
+    a setting may be chosen on where the file it resolves to is named for a
+    held-out window, though that file carries no `source` attribute and its
+    bytes match no pinned digest.
+    """
+    resolved = tmp_path / "elsewhere" / target(Fires().windows[name])
+    resolved.parent.mkdir()
+    Dataset().to_netcdf(resolved, engine="netcdf4")
+    link = Path("data/outputs/renamed.nc")
+    (tmp_path / link).parent.mkdir(parents=True)
+    (tmp_path / link).symlink_to(resolved)
+
+    with raises(ValueError, match=f"held out.*cut from `{name}`"):
+        Fires().chosen(link, root=tmp_path)
 
 
 @mark.parametrize("name", list(Fires().windows))

@@ -398,14 +398,14 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         return cls.from_path(contents, crop=crop)
 
     @classmethod
-    def from_path(cls, source: Path | bytes, *, crop: Crop) -> Self:
+    def from_path(cls, path: Path | bytes, *, crop: Crop) -> Self:
         """
-        Opens the WRF-SFIRE output at `source`, or the one it holds where
+        Opens the WRF-SFIRE output at `path`, or the one `path` holds where
         it is a file's bytes, through netCDF4 and crops it as `from_dataset`
         does, which reads the times and the base-state geopotential, leaving
         every other value unread until a caller reads it.
         """
-        full = open_dataset(source, engine="netcdf4")
+        full = open_dataset(path, engine="netcdf4")
         try:
             output = cls.from_dataset(full, crop=crop)
             output.dataset.set_close(full.close)

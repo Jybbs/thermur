@@ -1016,11 +1016,13 @@ class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Finds the held-out windows the file at `path` holds, by the first of
         these that names any:
 
-        - Its name, matching a window's file or naming its simulation, in any
-          case and in whichever folder it sits
+        - Its name or the name of the file a link at `path` resolves to,
+          matching a window's file or naming its simulation, in any case and
+          in whichever folder it sits
         - Its `source` attribute naming a window's simulation, in any case
-          and however it is punctuated, its strings joined where it holds
-          several
+          and however it is punctuated, where it holds several strings
+          whether they are read apart or run together, so a name split
+          across two of them still counts
         - Its SHA-256 digest, which a renamed copy or a link keeps
 
         Returns:
@@ -1028,22 +1030,22 @@ class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             are declared, and none where no file stands at `path`.
         """
         windows = self.windows.values()
+        names   = {path.name.casefold(), path.resolve().name.casefold()}
         if named := [
             window.simulation
             for window in windows
-            if path.name.casefold() == window.file.name.casefold()
-            or window.named_in(path.name)
+            if window.file.name.casefold() in names or window.named_in(" ".join(names))
         ]:
             return named
         if not path.is_file():
             return []
 
         with open_dataset(path, engine="netcdf4") as opened:
-            source = " ".join(map(str, atleast_1d(opened.attrs.get("source", ""))))
+            strings = list(map(str, atleast_1d(opened.attrs.get("source", ""))))
         if attributed := [
             window.simulation
             for window in windows
-            if window.named_in(source)
+            if any(window.named_in(separator.join(strings)) for separator in (" ", ""))
         ]:
             return attributed
 

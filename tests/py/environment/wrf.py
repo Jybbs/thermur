@@ -16,19 +16,20 @@ the dataset a parametric threat builds:
   window read from the clone
 """
 
-from common.served  import Served
-from contextlib     import AbstractContextManager, closing, nullcontext
-from hashlib        import sha256
-from itertools      import count
-from netCDF4        import Dataset as NetcdfFile
-from numpy          import arange, array, float32, inf, isfinite, isnan, nan, sqrt, zeros
-from numpy.testing  import assert_allclose
-from pathlib        import Path
-from pytest         import MonkeyPatch, fixture, mark, param, raises
-from threading      import Barrier, get_ident
-from typing         import BinaryIO
-from xarray         import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
-from xarray.testing import assert_equal, assert_identical
+from collections.abc import Callable
+from common.served   import Served
+from contextlib      import AbstractContextManager, closing, nullcontext
+from hashlib         import sha256
+from itertools       import count
+from netCDF4         import Dataset as NetcdfFile
+from numpy           import arange, array, float32, inf, isfinite, isnan, nan, sqrt, zeros
+from numpy.testing   import assert_allclose
+from pathlib         import Path
+from pytest          import MonkeyPatch, fixture, mark, param, raises
+from threading       import Barrier, get_ident
+from typing          import BinaryIO
+from xarray          import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
+from xarray.testing  import assert_equal, assert_identical
 
 from thermur.environment import wrf
 from thermur.environment.schemas import (
@@ -998,22 +999,34 @@ def test_an_output_on_disk_keeps_every_field_unloaded(
     assert not any(dataset[name].variable._in_memory for name in dataset.data_vars)
 
 
+@mark.parametrize(
+    "opened",
+    [
+        param(
+            lambda path, crop: WrfOutput.from_path(path, crop=crop),
+            id = "named-positionally"
+        ),
+        param(
+            lambda path, crop: WrfOutput.from_path(crop=crop, path=path),
+            id = "named-by-keyword"
+        )
+    ]
+)
 def test_an_output_on_disk_reads_as_the_dataset_it_holds(
     crop     : Crop,
+    opened   : Callable[[Path, Crop], WrfOutput],
     output   : WrfOutput,
     threat   : ParametricThreat,
     tmp_path : Path
 ):
     """
     Asserts that an output opened from a NetCDF file reads as the same
-    dataset the threat builds, cropped alike.
+    dataset the threat builds, cropped alike, whether the file's path is
+    passed positionally or as the `path` keyword.
     """
     threat.dataset.to_netcdf(path := tmp_path / "wrfout.nc", engine="netcdf4")
 
-    assert_identical(
-        WrfOutput.from_path(path, crop=crop).dataset.load(),
-        output.dataset
-    )
+    assert_identical(opened(path, crop).dataset.load(), output.dataset)
 
 
 def test_destaggering_averages_each_pair_of_faces():
