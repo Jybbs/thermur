@@ -9,12 +9,10 @@ import type { Playing } from './flight.ts'
  * frame, and canvas it holds.
  */
 export class LookoutStage {
-  readonly #host: HTMLElement
   readonly #part: Lookout
   readonly #stage: Stage
 
   constructor(host: HTMLElement, playing: Playing, readout: Readout, tones = new Tones()) {
-    this.#host = host
     this.#part = new Lookout(playing, readout, tones)
     this.#stage = new Stage(host, [this.#part], { pinned: false })
   }
@@ -32,11 +30,11 @@ export class LookoutStage {
   }
 
   /**
-   * Plays `playing` in place of the flight before, repainting at once.
+   * Plays `playing` in place of the flight before, in the view the stage last
+   * fitted to its canvas, repainting at once.
    */
   play(playing: Playing): void {
-    const { height, width } = this.#host.getBoundingClientRect()
-    this.#part.play(playing, { h: height, w: width })
+    this.#part.play(playing)
     this.#stage.repaint()
   }
 }

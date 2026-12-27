@@ -40,6 +40,11 @@ const read = (readout: Readout): Record<string, string | null> =>
 const DRAWN = geometry({ h: 682, still: true, w: 1100 })
 
 /**
+ * The same drawing while its motion runs.
+ */
+const MOVING = { ...DRAWN, still: false }
+
+/**
  * Paints `lookout` over `g` on a stand-in browser, returning where it put each
  * bird and how many curves of the flame's licks it drew.
  */
@@ -87,7 +92,7 @@ describe('Lookout', () => {
 
   it('counts the groups of a flight of another size and reach played in its place', () => {
     const { lookout, readout } = fitted(standing([0, 0, 100, 500, 0, 100, 1000, 0, 100]))
-    lookout.play(standing([0, 0, 100, 10, 0, 100, 20, 0, 100, 30, 0, 100, 900, 0, 100], 870), DRAWN)
+    lookout.play(standing([0, 0, 100, 10, 0, 100, 20, 0, 100, 30, 0, 100, 900, 0, 100], 870))
     expect(readout.groups.textContent).toBe('1')
   })
 
@@ -123,10 +128,12 @@ describe('Lookout’s view', () => {
     at[0] = 1400
     lookout.step(0.1)
     expect(painted(lookout, marks).birds).toEqual([[750, 558]])
-    lookout.play(standing([600, 0, 200]), DRAWN)
+    lookout.play(standing([600, 0, 200]))
     expect(painted(lookout, marks).birds).toEqual([[350, 558]])
   })
+})
 
+describe('Lookout’s flame', () => {
   it('draws the flame only while a fire is set, at once where the page holds still', () => {
     const { lookout, marks } = fitted(standing([1000, 0, 200]))
     const drawn = [false, true, false].map(lit => {
@@ -138,10 +145,33 @@ describe('Lookout’s view', () => {
 
   it('raises the flame on the frames after a fire is set where the page moves', () => {
     const { lookout, marks } = fitted(standing([1000, 0, 200]))
-    const moving = { ...DRAWN, still: false }
     lookout.lit = true
-    expect(painted(lookout, marks, moving).curves).toBe(0)
+    expect(painted(lookout, marks, MOVING).curves).toBe(0)
     lookout.step(0.1)
-    expect(painted(lookout, marks, moving).curves).toBeGreaterThan(0)
+    expect(painted(lookout, marks, MOVING).curves).toBeGreaterThan(0)
+  })
+
+  it.each([
+    { drawn: false, lit: false },
+    { drawn: true, lit: true }
+  ])('holds a fire set to $lit on a still page once its motion runs again', ({ drawn, lit }) => {
+    const { lookout, marks } = fitted(standing([1000, 0, 200]))
+    lookout.lit = !lit
+    lookout.step(1)
+    lookout.lit = lit
+    painted(lookout, marks)
+    expect(painted(lookout, marks, MOVING).curves > 0).toBe(drawn)
+  })
+
+  it.each([
+    { drawn: true, halvings: 7 },
+    { drawn: false, halvings: 8 }
+  ])('puts a falling flame out under its faintest strength, $halvings halvings on', ({ drawn, halvings }) => {
+    const { lookout, marks } = fitted(standing([1000, 0, 200]))
+    lookout.lit = true
+    lookout.step(1)
+    lookout.lit = false
+    for (let k = 0; k < halvings; k++) lookout.step(0.5 / VIEW.ease)
+    expect(painted(lookout, marks, MOVING).curves > 0).toBe(drawn)
   })
 })

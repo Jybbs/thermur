@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 import { Flying } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
 import { LookoutStage } from '../../../../docs/.vitepress/lib/lookout/stage.ts'
@@ -23,4 +23,18 @@ it('plays a flight, swaps in another at once, and leaves nothing held once destr
   expect(stand.built()).toEqual(built)
   stage.destroy()
   expect(stand.held()).toEqual(RELEASED)
+})
+
+it('holds its view where another flight plays in a host its border makes larger than its canvas', () => {
+  const stand = browser()
+  const host = box('lookout-stage')
+  vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({ height: 318, width: 636 } as DOMRect)
+  stand.resize(634, 316)
+  const stage = new LookoutStage(host, new Flying(30, 0), readouts())
+  const labels = stand.context['fillText']!
+  const fitted = [...labels.mock.calls]
+  labels.mockClear()
+  stage.play(new Flying(50, 0))
+  expect(labels.mock.calls).toEqual(fitted)
+  stage.destroy()
 })

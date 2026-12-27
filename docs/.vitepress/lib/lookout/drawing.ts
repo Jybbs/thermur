@@ -22,9 +22,10 @@ export interface Readout {
 /**
  * How the Lookout draws a flight: the pixels a bird is long at least and at
  * most, the meters it is drawn long between them, the rate per second the
- * flame rises and falls at, and the seconds between two readings.
+ * flame rises and falls at, the gap to full or to none under which the flame's
+ * strength settles there, and the seconds between two readings.
  */
-export const VIEW = { bird: [3.5, 6.6], bird_m: 18, ease: 10, read: 0.25 } as const
+export const VIEW = { bird: [3.5, 6.6], bird_m: 18, ease: 10, faint: 0.004, read: 0.25 } as const
 
 /**
  * The flight a Lookout plays from the side, east across and height up, in a
@@ -79,8 +80,9 @@ export class Lookout implements Part {
   paint(ctx: CanvasRenderingContext2D, g: Geometry, dpr: number): void {
     const { hearth, positions, velocities } = this.#playing
     const { ox, oy, scale } = this.#plane
+    if (g.still) this.#strength = Number(this.lit)
     this.#plane.paint(ctx, g.scheme, this.#tones)
-    this.#blaze.paint(ctx, this.#plane, PLUME, g.scheme, g.still ? Number(this.lit) : this.#strength)
+    this.#blaze.paint(ctx, this.#plane, PLUME, g.scheme, this.#strength)
     const length = common.clamp(scale * VIEW.bird_m, ...VIEW.bird)
     const ink = this.#tones.ink(g.scheme, 0.72)
     for (let at = 0, i = 0; at < positions.length; at += 3, i++) {
@@ -99,18 +101,21 @@ export class Lookout implements Part {
   }
 
   /**
-   * Plays `playing` in place of the flight before, from its own start.
+   * Plays `playing` in place of the flight before, from its own start, in the
+   * view the last fit set.
    */
-  play(playing: Playing, g: Pick<Geometry, 'h' | 'w'>): void {
+  play(playing: Playing): void {
     this.#playing = playing
     this.#measures = new Measures(playing.count, playing.reach)
     this.#since = Infinity
-    this.fit(g)
+    this.#read()
   }
 
   step(dt: number): void {
     this.#playing.play(dt)
-    this.#strength += (Number(this.lit) - this.#strength) * Math.min(1, dt * VIEW.ease)
+    const lit = Number(this.lit)
+    const eased = common.lerp(this.#strength, lit, Math.min(1, dt * VIEW.ease))
+    this.#strength = Math.abs(lit - eased) < VIEW.faint ? lit : eased
     this.#blaze.step(dt)
     this.#since += dt
     if (this.#since < VIEW.read) return
