@@ -1322,7 +1322,6 @@ def test_the_radio_delivers_each_broadcast_its_delay_late_at_each_packet():
     assert_allclose(heard[5].positions[heard[5].heard], 1.0)
     assert_allclose(heard[6].positions[heard[6].heard], 3.0)
     assert_allclose(heard[6].alarms[heard[6].heard], 3.0)
-    assert_allclose(heard[6].alarms[heard[6].heard], 3.0)
     assert_allclose(heard[6].velocities[heard[6].heard], 30.0)
     assert_allclose(heard[6].spins[heard[6].heard], 0.3, rtol=1e-6)
     assert_allclose(heard[6].delayed[heard[6].heard], 20.0)

@@ -35,8 +35,9 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
 
     approaches_m_s: tuple[Positive, ...] = (1.0, 5.0, 10.0)
     """
-    The front speeds in meters per second, from the parametric threat's
-    default to the flock's cruise speed, with half the cruise between.
+    The front speeds in meters per second the fire sweep flies, from the
+    parametric threat's default to the flock's cruise speed, with half the
+    cruise between.
     """
 
     longest_s: Positive = 600.0

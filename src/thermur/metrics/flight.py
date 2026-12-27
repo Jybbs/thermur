@@ -920,7 +920,7 @@ class Flight(Module):
         """
         hottest, closest = map(
             asarray,
-            extremes(air, self.frames.positions, self.plan.times)
+            exposures(air, self.frames.positions, self.plan.times)
         )
         span = linalg.norm(
             (asarray(air.channels.shape[-2:]) - 1) * asarray(air.spacing[-2:])
@@ -1375,7 +1375,7 @@ def first_zero(curve: ndarray) -> int:
 
 
 @filter_jit
-def extremes(air: Air, positions: Array, times: Array) -> tuple[Array, Array]:
+def exposures(air: Air, positions: Array, times: Array) -> tuple[Array, Array]:
     """
     Reduces the readings of each frame before visiting the next so only two
     values per frame and seed survive the interpolation.
@@ -1496,7 +1496,7 @@ def kept(
         count: The frames to fly.
         first: The frame the flight resumes at.
         key: The key the launch, the Brownian path, each lost packet, and
-             each step of the noise slot's state derive from.
+             each step of the noise and escape slots' states derive from.
         plan: The plan the flock flies to.
         state: The flock, what each drone heard, the broadcasts, the
                initiating flank mask, and the reference heading at frame
@@ -2002,14 +2002,16 @@ def stepped(
       otherwise the stepped command's part along the drone's last command
     - The plant's bounds on each command and a lower bound of zero on
       height above the ground
-    - The step of the states the noise and escape slots hold on each drone
+    - The step of each drone's heat strain and of the states the noise and
+      escape slots hold on it
 
     Args:
         air: The channels each drone reads.
         composite: The slots the flock flies under.
         flock: The flock at `t`.
         inbox: What each drone heard of every other by `t`.
-        key: The key the noise slot's draws at this step derive from.
+        key: The key the noise and escape slots' draws at this step derive
+             from.
         path: The Brownian path the increments are read from, or a function
               of the step's two ends returning them.
         plan: The plan the flock flies to.

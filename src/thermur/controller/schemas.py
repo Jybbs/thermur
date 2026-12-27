@@ -1252,12 +1252,14 @@ class Composite(Module):
         step_s      : float
     ) -> Flock:
         """
-        Advances the states the noise slot and the escape slot hold on each
-        drone by one step of `step_s`, the noise's from the state `flock`
-        holds after the step, each drone reading one uniform draw from
-        `key`, the roost's acceleration on it, and the radio's `delay_s`,
-        and the escape's from what each drone sensed at the step's start,
-        reading two uniform draws from a key `fold_in` derives from `key`.
+        Advances each drone's heat strain and the states the noise slot
+        and the escape slot hold on it by one step of `step_s`. The roost
+        slot steps the heat strain from what the drone sensed at the step's
+        start. The noise's state steps from the state `flock` holds after
+        the step, each drone reading one uniform draw from `key`, the
+        roost's acceleration on it, and the radio's `delay_s`. The escape's
+        state steps from what each drone sensed at the step's start, reading
+        two uniform draws from a key `fold_in` derives from `key`.
         """
         return tree_at(
             lambda held: (held.strains, held.alarms, held.forces),
