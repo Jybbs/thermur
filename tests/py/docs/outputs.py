@@ -12,8 +12,9 @@ repository holds:
 - A drifted or missing copy reported, and only a drifted copy written again
 - Each marker naming no entry listed on its page, and each region missing
   its pair of markers refused
-- The table a region lays a record's fields out as, and the specimens The
-  Visual Identity's regions lay the identity out as
+- The table a region lays a record's fields out as, the specimens The
+  Visual Identity's regions lay the identity out as, and the windows cut
+  from the plume dataset beside the set holding each
 """
 
 from common.declarations import RENDERED
@@ -42,17 +43,20 @@ from thermur.docs.outputs          import (
     paired,
     pieces,
     specimens,
-    tabled
+    tabled,
+    windowed
 )
 from thermur.environment.plant     import Plant
 from thermur.environment.schemas import (
     BASE_K,
     Crop,
     Deposit,
+    Fires,
     GRAVITY_M_S2,
     HEAT_CAPACITY_J_KG_K,
     License,
     ParametricThreat,
+    Pick,
     Ranges,
     Sample
 )
@@ -151,7 +155,7 @@ def test_a_missing_page_refuses_each_of_its_regions(checkout: Checkout):
     assert [finding.message for finding in Outputs(checkout=checkout).refused] == [
         f"`{DATA}` does not carry the opening and then the closing marker of its "
         f"`{name}` region once each, so `mise render` leaves the region as it stands"
-        for name in ("credits", "crop", "ranges", "sample", "threat")
+        for name in ("credits", "crop", "fires", "ranges", "sample", "threat")
     ]
 
 
@@ -427,16 +431,18 @@ def test_each_marker_naming_no_entry_is_listed_on_its_page(checkout: Checkout):
 
 def test_each_region_is_written_from_its_record(checked: Checkout, subtests: Subtests):
     """
-    Asserts that the Data page carries the plume dataset's credit and the
+    Asserts that the Data page carries the plume dataset's credit, the
     fields `Sample`, `Crop`, `Ranges`, and `ParametricThreat` declare, and
-    that every region of every page sits between its pair of markers as the
-    render writes it, so the copies the repository holds have not drifted.
+    every window `Fires` declares beside the set holding it, and that every
+    region of every page sits between its pair of markers as the render
+    writes it, so the copies the repository holds have not drifted.
     """
     outputs = Outputs(checkout=checked)
 
     assert outputs.regions[DATA] == {
         "credits" : credited(Sample()),
         "crop"    : tabled(Crop),
+        "fires"   : windowed(Fires()),
         "ranges"  : tabled(Ranges),
         "sample"  : tabled(Sample),
         "threat"  : tabled(ParametricThreat)
@@ -448,6 +454,52 @@ def test_each_region_is_written_from_its_record(checked: Checkout, subtests: Sub
                 assert f"<!-- {name} -->\n\n{body}\n\n<!-- /{name} -->" in checked.read(
                     page
                 )
+
+
+def test_each_window_is_listed_by_its_conditions_its_extent_and_its_set():
+    """
+    Asserts that the sample is listed first as `chosen` and each held-out
+    window after it as `held out`, each by its simulation, the wind, the
+    sounding, the fuel, and the fireline length its name gives, a name with
+    no `L` reading as 2 km, and the snapshots and the rectangle it keeps,
+    above one line giving the reason for each held-out pick.
+    """
+    assert windowed(
+        Fires(
+            held_out = (
+                Pick(
+                    reason = "The lowest wind",
+                    window = Sample(
+                        file       = Path("wrf_low.nc"),
+                        simulation = "wrfout_W3F1R0",
+                        times_s    = (990.0, 1020.0),
+                        x_m        = (1000.0, 2500.0),
+                        y_m        = (500.0, 12000.0)
+                    )
+                ),
+                Pick(
+                    reason = "The highest wind, on a fireline of 4 km",
+                    window = Sample(
+                        file       = Path("wrf_high.nc"),
+                        simulation = "wrfout_W12F13R4L4"
+                    )
+                )
+            )
+        )
+    ).split("\n") == [
+        "| **Simulation** | **Wind** | **Sounding** | **Fuel** | **Fireline** | "
+        "**Window** | **Set** |",
+        "|---|---|---|---|---|---|---|",
+        "| `wrfout_W5F7R4` | 5 m/s | `R4` | 7 | 2 km | 4,680 to 4,800 s, 0 to 5,000 m "
+        "east, 0 to 6,500 m north | chosen |",
+        "| `wrfout_W3F1R0` | 3 m/s | `R0` | 1 | 2 km | 990 to 1,020 s, 1,000 to 2,500 "
+        "m east, 500 to 12,000 m north | held out |",
+        "| `wrfout_W12F13R4L4` | 12 m/s | `R4` | 13 | 4 km | 4,680 to 4,800 s, 0 to "
+        "5,000 m east, 0 to 6,500 m north | held out |",
+        "",
+        "- `wrfout_W3F1R0`: The lowest wind",
+        "- `wrfout_W12F13R4L4`: The highest wind, on a fireline of 4 km"
+    ]
 
 
 def test_the_identity_page_lays_out_each_specimen_from_its_record(checked: Checkout):

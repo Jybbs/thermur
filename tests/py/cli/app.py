@@ -1,7 +1,7 @@
 """
 Pins the `thermur` command line, meaning the version it reports, the help
 it prints for itself, for each group, and for each command, and that neither
-the version, the help of either group, nor the fetch imports JAX or xarray.
+the version, the help of either group, nor a fetch imports JAX or xarray.
 It also pins that `spawned`, which those import cases run their children
 through, passes `runs` each `thermur` module its child loaded and returns
 only the lines the script printed.
@@ -65,8 +65,10 @@ def test_neither_the_version_nor_a_group_s_help_imports_jax_or_xarray():
                 for tokens in (
                     ["--version"],
                     ["cut", "--help"],
+                    ["cut", "held-out", "--help"],
                     ["cut", "sample", "--help"],
                     ["fetch", "--help"],
+                    ["fetch", "held-out", "--help"],
                     ["fetch", "sample", "--help"]
                 )
             ),
@@ -77,17 +79,18 @@ def test_neither_the_version_nor_a_group_s_help_imports_jax_or_xarray():
     assert spawned(script)[-1] == "[]"
 
 
-def test_running_the_fetch_imports_neither_jax_nor_xarray():
+@mark.parametrize("command", ["held-out", "sample"])
+def test_running_the_fetch_imports_neither_jax_nor_xarray(command: str):
     """
-    Asserts that a fresh interpreter running the fetch imports neither JAX
-    nor xarray, with the download itself stood in for.
+    Asserts that a fresh interpreter running a fetch imports neither JAX nor
+    xarray, with the download itself stood in for.
     """
     script = "; ".join(
         [
             "import sys", "from thermur.cli import app",
             "from thermur.environment import schemas",
             "schemas.Sample.fetch = lambda self, root: root / self.path",
-            "app(['fetch', 'sample'], result_action='return_value')",
+            f"app(['fetch', {command!r}], result_action='return_value')",
             "print(sorted({'jax', 'xarray'} & set(sys.modules)))"
         ]
     )
@@ -100,8 +103,10 @@ def test_running_the_fetch_imports_neither_jax_nor_xarray():
     [
         param(("--help",), id="thermur"),
         param(("cut", "--help"), id="cut"),
+        param(("cut", "held-out", "--help"), id="cut-held-out"),
         param(("cut", "sample", "--help"), id="cut-sample"),
         param(("fetch", "--help"), id="fetch"),
+        param(("fetch", "held-out", "--help"), id="fetch-held-out"),
         param(("fetch", "sample", "--help"), id="fetch-sample"),
         param(("fly", "--help"), id="fly"),
         param(("watch", "--help"), id="watch")
@@ -143,8 +148,8 @@ def test_a_level_given_no_command_prints_its_help(
     ("tokens", "offered"),
     [
         param(("bogus",), "cut, fetch, fly, watch", id="thermur"),
-        param(("cut", "bogus"), "sample", id="cut"),
-        param(("fetch", "bogus"), "sample", id="fetch")
+        param(("cut", "bogus"), "held-out, sample", id="cut"),
+        param(("fetch", "bogus"), "held-out, sample", id="fetch")
     ]
 )
 def test_an_unknown_command_exits_naming_the_commands_offered(

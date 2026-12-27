@@ -1,0 +1,243 @@
+"""
+Pins `HeldOut`, meaning that each held-out fire is flown with the roost's
+disk and the launch centered at the head its front has partway into the
+flight, that the flights share one set of seeds and are laid out by fire,
+and that the spread sets each statistic's standard deviation across the
+fires beside its standard error across the seeds, adding no statistic.
+"""
+
+from common.drones  import short
+from dataclasses    import fields
+from numpy          import nan, sqrt
+from numpy.testing  import assert_allclose, assert_array_equal
+from pydantic       import ValidationError
+from pytest         import MonkeyPatch, fixture, mark, param, raises
+from unittest.mock  import Mock, create_autospec
+from xarray         import Dataset
+from xarray.testing import assert_equal
+
+from thermur.controller.schemas  import Composite
+from thermur.environment.schemas import Crop, Grid, ParametricThreat
+from thermur.environment.wrf     import WrfOutput
+from thermur.metrics.flight      import Flight
+from thermur.metrics.held_out    import HeldOut
+from thermur.metrics.schemas     import Plan
+from thermur.pipeline.settings   import Settings
+
+
+@fixture
+def composite(plan: Plan) -> Composite:
+    """
+    Builds the composite the default settings describe under `plan`.
+    """
+    return Composite.from_settings(Settings(plan=plan))
+
+
+@fixture
+def plan() -> Plan:
+    """
+    Builds the plan of a flight of 60 s launched at 160 m east, 40 m north,
+    and 60 m up.
+    """
+    return short(center_m=(160.0, 40.0, 60.0), duration_s=60.0)
+
+
+def advancing(speed_m_s: float, **grid: object) -> WrfOutput:
+    """
+    Wraps a threat whose front advances `speed_m_s` on a grid of 20 columns,
+    3 rows, and 12 levels over 3 snapshots 15 s apart unless `grid` says
+    otherwise, cropped to the fixed heights from 20 m to 100 m.
+    """
+    return WrfOutput.from_threat(
+        ParametricThreat(
+            edge_m = 10.0,
+            grid   = Grid(
+                **{
+                    "columns"   : 20,
+                    "levels"    : 12,
+                    "rows"      : 3,
+                    "snapshots" : 3
+                } | grid
+            ),
+            speed_m_s = speed_m_s
+        ),
+        crop = Crop(floor_m=20.0, levels=5, spacing_m=20.0)
+    )
+
+
+@mark.parametrize(
+    ("arrival", "head"),
+    [
+        param(0.25, (140.0, 60.0), id="a-quarter-in"),
+        param(0.5, (300.0, 60.0), id="mid-flight")
+    ]
+)
+def test_a_fire_is_centered_at_the_head_its_front_has_at_the_arrival(
+    arrival   : float,
+    composite : Composite,
+    head      : tuple[float, float],
+    plan      : Plan
+):
+    """
+    Asserts that the roost's disk and the launch move to the head a front
+    advancing 10 m each second has 15 s and 30 s into a flight of 60 s, the
+    launch keeping its height and every other slot and field as it was.
+    """
+    held, flight = HeldOut(arrival=arrival).centered(composite, advancing(10.0), plan)
+
+    assert flight.center_m == (*head, 60.0)
+    assert {
+        slot.name
+        for slot in fields(composite)
+        if getattr(held, slot.name) is not getattr(composite, slot.name)
+    } == {"roost"}
+    assert vars(held.roost) == vars(composite.roost) | {"center_m": head}
+    assert flight.model_dump(exclude={"center_m"}) == plan.model_dump(
+        exclude = {"center_m"}
+    )
+
+
+@mark.parametrize("arrival", [0.0, 1.0])
+def test_an_arrival_at_either_end_of_the_flight_is_refused(arrival: float):
+    """
+    Asserts that the front's arrival falls strictly inside the flight, so a
+    share of zero or of one is refused.
+    """
+    with raises(ValidationError, match="arrival"):
+        HeldOut(arrival=arrival)
+
+
+def test_each_fire_is_flown_at_its_own_head_and_laid_out_by_its_name(
+    composite   : Composite,
+    monkeypatch : MonkeyPatch,
+    plan        : Plan
+):
+    """
+    Asserts that each output is flown through its own air under the
+    composite and the plan centered at its own front's head mid-flight,
+    300 m east for a front advancing 10 m each second and 140 m for one
+    advancing 5 m, and that the flights' statistics are laid out along
+    `fire` under the names the outputs are held by.
+    """
+    outputs = {"fast": advancing(10.0), "slow": advancing(5.0)}
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        flown := create_autospec(
+            Flight.flown,
+            side_effect = [
+                Mock(statistics=Dataset({"polarization": ("seed", [0.5, 0.75])})),
+                Mock(statistics=Dataset({"polarization": ("seed", [0.25, 1.0])}))
+            ]
+        )
+    )
+
+    assert_equal(
+        HeldOut().flown(composite, outputs, plan),
+        Dataset(
+            {"polarization": (("fire", "seed"), [[0.5, 0.75], [0.25, 1.0]])},
+            coords = {"fire": ["fast", "slow"]}
+        )
+    )
+    assert [
+        (held.roost.center_m, flight.center_m)
+        for _, held, flight in (call.args for call in flown.call_args_list)
+    ] == [
+        ((300.0, 60.0), (300.0, 60.0, 60.0)),
+        ((140.0, 60.0), (140.0, 60.0, 60.0))
+    ]
+    assert_array_equal(
+        [call.args[0].channels for call in flown.call_args_list],
+        [output.air.channels for output in outputs.values()]
+    )
+
+
+def test_one_fire_under_two_names_flies_the_same_flight_twice():
+    """
+    Asserts that two fires holding the same air are flown over the same
+    seeds, each giving the statistics a flight centered at that head gives
+    alone, so the statistics move across the fires by nothing and the table
+    holds only the statistics a flight lays out.
+    """
+    plan      = short(center_m=(160.0, 40.0, 60.0))
+    composite = Composite.from_settings(Settings(plan=plan))
+    output    = advancing(
+        columns    = 16,
+        interval_s = 1.0,
+        levels     = 10,
+        rows       = 2,
+        speed_m_s  = 100.0
+    )
+
+    table = HeldOut().flown(composite, {"first": output, "second": output}, plan)
+    alone = Flight.flown(
+        output.air,
+        *HeldOut().centered(composite, output, plan)
+    ).statistics
+
+    assert output.head(1.0) == (100.0, 40.0)
+    assert table.fire.values.tolist() == ["first", "second"]
+    assert table.sizes["seed"] == plan.seeds
+    assert set(table.data_vars) == set(alone.data_vars)
+    assert_equal(table.sel(drop=True, fire="first"), alone)
+    assert_equal(table.sel(drop=True, fire="second"), alone)
+    assert_allclose(
+        HeldOut.spread(table).polarization.sel(figure="deviation"),
+        0.0,
+        atol = 1e-12
+    )
+
+
+@mark.parametrize(
+    ("values", "figures"),
+    [
+        param(
+            [[1.0, 3.0], [5.0, 9.0]],
+            {"deviation": sqrt(12.5), "error": 1.5, "mean": 4.5},
+            id = "two-fires-over-two-seeds"
+        ),
+        param(
+            [[1.0, 3.0, nan], [5.0, 9.0, nan]],
+            {"deviation": sqrt(12.5), "error": 1.5, "mean": 4.5},
+            id = "a-seed-giving-no-value-is-left-out"
+        ),
+        param(
+            [[2.0, 2.0, 8.0], [2.0, 2.0, 8.0]],
+            {"deviation": 0.0, "error": 2.0, "mean": 4.0},
+            id = "fires-alike-move-only-across-seeds"
+        ),
+        param(
+            [[1.0, 1.0, 1.0], [7.0, 7.0, 7.0]],
+            {"deviation": sqrt(18.0), "error": 0.0, "mean": 4.0},
+            id = "seeds-alike-move-only-across-fires"
+        )
+    ]
+)
+def test_the_spread_sets_the_deviation_across_fires_beside_the_error_across_seeds(
+    figures : dict[str, float],
+    values  : list[list[float]]
+):
+    """
+    Asserts that a statistic's mean is taken over every fire and seed, its
+    deviation as the sample standard deviation of the fires' means, and
+    its error as the sample standard deviation of the seeds' means over the
+    fires divided by the square root of the count of seeds giving a value,
+    and that the spread holds the statistics the table holds and no other.
+    """
+    table = Dataset(
+        {
+            "polarization" : (("fire", "seed"), values),
+            "speed_m_s"    : (("fire", "seed", "rank"), [[[1.0]] * len(values[0])] * 2)
+        },
+        coords = {"fire": ["first", "second"]}
+    )
+
+    spread = HeldOut.spread(table)
+
+    assert set(spread.data_vars) == set(table.data_vars)
+    assert spread.speed_m_s.dims == ("figure", "rank")
+    assert_allclose(
+        spread.polarization.sel(figure=list(figures)),
+        list(figures.values()),
+        atol = 1e-12
+    )

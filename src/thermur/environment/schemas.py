@@ -1,9 +1,10 @@
 """
-Holds the records the fire data is read through, meaning `Crop`, `Deposit`,
-`Grid`, `License`, `ParametricThreat`, `Ranges`, and `Sample`, beside the
-constants WRF and the wrf-python diagnostics share, the bounds a record's
-field takes, and `documented`, which gives each field of an `equinox.Module`
-its docstring.
+Holds the records the fire data is read through, meaning `Conditions`,
+`Crop`, `Deposit`, `Fires`, `Grid`, `License`, `ParametricThreat`, `Pick`,
+`Ranges`, and `Sample`, beside the constants WRF and the wrf-python
+diagnostics share, the bounds a record's field takes, `documented`, which
+gives each field of an `equinox.Module` its docstring, and `output_name`,
+which reads the name of the output a path or an address names.
 """
 
 from ast                import AnnAssign, Constant, Expr, parse
@@ -15,11 +16,13 @@ from inspect            import cleandoc, getsource
 from itertools          import pairwise
 from math               import isnan
 from numpy              import arange, tanh, zeros
-from pathlib            import Path
+from pathlib            import Path, PurePosixPath
 from pydantic           import BaseModel, Field, model_validator
+from re                 import fullmatch
 from shutil             import copyfileobj
 from textwrap           import dedent
-from typing             import Annotated, Self
+from typing             import Annotated, ClassVar, Self
+from urllib.parse       import urlsplit
 from urllib.request     import Request, urlopen
 from xarray             import DataArray, Dataset
 
@@ -41,6 +44,62 @@ DRY_AIR_J_KG_K       = 287.0
 GRAVITY_M_S2         = 9.81
 HEAT_CAPACITY_J_KG_K = 1004.5
 REFERENCE_PA         = 100000.0
+
+
+class Conditions(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+    """
+    The conditions one simulation of the plume dataset was run under, as
+    the dataset's README reads them from the name of its output, which is
+    `wrfout_W*F*R*` followed by an `L*` where the fireline departs from the
+    standard length, a `T` for a domain 5,000 m deep, and an `E` for a run
+    of 30 minutes.
+    """
+
+    fuel: Count
+    """
+    The Anderson fuel category set at the ground, from 1 to 13.
+    """
+
+    sounding: str
+    """
+    The label of the sounding the atmosphere starts from, such as `R4`.
+    """
+
+    wind_m_s: Positive
+    """
+    The uniform wind the simulation's spin-up starts from, in meters per
+    second.
+    """
+
+    fireline_km: Positive = 2.0
+    """
+    The length of the line the fire is lit along, in kilometers, by default
+    the standard length a name carrying no `L` stands for.
+    """
+
+    @classmethod
+    def from_name(cls, simulation: str) -> Self:
+        """
+        Reads the conditions out of `simulation`, the name of an output.
+
+        Raises:
+            ValueError: Where `simulation` does not follow the dataset's
+                        naming.
+        """
+        named = fullmatch(
+            r"wrfout_W(?P<wind_m_s>\d+)F(?P<fuel>\d+)(?P<sounding>R\d)"
+            r"(?:L(?P<fireline_km>\d))?T?E?",
+            simulation
+        )
+        if not named:
+            raise ValueError(
+                f"`{simulation}` does not name an output of the plume dataset, "
+                "`wrfout_W*F*R*` with an optional `L*`, `T`, and `E`"
+            )
+
+        return cls(
+            **{name: value for name, value in named.groupdict().items() if value}
+        )
 
 
 class Crop(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -564,6 +623,13 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         }
 
     @property
+    def conditions(self) -> Conditions:
+        """
+        Reads the conditions `simulation` was run under out of its name.
+        """
+        return Conditions.from_name(self.simulation)
+
+    @property
     def interval_s(self) -> float:
         """
         Measures the gap between neighboring snapshots of `times_s`, in
@@ -720,6 +786,254 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         return target
 
 
+class Pick(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+    """
+    One window of the plume dataset held out of every choice of a setting,
+    pinned, checked, cut, and fetched as the sample is, beside the reason
+    its simulation was picked.
+    """
+
+    reason: str
+    """
+    The reason the simulation was picked, as one sentence with no closing
+    period.
+    """
+
+    window: Sample
+    """
+    The window, each figure and digest pinned as the sample pins its own.
+    """
+
+
+class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+    """
+    The fires a flight reads, declared once as those the settings are chosen
+    on and those held out.
+
+    The settings are chosen on the parametric threat, which a flight reads
+    wherever `simulation` names no output, and on `sample`. No setting is
+    chosen on a window of `held_out`, each cut from a simulation that took
+    no part in any choice, and the held-out statistics alone read them.
+    """
+
+    winds_m_s: ClassVar[Range] = (3.0, 12.0)
+    """
+    The lowest and the highest wind a simulation of the plume dataset starts
+    from, in meters per second, as the dataset's README gives them.
+    """
+
+    held_out: tuple[Pick, ...] = (
+        Pick(
+            reason = "The lowest wind in the dataset, 3 m/s, under the sample's "
+            "sounding, fuel, and fireline length",
+            window = Sample(
+                burning_m2 = (1224000.0, 1320000.0),
+                digest     = "4d7ccaca08b2b81fa658738470eec88a"
+                "d4af371c8d55ea8923b1df167731f55e",
+                file          = Path("wrf_W3F7R4.nc"),
+                hottest_k     = 326.0,
+                simulation    = "wrfout_W3F7R4",
+                window_digest = "8bfa14877e97d3acff7d0159b67c6d00"
+                "50cdcc43389b483a0f7b0f87d660f898",
+                y_m = (2500.0, 7500.0)
+            )
+        ),
+        Pick(
+            reason = "The highest wind in the dataset, 12 m/s, under the sample's "
+            "sounding, fuel, and fireline length",
+            window = Sample(
+                burning_m2 = (1508800.0, 1675200.0),
+                digest     = "0decc794c71819011a941f361242e5b1"
+                "5b7b6405d8382653646315bb072ef108",
+                file          = Path("wrf_W12F7R4.nc"),
+                hottest_k     = 321.5,
+                simulation    = "wrfout_W12F7R4",
+                window_digest = "6c7fbd2ada144eaa26c82fc05cdbccfa"
+                "3e05d5a5991b00b5e033bea1f196211c",
+                y_m = (2500.0, 7500.0)
+            )
+        ),
+        Pick(
+            reason = "Another sounding, `R0`, under the sample's wind, fuel, and "
+            "fireline length, its air near the ground about 8 K warmer than the "
+            "sample's",
+            window = Sample(
+                burning_m2 = (1342400.0, 1492800.0),
+                digest     = "7c9fc9793bdf86f88d8a1ff6f14d63c5"
+                "ae9bbc0e0f2cfc4e45ce0ceb4a5a5e6d",
+                file          = Path("wrf_W5F7R0.nc"),
+                hottest_k     = 331.9,
+                simulation    = "wrfout_W5F7R0",
+                window_digest = "42cec80ce723f9f670284002950e5522"
+                "53cea635dac45987d017350caa2f18a3",
+                y_m = (2500.0, 7500.0)
+            )
+        ),
+        Pick(
+            reason = "Another fuel, category 13, under the sample's wind, sounding, "
+            "and fireline length, its hottest air about 60 K above the sample's",
+            window = Sample(
+                burning_m2 = (1257600.0, 1366400.0),
+                digest     = "aa9405354a64abd35aeb6f2ead3b8f4f"
+                "45e9dd82b54a156f32a26ad841ebde42",
+                file          = Path("wrf_W5F13R4.nc"),
+                hottest_k     = 382.7,
+                simulation    = "wrfout_W5F13R4",
+                window_digest = "7f386ecfab7c2bf0c665a01f6993d96d"
+                "a64ce7825e0285e39cdc64ed3ebdb6da",
+                y_m = (2500.0, 7500.0)
+            )
+        ),
+        Pick(
+            reason = "The shortest fireline in the dataset, 1 km, under the sample's "
+            "sounding and fuel at a wind of 4 m/s",
+            window = Sample(
+                burning_m2 = (500800.0, 531200.0),
+                digest     = "c2e052b38642eb81105afa81eb81806f"
+                "b8cdbd86ece82ff6685cb8ee0505c939",
+                file          = Path("wrf_W4F7R4L1.nc"),
+                hottest_k     = 316.4,
+                simulation    = "wrfout_W4F7R4L1",
+                window_digest = "e8b24e3acfc1c246724050d01c28b6c0"
+                "f65499375656234950f7c0f2b24058f1",
+                y_m = (2500.0, 7500.0)
+            )
+        ),
+        Pick(
+            reason = "The longest fireline in the dataset, 4 km, under the sample's "
+            "sounding and fuel at a wind of 4 m/s",
+            window = Sample(
+                burning_m2 = (2622400.0, 2918400.0),
+                digest     = "18d31b8219b09ccb37222e049ab565d2"
+                "1516a42a783169577b51acb5e4c5b4c9",
+                file          = Path("wrf_W4F7R4L4.nc"),
+                hottest_k     = 325.7,
+                simulation    = "wrfout_W4F7R4L4",
+                window_digest = "d777c15b53b3f8333c17fadd8f19a7e2"
+                "b494bad43a0741edab6721a3e5bd6293",
+                y_m = (1500.0, 8500.0)
+            )
+        )
+    )
+    """
+    The windows no setting is chosen on, each keeping the sample's snapshots
+    and columns and the rows from 2,500 to 7,500 m north, or from 1,500 to
+    8,500 m around the 4 km fireline, so each holds the roost's disk about
+    its front's head.
+    """
+
+    sample: Sample = Sample()
+    """
+    The sample, which the settings are chosen on beside the parametric
+    threat.
+    """
+
+    @property
+    def sets(self) -> dict[str, tuple[Sample, ...]]:
+        """
+        Groups every window cut from the dataset by the set holding
+        it, `chosen` for the sample and `held out` for each window of
+        `held_out`.
+        """
+        return {"chosen": (self.sample,), "held out": tuple(self.windows.values())}
+
+    @property
+    def windows(self) -> dict[str, Sample]:
+        """
+        Reads the window of each pick of `held_out` by the simulation it is
+        cut from, in the order the picks are declared.
+        """
+        return {pick.window.simulation: pick.window for pick in self.held_out}
+
+    def chosen(self, simulation: Path | None) -> Path | None:
+        """
+        Passes on the output a setting may be chosen on, `None` standing for
+        the parametric threat.
+
+        Returns:
+            `simulation`, unchanged.
+
+        Raises:
+            ValueError: Where `simulation` names the file of a held-out
+                        window, in whichever folder it sits.
+        """
+        files = {window.file.name for window in self.windows.values()}
+        if simulation is not None and simulation.name in files:
+            raise ValueError(
+                f"`{simulation}` is held out, so no setting is chosen on it. Choose "
+                f"one on the parametric threat or on `{self.sample.path}`"
+            )
+
+        return simulation
+
+    def cut_from(self, source: str) -> Sample:
+        """
+        Finds the held-out window cut from the output `source` names, a path
+        or an address.
+
+        Raises:
+            ValueError: Where no held-out window is cut from that output,
+                        naming each output one is cut from.
+        """
+        if (name := output_name(source)) not in self.windows:
+            raise ValueError(
+                f"`{name}` is not an output a held-out window is cut from, which "
+                f"are {', '.join(f'`{held}`' for held in self.windows)}"
+            )
+
+        return self.windows[name]
+
+    @model_validator(mode="after")
+    def spanned(self) -> Self:
+        """
+        Holds the held-out windows apart from the sample and from each
+        other, and holds the set to the span it is picked for, meaning the
+        lowest and the highest wind of `winds_m_s`, two soundings or more,
+        and two fireline lengths or more.
+
+        Raises:
+            ValueError: Where a window shares its simulation or its file
+                        with the sample or with another window, or the set
+                        misses a part of that span, naming each failure.
+        """
+        windows    = [pick.window for pick in self.held_out]
+        conditions = [window.conditions for window in windows]
+        winds      = {held.wind_m_s for held in conditions}
+        failures   = [
+            message
+            for message, failed in {
+                "cuts a window from the sample's own simulation, "
+                f"`{self.sample.simulation}`": self.sample.simulation in self.windows,
+
+                "cuts two windows from one simulation": len(self.windows) < len(
+                    windows
+                ),
+
+                "writes two windows to one file": len(
+                    {window.file for window in (self.sample, *windows)}
+                ) <= len(windows),
+
+                f"spans winds of {sorted(winds)} m/s, missing the dataset's lowest or "
+                f"highest, {self.winds_m_s[0]:g} and {self.winds_m_s[1]:g} m/s": not winds.issuperset(
+                    self.winds_m_s
+                ),
+
+                "spans fewer than two soundings": len(
+                    {held.sounding for held in conditions}
+                ) < 2,
+
+                "spans fewer than two fireline lengths": len(
+                    {held.fireline_km for held in conditions}
+                ) < 2
+            }.items()
+            if failed
+        ]
+        if failures:
+            raise ValueError(f"The held-out set {', and '.join(failures)}")
+
+        return self
+
+
 def documented[Kind: type[Module]](kind: Kind) -> Kind:
     """
     Sets the `doc` of each field `kind` declares to the docstring beneath
@@ -743,3 +1057,15 @@ def documented[Kind: type[Module]](kind: Kind) -> Kind:
         declared.doc = docs.get(declared.name, declared.doc)
 
     return kind
+
+
+def output_name(source: str) -> str:
+    """
+    Reads the name of the output `source` names, the last part of a path or
+    of the path of an HTTP or HTTPS address.
+    """
+    address = urlsplit(source)
+    if address.scheme in ("http", "https"):
+        return PurePosixPath(address.path).name
+
+    return Path(source).name

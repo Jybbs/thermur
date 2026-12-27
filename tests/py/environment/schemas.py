@@ -8,6 +8,11 @@ Pins the records the fire data is read through:
 - The address, interval, and length of the `Sample`, the credit it gives,
   the request it sends, the fetch that checks and moves its file into place,
   and the checks it holds a window's figures to
+- The `Conditions` a simulation's name carries, and the name `output_name`
+  reads off a path or an address
+- The sets `Fires` declares, the span it holds its held-out windows to, the
+  pins and the reason each `Pick` carries, and the output it lets a setting
+  be chosen on
 - The docstring `documented` gives each field of a record
 """
 
@@ -30,17 +35,21 @@ from xarray              import Dataset
 
 from thermur.environment.schemas import (
     BASE_K,
+    Conditions,
     Crop,
     DRY_AIR_J_KG_K,
     Deposit,
+    Fires,
     GRAVITY_M_S2,
     Grid,
     HEAT_CAPACITY_J_KG_K,
     License,
     ParametricThreat,
+    Pick,
     REFERENCE_PA,
     Sample,
-    documented
+    documented,
+    output_name
 )
 from thermur.repo.checkout import Checkout
 
@@ -63,6 +72,20 @@ def measured(**figures: list[float]) -> Dataset:
     return Dataset(
         {name: ("Time", values) for name, values in plume.items() if name != "Time"},
         coords = {"Time": plume["Time"]}
+    )
+
+
+def picked(*simulations: str) -> tuple[Pick, ...]:
+    """
+    Builds one pick for each of `simulations`, each window written to a file
+    named for its simulation.
+    """
+    return tuple(
+        Pick(
+            reason = f"A stand-in pick of {simulation}",
+            window = Sample(file=Path(f"{simulation}.nc"), simulation=simulation)
+        )
+        for simulation in simulations
     )
 
 
@@ -196,6 +219,10 @@ def test_a_fetch_whose_download_fails_moves_nothing(tmp_path: Path):
     ("path", "status"),
     [
         param(Sample().path, 0, id="the-fetched-output"),
+        *(
+            param(window.path, 0, id=f"the-fetched-{name}")
+            for name, window in Fires().windows.items()
+        ),
         param(Path("docs/pages/data/index.md"), 1, id="the-data-page"),
         param(Path(".mise/tasks/data/fetch"), 1, id="the-data-task")
     ]
@@ -518,6 +545,17 @@ def test_a_second_fetch_replaces_the_file_afresh(tmp_path: Path):
     assert sample.fetch(tmp_path / "clone").read_bytes() == b"CDF"
 
 
+def test_a_set_spanning_what_it_is_picked_for_is_taken():
+    """
+    Asserts that a set reaching both ends of the winds over two soundings
+    and two fireline lengths is taken, from the fewest windows that span
+    them.
+    """
+    fires = Fires(held_out=picked("wrfout_W3F7R0", "wrfout_W12F7R4L4"))
+
+    assert list(fires.windows) == ["wrfout_W3F7R0", "wrfout_W12F7R4L4"]
+
+
 def test_a_still_threat_burns_nothing():
     """
     Asserts that a front advancing at no speed validates, leaving every cell
@@ -560,28 +598,6 @@ def test_a_threat_lays_its_front_out_under_wrf_s_names():
     }
     assert {dataset[name].dtype.name for name in dataset.data_vars} == {"float32"}
     assert dataset.attrs == {"DX": 40.0, "DY": 40.0}
-
-
-def test_a_threat_s_base_state_cools_at_the_dry_adiabatic_rate():
-    """
-    Asserts that the threat's base-state pressure is the one at which air
-    holding `BASE_K` of potential temperature cools by `g / c_p` per meter,
-    and that its base-state geopotential is `g` times each staggered level's
-    depth.
-    """
-    threat  = ParametricThreat()
-    dataset = threat.dataset.isel(Time=0, south_north=0, west_east=0)
-
-    assert_allclose(
-        BASE_K * (dataset.PB / REFERENCE_PA) ** (DRY_AIR_J_KG_K / HEAT_CAPACITY_J_KG_K),
-        BASE_K - GRAVITY_M_S2 * threat.grid.heights.values / HEAT_CAPACITY_J_KG_K,
-        rtol = 1e-6
-    )
-    assert_allclose(
-        dataset.PHB.values,
-        GRAVITY_M_S2 * threat.grid.depths.values,
-        rtol = 1e-6
-    )
 
 
 @mark.parametrize(
@@ -644,6 +660,43 @@ def test_a_sample_refuses_a_window_missing_a_figure_naming_it(
         pinned().check(measured(**figures), duration_s=duration_s)
 
 
+def test_a_threat_s_base_state_cools_at_the_dry_adiabatic_rate():
+    """
+    Asserts that the threat's base-state pressure is the one at which air
+    holding `BASE_K` of potential temperature cools by `g / c_p` per meter,
+    and that its base-state geopotential is `g` times each staggered level's
+    depth.
+    """
+    threat  = ParametricThreat()
+    dataset = threat.dataset.isel(Time=0, south_north=0, west_east=0)
+
+    assert_allclose(
+        BASE_K * (dataset.PB / REFERENCE_PA) ** (DRY_AIR_J_KG_K / HEAT_CAPACITY_J_KG_K),
+        BASE_K - GRAVITY_M_S2 * threat.grid.heights.values / HEAT_CAPACITY_J_KG_K,
+        rtol = 1e-6
+    )
+    assert_allclose(
+        dataset.PHB.values,
+        GRAVITY_M_S2 * threat.grid.depths.values,
+        rtol = 1e-6
+    )
+
+
+@mark.network
+def test_the_bucket_serves_the_pinned_file_at_its_address():
+    """
+    Asserts that the bucket answers the request for the file at the sample's
+    address with the file's pinned size, read from the response's headers
+    rather than from the file, whose digest the fetch checks.
+    """
+    request        = Sample().request
+    request.method = "HEAD"
+
+    with urlopen(request, timeout=Sample().timeout_s) as response:
+        assert response.status == 200
+        assert int(response.headers["Content-Length"]) == 81215582
+
+
 def test_a_threat_warms_and_burns_behind_its_front_alone():
     """
     Asserts that the threat's perturbation potential temperature reaches its
@@ -665,19 +718,96 @@ def test_a_threat_warms_and_burns_behind_its_front_alone():
     ]
 
 
-@mark.network
-def test_the_bucket_serves_the_pinned_file_at_its_address():
+@mark.parametrize(
+    ("simulation", "conditions"),
+    [
+        param(
+            Sample().simulation,
+            Conditions(fuel=7, sounding="R4", wind_m_s=5.0),
+            id = "the-sample-at-the-standard-fireline"
+        ),
+        param(
+            "wrfout_W4F7R4L1",
+            Conditions(
+                fireline_km = 1.0,
+                fuel        = 7,
+                sounding    = "R4",
+                wind_m_s    = 4.0
+            ),
+            id = "a-shorter-fireline"
+        ),
+        param(
+            "wrfout_W12F13R0",
+            Conditions(fuel=13, sounding="R0", wind_m_s=12.0),
+            id = "two-digits-of-wind-and-of-fuel"
+        ),
+        param(
+            "wrfout_W3F7R7T",
+            Conditions(fuel=7, sounding="R7", wind_m_s=3.0),
+            id = "a-tall-domain"
+        ),
+        param(
+            "wrfout_W3F7R5TE",
+            Conditions(fuel=7, sounding="R5", wind_m_s=3.0),
+            id = "a-tall-domain-run-longer"
+        )
+    ]
+)
+def test_a_simulation_s_name_carries_the_conditions_it_was_run_under(
+    conditions : Conditions,
+    simulation : str
+):
     """
-    Asserts that the bucket answers the request for the file at the sample's
-    address with the file's pinned size, read from the response's headers
-    rather than from the file, whose digest the fetch checks.
+    Asserts that the wind, the fuel, the sounding, and the fireline length
+    are read from an output's name as the dataset's README sets them out, a
+    name carrying no `L` standing for the standard 2 km, and that a sample
+    reads its own conditions from its simulation.
     """
-    request        = Sample().request
-    request.method = "HEAD"
+    assert Conditions.from_name(simulation) == conditions
+    assert Sample(simulation=simulation).conditions == conditions
+    assert (conditions.fireline_km == 2.0) == ("L" not in simulation)
 
-    with urlopen(request, timeout=Sample().timeout_s) as response:
-        assert response.status == 200
-        assert int(response.headers["Content-Length"]) == 81215582
+
+@mark.parametrize(
+    "simulation",
+    [
+        param("wrf_sample.nc", id="a-cut-file"),
+        param("wrfout_W5F7", id="no-sounding"),
+        param("wrfout_W5F7R4X", id="an-unknown-suffix"),
+        param("prefix_wrfout_W5F7R4", id="a-leading-word")
+    ]
+)
+def test_a_name_outside_the_dataset_s_naming_carries_no_conditions(simulation: str):
+    """
+    Asserts that a name the dataset's naming does not produce is refused,
+    naming it.
+    """
+    with raises(ValueError, match=f"`{simulation}` does not name an output"):
+        Conditions.from_name(simulation)
+
+
+@mark.parametrize(
+    ("source", "name"),
+    [
+        param("wrfout_W5F7R4", "wrfout_W5F7R4", id="a-bare-name"),
+        param("/data/full/wrfout_W3F7R4", "wrfout_W3F7R4", id="a-path"),
+        param(
+            "https://dataset.test/published/wrfout_W12F7R4?download=1",
+            "wrfout_W12F7R4",
+            id = "an-address-carrying-a-query"
+        ),
+        param("http://dataset.test/wrfout_W4F7R4L1", "wrfout_W4F7R4L1", id="plain-http")
+    ]
+)
+def test_an_output_is_named_by_the_last_part_of_its_path_or_address(
+    name   : str,
+    source : str
+):
+    """
+    Asserts that the name of an output is the last part of a path, or of the
+    path of an HTTP or HTTPS address, leaving out the address's query.
+    """
+    assert output_name(source) == name
 
 
 def test_documented_sets_each_field_s_doc_to_its_docstring_unindented():
@@ -705,3 +835,214 @@ def test_documented_sets_each_field_s_doc_to_its_docstring_unindented():
         "length_m"  : "The rest length, in meters, across\ntwo lines.",
         "stiffness" : None
     }
+
+
+@mark.parametrize(
+    "simulation",
+    [
+        param(None, id="the-parametric-threat"),
+        param(Sample().path, id="the-sample"),
+        param(Path("data/outputs/wrfout_other.nc"), id="an-output-of-the-reader-s-own")
+    ]
+)
+def test_a_setting_may_be_chosen_on_the_threat_and_on_the_sample(
+    simulation: Path | None
+):
+    """
+    Asserts that the parametric threat, which no file holds, the sample,
+    and an output no window is cut to each pass as a fire a setting may be
+    chosen on, handed back unchanged.
+    """
+    assert Fires().chosen(simulation) == simulation
+
+
+@mark.parametrize("name", list(Fires().windows))
+@mark.parametrize(
+    "folder",
+    [
+        param(Sample().folder, id="in-the-clone"),
+        param(Path("/elsewhere/copies"), id="in-another-folder")
+    ]
+)
+def test_no_setting_is_chosen_on_a_held_out_window(folder: Path, name: str):
+    """
+    Asserts that the file of each held-out window is refused as a fire a
+    setting may be chosen on, wherever it sits, naming the file and the
+    sample to choose on in its place.
+    """
+    path = folder / Fires().windows[name].file
+
+    with raises(ValueError, match=f"`{path}` is held out.*`{Sample().path}`"):
+        Fires().chosen(path)
+
+
+@mark.parametrize("name", list(Fires().windows))
+def test_each_held_out_window_carries_pins_of_its_own_and_a_reason(name: str):
+    """
+    Asserts that each held-out window sets the simulation, the file, the two
+    digests, the burning areas, and the hottest air it is pinned to, each
+    digest differing from the sample's, keeps the sample's snapshots and
+    columns, and sits in a pick giving its reason as one sentence with no
+    closing period.
+    """
+    fires   = Fires()
+    window  = fires.windows[name]
+    (pick,) = [pick for pick in fires.held_out if pick.window is window]
+
+    assert {
+        "burning_m2", "digest", "file", "hottest_k",
+        "simulation", "window_digest", "y_m"
+    } <= window.model_fields_set
+    assert window.digest != Sample().digest
+    assert window.window_digest not in (None, Sample().window_digest)
+    assert (window.times_s, window.x_m) == (Sample().times_s, Sample().x_m)
+    assert window.path.parent == Sample().path.parent
+    assert pick.reason and not pick.reason.endswith(".")
+
+
+def test_the_fires_are_declared_once_as_chosen_or_held_out():
+    """
+    Asserts that the one record declaring the fires holds the sample alone
+    as a window the settings are chosen on and every pick's window as held
+    out, in the order the picks are declared, that no window sits in both
+    sets, and that each file is pinned to a digest of its own.
+    """
+    fires = Fires()
+
+    assert fires.sets == {
+        "chosen"   : (Sample(),),
+        "held out" : tuple(pick.window for pick in fires.held_out)
+    }
+    assert list(fires.windows) == [pick.window.simulation for pick in fires.held_out]
+    assert Sample().simulation not in fires.windows
+    assert Sample() not in fires.sets["held out"]
+    assert len(
+        {window.digest for windows in fires.sets.values() for window in windows}
+    ) == 1 + len(fires.held_out)
+
+
+def test_the_held_out_set_spans_the_winds_the_soundings_and_the_firelines():
+    """
+    Asserts that the held-out windows reach the lowest and the highest wind
+    the dataset starts a simulation from and hold at least two soundings and
+    two fireline lengths.
+    """
+    conditions = [window.conditions for window in Fires().windows.values()]
+
+    assert {held.wind_m_s for held in conditions} >= set(Fires.winds_m_s)
+    assert Fires.winds_m_s == (3.0, 12.0)
+    assert len({held.sounding for held in conditions}) >= 2
+    assert len({held.fireline_km for held in conditions}) >= 2
+
+
+@mark.parametrize(
+    ("simulations", "message"),
+    [
+        param(
+            ("wrfout_W4F7R0", "wrfout_W12F7R4L4"),
+            r"spans winds of \[4.0, 12.0\] m/s, missing the dataset's lowest or "
+            "highest, 3 and 12 m/s",
+            id = "short-of-the-lowest-wind"
+        ),
+        param(
+            ("wrfout_W3F7R0", "wrfout_W11F7R4L4"),
+            r"spans winds of \[3.0, 11.0\] m/s, missing",
+            id = "short-of-the-highest-wind"
+        ),
+        param(
+            ("wrfout_W3F7R0", "wrfout_W12F7R0L4"),
+            "spans fewer than two soundings",
+            id = "under-one-sounding"
+        ),
+        param(
+            ("wrfout_W3F7R0", "wrfout_W12F7R4"),
+            "spans fewer than two fireline lengths",
+            id = "at-one-fireline-length"
+        ),
+        param(
+            ("wrfout_W3F7R0", "wrfout_W12F7R4L4", Sample().simulation),
+            f"cuts a window from the sample's own simulation, `{Sample().simulation}`",
+            id = "holding-out-the-sample-s-simulation"
+        ),
+        param(
+            ("wrfout_W3F7R0", "wrfout_W12F7R4L4", "wrfout_W3F7R0"),
+            "cuts two windows from one simulation, and writes two windows to one file",
+            id = "cutting-one-simulation-twice"
+        ),
+        param(
+            (),
+            "missing the dataset's lowest or highest, 3 and 12 m/s, and spans fewer "
+            "than two soundings, and spans fewer than two fireline lengths",
+            id = "holding-nothing-out"
+        )
+    ]
+)
+def test_a_set_missing_its_span_is_refused_naming_each_failure(
+    message     : str,
+    simulations : tuple[str, ...]
+):
+    """
+    Asserts that a held-out set missing either end of the winds, a second
+    sounding, or a second fireline length, or sharing a simulation with the
+    sample or between two of its windows, is refused with a message naming
+    each failure.
+    """
+    with raises(ValidationError, match=message):
+        Fires(held_out=picked(*simulations))
+
+
+def test_two_windows_written_to_one_file_are_refused():
+    """
+    Asserts that a held-out window written to the file of the sample is
+    refused, since a fetch of one would replace the other.
+    """
+    first, second = picked("wrfout_W3F7R0", "wrfout_W12F7R4L4")
+    shared        = Pick(
+        reason = second.reason,
+        window = second.window.model_copy(update={"file": Sample().file})
+    )
+
+    with raises(ValidationError, match="writes two windows to one file"):
+        Fires(held_out=(first, shared))
+
+
+@mark.parametrize("name", list(Fires().windows))
+@mark.parametrize(
+    "prefix",
+    [
+        param("", id="a-bare-name"),
+        param("/data/full/", id="a-path"),
+        param("https://dataset.test/published/", id="an-address")
+    ]
+)
+def test_a_held_out_window_is_found_by_the_output_it_is_cut_from(
+    name   : str,
+    prefix : str
+):
+    """
+    Asserts that each held-out window is found from a path or an address
+    naming the output it is cut from.
+    """
+    assert Fires().cut_from(f"{prefix}{name}") == Fires().windows[name]
+
+
+@mark.parametrize(
+    "source",
+    [
+        param(Sample().simulation, id="the-sample-s-output"),
+        param("https://dataset.test/wrfout_W6F7R4", id="an-output-not-picked")
+    ]
+)
+def test_an_output_no_window_is_cut_from_is_refused_naming_each_that_is(source: str):
+    """
+    Asserts that an output no held-out window is cut from, the sample's
+    among them, is refused with a message naming it beside each output one
+    is cut from.
+    """
+    listed = ", ".join(f"`{name}`" for name in Fires().windows)
+
+    with raises(
+        ValueError,
+        match = f"`{output_name(source)}` is not an output.*{listed}"
+    ):
+        Fires().cut_from(source)

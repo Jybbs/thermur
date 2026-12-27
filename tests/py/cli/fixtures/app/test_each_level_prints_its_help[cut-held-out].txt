@@ -1,0 +1,9 @@
+Usage: thermur cut held-out SOURCE
+
+Cuts one held-out window into the clone's data/ folder.
+
+╭─ Parameters ─────────────────────────────────────────────────────────────────╮
+│ *  SOURCE --source  The full output a held-out window is cut from, such as   │
+│                     wrfout_W3F7R4, as a path or as the HTTPS address the     │
+│                     dataset serves it at. [required]                         │
+╰──────────────────────────────────────────────────────────────────────────────╯

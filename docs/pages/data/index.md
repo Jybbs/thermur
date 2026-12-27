@@ -60,6 +60,35 @@ The graph reads the sample once the `simulation` setting names the path the comm
 simulation = "data/samples/wrf_sample.nc"
 ```
 
+## The Held-Out Fires
+
+The flock's settings are chosen on two fires alone, the parametric threat and the sample, so a statistic read on either describes a fire that took part in picking the settings it scores. The held-out windows are cut from other simulations of the dataset, on which no setting is chosen, and each step trying the candidates of an open slot raises where the `simulation` setting names the file of a held-out window. The set spans the dataset's lowest and highest winds and more than one sounding, fuel, and fireline length, each read from the simulation's name as the dataset's README sets it out, with the wind its spin-up starts from after `W`, the Anderson fuel category after `F`, the sounding as `R` and its number, and the fireline's length in kilometers after `L`, which a fireline of the standard 2 km leaves out.
+
+Each window is pinned and checked as the sample is, under a digest of its file, a digest of what a cut reads, its burning areas, and its hottest air, and it stays under the dataset's CC BY 4.0, its file carrying the `license` and `source` attributes the sample's carries. `thermur fetch held-out` downloads every window into `data/samples/` beside the sample, each from `host` under a key carrying its digest, and `thermur cut held-out` writes one from the full output the dataset publishes, refusing an output no window is cut from and a window missing a figure or the digest pinned for it.
+
+`thermur fly held_out_spread` flies the flock through each window, with the roost's disk and the launch centered where the fire's front stands halfway through the flight, since a flock far from a front reads almost none of its heat. It prints each statistic of the flight as its mean over the fires, beside its standard deviation across the fires and its standard error across the seeds. The table and the reason beneath it for each pick are written from the record declaring both sets, and `mise render` rewrites them.
+
+<!-- fires -->
+
+| **Simulation** | **Wind** | **Sounding** | **Fuel** | **Fireline** | **Window** | **Set** |
+|---|---|---|---|---|---|---|
+| `wrfout_W5F7R4` | 5 m/s | `R4` | 7 | 2 km | 4,680 to 4,800 s, 0 to 5,000 m east, 0 to 6,500 m north | chosen |
+| `wrfout_W3F7R4` | 3 m/s | `R4` | 7 | 2 km | 4,680 to 4,800 s, 0 to 5,000 m east, 2,500 to 7,500 m north | held out |
+| `wrfout_W12F7R4` | 12 m/s | `R4` | 7 | 2 km | 4,680 to 4,800 s, 0 to 5,000 m east, 2,500 to 7,500 m north | held out |
+| `wrfout_W5F7R0` | 5 m/s | `R0` | 7 | 2 km | 4,680 to 4,800 s, 0 to 5,000 m east, 2,500 to 7,500 m north | held out |
+| `wrfout_W5F13R4` | 5 m/s | `R4` | 13 | 2 km | 4,680 to 4,800 s, 0 to 5,000 m east, 2,500 to 7,500 m north | held out |
+| `wrfout_W4F7R4L1` | 4 m/s | `R4` | 7 | 1 km | 4,680 to 4,800 s, 0 to 5,000 m east, 2,500 to 7,500 m north | held out |
+| `wrfout_W4F7R4L4` | 4 m/s | `R4` | 7 | 4 km | 4,680 to 4,800 s, 0 to 5,000 m east, 1,500 to 8,500 m north | held out |
+
+- `wrfout_W3F7R4`: The lowest wind in the dataset, 3 m/s, under the sample's sounding, fuel, and fireline length
+- `wrfout_W12F7R4`: The highest wind in the dataset, 12 m/s, under the sample's sounding, fuel, and fireline length
+- `wrfout_W5F7R0`: Another sounding, `R0`, under the sample's wind, fuel, and fireline length, its air near the ground about 8 K warmer than the sample's
+- `wrfout_W5F13R4`: Another fuel, category 13, under the sample's wind, sounding, and fireline length, its hottest air about 60 K above the sample's
+- `wrfout_W4F7R4L1`: The shortest fireline in the dataset, 1 km, under the sample's sounding and fuel at a wind of 4 m/s
+- `wrfout_W4F7R4L4`: The longest fireline in the dataset, 4 km, under the sample's sounding and fuel at a wind of 4 m/s
+
+<!-- /fires -->
+
 ## Reading an Output
 
 The graph opens an output without reading it and crops it to the window, the columns, and the heights the table below sets before any field but the times and the base-state geopotential loads, then converts each field the way the [wrf-python diagnostics](https://wrf-python.readthedocs.io/en/latest/diagnostics.html) define it:

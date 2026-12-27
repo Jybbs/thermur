@@ -2,7 +2,8 @@
 Holds `WrfOutput`, the WRF-SFIRE output a run reads, beside `checked`,
 `destaggered`, `distances`, `extremes`, `spans`, and `unfilled`, the
 functions it applies to a field, along one dimension, or to one snapshot.
-The `wrf_output` step builds the record and the `air` step reads it.
+The `wrf_output` step builds the record and the `air` step reads it, and the
+`held_out_outputs` step builds one for each held-out window.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -13,7 +14,7 @@ from math               import prod
 from netCDF4            import default_fillvals
 from numpy              import arange, full, inf, int32, interp, ndarray, zeros
 from operator           import methodcaller
-from pathlib            import Path, PurePosixPath
+from pathlib            import Path
 from pydantic           import BaseModel, InstanceOf
 from scipy.ndimage      import distance_transform_edt
 from typing             import ClassVar, Self
@@ -33,7 +34,8 @@ from thermur.environment.schemas import (
     Range,
     Ranges,
     Sample,
-    Span
+    Span,
+    output_name
 )
 from thermur.pipeline.files    import staged
 from thermur.pipeline.settings import Settings
@@ -364,6 +366,26 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         )
 
     @classmethod
+    def from_fetched(cls, sample: Sample, *, crop: Crop) -> Self:
+        """
+        Opens the file a fetch or a cut of `sample` wrote under the clone,
+        as `from_path` opens an output.
+
+        Raises:
+            FileNotFoundError: Where the clone holds no such file, naming
+                               the file beside the simulation it is cut
+                               from.
+        """
+        path = Checkout.installed().root / sample.path
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"The clone holds no `{sample.path}`. Fetch it, or cut it from "
+                f"`{sample.simulation}`"
+            )
+
+        return cls.from_path(path, crop=crop)
+
+    @classmethod
     def from_path(cls, path: Path, *, crop: Crop) -> Self:
         """
         Opens the WRF-SFIRE output at `path` through netCDF4 and crops it
@@ -399,10 +421,8 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                         `Sample.check` holds it to, or `Sample.confirm`
                         refuses its digest.
         """
-        address = urlsplit(source)
-        remote  = address.scheme in ("http", "https")
-        name    = PurePosixPath(address.path).name if remote else Path(source).name
-        if name != sample.simulation:
+        remote = urlsplit(source).scheme in ("http", "https")
+        if (name := output_name(source)) != sample.simulation:
             raise ValueError(
                 f"`{name}` is not `{sample.simulation}`, the output the sample is cut "
                 "from"
@@ -456,6 +476,35 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         `from_dataset` crops a simulation.
         """
         return cls.from_dataset(threat.dataset, crop=crop)
+
+    def head(self, at_s: float) -> tuple[float, float]:
+        """
+        Finds where the fire's front stands `at_s` after the first snapshot,
+        in the last snapshot at or before then, as the middle of the
+        easternmost mass points `burning` marks, since the plume dataset
+        lights each fire on a line across a wind from the west and the
+        parametric threat's front advances east.
+
+        Returns:
+            The front's head, east of the domain's western edge and north
+            of its southern one, in meters.
+
+        Raises:
+            ValueError: Where no cell burns in that snapshot.
+        """
+        burning = self.burning.sel(
+            Time   = float(self.dataset.Time[0]) + at_s,
+            method = "ffill"
+        )
+        columns = burning.west_east[burning.any("south_north")]
+        if not columns.size:
+            raise ValueError(
+                f"No cell burns {at_s:g} s into the window, so no front has a head "
+                "there"
+            )
+
+        rows = burning.south_north[burning.sel(west_east=columns[-1])]
+        return float(columns[-1]), float(rows.mean())
 
     def write(self, path: Path, *, sample: Sample) -> Path:
         """

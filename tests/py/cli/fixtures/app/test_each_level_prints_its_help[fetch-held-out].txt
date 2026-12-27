@@ -1,0 +1,4 @@
+Usage: thermur fetch held-out
+
+Fetches the held-out windows into the clone's data/ folder.
+
