@@ -29,7 +29,10 @@ fn exact_f32(value: u32) -> f32 {
     f32::from(hi) * 65_536.0_f32 + f32::from(lo)
 }
 
-/// Draws `(positions, velocities)` as flat `3 * drones` `f32` vectors.
+/// Draws `(positions, velocities)` as flat `3 * drones` `f32` vectors,
+/// rounding as XLA's CPU backend does for `Plan.launched`, with each product
+/// and sum rounded once, the two norms fused, and each division by a
+/// heading's length taken as a product with its reciprocal.
 #[must_use]
 pub(crate) fn launch(launch_key: [u32; 2], spec: LaunchSpec) -> (Vec<f32>, Vec<f32>) {
     let [where_key, heading_key] = split_array::<2>(launch_key);
@@ -63,21 +66,28 @@ pub(crate) fn launch(launch_key: [u32; 2], spec: LaunchSpec) -> (Vec<f32>, Vec<f
             .mul_add(east_offset, north_offset * north_offset)
             .sqrt();
         let factor = (spec.reach_m / reach.max(f32::MIN_POSITIVE)).min(1.0_f32);
-        let px = east_offset.mul_add(factor, spec.center_m[0]);
-        let py = north_offset.mul_add(factor, spec.center_m[1]);
+        let clipped = [east_offset * factor, north_offset * factor];
+        let px = spec.center_m[0] + clipped[0];
+        let py = spec.center_m[1] + clipped[1];
         let altitude = spec.center_m[2] + up_offset;
 
-        let hx = normal_at(heading_key, base).mul_add(scatter_rad, course[0]);
-        let hy = normal_at(heading_key, base + 1).mul_add(scatter_rad, course[1]);
-        let hz = normal_at(heading_key, base + 2).mul_add(scatter_rad, course[2]);
-        let h_norm = hx
-            .mul_add(hx, hy.mul_add(hy, hz * hz))
+        let scatter = [
+            normal_at(heading_key, base) * scatter_rad,
+            normal_at(heading_key, base + 1) * scatter_rad,
+            normal_at(heading_key, base + 2) * scatter_rad,
+        ];
+        let hx = course[0] + scatter[0];
+        let hy = course[1] + scatter[1];
+        let hz = course[2] + scatter[2];
+        let h_norm = hz
+            .mul_add(hz, hx.mul_add(hx, hy * hy))
             .sqrt()
             .max(f32::MIN_POSITIVE);
 
-        let vx = spec.cruise_m_s * (hx / h_norm);
-        let vy = spec.cruise_m_s * (hy / h_norm);
-        let climb = spec.cruise_m_s * (hz / h_norm);
+        let inverse = 1.0_f32 / h_norm;
+        let vx = spec.cruise_m_s * (hx * inverse);
+        let vy = spec.cruise_m_s * (hy * inverse);
+        let climb = spec.cruise_m_s * (hz * inverse);
         let vz = if altitude < 0.0_f32 {
             climb.abs()
         } else {
