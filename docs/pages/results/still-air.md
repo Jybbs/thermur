@@ -1,6 +1,6 @@
 # The Flock in Still Air
 
-*Thermur* sets out to fly a murmuration, so this page flies its flock through air with neither fire nor wind at six sizes from 10 to 3,000 drones and sets each statistic beside what was measured on starling flocks and on an outdoor flock of drones. Every statistic is computed on the flights the pipeline flies, and every norm is declared once in `thermur.metrics` and read from there.
+*Thermur* sets out to fly a murmuration, so this page flies its flock through air with neither fire nor wind at each size of a sweep and sets each statistic beside what was measured on starling flocks and on an outdoor flock of drones. Every statistic is computed on the flights the pipeline flies, and every norm is declared once in `thermur.metrics` and read from there.
 
 ## The Norms
 
@@ -26,7 +26,7 @@ The table is written from `norms.toml`, and `mise render` rewrites it.
 
 ## The Sweep
 
-`Sweep` flies each size with its seeds batched together, first over a short pilot flight and then over a run whose length the pilot sets. A run spans ten of the slower of two relaxation times past its first 20 s, the heading's autocorrelation time and the time over which each drone's seven neighbors rearrange, the alignment and network relaxation times a starling flock shows[^mora2016]. Each time is read through [emcee's integrated autocorrelation time](https://emcee.readthedocs.io/en/stable/user/autocorr/), one plus twice the sum of the autocorrelation over the first lags, up to the first lag at least five times that time, which leaves the noise past that window out of the sum. The heading's time reads `integrated_time` over every component of every drone's heading relative to the flock's, and the rearrangement time takes the same window over the share of each drone's neighbors still among them, which is already an autocorrelation. Every size then flies again with each drone held at its cruise speed, which leaves no speed to fluctuate, so its speed correlation is the negative control a measured correlation is read against[^cavagna2010]. The table is written from `Sweep`, and `mise render` rewrites it.
+`Sweep` flies each size with its seeds batched together, first over a short pilot flight and then over a run whose length the pilot sets. A run spans ten of the slower of two relaxation times past its first 20 s, the heading's autocorrelation time and the time over which each drone's seven neighbors rearrange, the alignment and network relaxation times a starling flock shows[^mora2016]. Each time is read through [emcee's integrated autocorrelation time](https://emcee.readthedocs.io/en/stable/user/autocorr/), one plus twice the sum of the autocorrelation over the first lags, up to the first lag at least five times that time, which leaves the noise past that window out of the sum. The heading's time reads `integrated_time` over every component of every drone's heading relative to the flock's, and the rearrangement time takes the same window over the share of each drone's neighbors still among them, which is already an autocorrelation. Every size then flies again with its speed slot commanding each drone the cruise speed, which leaves the composite no speed of its own to vary, so its speed correlation is the negative control a measured correlation is read against[^cavagna2010]. The table is written from `Sweep`, and `mise render` rewrites it.
 
 <!-- sweep -->
 
@@ -51,7 +51,7 @@ The run summary below is written from the measured sweep, and `mise render` rewr
 
 <!-- run -->
 
-The figures and the table below come from one run of `thermur fly sweep` under the default composite and plan at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, beside the same launches held at the cruise speed. Each size flew a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below 10 of the slower relaxation time the pilot read at every size. By the pilot's reading, the settled run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads, it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. This sweep did not record the seeds behind each mean.
+The figures and the table below come from one run of `thermur fly sweep` at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, beside the same launches held at the cruise speed. Each size flew a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below 10 of the slower relaxation time the pilot read at every size. By the pilot's reading, the settled run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads, it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. This sweep did not record the seeds behind each mean. This sweep did not record the settings it flew under, so the settling, the cap, the relaxation times a run spans, and the launch spacing here are the package's defaults.
 
 <!-- /run -->
 
@@ -105,7 +105,7 @@ The sweep's speed correlation length is drawn from the same run.
 
 <!-- correlation -->
 
-The length over which speeds correlate reads 0.26 at 10 drones, 0.18 at 30, and 0.13 to 0.15 of the extent from 100 drones up, below the starlings' $`0.36`$ at every size, with a slope against size on logarithmic axes of $`-0.07 \pm 0.02`$. The control, whose speeds hold only numerical noise about the cruise, reads 0.03 to 0.08 up to 1,000 drones and 0.11 at 3,000, leaving the flock's share 0.04 above the control at the largest size.
+The length over which speeds correlate reads 0.26 at 10 drones, 0.18 at 30, and 0.13 to 0.15 of the extent from 100 drones up, below the starlings' $`0.36`$ at every size, with a slope against size on logarithmic axes of $`-0.07 \pm 0.02`$. The control, whose speed slot commands every drone the cruise speed, reads 0.03 to 0.08 up to 1,000 drones and 0.11 at 3,000, leaving the flock's share 0.04 above the control at the largest size.
 
 <!-- /correlation -->
 
@@ -149,7 +149,7 @@ The spacing and the border come from the same run.
 
 <!-- spacing -->
 
-The nearest-neighbor distance falls from 99 m at 10 drones to 9 m at 3,000, inside the outdoor drone flock's 12 to 30 m at 100 and 300 drones. At 10 drones, where neighbors sit 99 m apart against the α-shape's 45 m, the border reads $`1.06 \pm 0.59`$, within two standard errors of an even density. At 30 drones, where neighbors sit 47 m apart against the α-shape's 45 m, the border reads $`1.81 \pm 0.62`$, within two standard errors of an even density. At 100, 300, 1,000, and 3,000 drones, where neighbors sit within the α-shape's 45 m, the border reads 0.59, 0.51, 0.45, and 0.26, each below an even density by more than 4 standard errors, so the core is denser than the border rather than the denser border of a starling flock.
+The nearest-neighbor distance falls from 99 m at 10 drones to 9 m at 3,000, inside the outdoor drone flock's 12 to 30 m at 100 and 300 drones. At 10 drones, where neighbors sit 99 m apart against the α-shape's 45 m, the border reads $`1.06 \pm 0.59`$, within two standard errors of an even density. At 30 drones, where neighbors sit 47 m apart against the α-shape's 45 m, the border reads $`1.81 \pm 0.62`$, within two standard errors of an even density. At 100, 300, 1,000, and 3,000 drones, where neighbors sit within the α-shape's 45 m, the border reads 0.59, 0.51, 0.45, and 0.26, each below an even density by at least 4 standard errors, so the core is denser than the border rather than the denser border of a starling flock.
 
 <!-- /spacing -->
 
@@ -165,14 +165,27 @@ The largest radio group holds 0.41 to 0.78 of the flock across sizes, least at 3
 
 ## Whether the Flock Sits Near a Critical Point
 
-The starling studies read a correlation length growing with the flock and a speed held in a narrow band as a sign that the flock is poised near a critical point, where a small push reaches every bird[^cavagna2010][^bialek2014][^cavagna2022]. The sweep supports the first half only in part: from 100 drones up the length grows with the extent as a scale-free length does, but at under half the starlings' share, and the control's own share climbs to within 0.04 of it at 3,000. It contradicts the second half, since the group speed falls with size where a starling flock's holds. So the sweep does not show the flock near a critical point, and the polarization below the starlings' at every size points to a flock less ordered than a starling flock.
+The starling studies read a correlation length growing with the flock and a speed held in a narrow band as a sign that the flock is poised near a critical point, where a small push reaches every bird[^cavagna2010][^bialek2014][^cavagna2022]. The reading below is written from the measured sweep, and `mise render` rewrites it.
+
+<!-- criticality -->
+
+The length over which speeds correlate holds 0.13 to 0.15 of the extent from 100 drones up, under half the starlings' $`0.36`$, and the control's own share reads 0.04 below the flock's at the largest size. The group speed falls with size, at a rank correlation of $`-0.94`$, where a starling flock's holds. So the sweep does not show the flock near a critical point, and the polarization below the starlings' at every size points to a flock less ordered than a starling flock.
+
+<!-- /criticality -->
 
 ## What the Sweep Cannot Show
 
-- It flies one composite at its default settings, so it cannot say whether another setting of any slot brings the flock nearer a critical point, which only a sweep across the slots' settings would show
+The reach of the sweep below is written from the measured sweep, and `mise render` rewrites it.
+
+<!-- reach -->
+
+The sweep's sizes stop at 3,000 drones, so a trend past 3,000 is outside what it measured, and so is a spread across launches wider than its seeds show, whose count this sweep did not record.
+
+<!-- /reach -->
+
+- It flies one composite at one setting of each slot, so it cannot say whether another setting of any slot brings the flock nearer a critical point, which only a sweep across the slots' settings would show
 - It measures no susceptibility or response to a push, the direct test of a critical point the starling studies infer from correlations
-- Its turns are the flock's own, with no predator or threat, so they are not the startled turns the wave speed norm measures, and the control shows the estimator cannot yet tell the two apart
-- Its sizes stop at 3,000 drones and its seeds at ten, so a trend past 3,000 or a spread across launches wider than ten seeds show is outside what it measured
+- Its turns are the flock's own, with no predator or threat, so they are not the startled turns the wave speed norm measures
 - Its shape reads the gyration tensor's axes in place of the border's, and its border an α at three launch spacings, so both ratios move with those choices
 
 [^cavagna2010]: Cavagna et al. 2010. "Scale-free correlations in starling flocks." *Proceedings of the National Academy of Sciences* 107(26): 11865–11870. <https://doi.org/10.1073/pnas.1005766107>

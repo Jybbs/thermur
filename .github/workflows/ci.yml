@@ -124,7 +124,7 @@ jobs:
 
 on:
   pull_request:
-    paths : ['**', '!docs/.vitepress/**', '!tests/kit/**', '!tests/site/**', docs/.vitepress/lib/rendered/**, '**/*.toml']
+    paths : ['**', '!docs/.vitepress/**', '!tests/kit/**', '!tests/site/**', docs/.vitepress/lib/measured/**, docs/.vitepress/lib/rendered/**, '**/*.toml']
     types : [opened, synchronize, reopened, ready_for_review]
 
   workflow_dispatch:

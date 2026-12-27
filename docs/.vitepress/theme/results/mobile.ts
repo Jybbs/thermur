@@ -1,6 +1,6 @@
 import { type VNode, h } from 'vue'
 
-import { RATIOS, RATIO_TICKS, STATISTICS, logOf, normBandBounds, signed, within } from '../../lib/results/still-air.ts'
+import { RATIOS, RATIO_TICKS, STATISTICS, logOf, normBandBounds, sloped, within } from '../../lib/results/still-air.ts'
 import { type Weight, buildRibbons, renderReticle, renderRibbons, stageListeners } from './plot.ts'
 import type { StageActions, StageState } from './types.ts'
 import { handleTabKey } from './types.ts'
@@ -106,7 +106,7 @@ const renderMobileTabs = (state: StageState, onAxisChange: (index: number) => vo
         },
         [
           h('span', stat.short),
-          h('span', { class: 'sb-m-slope' }, [h('span', { class: 'sb-sym' }, 'β'), ` ${signed(stat.slope.slope)}`])
+          h('span', { class: 'sb-m-slope' }, [h('span', { class: 'sb-sym' }, 'β'), ` ${sloped(stat.slope)}`])
         ]
       )
     )

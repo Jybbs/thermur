@@ -27,7 +27,6 @@ from thermur.controller.schemas import (
     Composite, Flock, Inbox, Observation, Radio, unit, zorder
 )
 from thermur.docs.kit        import Piece
-from thermur.docs.measured   import STILL_AIR
 from thermur.docs.pages      import Page, markdown_table
 from thermur.docs.still_air  import StillAir
 from thermur.environment.air import Air
@@ -171,7 +170,7 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "threat"  : tabled(ParametricThreat)
             },
             Path("docs/pages/results/still-air.md")  : {
-                **StillAir.read(self.checkout.root / STILL_AIR).regions,
+                **StillAir.read(self.checkout.root).regions,
                 "norms" : normed(Norms.shipped()),
                 "sweep" : tabled(Sweep)
             },
@@ -310,13 +309,13 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         return drifted
 
 
-def anisotropy_table(path: Path) -> str:
+def anisotropy_table(root: Path) -> str:
     """
     Lays out the flock and the uniform null at each size and neighbor rank
-    in the still-air sweep at `path`. Distinguishes an unreadable rank from
-    a nearest-rank mean at or below a third.
+    in the still-air sweep the clone at `root` holds. Distinguishes an
+    unreadable rank from a nearest-rank mean at or below a third.
     """
-    return StillAir.read(path).anisotropy_section
+    return StillAir.read(root).anisotropy_section
 
 
 def bounded(field: Mapping[str, object]) -> str:

@@ -159,6 +159,42 @@ def test_a_statistic_growing_as_a_power_of_the_size_reads_that_power():
     assert_allclose(slopes.error, [0.0], atol=1e-12)
 
 
+def test_a_sweep_records_the_settings_it_flew_under(monkeypatch: MonkeyPatch):
+    """
+    Asserts that the tree's root carries the settling and the launch spacing
+    of the plan flown beside the sweep's own cap and spans, and that its
+    sizes still read as the sizes alone.
+    """
+    plan = short()
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        lambda air, composite, run: SimpleNamespace(
+            autocorrelation_s = array([1.0]),
+            rearrangement_s   = array([5.0]),
+            still_statistics  = Dataset()
+        )
+    )
+
+    tree = Sweep(
+        longest_s = 7.0,
+        pilot_s   = 3.0,
+        sizes     = (9,),
+        spans     = 2.0
+    ).flown(
+        Composite.from_settings(Settings(plan=plan)),
+        plan
+    )
+
+    assert tree.attrs == {
+        "longest_s" : 7.0,
+        "settled_s" : plan.settled_s,
+        "spacing_m" : plan.spacing_m,
+        "spans"     : 2.0
+    }
+    assert set(Sweep.sized(tree)) == {9}
+
+
 def test_a_tree_reads_its_sizes_in_ascending_order_by_flight():
     """
     Asserts that `sized` reads a tree holding its sizes largest first in

@@ -34,7 +34,8 @@ interface Slope {
 
 /**
  * One normed statistic as the axis-pillar widget draws it, with its flights and
- * its fixed-speed control each divided by its norm.
+ * its fixed-speed control each divided by its norm, and a `null` slope where
+ * the sweep fitted none.
  */
 export interface Statistic {
   above: boolean
@@ -46,7 +47,7 @@ export interface Statistic {
   over: readonly Point[]
   pillar: readonly [string, string]
   short: string
-  slope: Slope
+  slope: Slope | null
   spread: number | null
   system: string
   unit: string
@@ -54,18 +55,19 @@ export interface Statistic {
 
 /**
  * One companion statistic without a starling norm, holding its raw means by
- * flock size and its log-log slope.
+ * flock size and its log-log slope, `null` where the sweep fitted none.
  */
 export interface Unnormed {
   key: string
   name: string
   over: readonly Point[]
-  slope: Slope
+  slope: Slope | null
 }
 
 const rawStats = swept.statistics as unknown as Record<string, { fixed: Point[]; flocking: Point[] }>
 const rawNorms = swept.norms as unknown as Record<string, Norm>
 const rawSlopes = swept.slopes as unknown as Record<string, Slope>
+const rawTrend = swept.speed_by_size as { rho: number } | null
 
 /**
  * The seven normed statistics in the order the stage lays them out, each with
@@ -135,7 +137,7 @@ export const STATISTICS: readonly Statistic[] = NORMED.map(entry => {
     over: scaled(stat.flocking, norm.figure),
     pillar: entry.pillar,
     short: entry.short,
-    slope: rawSlopes[entry.key]!,
+    slope: rawSlopes[entry.key] ?? null,
     spread: norm.spread === null ? null : norm.spread / norm.figure,
     system: norm.system,
     unit: norm.unit
@@ -148,16 +150,16 @@ export const STATISTICS: readonly Statistic[] = NORMED.map(entry => {
 export const UNNORMED: readonly Unnormed[] = [
   { key: 'group_speed_m_s', name: 'Group speed' },
   { key: 'connected', name: 'Radio connectivity' }
-].map(({ key, name }) => ({ key, name, over: rawStats[key]!.flocking, slope: rawSlopes[key]! }))
+].map(({ key, name }) => ({ key, name, over: rawStats[key]!.flocking, slope: rawSlopes[key] ?? null }))
 
 /**
  * Spearman rank correlation of group speed with flock size beside the starling
- * norm.
+ * norm, the flock's `null` where the sweep's flights leave it undefined.
  */
-export const SPEED_BY_SIZE = {
-  flock: swept.speed_by_size.rho,
+export const SPEED_BY_SIZE: { readonly flock: number | null; readonly norm: number } = {
+  flock: rawTrend?.rho ?? null,
   norm: rawNorms.speed_by_size!.figure
-} as const
+}
 
 /**
  * Shared logarithmic ratio domain spanning a decade either side of 1.00× norm.
@@ -191,9 +193,20 @@ export const rawLabel = (stat: Statistic, sizeIndex: number): string => {
 }
 
 /**
- * Formats a figure with an explicit plus or minus sign to two decimal places.
+ * Formats a figure with an explicit plus or minus sign to two decimal places,
+ * or as a dash where the sweep leaves it undefined.
  */
-export const signed = (value: number): string => `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`
+export const signed = (value: number | null): string =>
+  value === null ? '—' : `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`
+
+/**
+ * Formats a log-log slope with its sign, beside its standard error where
+ * `spread` is set, or as a dash where the sweep fitted none.
+ */
+export const sloped = (slope: Slope | null, spread = false): string => {
+  if (slope === null) return signed(null)
+  return spread ? `${signed(slope.slope)} ± ${slope.error.toFixed(2)}` : signed(slope.slope)
+}
 
 /**
  * Keeps `value` within `[low, high]`.

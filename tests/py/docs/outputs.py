@@ -17,7 +17,7 @@ repository holds:
 """
 
 from common.declarations import RENDERED
-from common.edits        import append, edit
+from common.edits        import append, edit, remeasure
 from dataclasses         import asdict, fields
 from jax                 import numpy as jnp
 from jax.random          import key as seeded, uniform
@@ -44,7 +44,8 @@ from thermur.docs.outputs          import (
     specimens,
     tabled
 )
-from thermur.environment.plant     import Plant
+from thermur.docs.still_air    import StillAir
+from thermur.environment.plant import Plant
 from thermur.environment.schemas import (
     BASE_K,
     Crop,
@@ -59,6 +60,7 @@ from thermur.environment.schemas import (
 from thermur.identity.schemas  import Identity
 from thermur.metrics.norms     import Norm, Norms, Spread
 from thermur.metrics.schemas   import Plan
+from thermur.metrics.sweep     import CONTROL
 from thermur.metrics.trials    import Trial
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
@@ -120,23 +122,49 @@ class Outer(BaseModel, use_attribute_docstrings=True):
     """
 
 
+def test_a_hand_changed_control_rewrites_the_reading_against_a_critical_point(
+    checkout: Checkout
+):
+    """
+    Asserts that moving the control's speed correlation at the largest
+    size rewrites the reading against a critical point as the changed sweep
+    renders it, leaving the reading of the sweep as it stood nowhere on
+    the page.
+    """
+    stale = StillAir.read(checkout.root).criticality
+    remeasure(
+        checkout,
+        "speed_correlation_ratio",
+        flight = CONTROL,
+        index  = -1,
+        shift  = -0.09
+    )
+    fresh = StillAir.read(checkout.root).criticality
+
+    assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
+    assert fresh != stale
+    assert fresh in checkout.read(STILL_AIR_PAGE)
+    assert stale not in checkout.read(STILL_AIR_PAGE)
+
+
 def test_a_hand_changed_still_air_sweep_drifts_the_still_air_page(checkout: Checkout):
     """
-    Asserts that editing a measured value in `still-air.json` makes the
-    still-air page drift and rewriting updates the affected regions back to
-    zero drift.
+    Asserts that moving the polarization the sweep measured at its first
+    size, whatever it reads, makes the still-air page drift, and that
+    rewriting sets the moved mean in its paragraph and its share of the norm
+    in the scaling table, back to zero drift.
     """
-    edit(
-        checkout,
-        str(STILL_AIR),
-        new = '"mean": 0.91',
-        old = '"mean": 0.8558'
-    )
+    swept = remeasure(checkout, "polarization", shift=0.05)
+    point = swept["statistics"]["polarization"]["flocking"][0]
+    share = point["mean"] / swept["norms"]["polarization"]["figure"]
 
     assert Outputs(checkout=checkout).drifted == [STILL_AIR_PAGE]
     assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
-    assert "0.91 at 10 drones" in checkout.read(STILL_AIR_PAGE)
-    assert "| `polarization` | 0.95 |" in checkout.read(STILL_AIR_PAGE)
+    assert (
+        f"{point['mean']:.2f} at {point['size']:,} drones"
+        in checkout.read(STILL_AIR_PAGE)
+    )
+    assert f"| `polarization` | {share:.2f} |" in checkout.read(STILL_AIR_PAGE)
     assert Outputs(checkout=checkout).drifted == []
 
 
@@ -335,7 +363,7 @@ def test_a_sweep_reports_the_flock_and_its_null_by_rank(checkout: Checkout):
         dumps({"anisotropy": {"flocking": {"1000": sample}}}),
         encoding = "utf-8"
     )
-    assert "no excess" not in anisotropy_table(path)
+    assert "no excess" not in anisotropy_table(checkout.root)
 
 
 def test_a_table_bolds_each_heading_above_its_rows():

@@ -7,14 +7,18 @@ leaves every case as it stands.
 """
 
 from common.declarations import DECLARED
-from common.edits        import append, edit, task
-from pathlib             import Path
+from common.edits        import append, edit, remeasure, task
+from json                import dumps, loads
+from pathlib             import Path, PurePosixPath
 from pydantic            import TypeAdapter, ValidationError
 from pytest              import MonkeyPatch, mark, param, raises
 from shutil              import copystat
 
-from thermur.docs.outputs  import Outputs
-from thermur.repo.checkout import Checkout
+from thermur.docs.measured  import STILL_AIR
+from thermur.docs.outputs   import Outputs
+from thermur.docs.still_air import StillAir
+from thermur.metrics.sweep  import CONTROL
+from thermur.repo.checkout  import Checkout
 from thermur.repo.checks   import (
     AliasCheck,
     AnchorCheck,
@@ -79,6 +83,22 @@ def test_a_bibliography_failing_validation_is_named_on_its_path(
             "`docs/pages/references.bib`: Field required"
         )
     ]
+
+
+def test_a_change_to_the_measured_sweep_runs_the_package_checks(checked: Checkout):
+    """
+    Asserts that the last glob of the pull-request filter of `CI` matching
+    the measured sweep includes it, GitHub reading a filter's globs and
+    its `!` exclusions in order, so a change to the sweep alone runs
+    `repo:audit`.
+    """
+    matching = [
+        glob
+        for glob in checked.workflows[Path(CI)].events["pull_request"].paths
+        if PurePosixPath(STILL_AIR).full_match(glob.removeprefix("!"))
+    ]
+
+    assert not matching[-1].startswith("!")
 
 
 def test_a_check_declaring_nothing_makes_no_finding(checked: Checkout):
@@ -885,28 +905,85 @@ def test_a_drifted_page_is_named_once_for_each_drift(
     ]
 
 
+@mark.parametrize(
+    ("statistic", "flight", "index", "quoting"),
+    [
+        param("polarization", "flocking", 0, {"alignment", "scaling"}, id="flock"),
+        param(
+            "speed_correlation_ratio",
+            CONTROL,
+            -1,
+            {"correlation", "criticality"},
+            id = "control"
+        )
+    ]
+)
 @mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
-def test_a_hand_changed_still_air_sweep_is_named_on_the_page(checkout: Checkout):
+def test_a_hand_changed_still_air_sweep_is_named_on_the_page(
+    checkout  : Checkout,
+    flight    : str,
+    index     : int,
+    quoting   : set[str],
+    statistic : str
+):
     """
-    Asserts that hand-changing a figure in `still-air.json` makes
-    `RenderCheck` name the still-air page for every region reading that
-    figure.
+    Asserts that moving one mean of `still-air.json`, whatever it reads,
+    makes `RenderCheck` name the still-air page once for every region the
+    changed sweep renders anew, the regions quoting that mean among them,
+    down to the reading against a critical point for the control's speed
+    correlation at the largest size.
     """
-    edit(
-        checkout,
-        "docs/.vitepress/lib/measured/still-air.json",
-        new = '"mean": 0.91',
-        old = '"mean": 0.8558'
-    )
+    stale = StillAir.read(checkout.root).regions
+    remeasure(checkout, statistic, flight=flight, index=index, shift=0.05)
+    fresh   = StillAir.read(checkout.root).regions
+    drifted = [name for name, body in fresh.items() if body != stale[name]]
 
     page = Path("docs/pages/results/still-air.md")
+    assert quoting <= set(drifted)
     assert RenderCheck(checkout=checkout).findings == [
         Finding(
             file    = page,
             message = f"The `{region}` region of `{page}` has drifted from the "
             "declaration it is written from, which `mise render` writes again"
         )
-        for region in ("alignment", "scaling")
+        for region in drifted
+    ]
+
+
+@mark.parametrize(
+    ("changed", "message"),
+    [
+        param(
+            {"sizes": "six"},
+            f"`sizes` in `{STILL_AIR}`: Input should be a valid tuple",
+            id = "mistyped"
+        ),
+        param(
+            {"speed_by_size": {"p": 0.0, "rho": float("nan")}},
+            f"`speed_by_size.rho` in `{STILL_AIR}`: Input should be a finite number",
+            id = "undefined-figure"
+        )
+    ]
+)
+@mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
+def test_a_still_air_sweep_failing_validation_is_named_on_its_path(
+    changed  : dict[str, object],
+    checkout : Checkout,
+    message  : str
+):
+    """
+    Asserts that a measured sweep holding a mistyped field or a figure JSON
+    has no literal for is reported on the sweep's file by the check reading
+    it, one finding for the field, rather than raised out of the audit.
+    """
+    file = checkout.root / STILL_AIR
+    file.write_text(
+        dumps(loads(file.read_text(encoding="utf-8")) | changed),
+        encoding = "utf-8"
+    )
+
+    assert RenderCheck(checkout=checkout).findings == [
+        Finding(file=STILL_AIR, message=message)
     ]
 
 
@@ -981,7 +1058,8 @@ def test_a_gate_that_cannot_carry_every_verdict_is_named(
         param(
             CI,
             "    paths : ['**', '!docs/.vitepress/**', '!tests/kit/**', "
-            "'!tests/site/**', docs/.vitepress/lib/rendered/**, '**/*.toml']\n"
+            "'!tests/site/**', docs/.vitepress/lib/measured/**, "
+            "docs/.vitepress/lib/rendered/**, '**/*.toml']\n"
             "    types : [opened, synchronize, reopened, ready_for_review]\n",
             "",
             f"`{CI}` runs on no `ready_for_review` pull request",

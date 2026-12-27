@@ -82,10 +82,21 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Returns:
             The still-air statistics of each size's flight under the size,
             beside the control's under `CONTROL`, each flight's length and
-            the pilot's two relaxation times kept as the size's attributes.
+            the pilot's two relaxation times kept as the size's attributes,
+            and the settling, the launch spacing, the cap, and the spans the
+            sweep flew under kept as the root's.
         """
         air   = Air.still()
-        nodes = {}
+        nodes = {
+            "/": Dataset(
+                attrs = {
+                    "longest_s" : self.longest_s,
+                    "settled_s" : plan.settled_s,
+                    "spacing_m" : plan.spacing_m,
+                    "spans"     : self.spans
+                }
+            )
+        }
         for size in self.sizes:
             sized = plan.changed(drones=size, seeds=self.seeds)
             held  = composite

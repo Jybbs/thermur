@@ -15,6 +15,7 @@ import {
   ratioBarWidth,
   rawLabel,
   signed,
+  sloped,
   within
 } from '../../lib/results/still-air.ts'
 import type { StageActions, StageState } from './types.ts'
@@ -35,7 +36,7 @@ const symbol = (letter: string): VNode => h('span', { class: 'sb-sym' }, letter)
 const percent = (value: number): string => `${Math.round(value * 100)}%`
 const COMPANIONS: Readonly<Record<string, Companion>> = {
   connected: {
-    note: stat => ['share in the largest radio group · ', symbol('β'), ` ${signed(stat.slope.slope)}`],
+    note: stat => ['share in the largest radio group · ', symbol('β'), ` ${sloped(stat.slope)}`],
     tick: percent,
     value: percent
   },
@@ -95,7 +96,7 @@ const renderDockTop = (stat: Statistic): VNode =>
     h('span', { class: 'sb-dock-meta' }, [
       'Click any flock size to pin · ',
       symbol('β'),
-      ` ${signed(stat.slope.slope)} ± ${stat.slope.error.toFixed(2)}`
+      ` ${sloped(stat.slope, true)}`
     ])
   ])
 

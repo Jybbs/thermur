@@ -2,20 +2,23 @@
 Holds `StillAir`, the validated record of
 `docs/.vitepress/lib/measured/still-air.json` that `mise measure` writes
 from a sweep, beside the region renderers `mise render` calls to write the
-scaling table, run summary, anisotropy readings, and each result paragraph
-of The Flock in Still Air.
+scaling table, run summary, anisotropy readings, each result paragraph, the
+reading against a critical point, and the reach of the sweep on The Flock in
+Still Air.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from math            import hypot
-from pathlib         import Path
-from pydantic        import BaseModel
+from pydantic        import BaseModel, Field, model_validator
 from typing          import Self
 
-from thermur.docs.pages      import markdown_table
-from thermur.metrics.norms   import Norm
-from thermur.metrics.schemas import Plan
-from thermur.metrics.sweep   import CONTROL, Sweep
+from thermur.docs.measured       import STILL_AIR
+from thermur.docs.pages          import markdown_table
+from thermur.environment.schemas import Count, NonNegative, Positive
+from thermur.metrics.norms       import Norm
+from thermur.metrics.schemas     import Plan
+from thermur.metrics.sweep       import CONTROL, Sweep
+from thermur.repo.schemas        import Document
 
 SCALED_STATISTICS: tuple[str, ...] = (
     "polarization", "speed_correlation_ratio", "aspect_ratio", "middle_aspect_ratio",
@@ -44,7 +47,13 @@ Plain-prose labels for the statistics recorded in a still-air sweep.
 """
 
 
-class RankSample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+class RankSample(
+    BaseModel,
+    allow_inf_nan            = False,
+    extra                    = "forbid",
+    frozen                   = True,
+    use_attribute_docstrings = True
+):
     """
     One flight's anisotropy readings across neighbor ranks at one flock
     size, beside its first crossing of one third.
@@ -78,7 +87,13 @@ class RankSample(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
     """
 
 
-class SpeedTrend(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+class SpeedTrend(
+    BaseModel,
+    allow_inf_nan            = False,
+    extra                    = "forbid",
+    frozen                   = True,
+    use_attribute_docstrings = True
+):
     """
     The Spearman rank correlation of group speed with flock size across
     every flight of the sweep.
@@ -95,7 +110,13 @@ class SpeedTrend(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
     """
 
 
-class SweepPoint(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+class SweepPoint(
+    BaseModel,
+    allow_inf_nan            = False,
+    extra                    = "forbid",
+    frozen                   = True,
+    use_attribute_docstrings = True
+):
     """
     One flock size's measured mean, standard error, and contributing seed
     count for one statistic of a sweep.
@@ -117,14 +138,20 @@ class SweepPoint(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
     The mean across contributing seeds, or `None` when no seed measured it.
     """
 
-    seeds: int | None = None
+    seeds: int | None = Field(default=None, ge=0)
     """
     The count of seeds contributing to `mean`, or `None` for a sweep saved
     before per-mean seed counts were recorded.
     """
 
 
-class SweepRun(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+class SweepRun(
+    BaseModel,
+    allow_inf_nan            = False,
+    extra                    = "forbid",
+    frozen                   = True,
+    use_attribute_docstrings = True
+):
     """
     The run length, pilot relaxation times, and launched seed count recorded
     for one flock size of a sweep.
@@ -145,7 +172,7 @@ class SweepRun(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     The pilot flight's mean neighbor rearrangement time, in seconds.
     """
 
-    seeds: int | None = None
+    seeds: Count | None = None
     """
     The count of seeds flown at this size, or `None` for a sweep saved before
     run seed counts were recorded.
@@ -165,7 +192,61 @@ class SweepRun(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         return max(times) if times else None
 
 
-class SweepSlope(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+class SweepSettings(
+    BaseModel,
+    allow_inf_nan            = False,
+    extra                    = "forbid",
+    frozen                   = True,
+    use_attribute_docstrings = True
+):
+    """
+    The settings a sweep flew under that its run summary and its border's
+    reading are worked out from.
+    """
+
+    longest_s: Positive
+    """
+    The longest run past the settling a size flew, in seconds.
+    """
+
+    settled_s: NonNegative
+    """
+    The start of each flight a statistic leaves out, in seconds.
+    """
+
+    spacing_m: Positive
+    """
+    The launch cloud's cube root of the volume per drone, in meters.
+    """
+
+    spans: Positive
+    """
+    The relaxation times a run was set to span past the settling.
+    """
+
+    @classmethod
+    def from_defaults(cls) -> Self:
+        """
+        Builds the settings `Sweep` and `Plan` default to, which stand in
+        for those of a sweep that recorded none.
+        """
+        plan  = Plan()
+        sweep = Sweep()
+        return cls(
+            longest_s = sweep.longest_s,
+            settled_s = plan.settled_s,
+            spacing_m = plan.spacing_m,
+            spans     = sweep.spans
+        )
+
+
+class SweepSlope(
+    BaseModel,
+    allow_inf_nan            = False,
+    extra                    = "forbid",
+    frozen                   = True,
+    use_attribute_docstrings = True
+):
     """
     One statistic's log-log slope against flock size beside its standard
     error.
@@ -182,7 +263,12 @@ class SweepSlope(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
     """
 
 
-class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+class StillAir(
+    Document,
+    allow_inf_nan = False,
+    extra         = "forbid",
+    title         = str(STILL_AIR)
+):
     """
     The measured still-air sweep `mise measure` writes into
     `still-air.json`, rendering each generated table and result paragraph on
@@ -205,6 +291,12 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     Each size's run metadata, keyed by size as a decimal string.
     """
 
+    settings: SweepSettings | None = None
+    """
+    The settings the sweep flew under, or `None` for a sweep saved before
+    they were recorded.
+    """
+
     sizes: tuple[int, ...] = ()
     """
     The flock sizes flown in the sweep, in ascending order.
@@ -217,7 +309,8 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
 
     speed_by_size: SpeedTrend | None = None
     """
-    The Spearman rank correlation of group speed with flock size.
+    The Spearman rank correlation of group speed with flock size, or `None`
+    where the sweep's flights leave it undefined.
     """
 
     statistics: dict[str, dict[str, tuple[SweepPoint, ...]]] = {}
@@ -243,18 +336,19 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             else f"$`{norm.figure:g}`$"
         )
         low, high = norm.bounds
-        means     = [point.mean for point in flocking if point.mean is not None]
-        if all(value < low for value in means):
-            relation = f"below the starlings' {norm_text} at every size"
+        means     = [point.mean for point in flocking]
+        scope     = self.covered(flocking)
+        if self.beneath("polarization"):
+            relation = f"below the starlings' {norm_text} at {scope}"
         elif all(value > high for value in means):
-            relation = f"above the starlings' {norm_text} at every size"
+            relation = f"above the starlings' {norm_text} at {scope}"
         elif all(low <= value <= high for value in means):
-            relation = f"within the starlings' {norm_text} at every size"
+            relation = f"within the starlings' {norm_text} at {scope}"
         else:
             inside = [
                 f"{point.size:,}"
                 for point in flocking
-                if point.mean is not None and low <= point.mean <= high
+                if low <= point.mean <= high
             ]
             relation = (
                 f"within the starlings' {norm_text} at {oxford(inside)} drones"
@@ -280,18 +374,25 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         if not paired:
             return lead
 
-        gap = max(abs(flock.mean - control.mean) for flock, control in paired)
+        gap   = max(abs(flock.mean - control.mean) for flock, control in paired)
+        fixed = paired[-1][1]
+        where = "" if fixed.size == last.size else f" at {fixed.size:,} drones"
         if len(paired) == 1:
             control = (
-                f"The control reads {paired[0][1].mean:.2f}, so holding the "
+                f"The control reads {fixed.mean:.2f}{where}, so holding the "
                 f"speed fixed changes how well the flock aligns by {gap:.2f}."
             )
         else:
-            c_verb  = shift_verb(paired[0][1].mean, paired[-1][1].mean)
+            c_verb = shift_verb(paired[0][1].mean, fixed.mean)
+            among  = (
+                ""
+                if self.complete(flock for flock, _ in paired)
+                else " at the sizes both flights measured"
+            )
             control = (
-                f"The control {c_verb} to {paired[-1][1].mean:.2f}, so holding "
+                f"The control {c_verb} to {fixed.mean:.2f}{where}, so holding "
                 f"the speed fixed changes how well the flock aligns by at most "
-                f"{gap:.2f}."
+                f"{gap:.2f}{among}."
             )
         return f"{lead} {control}"
 
@@ -401,46 +502,45 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     def correlation(self) -> str:
         """
         Summarizes the speed correlation length over extent across flock
-        sizes, its log-log slope, and its gap over the fixed-speed control.
+        sizes, its log-log slope, and its gap over the fixed-speed control
+        at the largest size both flights measured.
         """
         flocking = self.measured("speed_correlation_ratio")
         norm     = self.norms.get("speed_correlation_ratio")
         if not flocking or norm is None:
             return "This sweep recorded no speed correlation measurements."
 
-        small = [point for point in flocking if point.size < 100]
-        large = [point for point in flocking if point.size >= 100]
-        if small and len(large) >= 2:
+        large      = self.large_flocks
+        large_span = rounded_span(
+            lower = min(point.mean for point in large),
+            upper = max(point.mean for point in large)
+        )
+        if len(large) < len(flocking):
             small_items = [
                 f"{point.mean:.2f} at {point.size:,} drones"
                 if index == 0
                 else f"{point.mean:.2f} at {point.size:,}"
-                for index, point in enumerate(small)
+                for index, point in enumerate(
+                    point for point in flocking if point not in large
+                )
             ]
-            large_span = rounded_span(
-                lower = min(point.mean for point in large),
-                upper = max(point.mean for point in large)
-            )
             lead = (
                 f"The length over which speeds correlate reads "
                 f"{', '.join(small_items)}, and {large_span} of the extent from "
                 f"{large[0].size:,} drones up"
             )
         else:
-            span = rounded_span(
-                lower = min(point.mean for point in flocking),
-                upper = max(point.mean for point in flocking)
-            )
             lead = (
-                f"The length over which speeds correlate reads {span} of the "
-                "extent across sizes"
+                f"The length over which speeds correlate reads {large_span} of "
+                "the extent across sizes"
             )
 
         means = [point.mean for point in flocking]
+        scope = self.covered(flocking)
         if all(value < norm.figure for value in means):
-            norm_part = f"below the starlings' $`{norm.figure:g}`$ at every size"
+            norm_part = f"below the starlings' $`{norm.figure:g}`$ at {scope}"
         elif all(value > norm.figure for value in means):
-            norm_part = f"above the starlings' $`{norm.figure:g}`$ at every size"
+            norm_part = f"above the starlings' $`{norm.figure:g}`$ at {scope}"
         else:
             norm_part = f"against the starlings' $`{norm.figure:g}`$"
 
@@ -453,11 +553,11 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         )
         first_sentence = f"{lead}, {norm_part}{slope_part}."
 
-        paired = self.paired("speed_correlation_ratio")
-        if not paired:
+        gap = self.share_gap
+        if gap is None:
             return first_sentence
 
-        controls = [control for _, control in paired]
+        controls = [control for _, control in self.paired("speed_correlation_ratio")]
         if len(controls) >= 2:
             earlier      = controls[:-1]
             earlier_span = rounded_span(
@@ -465,31 +565,124 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 upper = max(point.mean for point in earlier)
             )
             ctrl_lead = (
-                f"The control, whose speeds hold only numerical noise about the "
-                f"cruise, reads {earlier_span} up to {earlier[-1].size:,} drones "
+                "The control, whose speed slot commands every drone the cruise "
+                f"speed, reads {earlier_span} up to {earlier[-1].size:,} drones "
                 f"and {controls[-1].mean:.2f} at {controls[-1].size:,}"
             )
         else:
             ctrl_lead = (
-                f"The control, whose speeds hold only numerical noise about the "
-                f"cruise, reads {controls[0].mean:.2f} at {controls[0].size:,} "
+                "The control, whose speed slot commands every drone the cruise "
+                f"speed, reads {controls[0].mean:.2f} at {controls[0].size:,} "
                 "drones"
             )
 
-        diff = paired[-1][0].mean - paired[-1][1].mean
+        diff, where = gap
         if round(abs(diff), 2) == 0:
-            gap_part = ", matching the flock's share at the largest size."
+            gap_part = f", matching the flock's share at {where}."
         elif diff > 0:
             gap_part = (
                 f", leaving the flock's share {diff:.2f} above the control at "
-                "the largest size."
+                f"{where}."
             )
         else:
             gap_part = (
                 f", leaving the flock's share {abs(diff):.2f} below the control "
-                "at the largest size."
+                f"at {where}."
             )
         return f"{first_sentence} {ctrl_lead}{gap_part}"
+
+    @property
+    def criticality(self) -> str:
+        """
+        Weighs the sweep against the two signs the starling studies read as
+        a flock near a critical point, a speed correlation length growing
+        with the flock and a group speed independent of its size, beside the
+        polarization where it stays below the starlings'.
+        """
+        large = self.large_flocks
+        norm  = self.norms.get("speed_correlation_ratio")
+        trend = self.speed_by_size
+        if (
+            not large
+            or norm                is None
+            or trend               is None
+            or "speed_by_size" not in self.norms
+        ):
+            return (
+                "This sweep recorded too little to weigh the flock against a "
+                "critical point."
+            )
+
+        highest = max(point.mean for point in large)
+        span    = rounded_span(
+            lower = min(point.mean for point in large),
+            upper = highest
+        )
+        origin = (
+            f"from {large[0].size:,} drones up"
+            if len(large) < len(self.measured("speed_correlation_ratio"))
+            else "across sizes"
+        )
+        if highest < norm.figure / 2:
+            against = f"under half the starlings' $`{norm.figure:g}`$"
+        elif highest < norm.figure:
+            against = f"below the starlings' $`{norm.figure:g}`$"
+        else:
+            against = f"against the starlings' $`{norm.figure:g}`$"
+
+        gap = self.share_gap
+        if gap is None:
+            control = ""
+        elif round(abs(gap[0]), 2) == 0:
+            control = f", and the control's own share matches the flock's at {gap[1]}"
+        else:
+            side    = "below" if gap[0] > 0 else "above"
+            control = (
+                f", and the control's own share reads {abs(gap[0]):.2f} {side} "
+                f"the flock's at {gap[1]}"
+            )
+
+        if self.speed_trends:
+            verb  = "falls" if trend.rho < 0 else "rises"
+            speed = (
+                f"The group speed {verb} with size, at a rank correlation of "
+                f"$`{trend.rho:.2f}`$, where a starling flock's holds."
+            )
+        else:
+            speed = (
+                "The group speed shows a rank correlation with size of "
+                f"$`{trend.rho:.2f}`$, which the sweep cannot tell from the "
+                "starlings'."
+            )
+
+        if highest < norm.figure or self.speed_trends:
+            verdict = "So the sweep does not show the flock near a critical point"
+        else:
+            verdict = (
+                "So the sweep reads both signs as the starling studies do, "
+                "though neither is a response to a push, the direct test of a "
+                "critical point"
+            )
+
+        ordered = (
+            ", and the polarization below the starlings' at "
+            f"{self.covered(self.measured('polarization'))} points to a flock "
+            "less ordered than a starling flock"
+            if self.beneath("polarization")
+            else ""
+        )
+        return (
+            f"The length over which speeds correlate holds {span} of the extent "
+            f"{origin}, {against}{control}. {speed} {verdict}{ordered}."
+        )
+
+    @property
+    def flown(self) -> SweepSettings:
+        """
+        Reads the settings the sweep recorded, or the package's defaults for
+        a sweep that recorded none.
+        """
+        return self.settings or SweepSettings.from_defaults()
 
     @property
     def group_speed(self) -> str:
@@ -519,25 +712,75 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             return f"{lead}."
 
         if all(point.seeds is not None for point in flocking):
-            total = sum(point.seeds for point in flocking if point.seeds is not None)
-            scope = f"across the {total:,} flights"
+            scope = f"across the {sum(point.seeds for point in flocking):,} flights"
         else:
             scope = "across every flight"
 
-        if (
-            self.speed_by_size.p            < 0.05
-            and abs(self.speed_by_size.rho) > abs(norm.figure)
-        ):
+        if self.speed_trends:
             tail = (
                 "Its speed is not confined the way a starling flock's is, and "
                 "the sweep does not measure why."
             )
         else:
-            tail = "Its speed stays close to constant across flock sizes."
+            tail = (
+                "The sweep cannot tell that correlation from the starlings', and "
+                "a rank correlation reads the order of the speeds across sizes "
+                "rather than their range, so it does not show the speed "
+                "confined."
+            )
         return (
             f"{lead}, a Spearman rank correlation with size of "
             f"$`{self.speed_by_size.rho:.2f}`$ {scope}, where starlings show "
             f"none, at $`{norm.figure:g}`$[^cavagna2022]. {tail}"
+        )
+
+    @property
+    def large_flocks(self) -> list[SweepPoint]:
+        """
+        Lists the measured speed correlation points at 100 drones and up
+        where the sweep measured two or more beside a smaller size, and
+        every measured point otherwise.
+        """
+        flocking = self.measured("speed_correlation_ratio")
+        large    = [point for point in flocking if point.size >= 100]
+        return large if 2 <= len(large) < len(flocking) else flocking
+
+    @property
+    def launched(self) -> dict[int, int]:
+        """
+        Maps each size the sweep flew to the seeds its run launched, leaving
+        out a size whose run recorded none.
+        """
+        return {
+            size: run.seeds
+            for size in self.sizes
+            if (run := self.runs.get(str(size))) is not None and run.seeds is not None
+        }
+
+    @property
+    def reach(self) -> str:
+        """
+        Names the largest size the sweep flew and the most seeds a size
+        launched, past which it measured nothing.
+        """
+        if not self.sizes:
+            return "This sweep holds no measurements."
+
+        largest  = f"{max(self.sizes):,}"
+        launched = self.launched
+        if len(launched) < len(self.sizes):
+            return (
+                f"The sweep's sizes stop at {largest} drones, so a trend past "
+                f"{largest} is outside what it measured, and so is a spread "
+                "across launches wider than its seeds show, whose count this "
+                "sweep did not record."
+            )
+
+        most = max(launched.values())
+        return (
+            f"The sweep's sizes stop at {largest} drones and its seeds at {most} "
+            f"a size, so a trend past {largest} or a spread across launches "
+            f"wider than {most} seeds show is outside what it measured."
         )
 
     @property
@@ -551,7 +794,9 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             "anisotropy"   : self.anisotropy_section,
             "connectivity" : self.connectivity,
             "correlation"  : self.correlation,
+            "criticality"  : self.criticality,
             "group_speed"  : self.group_speed,
+            "reach"        : self.reach,
             "run"          : self.run_summary,
             "scaling"      : self.scaling,
             "shape"        : self.shape,
@@ -564,40 +809,36 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         """
         Summarizes the sweep's sizes, run lengths, relaxation times spanned
         by the pilot and the run itself, and the seed counts behind each
-        measured statistic.
+        measured statistic, under the settings the sweep recorded, naming
+        the package's defaults as such where it recorded none.
         """
         if not self.sizes or not all(str(size) in self.runs for size in self.sizes):
             return "This sweep holds no run summary."
 
-        sweep      = Sweep()
-        settled_s  = Plan().settled_s
+        flown      = self.flown
+        launched   = self.launched
         sizes_text = oxford([f"{size:,}" for size in self.sizes])
         runs       = [self.runs[str(size)] for size in self.sizes]
-        run_seeds  = [entry.seeds for entry in runs]
-        if all(count is not None for count in run_seeds):
-            counts = [count for count in run_seeds if count is not None]
-            if len(set(counts)) == 1:
-                unit       = "seed" if counts[0] == 1 else "seeds"
-                seed_intro = f", {counts[0]} {unit} each, beside the same seeds"
-            else:
-                listed = oxford(
-                    items = [
-                        f"{count} at {size:,}"
-                        for size, count in zip(self.sizes, counts, strict=True)
-                    ]
-                )
-                seed_intro = f", with {listed} seeds, beside the same seeds"
-        else:
+        if len(launched) < len(self.sizes):
             seed_intro = ", beside the same launches"
+        elif len(set(launched.values())) == 1:
+            count      = launched[self.sizes[0]]
+            unit       = "seed" if count == 1 else "seeds"
+            seed_intro = f", {count} {unit} each, beside the same seeds"
+        else:
+            listed = oxford(
+                items = [f"{count} at {size:,}" for size, count in launched.items()]
+            )
+            seed_intro = f", with {listed} seeds, beside the same seeds"
 
         opening = (
             "The figures and the table below come from one run of "
-            "`thermur fly sweep` under the default composite and plan at sizes "
-            f"of {sizes_text} drones{seed_intro} held at the cruise speed."
+            f"`thermur fly sweep` at sizes of {sizes_text} drones{seed_intro} "
+            "held at the cruise speed."
         )
 
         durations      = [entry.duration_s for entry in runs]
-        measured_spans = [duration - settled_s for duration in durations]
+        measured_spans = [duration - flown.settled_s for duration in durations]
         pilot_spans    = [
             measured / slower
             if (slower := entry.pilot_slower_s) is not None and slower > 0
@@ -614,7 +855,7 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         if len(set(durations)) == 1:
             duration_part = (
                 f"Each size flew a run of {durations[0]:g} s, the first "
-                f"{settled_s:g} s of it settling"
+                f"{flown.settled_s:g} s of it settling"
             )
         else:
             by_size = oxford(
@@ -624,7 +865,8 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 ]
             )
             duration_part = (
-                f"The runs lasted {by_size}, the first {settled_s:g} s settling"
+                f"The runs lasted {by_size}, the first {flown.settled_s:g} s "
+                "settling"
             )
 
         capped = [
@@ -635,21 +877,21 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 pilot_spans,
                 strict = True
             )
-            if abs(measured - sweep.longest_s) < 1e-6
+            if abs(measured - flown.longest_s) < 1e-6
             and span is not None
-            and span      < sweep.spans
+            and span      < flown.spans
         ]
         if len(capped) == len(self.sizes):
             cap_part = (
-                f", which the {sweep.longest_s:g} s cap holds below "
-                f"{sweep.spans:g} of the slower relaxation time the pilot read "
+                f", which the {flown.longest_s:g} s cap holds below "
+                f"{flown.spans:g} of the slower relaxation time the pilot read "
                 "at every size"
             )
         elif capped:
             cap_part = (
-                f", with the {sweep.longest_s:g} s cap holding "
+                f", with the {flown.longest_s:g} s cap holding "
                 f"{oxford([f'{size:,}' for size in capped])} drones below "
-                f"{sweep.spans:g} of the slower relaxation time the pilot read"
+                f"{flown.spans:g} of the slower relaxation time the pilot read"
             )
         else:
             cap_part = ""
@@ -668,9 +910,17 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             "while by the rearrangement time the run itself reads, it spans "
             f"{oxford(run_items)}."
         )
-
-        seeds_text = self.seed_summary(run_seeds)
-        return f"{opening} {duration_part}{cap_part}. {spans_text} {seeds_text}"
+        assumed = (
+            ""
+            if self.settings is not None
+            else " This sweep did not record the settings it flew under, so the "
+            "settling, the cap, the relaxation times a run spans, and the "
+            "launch spacing here are the package's defaults."
+        )
+        return (
+            f"{opening} {duration_part}{cap_part}. {spans_text} "
+            f"{self.seed_summary}{assumed}"
+        )
 
     @property
     def scaling(self) -> str:
@@ -708,6 +958,62 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         return markdown_table(
             header = ["Statistic", *(f"{size:,}" for size in self.sizes)],
             rows   = rows
+        )
+
+    @property
+    def seed_summary(self) -> str:
+        """
+        Summarizes the contributing seeds behind each measured mean across
+        every statistic, naming any statistic and size with fewer seeds than
+        its run launched, and stating no count for a sweep that recorded the
+        seeds of only some of its means or runs.
+        """
+        points = [
+            point
+            for flights in self.statistics.values()
+            for series in flights.values()
+            for point in series
+        ]
+        if all(point.seeds is None for point in points):
+            return "This sweep did not record the seeds behind each mean."
+
+        launched = self.launched
+        if any(
+            point.seeds is None or point.size not in launched for point in points
+        ):
+            return (
+                "This sweep recorded the seeds behind only some of its means and "
+                "runs, so no statistic is stated to average every seed."
+            )
+
+        flock_short = self.shortfalls("flocking")
+        fixed_short = self.shortfalls(CONTROL)
+        counts      = set(launched.values())
+        whole       = (
+            f"all {min(counts)} seeds"
+            if len(counts) == 1
+            else "every seed its size launched"
+        )
+        if not flock_short and not fixed_short:
+            return (
+                f"`mise measure` averages {whole} for every statistic at every "
+                "size."
+            )
+        if flock_short and not fixed_short:
+            return (
+                f"`mise measure` writes each mean and its standard error across "
+                f"{whole} at every size except {oxford(flock_short)}."
+            )
+        if fixed_short and not flock_short:
+            return (
+                f"`mise measure` writes each mean and its standard error across "
+                f"{whole} for every flocking statistic, and in the fixed-speed "
+                f"control except {oxford(fixed_short)}."
+            )
+        return (
+            f"`mise measure` writes each mean and its standard error across "
+            f"{whole} except {oxford(flock_short)}, and in the fixed-speed "
+            f"control except {oxford(fixed_short)}."
         )
 
     @property
@@ -750,6 +1056,28 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         )
 
     @property
+    def share_gap(self) -> tuple[float, str] | None:
+        """
+        Reads the flock's speed correlation share less the control's at the
+        largest size both flights measured.
+
+        Returns:
+            The gap beside the phrase naming that size, the largest size
+            where it is the largest the sweep flew, or `None` where no size
+            holds both readings.
+        """
+        paired = self.paired("speed_correlation_ratio")
+        if not paired:
+            return None
+
+        flock, control = paired[-1]
+        return flock.mean - control.mean, (
+            "the largest size"
+            if flock.size == max(self.sizes, default=flock.size)
+            else f"{flock.size:,} drones, the largest size both flights measured"
+        )
+
+    @property
     def spacing(self) -> str:
         """
         Summarizes nearest-neighbor spacing beside the outdoor drone norm
@@ -771,7 +1099,7 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         else:
             norm_part = (
                 f"outside the outdoor drone flock's {low:g} to {high:g} m at "
-                "every size."
+                f"{self.covered(spacing)}."
             )
 
         if len(spacing) == 1:
@@ -787,7 +1115,7 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 f"{spacing[-1].mean:.0f} m at {spacing[-1].size:,}, {norm_part}"
             ]
 
-        alpha_m = 3 * Plan().spacing_m
+        alpha_m = 3 * self.flown.spacing_m
         border  = {point.size: point for point in self.series("border_density")}
 
         for point in [entry for entry in spacing if entry.mean > alpha_m]:
@@ -831,7 +1159,7 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 ]
                 if len(sigmas) == len(dense_border) and min(sigmas) >= 2.0:
                     verdict = (
-                        f", each below an even density by more than "
+                        f", each below an even density by at least "
                         f"{int(min(sigmas))} standard errors, so the core is "
                         "denser than the border rather than the denser border "
                         "of a starling flock."
@@ -858,11 +1186,27 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         return " ".join(sentences)
 
     @property
+    def speed_trends(self) -> bool:
+        """
+        Reads whether the group speed moves with the flock size, meaning
+        a rank correlation significant at 0.05 and stronger than the
+        starlings', which a sweep recording neither leaves `False`.
+        """
+        norm  = self.norms.get("speed_by_size")
+        trend = self.speed_by_size
+        return (
+            norm               is not None
+            and trend          is not None
+            and trend.p             < 0.05
+            and abs(trend.rho)      > abs(norm.figure)
+        )
+
+    @property
     def turning_wave(self) -> str:
         """
         Summarizes the turning wave crossing speed across sizes, its log-log
         slope, its position against the starling range, and its comparison
-        to the fixed-speed control.
+        to the fixed-speed control at each size both flights measured.
         """
         flocking = self.measured("wave_speed_m_s")
         norm     = self.norms.get("wave_speed_m_s")
@@ -936,14 +1280,72 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 f"{oxford(different)}{caveat}"
             )
         elif same:
+            agreed = (
+                "every size"
+                if self.complete(flock for flock, _ in paired)
+                else f"{oxford(same)} drones, each size both flights measured"
+            )
             control_sentence = (
                 "The control reads the same speeds within their standard "
-                f"errors at every size{caveat}"
+                f"errors at {agreed}{caveat}"
             )
         else:
             control_sentence = f"The control reads {oxford(different)}."
 
         return f"{first_sentence} {control_sentence}"
+
+    def beneath(self, statistic: str) -> bool:
+        """
+        Reads whether the flock measured `statistic` under a norm and every
+        measured mean falls below the norm's lower bound.
+        """
+        norm   = self.norms.get(statistic)
+        points = self.measured(statistic)
+        return (
+            norm is not None
+            and bool(points)
+            and all(point.mean < norm.bounds[0] for point in points)
+        )
+
+    def complete(self, points: Iterable[SweepPoint]) -> bool:
+        """
+        Reads whether `points` hold a reading at each size the sweep flew.
+        """
+        return {point.size for point in points}.issuperset(self.sizes)
+
+    @model_validator(mode="after")
+    def counted(self) -> Self:
+        """
+        Holds each mean's contributing seeds to the seeds the run at its
+        size launched.
+
+        Raises:
+            ValueError: Naming each statistic, flight, and size whose mean
+                        counts more seeds than its run launched.
+        """
+        over = [
+            f"`{name}` counts {point.seeds} seeds under `{flight}` at "
+            f"{point.size:,} drones, where the run launched {run.seeds}"
+            for name, flights in self.statistics.items()
+            for flight, points in flights.items()
+            for point in points
+            if point.seeds is not None
+            and (run := self.runs.get(str(point.size))) is not None
+            and run.seeds   is not None
+            and point.seeds      > run.seeds
+        ]
+        if over:
+            raise ValueError(oxford(over))
+
+        return self
+
+    def covered(self, points: Iterable[SweepPoint]) -> str:
+        """
+        Phrases the sizes a claim over `points` holds at, as `every size`
+        where they hold each size the sweep flew and as `every measured
+        size` where one is missing.
+        """
+        return "every size" if self.complete(points) else "every measured size"
 
     def mean(self, size: int, statistic: str, flight: str = "flocking") -> float | None:
         """
@@ -982,13 +1384,6 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             if point.size in fixed
         ]
 
-    @classmethod
-    def read(cls, path: Path) -> Self:
-        """
-        Validates the JSON file at `path` into a `StillAir` record.
-        """
-        return cls.model_validate_json(path.read_text(encoding="utf-8"))
-
     def seed_phrase(self, point: SweepPoint | None, size: int) -> str:
         """
         Phrases the contributing seed count of `point` at `size`, or returns
@@ -997,96 +1392,13 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         if point is None or point.seeds is None:
             return ""
 
-        total = self.runs[str(size)].seeds if str(size) in self.runs else None
+        total = self.launched.get(size)
         if total is not None and point.seeds < total:
             return f" across {point.seeds} of the {total} seeds"
         if total is not None:
             return f" across all {total} seeds"
 
         return f" across {point.seeds} {'seed' if point.seeds == 1 else 'seeds'}"
-
-    def seed_summary(self, run_seeds: Sequence[int | None]) -> str:
-        """
-        Summarizes the contributing seeds behind each measured mean across
-        every statistic, naming any statistic and size with fewer seeds than
-        the run launched.
-        """
-        recorded = any(
-            point.seeds is not None
-            for flights in self.statistics.values()
-            for points in flights.values()
-            for point in points
-        )
-        if not recorded:
-            return "This sweep did not record the seeds behind each mean."
-
-        expected = {
-            size: entry.seeds
-            for size in self.sizes
-            if (entry := self.runs.get(str(size))) is not None
-            and entry.seeds is not None
-        }
-
-        def shortfalls(flight: str) -> list[str]:
-            """
-            Lists each statistic and size in `flight` whose contributing
-            seed count falls below the run's launched seeds.
-            """
-            found = []
-            for name in sorted(
-                self.statistics,
-                key = lambda key: STATISTIC_LABELS.get(key, key)
-            ):
-                for point in self.series(name, flight):
-                    if point.seeds is None:
-                        continue
-                    target = expected.get(point.size)
-                    if target is None:
-                        target = max(
-                            (
-                                other.seeds
-                                for flights in self.statistics.values()
-                                for other in flights.get(flight, ())
-                                if other.size == point.size and other.seeds is not None
-                            ),
-                            default = point.seeds
-                        )
-                    if point.seeds < target:
-                        label = STATISTIC_LABELS.get(name, name.replace("_", " "))
-                        found.append(
-                            f"{label} at {point.size:,} drones ({point.seeds})"
-                        )
-            return found
-
-        flock_short = shortfalls("flocking")
-        fixed_short = shortfalls(CONTROL)
-        counts      = [count for count in run_seeds if count is not None]
-        all_label   = (
-            f"all {counts[0]}"
-            if len(counts) == len(self.sizes) and len(set(counts)) == 1
-            else "every"
-        )
-        if not flock_short and not fixed_short:
-            return (
-                f"`mise measure` averages {all_label} seeds for every statistic "
-                "at every size."
-            )
-        if flock_short and not fixed_short:
-            return (
-                f"`mise measure` writes each mean and its standard error across "
-                f"{all_label} seeds at every size except {oxford(flock_short)}."
-            )
-        if fixed_short and not flock_short:
-            return (
-                f"`mise measure` writes each mean and its standard error across "
-                f"{all_label} seeds for every flocking statistic, and in the "
-                f"fixed-speed control except {oxford(fixed_short)}."
-            )
-        return (
-            f"`mise measure` writes each mean and its standard error across "
-            f"{all_label} seeds except {oxford(flock_short)}, and in the "
-            f"fixed-speed control except {oxford(fixed_short)}."
-        )
 
     def series(
         self,
@@ -1097,6 +1409,24 @@ class StillAir(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         Returns the summary points recorded for `statistic` under `flight`.
         """
         return self.statistics.get(statistic, {}).get(flight, ())
+
+    def shortfalls(self, flight: str) -> list[str]:
+        """
+        Lists each statistic and size in `flight` whose contributing seed
+        count falls below the seeds its run launched, in the order of the
+        statistics' labels, for a sweep recording both counts throughout.
+        """
+        launched = self.launched
+        return [
+            f"{STATISTIC_LABELS.get(name, name.replace('_', ' '))} at "
+            f"{point.size:,} drones ({point.seeds})"
+            for name in sorted(
+                self.statistics,
+                key = lambda key: STATISTIC_LABELS.get(key, key)
+            )
+            for point in self.series(name, flight)
+            if point.seeds < launched[point.size]
+        ]
 
 
 def oxford(items: Sequence[str]) -> str:

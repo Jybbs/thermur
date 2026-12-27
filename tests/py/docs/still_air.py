@@ -3,11 +3,18 @@ Pins `StillAir` and its helpers, covering every table and result paragraph
 `mise render` writes onto The Flock in Still Air from `still-air.json`.
 """
 
+from collections.abc import Sequence
+from pathlib         import Path
+from pydantic        import ValidationError
+from pytest          import mark, param, raises
+
+from thermur.docs.measured  import STILL_AIR
 from thermur.docs.still_air import (
     SpeedTrend,
     StillAir,
     SweepPoint,
     SweepRun,
+    SweepSettings,
     SweepSlope,
     oxford,
     rank_reading,
@@ -19,9 +26,40 @@ from thermur.metrics.norms import Norm, Norms
 from thermur.metrics.sweep import CONTROL
 
 
+def readings(
+    means  : Sequence[float | None],
+    sizes  : Sequence[int],
+    *,
+    errors : Sequence[float | None] | None = None,
+    seeds  : Sequence[int | None] | None   = None
+) -> tuple[SweepPoint, ...]:
+    """
+    Builds one flight's points for a statistic, one for each of `sizes`
+    beside the mean, the standard error, and the seed count at its place,
+    leaving unset each list a case passes none of.
+    """
+    blank = [None] * len(sizes)
+    return tuple(
+        SweepPoint(
+            error = error,
+            mean  = mean,
+            seeds = count,
+            size  = size
+        )
+        for count, error, mean, size in zip(
+            seeds or blank,
+            errors or blank,
+            means,
+            sizes,
+            strict = True
+        )
+    )
+
+
 def sample_sweep(
     *,
     runs       : dict[str, SweepRun] | None   = None,
+    settings   : SweepSettings | None         = None,
     sizes      : tuple[int, ...]              = (10, 30, 100, 300),
     slopes     : dict[str, SweepSlope] | None = None,
     speed_corr : SpeedTrend | None            = SpeedTrend(
@@ -46,10 +84,118 @@ def sample_sweep(
     return StillAir(
         norms         = Norms.shipped().root,
         runs          = default_runs if runs is None else runs,
+        settings      = settings,
         sizes         = sizes,
         slopes        = {} if slopes is None else slopes,
         speed_by_size = speed_corr,
         statistics    = {} if statistics is None else statistics
+    )
+
+
+@mark.parametrize(
+    ("count", "refusal"),
+    [
+        param(
+            11,
+            "`polarization` counts 11 seeds under `flocking` at 10 drones, where "
+            "the run launched 10",
+            id = "above-the-launch"
+        ),
+        param(-1, "greater than or equal to 0", id="negative")
+    ]
+)
+def test_a_mean_counting_seeds_its_run_never_launched_is_refused(
+    count   : int,
+    refusal : str
+):
+    """
+    Asserts that a mean counting more seeds than the run at its size
+    launched fails validation naming the statistic, the flight, and the
+    size, as does a count below zero, so neither reads as every seed.
+    """
+    with raises(ValidationError, match=refusal):
+        sample_sweep(
+            sizes      = (10,),
+            statistics = {
+                "polarization": {"flocking": readings([0.8], [10], seeds=[count])}
+            }
+        )
+
+
+def test_a_mean_counting_every_seed_its_run_launched_is_kept():
+    """
+    Asserts that a mean counting exactly the seeds its run launched
+    validates and reads as all of them.
+    """
+    sweep = sample_sweep(
+        sizes      = (10,),
+        statistics = {"polarization": {"flocking": readings([0.8], [10], seeds=[10])}}
+    )
+
+    assert "averages all 10 seeds for every statistic" in sweep.seed_summary
+
+
+@mark.parametrize(
+    ("text", "refusal"),
+    [
+        param(
+            '{"speed_by_size": {"p": NaN, "rho": 0.1}}',
+            "finite number",
+            id = "undefined-figure"
+        ),
+        param('{"sizes": [10', "Expecting", id="unparsed"),
+        param(
+            '{"sizes": [10], "sizes": [30]}',
+            "names `sizes` more than once",
+            id = "repeated-key"
+        )
+    ]
+)
+def test_an_invalid_sweep_file_is_refused_under_its_path(
+    refusal  : str,
+    text     : str,
+    tmp_path : Path
+):
+    """
+    Asserts that a sweep file holding a figure JSON has no literal for, one
+    that fails to parse, and one naming a key twice each raise a validation
+    error titled with the file's path from the root, which `repo:audit`
+    reports as a finding on that file.
+    """
+    (tmp_path / STILL_AIR).parent.mkdir(parents=True)
+    (tmp_path / STILL_AIR).write_text(text, encoding="utf-8")
+
+    with raises(ValidationError, match=refusal) as refused:
+        StillAir.read(tmp_path)
+
+    assert refused.value.title == str(STILL_AIR)
+
+
+def test_a_rank_correlation_of_zero_does_not_read_as_a_constant_speed():
+    """
+    Asserts that group speeds ranging twofold across sizes with no rank
+    trend are reported without calling the speed constant or confined.
+    """
+    sizes   = (10, 30, 100, 300, 1000, 3000)
+    ranging = sample_sweep(
+        sizes      = sizes,
+        speed_corr = SpeedTrend(p=1.0, rho=0.0),
+        statistics = {
+            "group_speed_m_s": {
+                "flocking": readings(
+                    means = [9.0, 6.0, 12.0, 12.0, 6.0, 9.0],
+                    seeds = [10] * 6,
+                    sizes = sizes
+                )
+            }
+        }
+    ).group_speed
+
+    assert "constant" not in ranging
+    assert ranging.endswith(
+        "The sweep cannot tell that correlation from the starlings', and a rank "
+        "correlation reads the order of the speeds across sizes rather than their "
+        "range, so it does not show the speed confined."
     )
 
 
@@ -192,6 +338,108 @@ def test_connectivity_covers_single_and_multiple_sizes_and_control():
     assert "spreads a large flock" not in lower_control
 
 
+@mark.parametrize(
+    ("sweep", "reading"),
+    [
+        param(
+            sample_sweep(
+                sizes      = (10, 100, 300),
+                statistics = {
+                    "polarization"            : {
+                        "flocking": readings([0.86, 0.75, 0.73], [10, 100, 300])
+                    },
+                    "speed_correlation_ratio" : {
+                        "flocking" : readings([0.26, 0.13, 0.15], [10, 100, 300]),
+                        CONTROL    : readings([0.06, 0.04, 0.11], [10, 100, 300])
+                    }
+                }
+            ),
+            "The length over which speeds correlate holds 0.13 to 0.15 of the "
+            "extent from 100 drones up, under half the starlings' $`0.36`$, and "
+            "the control's own share reads 0.04 below the flock's at the largest "
+            "size. The group speed falls with size, at a rank correlation of "
+            "$`-0.92`$, where a starling flock's holds. So the sweep does not show "
+            "the flock near a critical point, and the polarization below the "
+            "starlings' at every size points to a flock less ordered than a "
+            "starling flock.",
+            id = "short-and-falling"
+        ),
+        param(
+            sample_sweep(
+                sizes      = (10, 30),
+                speed_corr = SpeedTrend(p=0.01, rho=0.8),
+                statistics = {
+                    "polarization": {"flocking": readings([0.95, 0.97], [10, 30])},
+                    "speed_correlation_ratio": {
+                        "flocking" : readings([0.30, 0.20], [10, 30]),
+                        CONTROL    : readings([0.35, None], [10, 30])
+                    }
+                }
+            ),
+            "The length over which speeds correlate holds 0.20 to 0.30 of the "
+            "extent across sizes, below the starlings' $`0.36`$, and the control's "
+            "own share reads 0.05 above the flock's at 10 drones, the largest size "
+            "both flights measured. The group speed rises with size, at a rank "
+            "correlation of $`0.80`$, where a starling flock's holds. So the sweep "
+            "does not show the flock near a critical point.",
+            id = "control-missing-at-the-largest-size"
+        ),
+        param(
+            sample_sweep(
+                sizes      = (100, 300),
+                speed_corr = SpeedTrend(p=0.4, rho=-0.1),
+                statistics = {
+                    "speed_correlation_ratio": {
+                        "flocking" : readings([0.40, 0.45], [100, 300]),
+                        CONTROL    : readings([0.40, 0.451], [100, 300])
+                    }
+                }
+            ),
+            "The length over which speeds correlate holds 0.40 to 0.45 of the "
+            "extent across sizes, against the starlings' $`0.36`$, and the "
+            "control's own share matches the flock's at the largest size. The "
+            "group speed shows a rank correlation with size of $`-0.10`$, which "
+            "the sweep cannot tell from the starlings'. So the sweep reads both "
+            "signs as the starling studies do, though neither is a response to a "
+            "push, the direct test of a critical point.",
+            id = "both-signs"
+        ),
+        param(
+            sample_sweep(
+                sizes      = (100,),
+                speed_corr = SpeedTrend(p=0.4, rho=-0.1),
+                statistics = {
+                    "speed_correlation_ratio": {"flocking": readings([0.2], [100])}
+                }
+            ),
+            "The length over which speeds correlate holds 0.20 of the extent "
+            "across sizes, below the starlings' $`0.36`$. The group speed shows a "
+            "rank correlation with size of $`-0.10`$, which the sweep cannot tell "
+            "from the starlings'. So the sweep does not show the flock near a "
+            "critical point.",
+            id = "no-control"
+        ),
+        param(
+            sample_sweep(sizes=(10,), speed_corr=None),
+            "This sweep recorded too little to weigh the flock against a critical "
+            "point.",
+            id = "too-little"
+        )
+    ]
+)
+def test_the_reading_against_a_critical_point_follows_the_measured_sweep(
+    reading : str,
+    sweep   : StillAir
+):
+    """
+    Asserts that `criticality` states the correlation share, its gap over
+    the control at the largest size both flights measured, the direction of
+    the group speed, and the polarization only as the sweep measured each,
+    so no figure of the conclusion outlives the measurement it quotes.
+    """
+    assert sweep.criticality == reading
+
+
 def test_correlation_covers_size_splits_norms_slopes_and_control_gaps():
     """
     Asserts that `correlation` splits small and large sizes when present,
@@ -279,10 +527,13 @@ def test_empty_sweep_reports_missing_measurements():
     regions = StillAir().regions
 
     assert set(regions) == {
-        "alignment", "anisotropy", "connectivity", "correlation", "group_speed",
-        "run", "scaling", "shape", "spacing", "turning_wave"
+        "alignment", "anisotropy", "connectivity", "correlation",
+        "criticality", "group_speed", "reach", "run",
+        "scaling", "shape", "spacing", "turning_wave"
     }
     assert "did not record neighbor directions" in regions["anisotropy"]
+    assert "too little to weigh" in regions["criticality"]
+    assert "no measurements" in regions["reach"]
     assert "no run summary" in regions["run"]
     assert "no measurements" in regions["scaling"]
     for key in (
@@ -312,7 +563,7 @@ def test_group_speed_covers_flight_counts_and_confinement():
     ).group_speed
     assert "holds from 9.43 m/s at 10 drones to 9.43 m/s at 30" in confined
     assert "across the 20 flights" in confined
-    assert "close to constant across flock sizes." in confined
+    assert "so it does not show the speed confined." in confined
 
     legacy = sample_sweep(
         sizes      = (10, 3000),
@@ -408,6 +659,7 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
                 seeds             = 1
             )
         },
+        settings   = SweepSettings.from_defaults(),
         sizes      = (10,),
         statistics = {
             "polarization": {
@@ -482,7 +734,8 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             "10": SweepRun(
                 autocorrelation_s = 5.0,
                 duration_s        = 140.0,
-                rearrangement_s   = 10.0
+                rearrangement_s   = 10.0,
+                seeds             = 10
             )
         },
         sizes      = (10,),
@@ -512,7 +765,78 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             }
         }
     ).run_summary
-    assert "averages all 10 seeds for every statistic at every size." in uncounted_point
+    assert "seeds for every statistic" not in uncounted_point
+    assert (
+        "This sweep recorded the seeds behind only some of its means and runs, so "
+            "no statistic is stated to average every seed."
+        in uncounted_point
+    )
+
+    unlaunched = sample_sweep(
+        runs       = {"10": SweepRun(duration_s=140.0)},
+        sizes      = (10,),
+        statistics = {"polarization": {"flocking": readings([0.8], [10], seeds=[10])}}
+    ).run_summary
+    assert "recorded the seeds behind only some of its means and runs" in unlaunched
+
+
+@mark.parametrize(
+    ("settings", "summary"),
+    [
+        param(
+            SweepSettings(
+                longest_s = 600.0,
+                settled_s = 30.0,
+                spacing_m = 15.0,
+                spans     = 10.0
+            ),
+            "The figures and the table below come from one run of `thermur fly "
+            "sweep` at sizes of 30 drones, beside the same launches held at the "
+            "cruise speed. Each size flew a run of 630 s, the first 30 s of it "
+            "settling, which the 600 s cap holds below 10 of the slower relaxation "
+            "time the pilot read at every size. By the pilot's reading, the "
+            "settled run spans 5.4 of it at 30 drones, while by the rearrangement "
+            "time the run itself reads, it spans unread. This sweep did not record "
+            "the seeds behind each mean.",
+            id = "recorded"
+        ),
+        param(
+            None,
+            "The figures and the table below come from one run of `thermur fly "
+            "sweep` at sizes of 30 drones, beside the same launches held at the "
+            "cruise speed. Each size flew a run of 630 s, the first 20 s of it "
+            "settling. By the pilot's reading, the settled run spans 5.5 of it at "
+            "30 drones, while by the rearrangement time the run itself reads, it "
+            "spans unread. This sweep did not record the seeds behind each mean. "
+            "This sweep did not record the settings it flew under, so the "
+            "settling, the cap, the relaxation times a run spans, and the launch "
+            "spacing here are the package's defaults.",
+            id = "unrecorded"
+        )
+    ]
+)
+def test_a_run_summary_reads_the_settings_its_sweep_flew_under(
+    settings : SweepSettings | None,
+    summary  : str
+):
+    """
+    Asserts that a 630 s run settling for 30 s under a 600 s cap spans
+    5.4 of its pilot's 111.1724 s and reads as capped, and that a sweep
+    recording no settings names the package's defaults as what it reads.
+    """
+    sweep = sample_sweep(
+        runs = {
+            "30": SweepRun(
+                autocorrelation_s = 9.9681,
+                duration_s        = 630.0,
+                rearrangement_s   = 111.1724
+            )
+        },
+        settings = settings,
+        sizes    = (30,)
+    )
+
+    assert sweep.run_summary == summary
 
 
 def test_scaling_table_divides_by_norm_keeps_above_and_marks_unread():
@@ -559,6 +883,92 @@ def test_scaling_table_divides_by_norm_keeps_above_and_marks_unread():
         "| `polarization` | 0.89 | 0.87 |", "| `border_density` | 1.06 | unread |",
         "| `custom_ratio` | 1.50 | 2.00 |"
     ]
+
+
+@mark.parametrize(
+    ("statistics", "region", "claim"),
+    [
+        param(
+            {
+                "speed_correlation_ratio": {
+                    "flocking" : readings([0.26, 0.18, 0.15], [10, 30, 100]),
+                    CONTROL    : readings([0.06, 0.08, None], [10, 30, 100])
+                }
+            },
+            "correlation",
+            "reads 0.06 up to 10 drones and 0.08 at 30, leaving the flock's share "
+            "0.10 above the control at 30 drones, the largest size both flights "
+            "measured.",
+            id = "control-gap"
+        ),
+        param(
+            {
+                "wave_speed_m_s": {
+                    "flocking" : readings(
+                        errors = [2.0, 1.0, 5.0],
+                        means  = [10.0, 30.0, 60.0],
+                        sizes  = [10, 30, 100]
+                    ),
+                    CONTROL    : readings(
+                        errors = [2.0, None, 5.0],
+                        means  = [11.0, None, 58.0],
+                        sizes  = [10, 30, 100]
+                    )
+                }
+            },
+            "turning_wave",
+            "The control reads the same speeds within their standard errors at 10 "
+            "and 100 drones, each size both flights measured, so this estimator",
+            id = "wave-agreement"
+        ),
+        param(
+            {
+                "polarization": {
+                    "flocking" : readings([0.86, None, 0.73], [10, 30, 100]),
+                    CONTROL    : readings([0.87, 0.80, None], [10, 30, 100])
+                }
+            },
+            "alignment",
+            "The flock holds a polarization of 0.86 at 10 drones and falls to 0.73 "
+            "at 100, below the starlings' $`0.96 \\pm 0.03`$ at every measured "
+            "size. The control reads 0.87 at 10 drones, so holding the speed fixed "
+            "changes how well the flock aligns by 0.01.",
+            id = "polarization"
+        ),
+        param(
+            {
+                "polarization": {
+                    "flocking" : readings([0.86, 0.80, 0.73], [10, 30, 100]),
+                    CONTROL    : readings([0.87, 0.75, None], [10, 30, 100])
+                }
+            },
+            "alignment",
+            "The control falls to 0.75 at 30 drones, so holding the speed fixed "
+            "changes how well the flock aligns by at most 0.05 at the sizes both "
+            "flights measured.",
+            id = "polarization-control"
+        ),
+        param(
+            {"spacing_m": {"flocking": readings([90.0, None, 60.0], [10, 30, 100])}},
+            "spacing",
+            "outside the outdoor drone flock's 12 to 30 m at every measured size.",
+            id = "spacing"
+        )
+    ]
+)
+def test_a_region_claims_only_the_sizes_its_flights_measured(
+    claim      : str,
+    region     : str,
+    statistics : dict[str, dict[str, tuple[SweepPoint, ...]]]
+):
+    """
+    Asserts that a sweep missing a reading at one of its sizes names the
+    sizes a comparison holds at, so the last measured pair never reads as
+    the largest size and agreement among the pairs never as every size.
+    """
+    sweep = sample_sweep(sizes=(10, 30, 100), statistics=statistics)
+
+    assert claim in sweep.regions[region]
 
 
 def test_shape_covers_longer_shorter_and_straddling_norms():
@@ -617,6 +1027,76 @@ def test_shape_covers_longer_shorter_and_straddling_norms():
     assert straddling.startswith("Across sizes, ")
 
 
+@mark.parametrize(
+    ("error", "verdict"),
+    [
+        param(
+            0.25,
+            "the border reads 0.50, each below an even density by at least 2 "
+            "standard errors, so the core is denser",
+            id = "exactly-two"
+        ),
+        param(
+            0.26,
+            "the border reads 0.50, below an even density, so the core is denser",
+            id = "under-two"
+        )
+    ]
+)
+def test_a_border_two_standard_errors_under_even_reads_as_at_least_two(
+    error   : float,
+    verdict : str
+):
+    """
+    Asserts that a border density exactly two standard errors below an even
+    density reads as at least two, never as more than two, and that one
+    short of two states no count.
+    """
+    spacing = sample_sweep(
+        sizes      = (100,),
+        statistics = {
+            "border_density" : {"flocking": readings([0.5], [100], errors=[error])},
+            "spacing_m"      : {"flocking": readings([20.0], [100])}
+        }
+    ).spacing
+
+    assert verdict in spacing
+
+
+@mark.parametrize(
+    ("runs", "reach"),
+    [
+        param(
+            None,
+            "The sweep's sizes stop at 3,000 drones and its seeds at 10 a size, so "
+            "a trend past 3,000 or a spread across launches wider than 10 seeds "
+            "show is outside what it measured.",
+            id = "counted"
+        ),
+        param(
+            {
+                "10"   : SweepRun(duration_s=140.0, seeds=10),
+                "3000" : SweepRun(duration_s=140.0)
+            },
+            "The sweep's sizes stop at 3,000 drones, so a trend past 3,000 is "
+            "outside what it measured, and so is a spread across launches wider "
+            "than its seeds show, whose count this sweep did not record.",
+            id = "uncounted"
+        )
+    ]
+)
+def test_the_reach_names_the_largest_size_and_the_seeds_the_sweep_recorded(
+    reach : str,
+    runs  : dict[str, SweepRun] | None
+):
+    """
+    Asserts that `reach` names the largest size the sweep flew and the most
+    seeds a size launched, and states no seed count where a run recorded
+    none.
+    """
+    assert sample_sweep(runs=runs, sizes=(10, 3000)).reach == reach
+
+
 def test_spacing_covers_norm_membership_and_border_density_regimes():
     """
     Asserts that `spacing` classifies sizes against the outdoor drone norm
@@ -672,7 +1152,7 @@ def test_spacing_covers_norm_membership_and_border_density_regimes():
     )
     assert "$`2.50 \\pm 0.10`$ across all 10 seeds." in mixed
     assert (
-        "reads 0.59 and 0.51, each below an even density by more than 4 standard errors"
+        "reads 0.59 and 0.51, each below an even density by at least 4 standard errors"
         in mixed
     )
 
@@ -758,6 +1238,52 @@ def test_spacing_covers_norm_membership_and_border_density_regimes():
         statistics = {"spacing_m": {"flocking": (SweepPoint(mean=20.0, size=100),)}}
     ).spacing
     assert "border" not in dense_unread
+
+
+def test_the_border_reads_the_launch_spacing_its_sweep_flew_under():
+    """
+    Asserts that the α-shape's radius the spacing paragraph sets neighbors
+    against is three of the launch spacings the sweep recorded.
+    """
+    spacing = sample_sweep(
+        settings = SweepSettings(
+            longest_s = 600.0,
+            settled_s = 20.0,
+            spacing_m = 20.0,
+            spans     = 10.0
+        ),
+        sizes      = (100,),
+        statistics = {
+            "border_density" : {"flocking": readings([0.8], [100], errors=[0.05])},
+            "spacing_m"      : {"flocking": readings([50.0], [100])}
+        }
+    ).spacing
+
+    assert "where neighbors sit within the α-shape's 60 m" in spacing
+
+
+def test_the_control_is_described_by_the_speed_it_commands():
+    """
+    Asserts that the correlation paragraph describes the control by the
+    cruise speed its speed slot commands, attributing the spread of its
+    measured speeds to no cause the sweep leaves unmeasured.
+    """
+    correlation = sample_sweep(
+        sizes      = (100,),
+        statistics = {
+            "speed_correlation_ratio": {
+                "flocking" : readings([0.45], [100]),
+                CONTROL    : readings([0.40], [100])
+            }
+        }
+    ).correlation
+
+    assert "noise" not in correlation
+    assert (
+        "The control, whose speed slot commands every drone the cruise speed, "
+            "reads 0.40 at 100 drones"
+        in correlation
+    )
 
 
 def test_turning_wave_covers_band_positions_and_control_agreement():
