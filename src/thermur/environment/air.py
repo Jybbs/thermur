@@ -11,7 +11,7 @@ from jax               import Array, vmap
 from jax.numpy         import asarray, full_like, zeros
 from jax.scipy.ndimage import map_coordinates
 from jax.typing        import ArrayLike
-from numpy             import allclose, diff, finfo
+from numpy             import allclose, diff, finfo, isclose
 from typing            import ClassVar, Self
 from xarray            import Dataset
 
@@ -39,7 +39,8 @@ class Air(Module):
     last: tuple[float, float, float, float] = field(static=True)
     """
     The grid's last point along each axis as the dataset places it, in the
-    unit of `origin` along it.
+    unit of `origin` along it, which the first point and the spacing reach
+    across the points `channels` holds along the axis.
     """
 
     names: tuple[str, ...] = field(static=True)
@@ -59,6 +60,34 @@ class Air(Module):
     The distance between neighboring points along each axis, in the unit of
     `origin` along it.
     """
+
+    def __check_init__(self):
+        """
+        Refuses a grid whose last point along an axis lies off the point
+        its first point and spacing reach across the points `channels`
+        holds along it, within the relative tolerance of `numpy.isclose`,
+        so a grid built with a new spacing, first point, or count of points
+        beside its old last point keeps no edge of the old grid. An axis
+        holding one point reaches its first point alone.
+
+        Raises:
+            ValueError: Where the last point along an axis lies off the
+                        grid.
+        """
+        off = [
+            axis
+            for axis, start, end, step, points in zip(
+                self.axes,
+                self.origin,
+                self.last,
+                self.spacing,
+                self.channels.shape[1:],
+                strict = True
+            )
+            if not isclose(end - start, step * (points - 1))
+        ]
+        if off:
+            raise ValueError(f"The last point along {off} lies off the grid")
 
     @property
     def extent(self) -> tuple[tuple[float, float], ...]:

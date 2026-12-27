@@ -4,8 +4,9 @@ it clips and the spacings it refuses, the readings `sampled` interpolates at
 each drone's position and time, and the still air `Air.still` builds.
 """
 
+from dataclasses   import replace
 from equinox       import filter_jit
-from jax           import numpy
+from jax           import Array, numpy
 from numpy         import arange, finfo, inf
 from numpy.testing import assert_allclose
 from pytest        import Subtests, fixture, mark, param, raises
@@ -161,6 +162,64 @@ def test_air_refuses_unevenly_spaced_points():
         Air.from_dataset(Dataset({"field": field}))
 
 
+def test_air_spans_a_grid_built_with_its_own_last_point(air: Air):
+    """
+    Asserts that air built from a grid with one height kept at 10 m and
+    columns 20 m apart, each beside the last point it places, spans that
+    height alone and the columns up to 60 m.
+    """
+    replaced = replace(
+        air,
+        channels = thinned_along(air, "height"),
+        last     = (10.0, 10.0, 60.0, 60.0),
+        origin   = (0.0, 10.0, 20.0, 20.0),
+        spacing  = (10.0, 1.0, 40.0, 20.0)
+    )
+
+    assert replaced.extent == ((0.0, 10.0), (10.0, 10.0), (20.0, 60.0), (20.0, 60.0))
+
+
+@mark.parametrize(
+    ("changed", "thinned", "axis"),
+    [
+        param({"spacing": (2.0, 5.0, 40.0, 40.0)}, None, "Time", id="snapshot-spacing"),
+        param({"spacing": (1.0, 5.0, 40.0, 40.0)}, None, "Time", id="one-second-apart"),
+        param({"spacing": (10.0, 5.0, 40.0, 20.0)}, None, "west_east", id="columns"),
+        param({"origin": (0.0, 10.0, 20.0, 20.0)}, None, "height", id="first-height"),
+        param({}, "height", "height", id="one-height-kept"),
+        param(
+            {"origin": (0.0, 10.0, 20.0, 20.0)},
+            "height",
+            "height",
+            id = "height-at-10"
+        ),
+        param(
+            {"origin": (0.0, 5.0, 1000.0, 20.0)},
+            "south_north",
+            "south_north",
+            id = "row-at-1000"
+        )
+    ]
+)
+def test_air_refuses_a_grid_its_last_point_is_off(
+    air     : Air,
+    axis    : str,
+    changed : dict[str, tuple[float, float, float, float]],
+    thinned : str | None
+):
+    """
+    Asserts that air built from a grid with a new spacing, a new first
+    point, or one point kept along an axis, beside the last point of the old
+    grid, is refused, naming the axis, rather than spanning the old grid's
+    edge, as snapshots 2 s apart would leave the extent ending on the old
+    last snapshot at 10 s.
+    """
+    channels = thinned_along(air, thinned) if thinned else air.channels
+
+    with raises(ValueError, match=rf"along \['{axis}'\] lies off the grid"):
+        replace(air, channels=channels, **changed)
+
+
 def test_air_spreads_a_variable_along_an_axis_it_lacks():
     """
     Asserts that a variable lacking one of the axes takes the same value
@@ -294,6 +353,13 @@ def test_still_air_reads_no_excess_and_no_wind_anywhere():
 
     assert set(readings) == {"excess", "u", "v", "w"}
     assert all((reading == 0).all() for reading in readings.values())
+
+
+def thinned_along(air: Air, axis: str) -> Array:
+    """
+    Keeps the first point the channels of `air` hold along `axis` alone.
+    """
+    return air.channels.take(numpy.array([0]), axis=Air.axes.index(axis) + 1)
 
 
 @mark.parametrize(
