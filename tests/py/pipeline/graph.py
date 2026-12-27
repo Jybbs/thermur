@@ -8,7 +8,7 @@ step reads, which calls the graph refuses, where the recorder files a run,
 and what a recorded run keeps.
 """
 
-from collections.abc     import Callable
+from collections.abc     import Callable, Mapping
 from common.cached       import Pitch
 from common.declarations import PACKAGED
 from common.drones       import small
@@ -25,20 +25,21 @@ from gc import collect
 from hamilton.caching.fingerprinting import UNHASHABLE, hash_value
 from hamilton.caching.stores.base    import ResultRetrievalError
 from hamilton.function_modifiers     import cache
-from importlib      import import_module
-from jax            import Array, numpy
-from json           import loads
-from numpy          import append, float32, int32, int64, linspace, nan, ones, zeros
-from pathlib        import Path
-from pickle         import dumps
-from pydantic       import BaseModel, HttpUrl, create_model
-from pytest         import Config, MonkeyPatch, fixture, mark, param, raises
-from sqlite3        import OperationalError, connect
-from threading      import Thread
-from unittest.mock  import Mock
-from uuid           import UUID
-from xarray         import DataArray, DataTree, Dataset, Variable, open_dataset
-from xarray.testing import assert_identical
+from importlib         import import_module
+from jax               import Array, numpy
+from json              import loads
+from numpy             import append, float32, int32, int64, linspace, nan, ones, zeros
+from pathlib           import Path
+from pickle            import dumps
+from pydantic          import BaseModel, HttpUrl, create_model
+from pytest            import Config, MonkeyPatch, fixture, mark, param, raises
+from sqlite3           import OperationalError, connect
+from threading         import Thread
+from unittest.mock     import Mock
+from uuid              import UUID
+from xarray            import DataArray, DataTree, Dataset, Variable, open_dataset
+from xarray.core.utils import Frozen
+from xarray.testing    import assert_identical
 
 from thermur.controller.components import Constant
 from thermur.pipeline.graph    import (
@@ -382,6 +383,13 @@ def test_a_compressed_save_reads_back_bit_for_bit_and_smaller(
             id = "dataset-override"
         ),
         param(
+            Dataset({"t": ("x", ones(3))}),
+            NetcdfReader,
+            {"t": Frozen({"complevel": 7})},
+            {"t": (7, "float64", True, True)},
+            id = "mapping-override"
+        ),
+        param(
             Dataset({"t": ("x", ones(3))}, coords={"x": [1.0, 2.0, 3.0]}),
             NetcdfReader,
             {"x": {"dtype": "float32"}},
@@ -416,7 +424,7 @@ def test_a_compressed_save_reads_back_bit_for_bit_and_smaller(
 )
 def test_the_saver_compresses_each_data_variable_beneath_the_caller_s_encoding(
     data     : Dataset | DataTree,
-    encoding : dict[str, dict[str, object]],
+    encoding : Mapping[str, Mapping[str, object]],
     expected : dict[str, tuple[int, str, bool, bool]],
     reader   : type[NetcdfReader | NetcdfTreeReader],
     tmp_path : Path
@@ -572,17 +580,28 @@ def test_the_saver_keeps_the_encoding_each_variable_carries(
             DataTree.from_dict({"/child": Dataset({"t": ("x", ones(3))})}),
             {"/child": {"w": {"complevel": 9}}},
             id = "tree-variable"
+        ),
+        param(
+            DataTree.from_dict(
+                {
+                    "/"      : Dataset(coords={"x": [1.0, 2.0]}),
+                    "/child" : Dataset({"t": ("x", ones(2))})
+                }
+            ),
+            {"/child": {"x": {"dtype": "float32"}}},
+            id = "tree-inherited-coordinate"
         )
     ]
 )
 def test_an_encoding_naming_what_the_data_lacks_is_refused(
     data     : Dataset | DataTree,
-    encoding : dict[str, dict[str, object]],
+    encoding : Mapping[str, Mapping[str, object]],
     tmp_path : Path
 ):
     """
-    Asserts that an encoding naming a variable or a group the data lacks
-    raises a `ValueError` and writes no file.
+    Asserts that an encoding naming a group the data lacks, or a variable
+    its group does not write, such as a coordinate a child group inherits
+    from the root, raises a `ValueError` and writes no file.
     """
     path = tmp_path / "saved.nc"
 
@@ -856,6 +875,30 @@ def test_a_run_leaves_no_connection_for_a_collection_on_another_thread(
     collector = Thread(target=collect)
     collector.start()
     collector.join()
+
+
+def test_a_saved_subtree_keeps_the_path_of_each_group(tmp_path: Path):
+    """
+    Asserts that saving a group below the root writes its descendants at the
+    paths they hold in the whole tree, so an encoding keyed by such a path
+    reaches its variable.
+    """
+    tree = DataTree.from_dict(
+        {
+            "/"            : Dataset(coords={"x": [1.0, 2.0]}),
+            "/child"       : Dataset({"t": ("x", ones(2))}),
+            "/child/grand" : Dataset({"g": ("x", zeros(2))})
+        }
+    )
+    path = str(tmp_path / "saved.nc")
+    NetcdfWriter(
+        encoding = {"/child/grand": {"g": {"complevel": 9}}},
+        path     = path
+    ).save_data(tree["child"])
+    read, _ = NetcdfTreeReader(path=path).load_data(DataTree)
+    with read:
+        assert read.groups == ("/", "/child", "/child/grand")
+        assert read["child/grand/g"].encoding["complevel"] == 9
 
 
 def test_a_tagged_handler_fingerprints_each_type_its_annotation_names():

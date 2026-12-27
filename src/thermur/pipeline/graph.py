@@ -516,20 +516,30 @@ class NetcdfWriter(NetcdfFile, DataSaver):
         `compressed` gives its own, then laying the caller's `encoding` over
         each variable it names, key by key.
 
+        A tree is copied from its root, so each group keeps the path it has
+        in `data`. Each group holds only the variables `to_netcdf` writes
+        there, which are its own, plus the coordinates it inherits at the
+        top of `data` alone, so an encoding set for one group leaves the
+        coordinates of every other group as they were.
+
         Returns:
             The copy `save_data` writes, leaving the encoding of `data` as
             it was.
 
         Raises:
-            ValueError: Where `encoding` names a group or a variable that
-                        `data` lacks.
+            ValueError: Where `encoding` names a group that `data` lacks or
+                        a variable that the group does not write.
         """
-        copy              = data.copy()
-        groups, overrides = (
-            ({node.path: node.dataset for node in copy.subtree}, self.encoding)
-            if isinstance(copy, DataTree)
-            else ({"/": copy}, {"/": self.encoding})
-        )
+        if isinstance(data, DataTree):
+            copy   = data.root.copy()[data.path]
+            groups = {
+                node.path: node.to_dataset(inherit=node is copy)
+                for node in copy.subtree
+            }
+            overrides = self.encoding
+        else:
+            copy, overrides = data.copy(), {"/": self.encoding}
+            groups          = {"/": copy}
         if missing := overrides.keys() - groups.keys():
             raise ValueError(f"No group in the data at {sorted(missing)}")
 
@@ -542,7 +552,7 @@ class NetcdfWriter(NetcdfFile, DataSaver):
                     compressed(variable.encoding)
                     if name in group.data_vars
                     else variable.encoding
-                ) | encoding.get(name, {})
+                ) | dict(encoding.get(name, {}))
         return copy
 
     def save_data(self, data: Dataset | DataTree) -> dict[str, str]:
