@@ -489,8 +489,11 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         with staged(path) as temporary:
             written.to_netcdf(
                 temporary,
-                encoding = compressed(written.data_vars, {}),
-                engine   = "netcdf4"
+                encoding = {
+                    name: compressed(variable.encoding)
+                    for name, variable in written.data_vars.items()
+                },
+                engine = "netcdf4"
             )
         return path
 

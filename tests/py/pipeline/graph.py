@@ -37,7 +37,7 @@ from sqlite3        import OperationalError, connect
 from threading      import Thread
 from unittest.mock  import Mock
 from uuid           import UUID
-from xarray         import DataArray, DataTree, Dataset, open_dataset
+from xarray         import DataArray, DataTree, Dataset, Variable, open_dataset
 from xarray.testing import assert_identical
 
 from thermur.controller.components import Constant
@@ -47,6 +47,7 @@ from thermur.pipeline.graph    import (
     NetcdfReader,
     NetcdfTreeReader,
     NetcdfWriter,
+    Recorder,
     fingerprint,
     tagged
 )
@@ -370,21 +371,21 @@ def test_a_compressed_save_reads_back_bit_for_bit_and_smaller(
             Dataset({"t": ("x", ones(3)), "z": ("x", ones(3) * (1 - 2j))}),
             NetcdfReader,
             {},
-            {"t": (4, True, True), "z": (4, True, True)},
+            {"t": (4, "float64", True, True), "z": (4, "complex128", True, True)},
             id = "dataset"
         ),
         param(
             Dataset({"t": ("x", ones(3)), "z": ("x", ones(3))}),
             NetcdfReader,
             {"t": {"complevel": 9}},
-            {"t": (9, True, True), "z": (4, True, True)},
+            {"t": (9, "float64", True, True), "z": (4, "float64", True, True)},
             id = "dataset-override"
         ),
         param(
             Dataset({"t": ("x", ones(3))}, coords={"x": [1.0, 2.0, 3.0]}),
             NetcdfReader,
             {"x": {"dtype": "float32"}},
-            {"t": (4, True, True), "x": (0, False, False)},
+            {"t": (4, "float64", True, True), "x": (0, "float32", False, False)},
             id = "coordinate-override"
         ),
         param(
@@ -396,7 +397,7 @@ def test_a_compressed_save_reads_back_bit_for_bit_and_smaller(
             ),
             NetcdfTreeReader,
             {},
-            {"child/t": (4, True, True), "r": (4, True, True)},
+            {"child/t": (4, "complex128", True, True), "r": (4, "float64", True, True)},
             id = "tree"
         ),
         param(
@@ -408,7 +409,7 @@ def test_a_compressed_save_reads_back_bit_for_bit_and_smaller(
             ),
             NetcdfTreeReader,
             {"/child": {"t": {"complevel": 9}}},
-            {"child/t": (9, True, True), "r": (4, True, True)},
+            {"child/t": (9, "float64", True, True), "r": (4, "float64", True, True)},
             id = "tree-override"
         )
     ]
@@ -416,16 +417,16 @@ def test_a_compressed_save_reads_back_bit_for_bit_and_smaller(
 def test_the_saver_compresses_each_data_variable_beneath_the_caller_s_encoding(
     data     : Dataset | DataTree,
     encoding : dict[str, dict[str, object]],
-    expected : dict[str, tuple[int, bool, bool]],
+    expected : dict[str, tuple[int, str, bool, bool]],
     reader   : type[NetcdfReader | NetcdfTreeReader],
     tmp_path : Path
 ):
     """
-    Asserts that the saver writes each data variable of a dataset or of
-    each group of a tree with zlib at level 4 behind a byte shuffle, an
-    encoding the caller sets on a variable taking its place key by key, and
-    an encoding set on a coordinate kept as set, so the coordinate stays
-    uncompressed.
+    Asserts that the saver writes each data variable of a dataset or of each
+    group of a tree with zlib at level 4 behind a byte shuffle, an encoding
+    the caller sets on a variable taking its place key by key, and an
+    encoding set on a coordinate kept as set, so the coordinate reads back
+    as the `float32` it asks for and stays uncompressed.
     """
     path = str(tmp_path / "saved.nc")
     NetcdfWriter(encoding=encoding, path=path).save_data(data)
@@ -434,11 +435,161 @@ def test_the_saver_compresses_each_data_variable_beneath_the_caller_s_encoding(
         assert {
             name: (
                 read[name].encoding["complevel"],
+                str(read[name].dtype),
                 read[name].encoding["shuffle"],
                 read[name].encoding["zlib"]
             )
             for name in expected
         } == expected
+
+
+@mark.parametrize(
+    ("data", "reader", "names"),
+    [
+        param(
+            Dataset(
+                {
+                    "q" : Variable(
+                        "x",
+                        [1.0, 2.5, nan],
+                        encoding = {
+                            "_FillValue"   : -999,
+                            "complevel"    : 2,
+                            "dtype"        : "int16",
+                            "scale_factor" : 0.5,
+                            "zlib"         : True
+                        }
+                    ),
+                    "u" : Variable(
+                        "x",
+                        ones(3),
+                        encoding = {
+                            "complevel"  : 0,
+                            "contiguous" : True,
+                            "shuffle"    : False,
+                            "zlib"       : False
+                        }
+                    )
+                }
+            ),
+            NetcdfReader,
+            ("q", "u"),
+            id = "dataset"
+        ),
+        param(
+            DataTree.from_dict(
+                {
+                    "/"      : Dataset(),
+                    "/child" : Dataset(
+                        {
+                            "q" : Variable(
+                                "x",
+                                [1.0, 2.5, nan],
+                                encoding = {
+                                    "_FillValue"   : -999,
+                                    "complevel"    : 2,
+                                    "dtype"        : "int16",
+                                    "scale_factor" : 0.5,
+                                    "zlib"         : True
+                                }
+                            ),
+                            "u" : Variable(
+                                "x",
+                                ones(3),
+                                encoding = {
+                                    "complevel"  : 0,
+                                    "contiguous" : True,
+                                    "shuffle"    : False,
+                                    "zlib"       : False
+                                }
+                            )
+                        }
+                    )
+                }
+            ),
+            NetcdfTreeReader,
+            ("child/q", "child/u"),
+            id = "tree"
+        )
+    ]
+)
+def test_the_saver_keeps_the_encoding_each_variable_carries(
+    data     : Dataset | DataTree,
+    names    : tuple[str, str],
+    reader   : type[NetcdfReader | NetcdfTreeReader],
+    tmp_path : Path
+):
+    """
+    Asserts that a data variable whose encoding turns on zlib keeps its
+    packed `int16` type, its fill value, its scale factor, and its level,
+    whereas one whose encoding records a contiguous, uncompressed layout
+    takes zlib at level 4 behind a byte shuffle, the encoding of the data
+    handed in staying as it was.
+    """
+    packed, plain = names
+    before        = {name: dict(data[name].encoding) for name in names}
+    path          = str(tmp_path / "saved.nc")
+    NetcdfWriter(path=path).save_data(data)
+    read, _ = reader(path=path).load_data(type(data))
+    with read:
+        assert {
+            key: read[packed].encoding[key]
+            for key in ("_FillValue", "complevel", "dtype", "scale_factor", "zlib")
+        } == {
+            "_FillValue"   : -999,
+            "complevel"    : 2,
+            "dtype"        : "int16",
+            "scale_factor" : 0.5,
+            "zlib"         : True
+        }
+        assert {
+            key: read[plain].encoding[key]
+            for key in ("complevel", "contiguous", "shuffle", "zlib")
+        } == {
+            "complevel"  : 4,
+            "contiguous" : False,
+            "shuffle"    : True,
+            "zlib"       : True
+        }
+
+    assert {name: data[name].encoding for name in names} == before
+
+
+@mark.parametrize(
+    ("data", "encoding"),
+    [
+        param(
+            Dataset({"t": ("x", ones(3))}),
+            {"w": {"complevel": 9}},
+            id = "dataset-variable"
+        ),
+        param(
+            DataTree.from_dict({"/child": Dataset({"t": ("x", ones(3))})}),
+            {"/chlid": {"t": {"complevel": 9}}},
+            id = "tree-group"
+        ),
+        param(
+            DataTree.from_dict({"/child": Dataset({"t": ("x", ones(3))})}),
+            {"/child": {"w": {"complevel": 9}}},
+            id = "tree-variable"
+        )
+    ]
+)
+def test_an_encoding_naming_what_the_data_lacks_is_refused(
+    data     : Dataset | DataTree,
+    encoding : dict[str, dict[str, object]],
+    tmp_path : Path
+):
+    """
+    Asserts that an encoding naming a variable or a group the data lacks
+    raises a `ValueError` and writes no file.
+    """
+    path = tmp_path / "saved.nc"
+
+    with raises(ValueError, match="^No "):
+        NetcdfWriter(encoding=encoding, path=str(path)).save_data(data)
+
+    assert not path.exists()
 
 
 def test_a_call_naming_no_step_is_refused(graphed: Callable[..., Graph]):
@@ -474,34 +625,6 @@ def test_a_component_s_code_change_computes_the_flight_again(
     graph.compute("flight")
 
     assert {"composite", "flight"} <= computed(graph)
-
-
-@mark.parametrize("check_same_thread", [True, False])
-def test_a_freed_cache_connection_releases_the_lock_it_held(
-    check_same_thread : bool,
-    tmp_path          : Path
-):
-    """
-    Asserts that a `CacheConnection` freed by a collection on another thread
-    closes, releasing the lock its open transaction held, whichever thread
-    check its caller passes.
-    """
-    database = tmp_path / "store.db"
-    held     = connect(
-        database,
-        check_same_thread = check_same_thread,
-        factory           = CacheConnection
-    )
-    held.execute("begin exclusive")
-    cycle = [held]
-    cycle.append(cycle)
-    del cycle, held
-    collector = Thread(target=collect)
-    collector.start()
-    collector.join()
-
-    with closing(connect(database, timeout=0)) as probe:
-        probe.execute("begin exclusive")
 
 
 def test_a_failed_result_write_publishes_no_metadata(
@@ -549,6 +672,34 @@ def test_a_failed_save_raises_its_own_error_where_the_run_began(
         graphed(recorded=True).compute("table")
 
     assert Path.cwd() == clone.root
+
+
+@mark.parametrize("check_same_thread", [True, False])
+def test_a_freed_cache_connection_releases_the_lock_it_held(
+    check_same_thread : bool,
+    tmp_path          : Path
+):
+    """
+    Asserts that a `CacheConnection` freed by a collection on another thread
+    closes, releasing the lock its open transaction held, whichever thread
+    check its caller passes.
+    """
+    database = tmp_path / "store.db"
+    held     = connect(
+        database,
+        check_same_thread = check_same_thread,
+        factory           = CacheConnection
+    )
+    held.execute("begin exclusive")
+    cycle = [held]
+    cycle.append(cycle)
+    del cycle, held
+    collector = Thread(target=collect)
+    collector.start()
+    collector.join()
+
+    with closing(connect(database, timeout=0)) as probe:
+        probe.execute("begin exclusive")
 
 
 def test_a_graph_reads_every_subpackage_s_steps_by_default(
@@ -748,6 +899,38 @@ def test_a_value_hamilton_cannot_read_stays_unhashable(
     assert fingerprinted(make_dataclass("Slotted", [], slots=True)()) == UNHASHABLE
 
 
+def test_an_unrecorded_run_saves_nothing(
+    clone       : Checkout,
+    graphed     : Callable[..., Graph],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a graph that records nothing leaves the clone's `data/`
+    untouched and saves no table into the working directory either.
+    """
+    monkeypatch.chdir(clone.root)
+    graphed().compute("grid", "table")
+
+    assert not (clone.root / "data").exists()
+    assert not list(clone.root.rglob("*.nc"))
+
+
+def test_cache_connections_require_wal_and_wait_for_writers(tmp_path: Path):
+    """
+    Asserts that each cache connection holds its database in WAL and waits
+    30 s on a writer, whatever timeout it opened with, and that a database
+    refusing WAL raises.
+    """
+    for _ in range(2):
+        with closing(
+            connect(tmp_path / "cache.db", factory=CacheConnection, timeout=0)
+        ) as connection:
+            assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+            assert connection.execute("PRAGMA busy_timeout").fetchone() == (30000,)
+    with raises(OperationalError, match="WAL"):
+        connect(":memory:", factory=CacheConnection)
+
+
 @mark.parametrize(
     ("lockfile", "recomputed"),
     [
@@ -779,36 +962,40 @@ def test_a_rerun_computes_again_only_what_its_inputs_change(
     assert (clone.root / ".cache/hamilton").is_dir()
 
 
-def test_an_unrecorded_run_saves_nothing(
-    clone       : Checkout,
-    graphed     : Callable[..., Graph],
-    monkeypatch : MonkeyPatch
-):
+def test_each_recorded_run_saves_its_tables_again(graphed: Callable[..., Graph]):
     """
-    Asserts that a graph that records nothing leaves the clone's `data/`
-    untouched and saves no table into the working directory either.
-    """
-    monkeypatch.chdir(clone.root)
-    graphed().compute("grid", "table")
-
-    assert not (clone.root / "data").exists()
-    assert not list(clone.root.rglob("*.nc"))
-
-
-def test_cache_connections_require_wal_and_wait_for_writers(tmp_path: Path):
-    """
-    Asserts that each cache connection holds its database in WAL and waits
-    30 s on a writer, whatever timeout it opened with, and that a database
-    refusing WAL raises.
+    Asserts that a recorded run writes its tables into its own folder even
+    where the cache holds every result, so no run's folder misses a table.
     """
     for _ in range(2):
-        with closing(
-            connect(tmp_path / "cache.db", factory=CacheConnection, timeout=0)
-        ) as connection:
-            assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
-            assert connection.execute("PRAGMA busy_timeout").fetchone() == (30000,)
-    with raises(OperationalError, match="WAL"):
-        connect(":memory:", factory=CacheConnection)
+        graph = graphed(recorded=True)
+        graph.compute("table")
+
+        assert (graph.recorder.run_directory / "table.nc").is_file()
+
+
+def test_each_run_of_one_graph_keeps_a_record_of_its_own(graphed: Callable[..., Graph]):
+    """
+    Asserts that two runs of one recorded graph each keep a record of their
+    own, in a folder of their own, holding the `Run` and once each input the
+    `Run` does not hold, so the second never replaces the first or lists the
+    table the first saved, and the settings sit in the `Run` alone.
+    """
+    graph = graphed(recorded=True)
+    runs  = []
+    for step in ("table", "grid"):
+        graph.compute(step)
+        runs.append(graph.recorder.run_id)
+    records = [loads(graph.recorder.cache.read(run)) for run in runs]
+
+    assert len({record["run_dir"] for record in records}) == 2
+    assert [len(record["materialized"]) for record in records] == [1, 0]
+    assert [[entry["name"] for entry in record["inputs"]] for record in records] == [
+        ["lock_digest"]
+    ] * 2
+    assert [Run.model_validate(record["config"]) for record in records] == [
+        graph.recorder.run
+    ] * 2
 
 
 @mark.parametrize(
@@ -862,42 +1049,6 @@ def test_a_netcdf_cached_result_reads_back_from_its_file(
         )
 
 
-def test_each_recorded_run_saves_its_tables_again(graphed: Callable[..., Graph]):
-    """
-    Asserts that a recorded run writes its tables into its own folder even
-    where the cache holds every result, so no run's folder misses a table.
-    """
-    for _ in range(2):
-        graph = graphed(recorded=True)
-        graph.compute("table")
-
-        assert (graph.recorder.run_directory / "table.nc").is_file()
-
-
-def test_each_run_of_one_graph_keeps_a_record_of_its_own(graphed: Callable[..., Graph]):
-    """
-    Asserts that two runs of one recorded graph each keep a record of their
-    own, in a folder of their own, holding the `Run` and once each input the
-    `Run` does not hold, so the second never replaces the first or lists the
-    table the first saved, and the settings sit in the `Run` alone.
-    """
-    graph = graphed(recorded=True)
-    runs  = []
-    for step in ("table", "grid"):
-        graph.compute(step)
-        runs.append(graph.recorder.run_id)
-    records = [loads(graph.recorder.cache.read(run)) for run in runs]
-
-    assert len({record["run_dir"] for record in records}) == 2
-    assert [len(record["materialized"]) for record in records] == [1, 0]
-    assert [[entry["name"] for entry in record["inputs"]] for record in records] == [
-        ["lock_digest"]
-    ] * 2
-    assert [Run.model_validate(record["config"]) for record in records] == [
-        graph.recorder.run
-    ] * 2
-
-
 def test_each_run_records_the_lock_digest_as_it_began(
     clone   : Checkout,
     graphed : Callable[..., Graph]
@@ -934,6 +1085,14 @@ def test_each_step_calling_code_reads_its_own_subpackage_s_digest(clone: Checkou
         for name, digest in steps.items()
         if digest not in nodes[name].input_types
     } == {}
+
+
+def test_savers_of_one_path_hash_alike():
+    """
+    Asserts that two savers of one path hash alike, so a set holds them
+    as one.
+    """
+    assert len({NetcdfWriter(path="saved.nc"), NetcdfWriter(path="saved.nc")}) == 1
 
 
 def test_the_cache_keeps_nothing_of_a_saver(
@@ -976,6 +1135,18 @@ def test_the_recorder_writes_no_record_for_an_execution_it_never_opened(
         failed()
 
     assert graph.recorder.cache.read(graph.recorder.run_id) == record
+
+
+def test_the_saver_takes_its_recorder_as_its_second_positional_argument(tmp_path: Path):
+    """
+    Asserts that a saver given its recorder as the second positional
+    argument writes into the recorder's run folder.
+    """
+    recorder = Mock(run_directory=tmp_path, spec=Recorder)
+
+    assert NetcdfWriter("saved.nc", recorder).save_data(
+        Dataset({"t": ("x", ones(3))})
+    ) == {"path": str(tmp_path / "saved.nc")}
 
 
 @mark.parametrize("damage", ["truncated", "wrong", "netcdf"])

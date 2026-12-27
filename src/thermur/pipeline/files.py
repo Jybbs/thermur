@@ -3,32 +3,35 @@ Publishes completed files beside their temporary copies, and gives the
 encoding each NetCDF-4 file is written with.
 """
 
-from collections.abc import Hashable, Iterable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib      import contextmanager
 from pathlib         import Path
 from tempfile        import TemporaryDirectory
 
 
-def compressed(
-    names     : Iterable[Hashable],
-    overrides : Mapping[Hashable, Mapping[str, object]]
-) -> dict[Hashable, dict[str, object]]:
+def compressed(encoding: Mapping[str, object]) -> dict[str, object]:
     """
-    Gives each variable in `names` zlib at level 4 behind a byte shuffle,
-    both lossless, laying any entry `overrides` holds for a variable over
-    them, and keeping an override on a variable outside `names` as given.
+    Gives a variable's `encoding` zlib at level 4 behind a byte shuffle,
+    both lossless, where it turns on no compression filter of its own,
+    keeping every other key it holds, such as its `dtype`, `_FillValue`,
+    and `scale_factor`.
+
+    A filter the encoding already turns on stays as set, whereas the
+    `contiguous` layout a file read without compression records goes, since
+    netCDF4 compresses only chunked variables.
 
     Returns:
-        The encoding `to_netcdf` reads, keyed by variable name.
+        The encoding `to_netcdf` reads for the variable.
     """
-    return {name: dict(entry) for name, entry in overrides.items()} | {
-        name: {
-            "complevel" : 4,
-            "shuffle"   : True,
-            "zlib"      : True,
-            **overrides.get(name, {})
-        }
-        for name in names
+    if any(
+        encoding.get(key)
+        for key in ("blosc", "bzip2", "compression", "szip", "zlib", "zstd")
+    ):
+        return dict(encoding)
+    return {key: value for key, value in encoding.items() if key != "contiguous"} | {
+        "complevel" : 4,
+        "shuffle"   : True,
+        "zlib"      : True
     }
 
 

@@ -487,11 +487,15 @@ class NetcdfWriter(NetcdfFile, DataSaver):
     through netCDF4.
     """
 
-    encoding: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
+    encoding: Mapping[Hashable, Mapping[Hashable, object]] = field(
+        default_factory = dict,
+        hash            = False,
+        kw_only         = True
+    )
     """
     The encoding the caller sets on any variable, keyed as `to_netcdf` reads
     it, by variable name for a `Dataset` and by group path, then variable
-    name, for a `DataTree`.
+    name, for a `DataTree`, given by keyword alone and left out of the hash.
     """
 
     recorder: Recorder | None = None
@@ -506,25 +510,45 @@ class NetcdfWriter(NetcdfFile, DataSaver):
         """
         return [Dataset, DataTree]
 
-    def encoded(self, data: Dataset | DataTree) -> dict[Hashable, object]:
+    def encoded(self, data: Dataset | DataTree) -> Dataset | DataTree:
         """
-        Compresses every data variable in `data` as `compressed` gives,
-        laying the caller's `encoding` over each.
+        Copies `data`, giving each data variable of each group the encoding
+        `compressed` gives its own, then laying the caller's `encoding` over
+        each variable it names, key by key.
 
         Returns:
-            The encoding `to_netcdf` reads for the type of `data`.
+            The copy `save_data` writes, leaving the encoding of `data` as
+            it was.
+
+        Raises:
+            ValueError: Where `encoding` names a group or a variable that
+                        `data` lacks.
         """
-        if isinstance(data, DataTree):
-            return {
-                node.path: compressed(node.data_vars, self.encoding.get(node.path, {}))
-                for node in data.subtree
-            }
-        return compressed(data.data_vars, self.encoding)
+        copy              = data.copy()
+        groups, overrides = (
+            ({node.path: node.dataset for node in copy.subtree}, self.encoding)
+            if isinstance(copy, DataTree)
+            else ({"/": copy}, {"/": self.encoding})
+        )
+        if missing := overrides.keys() - groups.keys():
+            raise ValueError(f"No group in the data at {sorted(missing)}")
+
+        for path, group in groups.items():
+            encoding = overrides.get(path, {})
+            if missing := encoding.keys() - group.variables.keys():
+                raise ValueError(f"No variable in {path} named {sorted(missing)}")
+            for name, variable in group.variables.items():
+                variable.encoding = (
+                    compressed(variable.encoding)
+                    if name in group.data_vars
+                    else variable.encoding
+                ) | encoding.get(name, {})
+        return copy
 
     def save_data(self, data: Dataset | DataTree) -> dict[str, str]:
         """
-        Writes `data` into the file at `path`, each data variable compressed
-        as `encoded` gives.
+        Writes `data` into the file at `path`, each data variable encoded as
+        `encoded` gives.
 
         Returns:
             The `path` the experiment tracker records, in place of the
@@ -537,7 +561,7 @@ class NetcdfWriter(NetcdfFile, DataSaver):
             else self.recorder.run_directory / self.path
         )
         with staged(path) as temporary:
-            data.to_netcdf(temporary, encoding=self.encoded(data), **self.options)
+            self.encoded(data).to_netcdf(temporary, **self.options)
         return {"path": str(path)}
 
 
