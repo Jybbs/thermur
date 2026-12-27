@@ -20,6 +20,7 @@ struct Node {
 pub(crate) struct BrownianTree {
     depth: u32,
     t0: f64,
+    leaf_width: f64,
     span: f32,
     inv_span: f32,
     scale: f32,
@@ -59,9 +60,9 @@ impl BrownianTree {
         // Diffrax normalizes Python scalars before JAX rounds to the leaf dtype.
         let span = t1 - t0;
         let scaled_tol: f32 = (tol / span).as_();
-        let span: f32 = span.as_();
-        let inv_span = span.recip();
-        if !span.is_finite() || !inv_span.is_finite() {
+        let path_span: f32 = span.as_();
+        let inv_span = path_span.recip();
+        if !path_span.is_finite() || !inv_span.is_finite() {
             return Err("the interval and its reciprocal must be finite in float32");
         }
         let depth = (0..=DEEPEST)
@@ -84,9 +85,10 @@ impl BrownianTree {
         Ok(Self {
             depth,
             t0,
-            span,
+            leaf_width: span * f64::from(pow2_neg(depth)),
+            span: path_span,
             inv_span,
-            scale: span.sqrt(),
+            scale: path_span.sqrt(),
             size,
             nodes,
             draw: vec![0.0_f32; size],
@@ -159,7 +161,7 @@ impl BrownianTree {
         self.last_w.copy_from_slice(out);
     }
 
-    /// Tests the same offsets that the float32 path evaluates.
+    /// Tests the offsets in the precision of the path.
     fn check_offsets(&self, start: f32, end: f32) -> Result<(), &'static str> {
         let range = 0.0..=self.span;
         if !range.contains(&start) || !range.contains(&end) {
@@ -168,11 +170,11 @@ impl BrownianTree {
         Ok(())
     }
 
-    /// Evaluates a validated pair of offsets from `t0` in the leaf's precision.
-    fn increment_at_offsets(&mut self, start: f32, end: f32, out: &mut [f32]) {
+    /// Evaluates a validated pair of normalized times in the leaf's precision.
+    fn increment_normalized(&mut self, start: f32, end: f32, out: &mut [f32]) {
         let mut low = std::mem::take(&mut self.low);
-        self.eval_normalized(start * self.inv_span, &mut low);
-        self.eval_normalized(end * self.inv_span, out);
+        self.eval_normalized(start, &mut low);
+        self.eval_normalized(end, out);
         for (value, &start_val) in out.iter_mut().zip(&low) {
             *value = self.scale * (*value - start_val);
         }
@@ -186,8 +188,29 @@ impl BrownianTree {
         let end = (end - self.t0).as_();
         self.check_offsets(start, end)?;
         let mut out = vec![0.0_f32; self.size];
-        self.increment_at_offsets(start, end, &mut out);
+        self.increment_normalized(start / self.span, end / self.span, &mut out);
         Ok(out)
+    }
+
+    /// Normalizes a grid point independently of which batch contains it.
+    fn step_time(&self, index: f64, step_s: f64) -> f32 {
+        let offset = index * step_s;
+        // Identify subdivisions before rounding to float32, allowing for
+        // rounding the absolute time at a shifted origin.
+        let node = (offset / self.leaf_width).round();
+        let error = node.mul_add(self.leaf_width, -offset).abs();
+        let next: f32 = ((index + 1.0) * step_s).as_();
+        if next >= self.span || error <= f64::EPSILON * (self.t0.abs() + offset) {
+            // Use scalar division at nodes and for both ends of the final
+            // step. A rounded reciprocal can move a node into a bridge.
+            let time: f32 = offset.as_();
+            return time / self.span;
+        }
+        // Inside a bridge, preserve the compiled flight's float32 step
+        // and reciprocal. Round the product only once, as in i * dt + dt.
+        let dt: f32 = step_s.as_();
+        let time: f32 = (index * f64::from(dt)).as_();
+        time * self.inv_span
     }
 
     /// Computes `count` consecutive increments of `step_s` each, step `first`
@@ -195,7 +218,7 @@ impl BrownianTree {
     /// a step leaves the tree's `[t0, t1]` or its index exceeds `u32::MAX`.
     pub(crate) fn step_increments(
         &mut self,
-        step_s: f32,
+        step_s: f64,
         first: u32,
         count: u32,
     ) -> Result<Vec<f32>, &'static str> {
@@ -205,21 +228,21 @@ impl BrownianTree {
         let last = first
             .checked_add(count - 1)
             .ok_or("step index exceeds u32")?;
-        let offsets = |step: u32| {
-            let step: f32 = step.as_();
-            (step * step_s, step.mul_add(step_s, step_s))
-        };
         // Equal steps are monotone, so the last step bounds the whole batch.
-        let (start, end) = offsets(last);
-        self.check_offsets(start, end)?;
+        let start = f64::from(last) * step_s;
+        let end = (f64::from(last) + 1.0) * step_s;
+        self.check_offsets(start.as_(), end.as_())?;
         if self.size == 0 {
             return Ok(Vec::new());
         }
 
         let mut out = vec![0.0_f32; count as usize * self.size];
         let rows = out.chunks_exact_mut(self.size);
-        for ((start, end), row) in (first..=last).map(offsets).zip(rows) {
-            self.increment_at_offsets(start, end, row);
+        let mut start = self.step_time(f64::from(first), step_s);
+        for (step, row) in (first..=last).zip(rows) {
+            let end = self.step_time(f64::from(step) + 1.0, step_s);
+            self.increment_normalized(start, end, row);
+            start = end;
         }
         Ok(out)
     }
@@ -272,7 +295,7 @@ mod tests {
     #[test]
     fn step_increments_check_the_last_index_before_evaluating() {
         let mut tree = BrownianTree::new([0, 1], 2, 0.0, 1.0, 0.25).expect("valid tree");
-        let step = 2.0_f32.powi(-32);
+        let step = 2.0_f64.powi(-32);
         assert!(tree.step_increments(step, u32::MAX, 2).is_err());
         assert!(tree.last_r_bits.is_none());
         assert!(tree.step_increments(step, u32::MAX, 1).is_ok());

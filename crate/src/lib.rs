@@ -43,7 +43,7 @@ mod thermur_core {
         /// Returns `count` consecutive increments of `step_s` each as a flat
         /// list, step `first` starting `first` steps after `t0`, raising
         /// `ValueError` where a step leaves `[t0, t1]` or its index exceeds `u32::MAX`.
-        fn step_increments(&mut self, step_s: f32, first: u32, count: u32) -> PyResult<Vec<f32>> {
+        fn step_increments(&mut self, step_s: f64, first: u32, count: u32) -> PyResult<Vec<f32>> {
             self.inner
                 .step_increments(step_s, first, count)
                 .map_err(PyValueError::new_err)

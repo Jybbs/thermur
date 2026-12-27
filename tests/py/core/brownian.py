@@ -6,6 +6,7 @@ to fresh per-step evaluation bit for bit.
 """
 
 from diffrax       import VirtualBrownianTree
+from itertools     import pairwise
 from jax           import ShapeDtypeStruct, jit, lax
 from jax.numpy     import arange, float32, int32
 from jax.random    import key as jax_key, split as jax_split
@@ -85,6 +86,19 @@ def test_brownian_tree_checks_the_endpoint_in_the_path_precision():
     tree = BrownianTree((0, 1), 2, 0.0, 0.3, 0.025)
 
     assert tree.step_increments(0.1, 2, 1) == tree.increment(0.2, 3 * 0.1)
+
+
+@mark.parametrize("size", [0, 2])
+def test_brownian_tree_accepts_the_last_tenth_of_a_shifted_interval(size: int):
+    """
+    Asserts that nine tenths reach the endpoint even when rounding the step
+    before multiplying would put the last step beyond the tree.
+    """
+    tree = BrownianTree((0, 1), size, 10.0, 10.9, 0.025)
+
+    assert tree.step_increments(0.1, 8, 1) == tree.increment(10.8, 10.9)
+    with raises(ValueError, match="outside of its range"):
+        tree.step_increments(0.1, 8, 2)
 
 
 def test_brownian_tree_checks_the_step_range_even_for_an_empty_shape():
@@ -185,6 +199,36 @@ def test_brownian_tree_matches_diffrax_at_a_shifted_depth_boundary(t0: float):
 
     assert_allclose(tree.increment(start, end), want, atol=1e-5, rtol=0)
     assert_allclose(tree.step_increments(step_s, 1, 1), want, atol=1e-5, rtol=0)
+
+
+@mark.parametrize("end", [10.455, 10.91], ids=["midpoint", "endpoint"])
+def test_brownian_tree_matches_diffrax_at_exact_subdivisions(end: float):
+    """
+    Asserts that an exact subdivision uses the value at the node even when
+    multiplying by the rounded reciprocal falls short of it.
+    """
+    vbt  = VirtualBrownianTree(10.0, 10.91, 0.025, shape=(2,), key=jax_key(1))
+    tree = BrownianTree(split(seed(1), 1)[0], 2, 10.0, 10.91, 0.025)
+    want = asarray(vbt.evaluate(10.0, end))
+
+    assert_allclose(tree.increment(10.0, end), want, atol=1e-5, rtol=0)
+    assert_allclose(tree.step_increments(end - 10.0, 0, 1), want, atol=1e-5, rtol=0)
+
+
+def test_brownian_tree_steps_share_exact_subdivisions():
+    """
+    Asserts that consecutive steps use the same value on either side of each
+    quarter of the interval.
+    """
+    tree = BrownianTree((0, 1), 2, 10.0, 10.91, 0.025)
+    want = [
+        value
+        for start, end in pairwise([10.0, 10.2275, 10.455, 10.6825, 10.91])
+        for value in tree.increment(start, end)
+    ]
+
+    assert tree.step_increments(0.2275, 0, 4) == want
+    assert tree.step_increments(0.2275, 2, 2) == want[4:]
 
 
 @mark.parametrize("size", [0, 2])
