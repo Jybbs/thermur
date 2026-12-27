@@ -72,7 +72,10 @@ it('opens on the nameplate drawn for each scheme, linked to the site', () => {
   expect(night.getAttribute('media')).toBe('(prefers-color-scheme: dark)')
   expect(night.getAttribute('srcset')).toBe('../docs/pages/public/readme/nameplate-dark.svg')
   expect(image.getAttribute('src')).toBe('../docs/pages/public/readme/nameplate-light.svg')
+  expect(image.getAttribute('width')).toBe('900')
   expect(image.alt).toBe(drawn(light).picture.getAttribute('aria-label'))
+  expect(image.alt).toContain('Thermur')
+  expect(image.alt).toContain('Drones that see fire as starlings see hawks')
 })
 
 it('sets the identity’s tagline as the heading beneath the nameplate', () => {
@@ -104,6 +107,14 @@ describe.each([
     const names = new Set([...picture.querySelectorAll('*')].map(node => node.localName))
     expect([...names].toSorted()).toEqual(['g', 'path', 'rect', 'style'])
     expect(svg).not.toMatch(/@font-face|@import|\bhref=|\burl\(|xml-stylesheet/u)
+  })
+
+  it('keeps an even 2 px non-scaling border around the viewport', () => {
+    const border = [...picture.querySelectorAll('rect')].at(-1)!
+    expect(picture.getAttribute('viewBox')).toBe('0 0 900 232')
+    expect(border.getAttribute('fill')).toBe('none')
+    expect(border.getAttribute('stroke-width')).toBe('4')
+    expect(border.getAttribute('vector-effect')).toBe('non-scaling-stroke')
   })
 
   it('matches each animation selector to a bird group or one of its outlines', () => {
