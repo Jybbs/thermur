@@ -298,11 +298,11 @@ def test_a_cut_is_written_compressed_and_reads_back_as_the_output_cut(
 ):
     """
     Asserts that a written output reads back through `from_path` as the
-    dataset it held, each data variable compressed with zlib, `XTIME`
-    holding each snapshot's time in minutes, WRF's grid attributes giving
-    the sizes of the levels, the rows, and the columns the crop keeps rather
-    than those of the output it was cut from, and the sample's license and
-    source.
+    dataset it held, each data variable compressed with zlib at level 4
+    behind a byte shuffle, `XTIME` holding each snapshot's time in minutes,
+    WRF's grid attributes giving the sizes of the levels, the rows, and the
+    columns the crop keeps rather than those of the output it was cut from,
+    and the sample's license and source.
     """
     data   = threat.dataset
     output = WrfOutput.from_dataset(
@@ -312,7 +312,11 @@ def test_a_cut_is_written_compressed_and_reads_back_as_the_output_cut(
     path = output.write(tmp_path / "samples" / "wrf_sample.nc", sample=Sample())
 
     with open_dataset(path, engine="netcdf4") as written:
-        assert all(written[name].encoding["zlib"] for name in written.data_vars)
+        assert {
+            (key, written[name].encoding[key])
+            for name in written.data_vars
+            for key in ("complevel", "shuffle", "zlib")
+        } == {("complevel", 4), ("shuffle", True), ("zlib", True)}
         assert written.XTIME.values.tolist() == [0.0, 0.25, 0.5]
         assert written.XTIME.attrs["description"] == "minutes since simulation start"
         assert written.attrs["BOTTOM-TOP_GRID_DIMENSION"].dtype == "int32"

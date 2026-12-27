@@ -28,7 +28,7 @@ from hamilton.function_modifiers     import cache
 from importlib      import import_module
 from jax            import Array, numpy
 from json           import loads
-from numpy          import float32, int32, int64, ones, zeros
+from numpy          import append, float32, int32, int64, linspace, nan, ones, zeros
 from pathlib        import Path
 from pickle         import dumps
 from pydantic       import BaseModel, HttpUrl, create_model
@@ -316,6 +316,129 @@ def test_the_saver_writes_a_file_its_loader_reads_back_whole(
     with read:
         assert metadata == {"path": path}
         assert_identical(read, data)
+
+
+@mark.parametrize(
+    ("data", "reader", "name"),
+    [
+        param(
+            Dataset({"t": ("x", append([nan, -0.0], linspace(250, 320, 1 << 16)))}),
+            NetcdfReader,
+            "t",
+            id = "dataset"
+        ),
+        param(
+            DataTree.from_dict(
+                {
+                    "/"      : Dataset(),
+                    "/child" : Dataset(
+                        {"t": ("x", append([nan, -0.0], linspace(250, 320, 1 << 16)))}
+                    )
+                }
+            ),
+            NetcdfTreeReader,
+            "child/t",
+            id = "tree"
+        )
+    ]
+)
+def test_a_compressed_save_reads_back_bit_for_bit_and_smaller(
+    data     : Dataset | DataTree,
+    name     : str,
+    reader   : type[NetcdfReader | NetcdfTreeReader],
+    tmp_path : Path
+):
+    """
+    Asserts that the saver's compressed file reads back with every bit of
+    its values unchanged, a NaN and a negative zero included, and takes
+    under half the space of the same data written uncompressed.
+    """
+    path, plain = tmp_path / "compressed.nc", tmp_path / "plain.nc"
+    NetcdfWriter(path=str(path)).save_data(data)
+    data.to_netcdf(plain, auto_complex=True, engine="netcdf4")
+    read, _ = reader(path=str(path)).load_data(type(data))
+    with read:
+        assert read[name].values.tobytes() == data[name].values.tobytes()
+
+    assert path.stat().st_size < plain.stat().st_size / 2
+
+
+@mark.parametrize(
+    ("data", "reader", "encoding", "expected"),
+    [
+        param(
+            Dataset({"t": ("x", ones(3)), "z": ("x", ones(3) * (1 - 2j))}),
+            NetcdfReader,
+            {},
+            {"t": (4, True, True), "z": (4, True, True)},
+            id = "dataset"
+        ),
+        param(
+            Dataset({"t": ("x", ones(3)), "z": ("x", ones(3))}),
+            NetcdfReader,
+            {"t": {"complevel": 9}},
+            {"t": (9, True, True), "z": (4, True, True)},
+            id = "dataset-override"
+        ),
+        param(
+            Dataset({"t": ("x", ones(3))}, coords={"x": [1.0, 2.0, 3.0]}),
+            NetcdfReader,
+            {"x": {"dtype": "float32"}},
+            {"t": (4, True, True), "x": (0, False, False)},
+            id = "coordinate-override"
+        ),
+        param(
+            DataTree.from_dict(
+                {
+                    "/"      : Dataset({"r": ("x", ones(3))}),
+                    "/child" : Dataset({"t": ("x", ones(3) * (1 - 2j))})
+                }
+            ),
+            NetcdfTreeReader,
+            {},
+            {"child/t": (4, True, True), "r": (4, True, True)},
+            id = "tree"
+        ),
+        param(
+            DataTree.from_dict(
+                {
+                    "/"      : Dataset({"r": ("x", ones(3))}),
+                    "/child" : Dataset({"t": ("x", ones(3))})
+                }
+            ),
+            NetcdfTreeReader,
+            {"/child": {"t": {"complevel": 9}}},
+            {"child/t": (9, True, True), "r": (4, True, True)},
+            id = "tree-override"
+        )
+    ]
+)
+def test_the_saver_compresses_each_data_variable_beneath_the_caller_s_encoding(
+    data     : Dataset | DataTree,
+    encoding : dict[str, dict[str, object]],
+    expected : dict[str, tuple[int, bool, bool]],
+    reader   : type[NetcdfReader | NetcdfTreeReader],
+    tmp_path : Path
+):
+    """
+    Asserts that the saver writes each data variable of a dataset or of
+    each group of a tree with zlib at level 4 behind a byte shuffle, an
+    encoding the caller sets on a variable taking its place key by key, and
+    an encoding set on a coordinate kept as set, so the coordinate stays
+    uncompressed.
+    """
+    path = str(tmp_path / "saved.nc")
+    NetcdfWriter(encoding=encoding, path=path).save_data(data)
+    read, _ = reader(path=path).load_data(type(data))
+    with read:
+        assert {
+            name: (
+                read[name].encoding["complevel"],
+                read[name].encoding["shuffle"],
+                read[name].encoding["zlib"]
+            )
+            for name in expected
+        } == expected
 
 
 def test_a_call_naming_no_step_is_refused(graphed: Callable[..., Graph]):

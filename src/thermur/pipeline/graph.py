@@ -10,8 +10,8 @@ and the values of each array, xarray object, record, component, and path. It
 runs once a line first reads a name it defines.
 """
 
-from collections.abc import Callable, Mapping, Sequence, Set
-from dataclasses     import dataclass
+from collections.abc import Callable, Hashable, Mapping, Sequence, Set
+from dataclasses     import dataclass, field
 from decimal         import Decimal
 from equinox         import Module
 from functools       import cached_property, wraps
@@ -44,7 +44,7 @@ from sqlite3   import Connection, OperationalError
 from uuid      import UUID
 from xarray    import DataArray, DataTree, Dataset, open_dataset, open_datatree
 
-from thermur.pipeline.files    import staged
+from thermur.pipeline.files    import compressed, staged
 from thermur.pipeline.schemas  import Run, Subpackage
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
@@ -487,6 +487,13 @@ class NetcdfWriter(NetcdfFile, DataSaver):
     through netCDF4.
     """
 
+    encoding: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
+    """
+    The encoding the caller sets on any variable, keyed as `to_netcdf` reads
+    it, by variable name for a `Dataset` and by group path, then variable
+    name, for a `DataTree`.
+    """
+
     recorder: Recorder | None = None
     """
     The run owning this save, absent for cache entries and standalone saves.
@@ -499,9 +506,25 @@ class NetcdfWriter(NetcdfFile, DataSaver):
         """
         return [Dataset, DataTree]
 
+    def encoded(self, data: Dataset | DataTree) -> dict[Hashable, object]:
+        """
+        Compresses every data variable in `data` as `compressed` gives,
+        laying the caller's `encoding` over each.
+
+        Returns:
+            The encoding `to_netcdf` reads for the type of `data`.
+        """
+        if isinstance(data, DataTree):
+            return {
+                node.path: compressed(node.data_vars, self.encoding.get(node.path, {}))
+                for node in data.subtree
+            }
+        return compressed(data.data_vars, self.encoding)
+
     def save_data(self, data: Dataset | DataTree) -> dict[str, str]:
         """
-        Writes `data` into the file at `path`.
+        Writes `data` into the file at `path`, each data variable compressed
+        as `encoded` gives.
 
         Returns:
             The `path` the experiment tracker records, in place of the
@@ -514,7 +537,7 @@ class NetcdfWriter(NetcdfFile, DataSaver):
             else self.recorder.run_directory / self.path
         )
         with staged(path) as temporary:
-            data.to_netcdf(temporary, **self.options)
+            data.to_netcdf(temporary, encoding=self.encoded(data), **self.options)
         return {"path": str(path)}
 
 
