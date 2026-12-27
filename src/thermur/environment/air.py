@@ -8,10 +8,10 @@ and `Air.still` builds the air of a flight through neither fire nor wind.
 from equinox           import Module, field
 from functools         import partial
 from jax               import Array, vmap
-from jax.numpy         import arange, asarray, full_like, interp, zeros
+from jax.numpy         import arange, asarray, full_like, interp, result_type, zeros
 from jax.scipy.ndimage import map_coordinates
 from jax.typing        import ArrayLike
-from numpy             import allclose, diff, finfo
+from numpy             import allclose, diff, finfo, fromiter, linspace
 from typing            import ClassVar, Self
 from xarray            import Dataset
 
@@ -42,9 +42,11 @@ class Air(Module):
 
     points: tuple[tuple[float, ...], ...] = field(static=True)
     """
-    The points the grid holds along each axis as the dataset places them,
-    in seconds since the simulation started and in meters above the
-    ground, north of the southern edge, and east of the western edge.
+    The points the grid holds along each axis, as the dataset places them
+    or as `__init__` lays them out from each axis's first point, spacing,
+    and last point, in seconds since the simulation started and in meters
+    above the ground, north of the southern edge, and east of the western
+    edge.
     """
 
     def __check_init__(self):
@@ -55,7 +57,9 @@ class Air(Module):
         points along an axis, as `timed` counts them, coincide in the single
         precision a flight samples them in, so the edges `extent` reads are
         always the points the values stand on, and a drone on a point reads
-        that point's value.
+        that point's value. The checks read only the static points and the
+        shape of `channels`, so air is built alike inside `jit` and outside
+        it.
 
         Raises:
             ValueError: Where an axis holds no point, where the channels
@@ -79,7 +83,7 @@ class Air(Module):
         ]
         if unmatched:
             raise ValueError(
-                f"The channels hold other than one value per point along {unmatched}"
+                f"The last point along {unmatched} lies off the grid the channels hold"
             )
 
         uneven = [
@@ -93,11 +97,53 @@ class Air(Module):
         coincident = [
             axis
             for axis, points in zip(self.axes, self.timed, strict=True)
-            if (diff(asarray(points, dtype="float32")) == 0).any()
+            if (diff(fromiter(points, dtype="float32")) == 0).any()
         ]
         if coincident:
             raise ValueError(
                 f"The points along {coincident} coincide in single precision"
+            )
+
+    def __init__(
+        self,
+        channels : Array,
+        names    : tuple[str, ...],
+        points   : tuple[tuple[float, ...], ...] | None = None,
+        *,
+        last     : tuple[float, ...] | None = None,
+        origin   : tuple[float, ...] | None = None,
+        spacing  : tuple[float, ...] | None = None
+    ):
+        """
+        Lays the grid out on `points`, or, where `origin`, `spacing`, or
+        `last` is given, on points evenly spaced from each axis's first
+        point to its last, with `points` supplying each of the three not
+        given, so a replacement naming a new first point, spacing, or last
+        point lays out a new grid rather than keeping the old points.
+
+        Raises:
+            TypeError: Where neither `points` nor all of `origin`,
+                       `spacing`, and `last` are given.
+            ValueError: Where the last point along an axis differs in any
+                        bit from the one the first point and the spacing
+                        reach across the channels' points along it.
+        """
+        self.channels = channels
+        self.names    = names
+        laid          = (origin, spacing, last)
+        if points is None and None in laid:
+            raise TypeError(
+                "Air takes its points, or each first point, spacing, and last point"
+            )
+
+        if points is not None:
+            self.points = points
+
+        if laid != (None, None, None):
+            self.points = self.laid_out(
+                last    = self.last if last is None else last,
+                origin  = self.origin if origin is None else origin,
+                spacing = self.spacing if spacing is None else spacing
             )
 
     @property
@@ -109,6 +155,34 @@ class Air(Module):
         though `sampled` reads the point everywhere along it.
         """
         return tuple(tuple(sorted((points[0], points[-1]))) for points in self.timed)
+
+    @property
+    def last(self) -> tuple[float, ...]:
+        """
+        Lays out the last point along each axis, in the unit of `origin`
+        along it.
+        """
+        return tuple(points[-1] for points in self.points)
+
+    @property
+    def origin(self) -> tuple[float, ...]:
+        """
+        Lays out the first point along each axis, in seconds since the
+        simulation started and in meters above the ground, north of the
+        southern edge, and east of the western edge.
+        """
+        return tuple(points[0] for points in self.points)
+
+    @property
+    def spacing(self) -> tuple[float, ...]:
+        """
+        Lays out the distance `spaced` divides out of the first and the last
+        point along each axis, in the unit of `origin` along it.
+        """
+        return tuple(
+            self.spaced(end=points[-1], points=len(points), start=points[0])
+            for points in self.points
+        )
 
     @property
     def timed(self) -> tuple[tuple[float, ...], ...]:
@@ -152,15 +226,58 @@ class Air(Module):
         a coordinate on a point that point's index exactly, a coordinate
         between two points the share of the way across the gap, and a
         coordinate past either end the index of the nearer end. The points
-        are handed over lowest first, whichever end the axis starts on, and
-        in the precision of `coordinates`, so a coordinate on a point stays
-        on it with 64-bit mode on.
+        are handed over lowest first, whichever end the axis starts on,
+        and in the precision of `coordinates` raised to at least single
+        precision, so a coordinate on a point stays on it with 64-bit mode
+        on, and whole-number or half-precision coordinates leave the points
+        unrounded.
         """
         order = slice(None, None, 1 if points[-1] >= points[0] else -1)
         return interp(
             coordinates,
-            asarray(points[order], dtype=coordinates.dtype),
+            asarray(points[order], dtype=result_type(coordinates, "float32")),
             arange(len(points))[order]
+        )
+
+    def laid_out(
+        self,
+        *,
+        last    : tuple[float, ...],
+        origin  : tuple[float, ...],
+        spacing : tuple[float, ...]
+    ) -> tuple[tuple[float, ...], ...]:
+        """
+        Lays out the points along each axis evenly from its first point in
+        `origin` to its last point in `last`, one per value `channels` holds
+        along it, through `numpy.linspace`, which ends each axis on its last
+        point itself.
+
+        Raises:
+            ValueError: Where the spacing along an axis differs in any
+                        bit from the one `spaced` divides out of its first
+                        and last point, or where an axis holding one point
+                        starts and ends on different points.
+        """
+        held = self.channels.shape[1:]
+        off  = [
+            axis
+            for axis, start, end, step, count in zip(
+                self.axes,
+                origin,
+                last,
+                spacing,
+                held,
+                strict = True
+            )
+            if step != self.spaced(end=end, points=count, start=start)
+            or (count == 1 and end != start)
+        ]
+        if off:
+            raise ValueError(f"The last point along {off} lies off the grid")
+
+        return tuple(
+            tuple(linspace(start, end, count).tolist())
+            for start, end, count in zip(origin, last, held, strict=True)
         )
 
     def sampled(self, positions: Array, t: ArrayLike) -> dict[str, Array]:
@@ -196,6 +313,16 @@ class Air(Module):
             self.channels
         )
         return dict(zip(self.names, readings, strict=True))
+
+    @staticmethod
+    def spaced(*, end: float, points: int, start: float) -> float:
+        """
+        Divides the distance from the first point `start` to the last point
+        `end` along an axis evenly among the gaps between its `points`,
+        and gives an axis holding one point a spacing of one, which
+        `mode="nearest"` reads as that point everywhere along the axis.
+        """
+        return (end - start) / (points - 1) if points > 1 else 1.0
 
     @classmethod
     def still(cls) -> Self:
