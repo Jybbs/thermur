@@ -877,6 +877,35 @@ def test_a_run_leaves_no_connection_for_a_collection_on_another_thread(
     collector.join()
 
 
+@mark.parametrize(
+    "name",
+    [
+        param("", id = "empty"),
+        param(".", id = "dot"),
+        param("..", id = "dot-dot"),
+        param("child", id = "plain")
+    ]
+)
+def test_a_saved_child_writes_its_own_variables_alone(name: str, tmp_path: Path):
+    """
+    Asserts that saving a child of the root writes the child's variables
+    alone, leaving out its parent's and its sibling's, whatever name the
+    child takes, including names a path would read as the root itself or as
+    the group above.
+    """
+    tree          = DataTree(Dataset({"p": ("x", zeros(2))}))
+    tree.children = {
+        name      : DataTree(Dataset({"t": ("x", ones(2))})),
+        "sibling" : DataTree(Dataset({"s": ("x", zeros(2))}))
+    }
+    path = str(tmp_path / "saved.nc")
+    NetcdfWriter(path=path).save_data(tree.children[name])
+    read, _ = NetcdfTreeReader(path=path).load_data(DataTree)
+    with read:
+        assert read.groups == ("/",)
+        assert list(read.data_vars) == ["t"]
+
+
 def test_a_saved_subtree_keeps_the_path_of_each_group(tmp_path: Path):
     """
     Asserts that saving a group below the root writes its descendants at the

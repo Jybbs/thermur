@@ -516,11 +516,13 @@ class NetcdfWriter(NetcdfFile, DataSaver):
         `compressed` gives its own, then laying the caller's `encoding` over
         each variable it names, key by key.
 
-        A tree is copied from its root, so each group keeps the path it has
-        in `data`. Each group holds only the variables `to_netcdf` writes
-        there, which are its own, plus the coordinates it inherits at the
-        top of `data` alone, so an encoding set for one group leaves the
-        coordinates of every other group as they were.
+        A tree is copied from its root, and the copy of `data` is reached
+        one child name at a time from there, so a child named `""`, `.`, or
+        `..` selects itself, and each group keeps the path it has in `data`.
+        Each group holds only the variables `to_netcdf` writes there, which
+        are its own, plus the coordinates it inherits at the top of `data`
+        alone, so an encoding set for one group leaves the coordinates of
+        every other group as they were.
 
         Returns:
             The copy `save_data` writes, leaving the encoding of `data` as
@@ -531,7 +533,9 @@ class NetcdfWriter(NetcdfFile, DataSaver):
                         a variable that the group does not write.
         """
         if isinstance(data, DataTree):
-            copy   = data.root.copy()[data.path]
+            copy = data.root.copy()
+            for node in reversed((data, *data.parents)[:-1]):
+                copy = copy.children[node.name]
             groups = {
                 node.path: node.to_dataset(inherit=node is copy)
                 for node in copy.subtree
