@@ -1811,7 +1811,7 @@ def propagated(
     """
     Fits the speed and squared correlation of first firing distance with
     time, measuring each drone at the first firing frame from its nearest
-    initiator. Stop at the end of the first pulse. With fewer than three
+    initiator. The fit ends with the first pulse. With fewer than three
     distinct arrival times the fit cannot distinguish a steady front from
     two points, so both values are missing.
     """

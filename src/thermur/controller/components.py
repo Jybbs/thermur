@@ -474,16 +474,16 @@ class Excitable(Escape, Zigzag):
 
     firing_s: Positive = 3.5 / 2.88 / 2
     """
-    The time a drone fires, in seconds, at a starling's scale,
-    by default half the time a starling agitation wave lasts per pulse,
-    3.5 s across 2.88 pulses.
+    The time a drone fires, in seconds, at a starling's scale, by default
+    half the time a starling agitation wave lasts per pulse, 3.5 s across
+    2.88 pulses.
     """
 
     refractory_s: Positive = 3.5 / 2.88 / 2
     """
     The time after firing during which the drone fires no more, in seconds,
-    at a starling's scale, by default the other half of that time, so a drone the fire
-    holds alarmed fires at most once per pulse.
+    at a starling's scale, by default the other half of that time, so a
+    drone the fire holds alarmed fires at most once per pulse.
     """
 
     relaxation_s: Positive = 1.0

@@ -6,7 +6,7 @@ logarithmic axes. The `fire_sweep` step pairs flights by approach speed.
 """
 
 from dataclasses import replace
-from numpy       import array_equal, asarray, isfinite, log, nan, ndarray
+from numpy       import array_equal, asarray, finfo, isfinite, log, nan, ndarray
 from pydantic    import BaseModel
 from scipy.stats import linregress
 from xarray      import DataArray, DataTree, Dataset, concat
@@ -78,7 +78,9 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         and wind without the fire and with the thermal response alone.
         Compares each path on the same field, subtracting within each seed
         before averaging. The plan keeps its own length and size so this
-        sweep can run independently of the long still-air pilots.
+        sweep can run independently of the long still-air pilots. The quiet
+        path is flown again only at a speed whose air with no fire differs
+        from that of the speed before it.
 
         Returns:
             Each path's statistics by speed, condition, and seed.
@@ -103,16 +105,18 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             )
             output = WrfOutput.from_threat(front, crop=settings.crop)
             output.check_crop(front)
-            air = output.air
-            if plan.duration_s > air.spacing[0] * (air.channels.shape[1] - 1):
+            times       = output.dataset.Time.values
+            first, last = times[[0, -1]].astype(float)
+            # Each endpoint rounds once in minutes and again in seconds.
+            tolerance = (first + last) * finfo(times.dtype).eps
+            if first == last or plan.duration_s > last - first + tolerance:
                 raise ValueError("The fire sweep outlasts the cropped snapshots")
 
+            air     = output.air
             flight  = Flight.flown(air, composite, plan)
             alarmed = flight.alarmed
             fire    = flight.escape_statistics(air, alarmed)
-            # Only the speed changes between runs on this grid. Keep a
-            # quiet path if even its ambient profile stays unchanged.
-            clear = output.quiet
+            clear   = output.quiet
             if previous is None or not array_equal(previous.channels, clear.channels):
                 baseline = Flight.flown(clear, composite, plan)
                 previous = clear

@@ -74,6 +74,48 @@ def test_a_fire_sweep_checks_the_snapshots_left_after_cropping():
         )
 
 
+@mark.parametrize("window_s", [(0.0, 120.0), (4.0, 125.0)])
+def test_a_fire_sweep_can_end_at_the_last_retained_snapshot(
+    monkeypatch : MonkeyPatch,
+    window_s    : tuple[float, float]
+):
+    """
+    Both windows keep 26 snapshots 4.8 seconds apart. The first interval
+    rounds down, and in the later window the endpoints also round to just
+    under 120 seconds apart. Neither window covers another hundredth.
+    """
+    settings = small()
+    grid     = settings.threat.grid.model_copy(
+        update = {"interval_s": 4.8, "snapshots": 27}
+    )
+    cropped = settings.model_copy(
+        update = {
+            "crop"   : settings.crop.model_copy(update={"window_s": window_s}),
+            "plan"   : short(duration_s=120.0),
+            "threat" : settings.threat.model_copy(
+                update = {"grid": grid, "speed_m_s": 0.5}
+            )
+        }
+    )
+    sweep     = Sweep(approaches_m_s=(0.5,))
+    composite = Composite.from_settings(cropped)
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        lambda air, model, plan: SimpleNamespace(
+            alarmed           = array([0]),
+            escape_statistics = lambda reference, window: Dataset()
+        )
+    )
+
+    assert_array_equal(sweep.approached(composite, cropped).speed_m_s, [0.5])
+    with raises(ValueError, match="outlasts the cropped"):
+        sweep.approached(
+            composite,
+            cropped.model_copy(update={"plan": short(duration_s=120.01)})
+        )
+
+
 @mark.parametrize(
     ("speed", "east_m"),
     [
