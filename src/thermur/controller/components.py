@@ -46,6 +46,7 @@ from thermur.controller.schemas  import (
     torque,
     unit
 )
+from thermur.environment.air     import Air
 from thermur.environment.plant   import Plant
 from thermur.environment.schemas import NonNegative, Positive, documented
 
@@ -1245,13 +1246,14 @@ class Upwind(Component):
     """
     The push at full strength, in meters per second squared, none at zero,
     or `None` for the composite's plant's bound on a horizontal
-    acceleration.
+    acceleration, the default plant's outside a composite.
     """
 
     descent_m_s: Positive | None = None
     """
     The upward wind the push starts past, in meters per second, or `None`
-    for the fastest descent the composite's plant's command holds.
+    for the fastest descent the composite's plant's command holds, the
+    default plant's outside a composite.
     """
 
     ramp_m_s: Positive = 3.0
@@ -1264,24 +1266,30 @@ class Upwind(Component):
         """
         Multiplies `bound_m_s2` by the share of `ramp_m_s` the upward wind
         has risen past `descent_m_s`, held between zero and one, against the
-        direction of the horizontal wind, from the bounds `planted` fills.
+        direction of the horizontal wind, each bound `planted` left `None`
+        read from the default `Plant`.
 
-        The wind counts as past `descent_m_s` only by more than 16 times the
-        precision of the reading relative to it, past the rounding of the
-        weighted sum `Air.sampled` interpolates air holding `descent_m_s` at
-        every grid point around the drone with.
+        The rise past `descent_m_s` is the `lift` channel `channeled` adds,
+        taken at each grid point before `Air.sampled` interpolates it, where
+        the drone's air holds one, and the upward wind less `descent_m_s`
+        where it holds none.
         """
-        wind = observation.wind
+        bounds = self.planted(Plant())
+        wind   = observation.wind
+        lift   = observation.air.get("lift", wind[2] - bounds.descent_m_s)
         return (
-            -self.bound_m_s2
-            * clip(
-                (wind[2] - self.descent_m_s * (1 + 16 * finfo(wind.dtype).eps))
-                / self.ramp_m_s,
-                0.0,
-                1.0
-            )
+            -bounds.bound_m_s2
+            * clip(lift / bounds.ramp_m_s, 0.0, 1.0)
             * unit(wind * asarray([1.0, 1.0, 0.0]))
         )
+
+    def channeled(self, air: Air) -> Air:
+        """
+        Adds the `lift` channel `Air.lifted` lays out past `descent_m_s`,
+        or past the default `Plant`'s descent bound where `planted` left
+        it `None`.
+        """
+        return air.lifted(self.planted(Plant()).descent_m_s)
 
     def planted(self, plant: Plant) -> Self:
         """

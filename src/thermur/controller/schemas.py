@@ -798,6 +798,13 @@ class Component(Module):
         """
         raise NotImplementedError
 
+    def channeled(self, air: Air) -> Air:
+        """
+        Adds to `air` each channel the slot reads that the air's own grid
+        holds no value of, leaving air the slot reads as it stands.
+        """
+        return air
+
     def planted(self, plant: Plant) -> Self:
         """
         Fills each value the slot leaves to the bounds of `plant` from them,
@@ -1041,6 +1048,13 @@ class Composite(Module):
         in seconds.
         """
         return max(self.heading.lag_s, self.coupling.lag_s)
+
+    def channeled(self, air: Air) -> Air:
+        """
+        Adds to `air` each channel the updraft reads, its bounds filled from
+        `plant`, that the air's own grid holds no value of.
+        """
+        return self.updraft.planted(self.plant).channeled(air)
 
     def diffusion(
         self,

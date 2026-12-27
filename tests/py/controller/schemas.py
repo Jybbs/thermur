@@ -976,6 +976,32 @@ def test_the_composite_bounds_the_updraft_s_push_by_its_own_plant(
     )
 
 
+@mark.parametrize(
+    ("plant", "updraft", "descent_m_s"),
+    [
+        param(Plant(), Upwind(), 3.0, id="the-default-plant"),
+        param(Plant(descent_m_s=4.0), Upwind(), 4.0, id="its-own-plant"),
+        param(Plant(descent_m_s=4.0), Upwind(descent_m_s=2.0), 2.0, id="a-set-bound")
+    ]
+)
+def test_the_composite_adds_the_lift_its_updraft_reads_past_its_descent_bound(
+    descent_m_s : float,
+    plant       : Plant,
+    updraft     : Upwind
+):
+    """
+    Asserts that the composite adds to the air the `lift` channel its
+    updraft reads, the upward wind less the descent bound the updraft starts
+    past, the plant's where the updraft leaves it unset.
+    """
+    air = still_air(wind=(0.0, 5.0, 6.0))
+
+    lifted = composite(plant=plant, updraft=updraft).channeled(air)
+
+    assert lifted.names == (*air.names, "lift")
+    assert_allclose(lifted.channels[-1], 6.0 - descent_m_s)
+
+
 def test_sensing_reads_a_neighbor_out_of_range_as_one_on_the_drone():
     """
     Asserts that a rank no sender heard within the range fills reads as a

@@ -155,6 +155,21 @@ def test_air_spreads_a_variable_along_an_axis_it_lacks():
     assert_allclose(air.channels[1, 0, :, 0, 0], [ground.item()] * 2)
 
 
+def test_lifted_air_holds_the_rise_past_the_descent_at_every_point():
+    """
+    Asserts that lifted air keeps each channel it held and holds, as `lift`
+    after them, the upward wind less the descent at every point of the
+    grid, and that lifting it again replaces that channel rather than adding
+    a second.
+    """
+    still  = Air.still()
+    rising = still.lifted(1.0).lifted(3.0)
+
+    assert rising.names == (*still.names, "lift")
+    assert_allclose(rising.channels[:-1], still.channels)
+    assert_allclose(rising.channels[-1], still.channels[still.names.index("w")] - 3.0)
+
+
 def test_sampling_counts_time_from_the_first_snapshot():
     """
     Asserts that a drone reads the snapshot at its time since the grid's

@@ -5,21 +5,24 @@ off the air each drone flew through there, and the measurements it keeps the
 updraft slot's push on.
 """
 
-from common.drones import flock_of, short, still_air
-from dataclasses   import fields
-from math          import nan
-from numpy         import array, full, ones
-from numpy.testing import assert_allclose, assert_array_equal
-from pytest        import MonkeyPatch, mark, param, raises
-from unittest.mock import MagicMock, create_autospec
-from xarray        import DataTree, Dataset
+from collections.abc import Callable
+from common.drones   import flock_of, short, small
+from dataclasses     import fields
+from math            import nan
+from numpy           import array, full, ones
+from numpy.testing   import assert_allclose, assert_array_equal
+from pytest          import MonkeyPatch, mark, param, raises
+from unittest.mock   import MagicMock, create_autospec
+from xarray          import DataTree, Dataset
 
 from thermur.controller.components import Upwind
 from thermur.controller.schemas    import Composite
 from thermur.environment.air       import Air
+from thermur.environment.wrf       import WrfOutput
 from thermur.metrics.ablation      import Ablation, IDLE
 from thermur.metrics.fire_head     import FireHead
 from thermur.metrics.flight        import Flight
+from thermur.metrics.norms         import Norms
 from thermur.metrics.schemas       import Plan
 from thermur.metrics.sweep         import Sweep
 from thermur.pipeline.settings     import Settings
@@ -50,21 +53,41 @@ the largest group.
 
 STILL = Dataset(
     {
-        "border_density" : (
+        name: (("candidate", "size", "seed"), full((2, 2, 2), 1.0))
+        for name in Norms.shipped().root
+        if name not in Sweep.read_off
+    }
+    | {
+        "border_density"      : (
             ("candidate", "size", "seed"),
             [[[1.2, 1.4], [1.3, 1.5]], [[1.1, 1.1], [1.05, 1.05]]]
         ),
-        "polarization"   : (
+        "group_speed_m_s"     : (
+            ("candidate", "size", "seed"),
+            [[[10.0, 20.0], [11.0, 21.0]]] * 2
+        ),
+        "neighbor_anisotropy" : (
+            ("candidate", "size", "seed", "rank"),
+            full((2, 2, 2, 5), [0.9, 0.9, 0.6, 0.2, 0.1])
+        ),
+        "polarization"        : (
             ("candidate", "size", "seed"),
             [[[0.70, 0.72], [0.74, 0.76]], [[0.70, 0.72], [0.74, 0.76]]]
         )
     },
-    coords = {"candidate": [IDLE, "updraft"], "size": [100, 1000]}
+    coords = {
+        "candidate" : [IDLE, "updraft"],
+        "rank"      : [1, 2, 3, 4, 5],
+        "size"      : [100, 1000]
+    }
 )
 """
-Two seeds through still air at two sizes under each composite, both reading
-the same polarization, 0.25 and 0.21 short of the starlings' 0.96, and a
-border density past the norm's lower bound of one.
+Two seeds through still air at two sizes under each composite, as
+`Sweep.normed` gathers them, both reading the same polarization, 0.25 and
+0.21 short of the starlings' 0.96, the same neighbor anisotropy, falling to
+a third at rank 3.67, the same group speeds, each seed's faster at the
+larger size, and the same value of every other statistic, beside a border
+density past the norm's lower bound of one.
 """
 
 
@@ -100,17 +123,15 @@ def headed(excess: list[float], w: list[float]) -> Air:
 def swept(monkeypatch: MonkeyPatch) -> MagicMock:
     """
     Stands in for the still-air sweep, whose flights `Sweep.flown` records
-    and whose statistics `Sweep.normed` reads as two seeds of one size.
+    and whose statistics `Sweep.normed` reads as the idle composite's in
+    `STILL`.
     """
     monkeypatch.setattr(
         Sweep,
         "normed",
         create_autospec(
             Sweep.normed,
-            return_value = Dataset(
-                {"polarization": (("size", "seed"), [[0.7, 0.72]])},
-                coords = {"size": [9]}
-            )
+            return_value = STILL.sel(candidate=IDLE, drop=True)
         )
     )
     monkeypatch.setattr(
@@ -202,6 +223,20 @@ def swept(monkeypatch: MonkeyPatch) -> MagicMock:
             [[0.8, 0.8], [1.05, 1.05]],
             False,
             id = "short-of-a-lower-bound"
+        ),
+        param(
+            "still",
+            "group_speed_m_s",
+            [[10.0, 10.5], [11.0, 11.5]],
+            False,
+            id = "speed-correlation-across-every-flight-farther"
+        ),
+        param(
+            "still",
+            "neighbor_anisotropy",
+            [[[0.9, 0.0, 0.0, 0.0, 0.0], [0.9, 0.6, 0.6, 0.6, 0.0]]] * 2,
+            False,
+            id = "crossing-of-the-mean-anisotropy-farther"
         )
     ]
 )
@@ -216,8 +251,15 @@ def test_the_slot_is_kept_only_where_every_measure_holds_past_the_error(
     less excess heat and less drone-time in rising air than the idle one,
     each by more than the standard error of the two means across seeds,
     a largest group no smaller by more than that error, and no still-air
-    statistic farther from its norm by more than it at any size, each case
-    changing one statistic of the composite holding the slot.
+    statistic farther from its norm by more than its jackknife error at
+    any size, each case changing one statistic of the composite holding
+    the slot.
+
+    The last two cases leave each seed's own speed correlation and
+    anisotropy crossing as the idle composite's or within their error of it,
+    while the correlation across every flight rises from 0.45 to 0.89 and
+    the crossing of the mean anisotropy falls from rank 3.67 to 1.94, each
+    farther from the starlings' -0.13 and 6.5 by more than the error.
     """
     tables        = {"fire": FIRE, "still": STILL}
     held          = tables[table][statistic]
@@ -274,17 +316,33 @@ def test_an_ablation_flies_the_composite_against_the_one_holding_the_slot_idle()
     } == {"updraft"}
 
 
-def test_an_ablation_refuses_air_the_fire_head_falls_outside(monkeypatch: MonkeyPatch):
+@mark.parametrize(
+    ("air", "match"),
+    [
+        param(
+            lambda: WrfOutput.from_settings(small()).air,
+            "falls outside the air",
+            id = "short-of-the-fire-head"
+        ),
+        param(Air.still, r"no \['temperature'\] channel", id="holding-no-temperature")
+    ]
+)
+def test_an_ablation_refuses_air_it_cannot_score_the_fire_head_in(
+    air         : Callable[[], Air],
+    match       : str,
+    monkeypatch : MonkeyPatch
+):
     """
-    Asserts that an ablation through air whose ground ends short of the fire
-    head's 5,460 m north, as the parametric threat's does, refuses to fly,
-    since every drone there would read the grid's edge values.
+    Asserts that an ablation refuses to fly through air whose ground ends
+    short of the fire head's 5,460 m north, as the parametric threat's does,
+    since every drone there would read the grid's edge values, and through
+    air holding no temperature to score, as still air holds none.
     """
     monkeypatch.setattr(Flight, "flown", flown := create_autospec(Flight.flown))
     swept(monkeypatch)
 
-    with raises(ValueError, match="falls outside the air"):
-        Ablation().flown(still_air(), Composite.from_settings(Settings()), short())
+    with raises(ValueError, match=match):
+        Ablation().flown(air(), Composite.from_settings(Settings()), short())
 
     flown.assert_not_called()
 
@@ -351,7 +409,12 @@ def test_a_flown_ablation_sets_both_composites_flights_beside_each_other(
     assert tree["fire"]["candidate"].values.tolist() == [IDLE, "updraft"]
     assert dict(tree["fire"].sizes) == {"candidate": 2, "seed": 2}
     assert set(tree["fire"].data_vars) == {"heat_k", "largest_share", "rising_share"}
-    assert dict(tree["still"].sizes) == {"candidate": 2, "seed": 2, "size": 1}
+    assert dict(tree["still"].sizes) == {
+        "candidate" : 2,
+        "rank"      : 5,
+        "seed"      : 2,
+        "size"      : 2
+    }
     assert bool(tree["kept"]) is kept
 
 

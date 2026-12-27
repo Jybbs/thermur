@@ -6,6 +6,7 @@ favor it, which the `ablation` step reads and `thermur fly ablation` saves.
 """
 
 from dataclasses import replace
+from numpy       import isfinite, sqrt
 from pydantic    import BaseModel, InstanceOf
 from xarray      import DataArray, DataTree, Dataset, concat
 
@@ -14,7 +15,6 @@ from thermur.controller.schemas    import Component, Composite
 from thermur.environment.air       import Air
 from thermur.metrics.fire_head     import FireHead
 from thermur.metrics.flight        import Flight
-from thermur.metrics.norms         import Norms
 from thermur.metrics.schemas       import Plan
 from thermur.metrics.sweep         import Sweep
 from thermur.metrics.trials        import compared
@@ -140,16 +140,28 @@ class Ablation(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         holding it reads each statistic of `lowers` lower than the idle one
         by more than the error, reads each statistic of `holds` no lower by
         more than the error, both composites' means and the error of each
-        measured, and leaves no statistic of `still` farther from its norm,
-        at any size, by more than the error.
+        measured, and leaves no statistic `Sweep.estimated` reads out of
+        `still` farther from its norm, at any size, by more than the error
+        `Sweep.departed` reads for each composite, combined across the two.
+        A still-air statistic the idle composite leaves unmeasured counts as
+        no farther.
 
         Args:
             fire: The statistics `lowers` and `holds` name, by candidate
                   and seed.
-            still: Each still-air statistic `Norms` sets a norm beside, by
-                   candidate, size, and seed.
+            still: What `Sweep.normed` gathers from each composite's flights
+                   through still air, by candidate, size, and seed.
         """
-        norms = Norms.shipped()
+        departed = concat(
+            [
+                Sweep.departed(still.sel(candidate=name))
+                for name in still["candidate"].values
+            ],
+            "candidate"
+        )
+        idle   = departed.sel(candidate=IDLE)
+        held   = departed.sel(candidate=self.slot)
+        margin = sqrt(held["error"] ** 2 + idle["error"] ** 2)
 
         def read(scores: Dataset, verdicts: list[str]) -> DataArray:
             """
@@ -167,13 +179,8 @@ class Ablation(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         return (
             read(-fire[list(self.lowers)], ["gained", "measured"])
             & read(fire[list(self.holds)], ["held", "measured"])
-            & read(
-                -Dataset(
-                    {
-                        name: norms[name].departure(values)
-                        for name, values in still.data_vars.items()
-                    }
-                ),
-                ["held"]
-            )
+            & (
+                (held["departure"] - idle["departure"] <= margin)
+                | ~isfinite(idle["departure"])
+            ).all()
         )

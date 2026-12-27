@@ -6,10 +6,11 @@ logarithmic axes.
 """
 
 from dataclasses import replace
-from numpy       import asarray, flatnonzero, interp, isfinite, log, nan, ndarray
+from numpy       import asarray, flatnonzero, interp, isfinite, log, nan, ndarray, sqrt
 from pydantic    import BaseModel
 from scipy.stats import linregress, spearmanr
-from xarray      import DataArray, DataTree, Dataset, apply_ufunc, concat
+from typing      import ClassVar
+from xarray      import DataArray, DataTree, Dataset, apply_ufunc, broadcast, concat
 
 from thermur.controller.schemas  import Composite
 from thermur.environment.air     import Air
@@ -59,10 +60,88 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
     The flock sizes, about evenly spaced on a logarithmic axis.
     """
 
+    read_off: ClassVar[dict[str, str]] = {
+        "anisotropy_rank" : "neighbor_anisotropy",
+        "speed_by_size"   : "group_speed_m_s"
+    }
+    """
+    The statistic of a flight each norm's statistic no flight reads is read
+    off, by that norm's statistic.
+    """
+
     spans: Positive = 10.0
     """
     The relaxation times a run spans past the settling.
     """
+
+    @staticmethod
+    def departed(normed: Dataset) -> Dataset:
+        """
+        Measures how far each statistic `estimated` reads out of `normed`,
+        one composite's flights by size and seed, sits from its norm,
+        beside the jackknife standard error of that departure, read from the
+        departures `estimated` reads with each seed left out in turn.
+
+        Returns:
+            The `departure` and its `error` by statistic and size, the error
+            over the seeds whose leaving out leaves the departure measured,
+            and `nan` where none does.
+        """
+        norms = Norms.shipped()
+
+        def departures(flights: Dataset) -> DataArray:
+            """
+            Measures how far each statistic `estimated` reads out of
+            `flights` sits from its norm.
+            """
+            return Dataset(
+                {
+                    name: norms[name].departure(value)
+                    for name, value in Sweep.estimated(flights).data_vars.items()
+                }
+            ).to_dataarray("statistic")
+
+        left = concat(
+            [
+                departures(normed.drop_isel(seed=seed))
+                for seed in range(normed.sizes["seed"])
+            ],
+            "seed"
+        )
+        count = left.count("seed")
+        return Dataset(
+            {
+                "departure" : departures(normed),
+                "error"     : sqrt(
+                    ((left - left.mean("seed")) ** 2).sum("seed")
+                    * (count - 1)
+                    / count.where(count > 0)
+                )
+            }
+        )
+
+    @staticmethod
+    def estimated(normed: Dataset) -> Dataset:
+        """
+        Reads each statistic `Norms` sets a norm beside out of flights
+        `normed` lays out by size and seed, as The Flock in Still Air
+        publishes it. A statistic each flight reads is its mean across
+        seeds at each size, `anisotropy_rank` is what `third_rank` reads
+        off the mean neighbor anisotropy across seeds at each size, and
+        `speed_by_size` is what `size_correlation` reads across every
+        flight.
+        """
+        means = normed.mean("seed")
+        return means.assign(
+            anisotropy_rank = apply_ufunc(
+                third_rank,
+                means["neighbor_anisotropy"],
+                means["rank"],
+                input_core_dims = [["rank"], ["rank"]],
+                vectorize       = True
+            ),
+            speed_by_size = size_correlation(normed["group_speed_m_s"])["rho"]
+        )[list(Norms.shipped().root)]
 
     def flown(
         self,
@@ -131,39 +210,25 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
     @staticmethod
     def normed(tree: DataTree) -> Dataset:
         """
-        Reads each statistic `Norms` sets a norm beside out of the
-        composite's flights in a tree `flown` returns, by size and seed,
-        dropping the attributes each size keeps. Two are read off the
-        others, `anisotropy_rank` as `third_rank` reads it from each seed's
-        neighbor anisotropy at each size, and `speed_by_size`, by seed
-        alone, as the rank correlation of each seed's group speed with the
-        size.
+        Gathers, out of the composite's flights in a tree `flown` returns,
+        each statistic of a flight `estimated` reads a norm's statistic
+        from, by size and seed, dropping the attributes each size keeps.
 
         Raises:
-            KeyError: Where the flights hold no statistic a norm names.
+            KeyError: Where the flights at any size hold no statistic
+                      `estimated` reads.
         """
         tables = Sweep.sized(tree)
-        flown  = concat(
-            list(tables.values()),
+        read   = [Sweep.read_off.get(name, name) for name in Norms.shipped().root]
+        for size, table in tables.items():
+            if missing := [name for name in read if name not in table]:
+                raise KeyError(f"The flights of {size} drones hold no {missing}")
+
+        return concat(
+            [table[read] for table in tables.values()],
             DataArray(list(tables), dims="size"),
             combine_attrs = "drop"
         )
-        return flown.assign(
-            anisotropy_rank = apply_ufunc(
-                third_rank,
-                flown["neighbor_anisotropy"],
-                flown["rank"],
-                input_core_dims = [["rank"], ["rank"]],
-                vectorize       = True
-            ),
-            speed_by_size = apply_ufunc(
-                size_correlation,
-                flown["size"],
-                flown["group_speed_m_s"],
-                input_core_dims = [["size"], ["size"]],
-                vectorize       = True
-            )
-        )[list(Norms.shipped().root)]
 
     @staticmethod
     def sized(tree: DataTree, flight: str | None = None) -> dict[int, Dataset]:
@@ -228,12 +293,18 @@ def measured_mean(times: ndarray) -> float:
     return float(finite.mean()) if finite.size else nan
 
 
-def size_correlation(sizes: ndarray, speeds: ndarray) -> float:
+def size_correlation(speeds: DataArray) -> dict[str, float]:
     """
-    Reads the Spearman rank correlation of `speeds`, one flight's group
-    speed at each of `sizes`, with the size, `nan` where a speed is missing.
+    Reads the Spearman rank correlation of the group speed of every flight
+    in `speeds`, by size and seed, with its size, pooled across the seeds.
+
+    Returns:
+        The correlation under `rho` beside its p-value under `p`, each
+        `nan` where a speed is missing.
     """
-    return float(spearmanr(sizes, speeds).statistic)
+    sizes, values = broadcast(speeds["size"], speeds)
+    ranked        = spearmanr(sizes.values.ravel(), values.values.ravel())
+    return {"p": float(ranked.pvalue), "rho": float(ranked.statistic)}
 
 
 def third_rank(anisotropies: ndarray, ranks: ndarray) -> float:

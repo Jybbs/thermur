@@ -1372,7 +1372,8 @@ def kept(
     holds.
 
     Args:
-        air: The channels each drone reads.
+        air: The channels each drone reads, to which `Composite.channeled`
+             adds those the composite reads.
         composite: The slots the flock flies under.
         count: The frames to fly.
         first: The frame the flight resumes at.
@@ -1396,6 +1397,7 @@ def kept(
         shape = state[0].shapes,
         tol   = plan.resolution_s
     )
+    channeled = composite.channeled(air)
     radio     = composite.radio
     lag       = round(composite.lag_s / plan.step_s)
     turn_step = round(plan.turn_at_s / plan.step_s)
@@ -1419,7 +1421,7 @@ def kept(
             plan.step_s
         )
         moved = stepped(
-            air       = air,
+            air       = channeled,
             composite = composite,
             flock     = flock,
             inbox     = heard,
@@ -1760,14 +1762,17 @@ def replayed(
     times     : ndarray
 ) -> Array:
     """
-    Replays a batch of seeds and frames through one compiled drift.
+    Replays a batch of seeds and frames through one compiled drift, in `air`
+    holding each channel `Composite.channeled` adds.
     """
+    channeled = composite.channeled(air)
+
     def drift(earlier: Flock, flock: Flock, sent: Flock, t: Array) -> Array:
         """
         Computes the drift across each command of one flock at `t`.
         """
         sensed = Observation.sensed(
-            air    = air,
+            air    = channeled,
             count  = neighbors,
             cruise = cruise,
             flock  = flock,

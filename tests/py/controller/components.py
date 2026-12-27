@@ -10,6 +10,7 @@ from jax           import Array, lax, tree, vmap
 from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, isfinite, linalg, linspace, newaxis, sqrt
 from jax.numpy     import zeros
 from jax.random    import key, normal, split
+from numpy         import float32, spacing
 from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import mark, param, raises
 
@@ -1387,16 +1388,89 @@ def test_upwind_holds_the_plant_s_bounds_by_default(plant: Plant):
 def test_upwind_reads_air_holding_the_descent_bound_as_at_it():
     """
     Asserts that the push adds nothing on a drone in air holding the plant's
-    3 m/s descent bound at every grid point, though the interpolation rounds
-    the reading there past the bound.
+    3 m/s descent bound at every grid point, read through the `lift` channel
+    the push adds to the air, though the interpolation rounds the upward
+    wind there past the bound.
     """
-    read = still_air(wind=(3.0, 4.0, 3.0)).sampled(array([[0.0, 100.0, 300.0]]), 0.0)
-    wind = tuple(float(read[name][0]) for name in "uvw")
+    upwind = Upwind(bound_m_s2=5.0, descent_m_s=3.0)
+    read   = upwind.channeled(still_air(wind=(3.0, 4.0, 3.0))).sampled(
+        array([[0.0, 100.0, 300.0]]),
+        0.0
+    )
 
-    assert wind[2] > 3.0
+    assert float(read["w"][0]) > 3.0
     assert_array_equal(
-        Upwind(bound_m_s2=5.0, descent_m_s=3.0)(viewed([[1.0, 0.0, 0.0]], wind=wind)),
+        upwind(
+            viewed(
+                [[1.0, 0.0, 0.0]],
+                air = {name: reading[0] for name, reading in read.items()}
+            )
+        ),
         zeros(3)
+    )
+
+
+@mark.parametrize(
+    ("ramp_m_s", "step", "push"),
+    [
+        param(1e-9, -1, 0.0, id="a-step-under-the-bound"),
+        param(1e-9, 0, 0.0, id="at-the-bound"),
+        param(1e-9, 1, 5.0, id="a-step-past-the-bound"),
+        param(0.000004, 17, 5.0, id="past-a-narrow-ramp")
+    ]
+)
+def test_upwind_pushes_wherever_the_air_rises_past_the_descent_bound(
+    push     : float,
+    ramp_m_s : float,
+    step     : int
+):
+    """
+    Asserts that the push in air rising `step` single-precision steps past
+    the plant's 3 m/s descent bound at every grid point, read through the
+    `lift` channel, starts exactly where `FireHead.scored` reads rising air,
+    none at or under the bound and the plant's full 5 m/s^2 against the wind
+    one step past it over a ramp narrower than the step, and reaches that
+    full push at 3.000004 m/s over a ramp of 0.000004 m/s.
+    """
+    upwind = Upwind(ramp_m_s=ramp_m_s)
+    bound  = float32(Plant().descent_m_s)
+    rise   = bound + step * spacing(bound)
+    read   = upwind.channeled(still_air(wind=(0.0, 5.0, rise))).sampled(
+        array([[0.0, 100.0, 300.0]]),
+        0.0
+    )
+
+    assert_array_equal(
+        upwind(
+            viewed(
+                [[1.0, 0.0, 0.0]],
+                air = {name: reading[0] for name, reading in read.items()}
+            )
+        ),
+        [0.0, -push, 0.0]
+    )
+
+
+@mark.parametrize(
+    ("upwind", "expected"),
+    [
+        param(Upwind(), [0.0, -5.0, 0.0], id="the-default-plant-s-bounds"),
+        param(Upwind(bound_m_s2=0.0), [0.0, 0.0, 0.0], id="idle")
+    ]
+)
+def test_upwind_called_outside_a_composite_reads_the_default_plant(
+    expected : list[float],
+    upwind   : Upwind
+):
+    """
+    Asserts that a push no composite planted reads each bound it leaves
+    `None` from the default plant, so in air rising 3 m/s past the 3 m/s
+    descent bound and blowing 5 m/s north it pushes south at exactly the
+    plant's 5 m/s^2, and at no strength pushes none.
+    """
+    assert_array_equal(
+        upwind(viewed([[1.0, 0.0, 0.0]], wind=(0.0, 5.0, 6.0))),
+        expected
     )
 
 

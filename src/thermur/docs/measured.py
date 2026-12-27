@@ -6,14 +6,13 @@ of the sweep a run saved, and `MEASURED` and `STILL_AIR`, the files the
 `docs:measure` task writes them into.
 """
 
-from math        import isnan
-from numpy       import isfinite
-from pathlib     import Path
-from scipy.stats import spearmanr
-from xarray      import Dataset, open_dataset, open_datatree
+from math    import isnan
+from numpy   import isfinite
+from pathlib import Path
+from xarray  import DataArray, Dataset, concat, open_dataset, open_datatree
 
 from thermur.metrics.norms  import Norms
-from thermur.metrics.sweep  import CONTROL, Sweep, third_rank
+from thermur.metrics.sweep  import CONTROL, Sweep, size_correlation, third_rank
 from thermur.metrics.trials import Trial, summarized
 
 MEASURED = Path("docs/.vitepress/lib/measured/trials.json")
@@ -147,12 +146,12 @@ def swept(run: Path) -> dict[str, object]:
     }
     sizes    = list(tables["flocking"])
     flocking = tables["flocking"]
-    speeds   = [
-        (size, float(value))
-        for size, table in flocking.items()
-        for value in table["group_speed_m_s"].values
-    ]
-    ranked = spearmanr(*zip(*speeds, strict=True))
+    ranked   = size_correlation(
+        concat(
+            [table["group_speed_m_s"] for table in flocking.values()],
+            DataArray(sizes, dims="size")
+        )
+    )
     return {
         "anisotropy" : {flight: anisotropic(table) for flight, table in tables.items()},
         "norms"      : Norms.shipped().model_dump(mode="json"),
@@ -171,11 +170,8 @@ def swept(run: Path) -> dict[str, object]:
                  .to_dataframe()
                  .to_dict("index")
         ),
-        "speed_by_size" : {
-            "p"   : round(float(ranked.pvalue), DIGITS),
-            "rho" : round(float(ranked.statistic), DIGITS)
-        },
-        "statistics"    : {
+        "speed_by_size": {name: round(value, DIGITS) for name, value in ranked.items()},
+        "statistics": {
             str(name): {
                 flight: [
                     {"size": size} | {

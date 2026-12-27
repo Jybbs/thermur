@@ -41,32 +41,44 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
 
     def bounded(self, air: Air, descent_m_s: float) -> Air:
         """
-        Lowers the temperature of `air` by `warm_k` and its rise by
-        `descent_m_s`, each bound at the precision the grid holds its
-        values in, so a reading above zero is past its bound. The weights
+        Lowers the temperature of `air` by `warm_k`, at the precision the
+        grid holds its values in, and adds the `lift` channel `Air.lifted`
+        lays out past `descent_m_s`, the one an updraft slot reads, so
+        a reading of either above zero is past its bound. The weights
         `Air.sampled` interpolates with are never negative, so a reading
         rises above zero only where a value of the grid around the drone
         does, whereas a reading of air holding a bound everywhere rounds
         past it.
         """
-        bounds = {"temperature": self.warm_k, "w": descent_m_s}
         return replace(
             air,
             channels = air.channels
             - asarray(
-                [bounds.get(name, 0.0) for name in air.names],
+                [self.warm_k if name == "temperature" else 0.0 for name in air.names],
                 dtype = air.channels.dtype
             )[:, None, None, None, None]
-        )
+        ).lifted(descent_m_s)
 
     def checked(self, air: Air):
         """
-        Checks that `center_m` falls inside the ground `air` covers.
+        Checks that `air` holds each channel `scored` reads and that
+        `center_m` falls inside the ground it covers.
 
         Raises:
-            ValueError: Where `center_m` falls outside that ground, past
-                        which `Air.sampled` holds the edge's values.
+            ValueError: Where `air` holds no excess temperature,
+                        temperature, or upward wind, as `Air.still` holds no
+                        temperature, or where `center_m` falls outside its
+                        ground, past which `Air.sampled` holds the edge's
+                        values.
         """
+        if missing := [
+            name for name in ("excess", "temperature", "w") if name not in air.names
+        ]:
+            raise ValueError(
+                f"The air holds no {missing} channel to score the fire head in, so "
+                "fly it through a WRF-SFIRE output or the parametric threat"
+            )
+
         _, _, north, east = air.extent
         if not all(
             low <= point <= high
@@ -261,8 +273,9 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 "outside_share" : 1 - inside.mean(("frame", "drone")),
                 "polarization"  : ("seed", flight.polarization),
                 "rising_share"  : (
-                    (read["w"] > 0).where(inside)
-                                   .mean(("frame", "drone"))
+                    (read["lift"] > 0)
+                    .where(inside)
+                    .mean(("frame", "drone"))
                 )
             }
         )

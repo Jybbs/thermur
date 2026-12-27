@@ -308,6 +308,20 @@ def test_a_cloud_lying_wholly_on_its_border_reads_no_border_density():
     assert isnan(ratio_on_border(asarray(cloud), 10.0, ones(5)))
 
 
+def test_a_cloud_on_its_axes_reads_its_longest_axis_over_its_thinnest():
+    """
+    Asserts that drones in pairs on each axis at 30, 20, and 10 m from the
+    center read an aspect ratio of three, the longest axis over the thinnest
+    rather than over the middle one.
+    """
+    spots  = concat([diag([30.0, 20.0, 10.0]), -diag([30.0, 20.0, 10.0])] * 2)
+    flight = laid(spots, [10.0, 0.0, 0.0])
+
+    assert_allclose(flight.aspect_ratio, 3.0, rtol=1e-5)
+    assert_allclose(flight.middle_aspect_ratio, 2.0, rtol=1e-5)
+    assert_allclose(flight.group_speed_m_s, 10.0)
+
+
 @mark.parametrize(
     ("rate_deg_s", "starts"),
     [param(1.0, 0.0, id="below-the-rate"), param(4.0, 1.0, id="past-the-rate")]
@@ -461,20 +475,6 @@ def test_a_flight_of_100_drones_keeps_every_drone_over_the_roost(hundred: Flight
     assert (spots[..., 2] >= 0).all()
 
 
-def test_a_cloud_on_its_axes_reads_its_longest_axis_over_its_thinnest():
-    """
-    Asserts that drones in pairs on each axis at 30, 20, and 10 m from the
-    center read an aspect ratio of three, the longest axis over the thinnest
-    rather than over the middle one.
-    """
-    spots  = concat([diag([30.0, 20.0, 10.0]), -diag([30.0, 20.0, 10.0])] * 2)
-    flight = laid(spots, [10.0, 0.0, 0.0])
-
-    assert_allclose(flight.aspect_ratio, 3.0, rtol=1e-5)
-    assert_allclose(flight.middle_aspect_ratio, 2.0, rtol=1e-5)
-    assert_allclose(flight.group_speed_m_s, 10.0)
-
-
 def test_a_curve_integrates_over_the_window_emcee_takes():
     """
     Asserts that a curve falling from one to a half and then to zero reads
@@ -567,6 +567,24 @@ def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
     assert allclose(abs(commands[..., 2]).max(), plant.climb_m_s)
 
 
+def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
+    composite   : Composite,
+    flight      : Flight,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a flight resumed across chunks of six frames, the last
+    shorter, holds the frames a flight in one chunk holds.
+    """
+    plan = short()
+    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
+
+    chunked = Flight.flown(AIR, composite, plan)
+
+    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
+    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
+
+
 @mark.parametrize("speed_m_s", [10.0, 20.0, 40.0])
 def test_a_turn_spreading_from_the_center_reads_a_speed_in_proportion(speed_m_s: float):
     """
@@ -595,24 +613,6 @@ def test_a_turn_spreading_from_the_center_reads_a_speed_in_proportion(speed_m_s:
     )
 
 
-def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
-    composite   : Composite,
-    flight      : Flight,
-    monkeypatch : MonkeyPatch
-):
-    """
-    Asserts that a flight resumed across chunks of six frames, the last
-    shorter, holds the frames a flight in one chunk holds.
-    """
-    plan = short()
-    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
-
-    chunked = Flight.flown(AIR, composite, plan)
-
-    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
-    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
-
-
 def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
     composite : Composite,
     flight    : Flight
@@ -628,6 +628,25 @@ def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
     assert_array_equal(again.frames.positions, flight.frames.positions)
     assert (flight.frames.positions[0] != flight.frames.positions[1]).any()
     assert (another.frames.positions != flight.frames.positions).any()
+
+
+def test_a_flight_through_air_at_the_descent_bound_takes_no_push(composite: Composite):
+    """
+    Asserts that a flight and its replay through air rising at the plant's
+    3 m/s descent bound at every grid point fly and drift as the flight
+    holding the push idle does, though the push reaches its full strength
+    a billionth of a meter per second past the bound, since each step reads
+    the `lift` channel the composite adds rather than the upward wind the
+    interpolation rounds past the bound.
+    """
+    air     = still_air(wind=(0.0, 5.0, 3.0))
+    pushing = replace(composite, updraft=Upwind(ramp_m_s=1e-9))
+    idle    = replace(composite, updraft=Upwind(bound_m_s2=0.0))
+    flown   = Flight.flown(air, pushing, short())
+    held    = Flight.flown(air, idle, short())
+
+    assert_array_equal(flown.frames.positions, held.frames.positions)
+    assert_array_equal(flown.drifts(air, pushing), flown.drifts(air, idle))
 
 
 @mark.slow
