@@ -192,22 +192,69 @@ def test_air_lays_each_variable_out_as_a_channel_on_the_grid(air: Air):
     )
 
 
-def test_air_lays_its_points_out_from_each_first_point_spacing_and_last_point(air: Air):
+@mark.parametrize(
+    "positional",
+    [
+        param(0, id="by-keyword"),
+        param(3, id="channels-last-and-names-by-position"),
+        param(5, id="by-position")
+    ]
+)
+def test_air_lays_its_points_out_from_each_first_point_spacing_and_last_point(
+    air        : Air,
+    positional : int
+):
     """
     Asserts that air built from the first point, the spacing, and the last
     point along each axis holds the points the fixture's dataset places,
-    evenly spaced from the first to the last, and reads the three back.
+    evenly spaced from the first to the last, and reads the three back,
+    whether `channels`, `last`, `names`, `origin`, and `spacing` are given
+    by keyword, the first three by position, or all five by position.
     """
     grid = {
         "last"    : (10.0, 15.0, 60.0, 100.0),
         "origin"  : (0.0, 5.0, 20.0, 20.0),
         "spacing" : (10.0, 5.0, 40.0, 40.0)
     }
+    arguments = list(
+        {
+            "channels" : air.channels,
+            "last"     : grid["last"],
+            "names"    : air.names,
+            "origin"   : grid["origin"],
+            "spacing"  : grid["spacing"]
+        }.items()
+    )
 
-    built = Air(channels=air.channels, names=air.names, **grid)
+    built = Air(
+        *(value for _, value in arguments[:positional]),
+        **dict(arguments[positional:])
+    )
 
     assert built.points == air.points
     assert {name: getattr(built, name) for name in grid} == grid
+
+
+@mark.parametrize(
+    "given",
+    [
+        param({"points": ((0.0,), (0.0,), (0.0,), (0.0,))}, id="no-names"),
+        param({"names": ("field",)}, id="no-points"),
+        param(
+            {"names": ("field",), "origin": (0.0, 0.0, 0.0, 0.0)},
+            id = "a-first-point-alone"
+        )
+    ]
+)
+def test_air_refuses_construction_lacking_its_names_or_its_grid(
+    given: dict[str, object]
+):
+    """
+    Asserts that air built with no names, or with neither its points nor
+    each first point, spacing, and last point, is refused.
+    """
+    with raises(TypeError, match="Air takes its names, and its points"):
+        Air(numpy.zeros((1, 1, 1, 1, 1), dtype="float32"), **given)
 
 
 @mark.parametrize(
@@ -273,20 +320,26 @@ def test_air_spans_a_grid_built_with_its_own_points(
         param(
             {"south_north": [0]},
             {},
-            r"along \['south_north'\] lies off the grid the channels hold",
+            r"other than one value per point along \['south_north'\]",
             id = "one-row-kept-beside-two"
         ),
         param(
             {},
             {"south_north": (20.0, 60.0, 100.0)},
-            r"along \['south_north'\] lies off the grid the channels hold",
+            r"other than one value per point along \['south_north'\]",
             id = "a-third-row"
         ),
         param(
             {"Time": []},
             {},
-            r"along \['Time'\] lies off the grid the channels hold",
+            r"other than one value per point along \['Time'\]",
             id = "snapshots-emptied"
+        ),
+        param(
+            {"south_north": [0]},
+            {},
+            r"along \['south_north'\] lies off the grid the channels hold",
+            id = "one-row-kept-beside-two-off-the-grid"
         ),
         param(
             {"Time": []},
@@ -695,13 +748,39 @@ def test_air_is_built_under_jit_as_outside_it(air: Air, built: Callable[[Air], o
 
 
 @mark.parametrize("snapshot", [param(1, id="second"), param(2, id="third")])
-def test_sampling_on_a_snapshot_reads_that_snapshot_alone(snapshot: int):
+@mark.parametrize("dtype", ["float32", "float16", "int32"])
+@mark.parametrize(
+    "replaced",
+    [
+        param(lambda air: air, id="as-measured"),
+        param(lambda air: replace(air, last=air.last), id="same-last-point"),
+        param(lambda air: replace(air, origin=air.origin), id="same-first-point"),
+        param(lambda air: replace(air, spacing=air.spacing), id="same-spacing"),
+        param(
+            lambda air: replace(
+                air,
+                last   = (*air.last[:2], 30.0, *air.last[3:]),
+                origin = (*air.origin[:2], 30.0, *air.origin[3:])
+            ),
+            id = "row-moved-north"
+        )
+    ]
+)
+def test_sampling_on_a_snapshot_reads_that_snapshot_alone(
+    dtype    : str,
+    replaced : Callable[[Air], Air],
+    snapshot : int
+):
     """
     Asserts that a drone at the time of a snapshot reads that snapshot's
     value alone, on four snapshots WRF times 0.9 s apart in single
     precision, whose rounding drifts the gaps between them apart, beside a
     first snapshot holding a clipped infinity, which any weight left on it
-    would carry into the reading.
+    would carry into the reading. The drone reads it alike at a position
+    held in single precision, half precision, or whole meters, the time kept
+    in at least single precision, and on air whose first point, spacing, or
+    last point is replaced with its own, or whose lone row is moved north,
+    each keeping the measured snapshots.
     """
     times = (arange(4) * 0.9).astype("float32").tolist()
     field = linear(
@@ -710,9 +789,8 @@ def test_sampling_on_a_snapshot_reads_that_snapshot_alone(snapshot: int):
         south_north = [20.0],
         west_east   = [20.0]
     ).copy(data=[[[[inf]]], [[[1.0]]], [[[2.0]]], [[[3.0]]]])
-
-    readings = Air.from_dataset(Dataset({"field": field})).sampled(
-        numpy.array([[20.0, 20.0, 5.0]]),
+    readings = replaced(Air.from_dataset(Dataset({"field": field}))).sampled(
+        numpy.array([[20, 20, 5]], dtype=dtype),
         times[snapshot]
     )
 
