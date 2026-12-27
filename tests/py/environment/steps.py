@@ -13,6 +13,7 @@ from numpy.testing            import assert_allclose, assert_array_equal
 from pathlib       import Path
 from pytest        import MonkeyPatch, fixture, mark, param, raises
 from unittest.mock import create_autospec
+from xarray        import Dataset
 
 from thermur.environment         import steps
 from thermur.environment.air     import Air
@@ -23,6 +24,19 @@ from thermur.pipeline.settings   import Settings
 from thermur.repo.checkout       import Checkout
 
 pytestmark = mark.reads(*PACKAGED)
+
+
+@fixture
+def installed(monkeypatch: MonkeyPatch, tmp_path: Path) -> Path:
+    """
+    Roots the clone the package reads as installed from at `tmp_path`.
+    """
+    monkeypatch.setattr(
+        Checkout,
+        "installed",
+        classmethod(lambda _: Checkout(root=tmp_path))
+    )
+    return tmp_path
 
 
 @fixture
@@ -45,6 +59,7 @@ def graphed(clone: Checkout, settings: Settings) -> Graph:
     )
 
 
+@mark.usefixtures("installed")
 @mark.parametrize("simulation", Fires().windows)
 def test_a_held_out_window_is_refused_as_the_fire_a_setting_is_chosen_on(
     simulation: str
@@ -59,6 +74,28 @@ def test_a_held_out_window_is_refused_as_the_fire_a_setting_is_chosen_on(
         steps.chosen_fire("digest", Settings(simulation=window.path))
 
 
+@mark.parametrize("simulation", Fires().windows)
+def test_a_copy_of_a_held_out_window_in_the_clone_is_refused(
+    installed  : Path,
+    simulation : str
+):
+    """
+    Asserts that the `chosen_fire` step reads the file the settings name
+    under the clone the package was installed from, refusing one under a
+    name no window carries that holds a held-out window's `source`.
+    """
+    copy = Path("data/outputs/copy.nc")
+    (installed / copy).parent.mkdir(parents=True)
+    Dataset(attrs=Fires().windows[simulation].attributes).to_netcdf(
+        installed / copy,
+        engine = "netcdf4"
+    )
+
+    with raises(ValueError, match=f"`{copy}` is held out.*cut from `{simulation}`"):
+        steps.chosen_fire("digest", Settings(simulation=copy))
+
+
+@mark.usefixtures("installed")
 @mark.parametrize(
     "simulation",
     [
@@ -156,6 +193,24 @@ def test_each_held_out_window_is_opened_under_the_settings_crop(
     assert (
         cache.behaviors[cache.last_run_id]["held_out_outputs"]
         is CachingBehavior.RECOMPUTE
+    )
+
+
+def test_the_fire_a_setting_is_chosen_on_is_read_again_on_every_run(
+    clone    : Checkout,
+    settings : Settings
+):
+    """
+    Asserts that the `chosen_fire` step runs again on every run, so a file
+    replaced under the path the settings name is read before a trial chooses
+    a setting on it.
+    """
+    graph = graphed(clone, settings)
+    graph.compute("chosen_fire")
+
+    behaviors = graph.driver.cache.behaviors
+    assert behaviors[graph.driver.cache.last_run_id]["chosen_fire"] is (
+        CachingBehavior.RECOMPUTE
     )
 
 

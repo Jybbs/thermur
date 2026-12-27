@@ -5,6 +5,7 @@ where the help of its steps comes from.
 """
 
 from pytest import CaptureFixture, MonkeyPatch, fixture, mark, param, raises
+from xarray import Dataset
 
 from thermur.cli            import app
 from thermur.pipeline.graph import Graph
@@ -61,6 +62,27 @@ def test_a_flight_computes_its_steps_in_a_recorded_run_and_prints_them(
 
     assert computed == [(True, 30, 24, steps)]
     assert capsys.readouterr().out == printed
+
+
+def test_a_table_is_printed_with_every_variable_it_holds(
+    capsys      : CaptureFixture[str],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that `thermur fly` prints every variable of a table it computes,
+    past the dozen rows xarray lists before eliding the rest.
+    """
+    table = Dataset({f"statistic_{index:02}": ("seed", [0.0]) for index in range(21)})
+    monkeypatch.setattr(
+        Graph,
+        "compute",
+        lambda self, *steps: {"held_out_spread": table}
+    )
+
+    app(["fly", "held_out_spread"], result_action="return_value")
+
+    printed = capsys.readouterr().out
+    assert [name for name in table.data_vars if name not in printed] == []
 
 
 @mark.parametrize(

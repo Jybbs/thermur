@@ -16,6 +16,7 @@ Pins the records the fire data is read through:
 - The docstring `documented` gives each field of a record
 """
 
+from collections.abc     import Callable
 from common.declarations import PACKAGED
 from contextlib          import AbstractContextManager, nullcontext
 from dataclasses         import fields
@@ -787,6 +788,23 @@ def test_a_name_outside_the_dataset_s_naming_carries_no_conditions(simulation: s
 
 
 @mark.parametrize(
+    "simulation",
+    [
+        param("wrfout_W5F0R4", id="below-the-first-category"),
+        param("wrfout_W5F14R4", id="past-the-last-category")
+    ]
+)
+def test_a_fuel_outside_anderson_s_categories_is_refused(simulation: str):
+    """
+    Asserts that a name setting a fuel outside the Anderson categories 1
+    to 13 is refused, where category 13 itself is read, as the case reading
+    `wrfout_W12F13R0` pins.
+    """
+    with raises(ValidationError, match="fuel"):
+        Conditions.from_name(simulation)
+
+
+@mark.parametrize(
     ("source", "name"),
     [
         param("wrfout_W5F7R4", "wrfout_W5F7R4", id="a-bare-name"),
@@ -846,17 +864,34 @@ def test_documented_sets_each_field_s_doc_to_its_docstring_unindented():
     ]
 )
 def test_a_setting_may_be_chosen_on_the_threat_and_on_the_sample(
-    simulation: Path | None
+    simulation : Path | None,
+    tmp_path   : Path
 ):
     """
     Asserts that the parametric threat, which no file holds, the sample,
     and an output no window is cut to each pass as a fire a setting may be
-    chosen on, handed back unchanged.
+    chosen on, handed back unchanged, each file in the clone carrying the
+    `source` the sample's carries.
     """
-    assert Fires().chosen(simulation) == simulation
+    if simulation is not None:
+        (tmp_path / simulation).parent.mkdir(parents=True)
+        Dataset(attrs=Sample().attributes).to_netcdf(
+            tmp_path / simulation,
+            engine = "netcdf4"
+        )
+
+    assert Fires().chosen(simulation, root=tmp_path) == simulation
 
 
 @mark.parametrize("name", list(Fires().windows))
+@mark.parametrize(
+    "spelled",
+    [
+        param(str, id="as-pinned"),
+        param(str.lower, id="in-lowercase"),
+        param(str.upper, id="in-uppercase")
+    ]
+)
 @mark.parametrize(
     "folder",
     [
@@ -864,16 +899,66 @@ def test_a_setting_may_be_chosen_on_the_threat_and_on_the_sample(
         param(Path("/elsewhere/copies"), id="in-another-folder")
     ]
 )
-def test_no_setting_is_chosen_on_a_held_out_window(folder: Path, name: str):
+def test_no_setting_is_chosen_on_a_held_out_window(
+    folder   : Path,
+    name     : str,
+    spelled  : Callable[[str], str],
+    tmp_path : Path
+):
     """
     Asserts that the file of each held-out window is refused as a fire a
-    setting may be chosen on, wherever it sits, naming the file and the
-    sample to choose on in its place.
+    setting may be chosen on, wherever it sits and in any case, naming the
+    file, the simulation it is cut from, and the sample to choose on in
+    its place.
     """
-    path = folder / Fires().windows[name].file
+    path = folder / spelled(Fires().windows[name].file.name)
 
-    with raises(ValueError, match=f"`{path}` is held out.*`{Sample().path}`"):
-        Fires().chosen(path)
+    with raises(
+        ValueError,
+        match = f"`{path}` is held out.*cut from `{name}`.*`{Sample().path}`"
+    ):
+        Fires().chosen(path, root=tmp_path)
+
+
+@mark.parametrize("name", list(Fires().windows))
+def test_a_renamed_copy_of_a_held_out_window_is_refused(name: str, tmp_path: Path):
+    """
+    Asserts that a file under a name no window carries is refused as a fire
+    a setting may be chosen on where its bytes hash to the digest pinned
+    for a held-out window, as a renamed copy or a link to that window's file
+    does, naming the simulation the window is cut from.
+    """
+    path = tmp_path / "data/outputs/renamed.nc"
+    path.parent.mkdir(parents=True)
+    Dataset().to_netcdf(path, engine="netcdf4")
+    fires  = Fires()
+    copied = fires.windows[name].model_copy(
+        update = {"digest": sha256(path.read_bytes()).hexdigest()}
+    )
+
+    with raises(ValueError, match=f"held out.*cut from `{name}`"):
+        fires.model_copy(
+            update = {"held_out": (Pick(reason="A copy", window=copied),)}
+        ).chosen(path.relative_to(tmp_path), root=tmp_path)
+
+
+@mark.parametrize("name", list(Fires().windows))
+def test_a_file_carrying_a_held_out_window_s_source_is_refused(
+    name     : str,
+    tmp_path : Path
+):
+    """
+    Asserts that a file under a name no window carries, whose bytes match no
+    pinned digest, is refused as a fire a setting may be chosen on where it
+    carries the `source` attribute a cut of a held-out window writes, naming
+    the simulation that window is cut from.
+    """
+    path = tmp_path / "data/outputs/rewritten.nc"
+    path.parent.mkdir(parents=True)
+    Dataset(attrs=Fires().windows[name].attributes).to_netcdf(path, engine="netcdf4")
+
+    with raises(ValueError, match=f"held out.*cut from `{name}`"):
+        Fires().chosen(path.relative_to(tmp_path), root=tmp_path)
 
 
 @mark.parametrize("name", list(Fires().windows))

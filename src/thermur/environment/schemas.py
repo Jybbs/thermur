@@ -21,10 +21,10 @@ from pydantic           import BaseModel, Field, model_validator
 from re                 import fullmatch
 from shutil             import copyfileobj
 from textwrap           import dedent
-from typing             import Annotated, ClassVar, Self
+from typing             import Annotated, BinaryIO, ClassVar, Self
 from urllib.parse       import urlsplit
 from urllib.request     import Request, urlopen
-from xarray             import DataArray, Dataset
+from xarray             import DataArray, Dataset, open_dataset
 
 from thermur.pipeline.files import staged
 
@@ -35,6 +35,7 @@ from thermur.pipeline.files import staged
 # the gravitational acceleration, the specific heat of dry air at constant
 # pressure, and the pressure potential temperature is referred to.
 type Count           = Annotated[int, Field(ge=1)]
+type Fuel            = Annotated[int, Field(ge=1, le=13)]
 type NonNegative     = Annotated[float, Field(ge=0)]
 type Positive        = Annotated[float, Field(gt=0)]
 type Range           = tuple[float, float]
@@ -55,7 +56,7 @@ class Conditions(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
     of 30 minutes.
     """
 
-    fuel: Count
+    fuel: Fuel
     """
     The Anderson fuel category set at the ground, from 1 to 13.
     """
@@ -777,13 +778,24 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
                 copyfileobj(response, file)
 
             file.seek(0)
-            if (digest := file_digest(file, "sha256").hexdigest()) != self.digest:
-                raise ValueError(
-                    f"`{self.file}` hashes to `{digest}` rather than the "
-                    f"pinned `{self.digest}`"
-                )
+            self.verify(file)
 
         return target
+
+    def verify(self, file: BinaryIO):
+        """
+        Holds what `file` reads from its current position to `digest`
+        through `hashlib.file_digest`.
+
+        Raises:
+            ValueError: Where the two differ, naming the digest `file`
+                        takes.
+        """
+        if (digest := file_digest(file, "sha256").hexdigest()) != self.digest:
+            raise ValueError(
+                f"`{self.file}` hashes to `{digest}` rather than the pinned "
+                f"`{self.digest}`"
+            )
 
 
 class Pick(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -945,23 +957,50 @@ class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         """
         return {pick.window.simulation: pick.window for pick in self.held_out}
 
-    def chosen(self, simulation: Path | None) -> Path | None:
+    def chosen(self, simulation: Path | None, *, root: Path) -> Path | None:
         """
         Passes on the output a setting may be chosen on, `None` standing for
-        the parametric threat.
+        the parametric threat, once nothing marks the file at `simulation`
+        under `root` as a held-out window, meaning neither:
+
+        - Its name, in any case and in whichever folder it sits
+        - Its SHA-256 digest, which a renamed copy or a link keeps
+        - Its `source` attribute, which a cut writes and a copy keeps
 
         Returns:
             `simulation`, unchanged.
 
         Raises:
-            ValueError: Where `simulation` names the file of a held-out
-                        window, in whichever folder it sits.
+            ValueError: Where any of those matches a held-out window's,
+                        naming the simulation that window is cut from.
         """
-        files = {window.file.name for window in self.windows.values()}
-        if simulation is not None and simulation.name in files:
+        if simulation is None:
+            return None
+
+        path  = root / simulation
+        marks = {simulation.name.casefold()}
+        if path.is_file():
+            with path.open("rb") as file, open_dataset(
+                path,
+                engine = "netcdf4"
+            ) as opened:
+                marks |= {
+                    file_digest(file, "sha256").hexdigest(),
+                    opened.attrs.get("source")
+                }
+        if held := [
+            window.simulation
+            for window in self.windows.values()
+            if marks & {
+                window.attributes["source"],
+                window.digest,
+                window.file.name.casefold()
+            }
+        ]:
             raise ValueError(
-                f"`{simulation}` is held out, so no setting is chosen on it. Choose "
-                f"one on the parametric threat or on `{self.sample.path}`"
+                f"`{simulation}` is held out, so no setting is chosen on it, as it "
+                f"holds the window cut from {', '.join(f'`{name}`' for name in held)}. "
+                f"Choose one on the parametric threat or on `{self.sample.path}`"
             )
 
         return simulation

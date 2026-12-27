@@ -12,6 +12,7 @@ from thermur.environment.air     import Air
 from thermur.environment.schemas import Fires
 from thermur.environment.wrf     import WrfOutput
 from thermur.pipeline.settings   import Settings
+from thermur.repo.checkout       import Checkout
 
 
 def air(environment_digest: str, wrf_output: WrfOutput) -> Air:
@@ -21,12 +22,14 @@ def air(environment_digest: str, wrf_output: WrfOutput) -> Air:
     return wrf_output.air
 
 
+@cache(behavior="recompute")
 def chosen_fire(environment_digest: str, settings: Settings) -> Path | None:
     """
     Names the output a setting may be chosen on, or `None` for the
-    parametric threat, refusing a held-out window.
+    parametric threat, refusing a held-out window from the file the clone
+    holds, read again on every run.
     """
-    return Fires().chosen(settings.simulation)
+    return Fires().chosen(settings.simulation, root=Checkout.installed().root)
 
 
 @cache(behavior="recompute")

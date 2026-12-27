@@ -4,7 +4,9 @@ computing the steps of the graph it names.
 """
 
 from cyclopts import Parameter
+from sys      import maxsize
 from typing   import Annotated
+from xarray   import set_options
 
 from thermur.pipeline.graph    import Graph
 from thermur.pipeline.settings import Settings
@@ -21,8 +23,9 @@ def fly(
     threat, or through the output `--simulation` names, then saves the
     flight's frames and statistics and prints the statistics. With step
     names, computes those steps and whatever they read, saving each table
-    among them and printing each. Exits nonzero, computing nothing, where a
-    name matches no step, and with status 2 where a flag fails its bound.
+    among them and printing each, every variable of a table listed. Exits
+    nonzero, computing nothing, where a name matches no step, and with
+    status 2 where a flag fails its bound.
 
     Args:
         steps: Each step of the graph to compute.
@@ -30,5 +33,6 @@ def fly(
     results = Graph(recorded=True, settings=settings or Settings()).compute(
         *steps or ("frames", "statistics")
     )
-    for name in steps or ("statistics",):
-        print(results[name])
+    with set_options(display_max_rows=maxsize):
+        for name in steps or ("statistics",):
+            print(results[name])

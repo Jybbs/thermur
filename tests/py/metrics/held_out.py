@@ -202,6 +202,11 @@ def test_one_fire_under_two_names_flies_the_same_flight_twice():
             id = "a-seed-giving-no-value-is-left-out"
         ),
         param(
+            [[2.0, 2.0, 2.0], [8.0, 8.0, nan]],
+            {"deviation": sqrt(18.0), "error": 0.0, "mean": 5.0},
+            id = "a-seed-one-fire-gives-no-value-is-left-out-of-every-fire"
+        ),
+        param(
             [[2.0, 2.0, 8.0], [2.0, 2.0, 8.0]],
             {"deviation": 0.0, "error": 2.0, "mean": 4.0},
             id = "fires-alike-move-only-across-seeds"
@@ -222,7 +227,8 @@ def test_the_spread_sets_the_deviation_across_fires_beside_the_error_across_seed
     deviation as the sample standard deviation of the fires' means, and
     its error as the sample standard deviation of the seeds' means over the
     fires divided by the square root of the count of seeds giving a value,
-    and that the spread holds the statistics the table holds and no other.
+    each over the seeds every fire gives a value at, and that the spread
+    holds the statistics the table holds and no other.
     """
     table = Dataset(
         {

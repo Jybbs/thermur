@@ -79,10 +79,12 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
     @staticmethod
     def spread(table: Dataset) -> Dataset:
         """
-        Averages each statistic of `table`, the statistics `flown` lays
-        out, over the fires and the seeds, and measures how far it moves
-        from fire to fire and from seed to seed, every fire flown over the
-        same seeds.
+        Averages each statistic of `table`, the statistics `flown` lays out,
+        over the fires and the seeds, and measures how far it moves from
+        fire to fire and from seed to seed, every fire flown over the same
+        seeds. A seed some fire gives no value of a statistic is left out
+        of that statistic for every fire, so each fire weighs alike and each
+        seed's mean averages the same fires.
 
         Returns:
             Each statistic by `figure`, meaning:
@@ -95,11 +97,12 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
               sample standard deviation of each seed's mean over the fires
               divided by the square root of the count of seeds giving one
         """
-        seeds = table.mean("fire")
+        paired = table.where(table.notnull().all("fire"))
+        seeds  = paired.mean("fire")
         return concat(
             [
                 seeds.mean("seed"),
-                table.mean("seed").std("fire", ddof=1),
+                paired.mean("seed").std("fire", ddof=1),
                 seeds.std("seed", ddof=1) / sqrt(seeds.count("seed"))
             ],
             DataArray(["mean", "deviation", "error"], dims="figure")

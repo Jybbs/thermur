@@ -18,6 +18,7 @@ the dataset a parametric threat builds:
 
 from common.served  import Served
 from contextlib     import AbstractContextManager, closing, nullcontext
+from hashlib        import sha256
 from itertools      import count
 from netCDF4        import Dataset as NetcdfFile
 from numpy          import arange, array, float32, inf, isfinite, isnan, nan, sqrt, zeros
@@ -26,7 +27,7 @@ from pathlib        import Path
 from pytest         import MonkeyPatch, fixture, mark, param, raises
 from threading      import Barrier, get_ident
 from xarray         import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
-from xarray.testing import assert_identical
+from xarray.testing import assert_equal, assert_identical
 
 from thermur.environment import wrf
 from thermur.environment.schemas import (
@@ -500,6 +501,36 @@ def test_a_remote_crop_loads_variables_at_once(
     assert next(arrivals) >= 2
 
 
+def test_a_fetched_window_holding_other_bytes_than_its_pin_is_refused(
+    crop        : Crop,
+    monkeypatch : MonkeyPatch,
+    threat      : ParametricThreat,
+    tmp_path    : Path
+):
+    """
+    Asserts that a file standing at a fetched window's path whose digest
+    differs from the one pinned for that window, as another simulation's
+    window copied there does, is refused before it is opened, naming the
+    file and both digests.
+    """
+    window = Sample(file=Path("wrf_W3F7R4.nc"), simulation="wrfout_W3F7R4")
+    (tmp_path / window.folder).mkdir(parents=True)
+    threat.dataset.to_netcdf(tmp_path / window.path, engine="netcdf4")
+    monkeypatch.setattr(
+        Checkout,
+        "installed",
+        classmethod(lambda _: Checkout(root=tmp_path))
+    )
+    found = sha256((tmp_path / window.path).read_bytes()).hexdigest()
+
+    with raises(
+        ValueError,
+        match = f"`wrf_W3F7R4.nc` hashes to `{found}` rather than the pinned "
+        f"`{window.digest}`"
+    ):
+        WrfOutput.from_fetched(window, crop=crop)
+
+
 def test_a_fetched_window_is_read_from_the_clone(
     crop        : Crop,
     monkeypatch : MonkeyPatch,
@@ -512,13 +543,17 @@ def test_a_fetched_window_is_read_from_the_clone(
     record names under the clone the package was installed from, cropped as
     an output on disk is.
     """
-    window = Sample(file=Path("wrf_W3F7R4.nc"))
-    (tmp_path / window.folder).mkdir(parents=True)
-    threat.dataset.to_netcdf(tmp_path / window.path, engine="netcdf4")
+    path = tmp_path / Sample().folder / "wrf_W3F7R4.nc"
+    path.parent.mkdir(parents=True)
+    threat.dataset.to_netcdf(path, engine="netcdf4")
     monkeypatch.setattr(
         Checkout,
         "installed",
         classmethod(lambda _: Checkout(root=tmp_path))
+    )
+    window = Sample(
+        digest = sha256(path.read_bytes()).hexdigest(),
+        file   = Path(path.name)
     )
 
     assert_identical(
@@ -534,6 +569,32 @@ def test_a_head_is_refused_in_a_snapshot_where_no_cell_burns(output: WrfOutput):
     """
     with raises(ValueError, match="No cell burns 0 s into the window"):
         output.head(0.0)
+
+
+def test_a_local_crop_reads_on_the_calling_thread(
+    crop        : Crop,
+    developing  : Path,
+    monkeypatch : MonkeyPatch,
+    sample      : Sample
+):
+    """
+    Asserts that a cut from disk loads every variable on the calling thread,
+    so the netCDF4 handle is never shared across threads.
+    """
+    calls = []
+    load  = Variable.load
+
+    def tracked(self: Variable, **kwargs: object) -> Variable:
+        """
+        Records which thread loads the variable.
+        """
+        calls.append(get_ident())
+        return load(self, **kwargs)
+
+    monkeypatch.setattr(Variable, "load", tracked)
+    WrfOutput.from_sample(str(developing), sample=sample, settings=Settings(crop=crop))
+    assert len(calls) >= len(WrfOutput.variables) - 1
+    assert set(calls) == {get_ident()}
 
 
 @mark.enable_socket
@@ -609,32 +670,6 @@ def test_a_cut_no_digest_pins_is_refused_naming_how_to_pin_it(
         )
 
 
-def test_a_local_crop_reads_on_the_calling_thread(
-    crop        : Crop,
-    developing  : Path,
-    monkeypatch : MonkeyPatch,
-    sample      : Sample
-):
-    """
-    Asserts that a cut from disk loads every variable on the calling thread,
-    so the netCDF4 handle is never shared across threads.
-    """
-    calls = []
-    load  = Variable.load
-
-    def tracked(self: Variable, **kwargs: object) -> Variable:
-        """
-        Records which thread loads the variable.
-        """
-        calls.append(get_ident())
-        return load(self, **kwargs)
-
-    monkeypatch.setattr(Variable, "load", tracked)
-    WrfOutput.from_sample(str(developing), sample=sample, settings=Settings(crop=crop))
-    assert len(calls) >= len(WrfOutput.variables) - 1
-    assert set(calls) == {get_ident()}
-
-
 def test_a_sample_is_cut_over_its_window_and_checked(
     crop       : Crop,
     developing : Path,
@@ -653,45 +688,6 @@ def test_a_sample_is_cut_over_its_window_and_checked(
 
     assert cut.dataset.Time.values.tolist() == list(sample.times_s)
     assert cut.dataset.sizes["west_east"] == 20
-
-
-@mark.parametrize(
-    ("crop", "sizes"),
-    [
-        param(Crop(), (200, 200), id="the-default"),
-        param(
-            Crop(x_m=Sample().x_m, y_m=Sample().y_m),
-            (125, 163),
-            id = "the-sample-s-rectangle"
-        )
-    ]
-)
-def test_a_threat_s_run_record_reloads_to_the_grid_it_read(
-    crop  : Crop,
-    sizes : tuple[int, int]
-):
-    """
-    Asserts that a parametric threat of 200 by 200 mass points, reaching
-    8000 m east and north past the 5000 m and 6500 m the sample keeps, reads
-    its whole grid under the default crop and the sample's 125 columns and
-    163 rows under a crop setting the sample's rectangle, and that the run
-    record of either reloads to the same grid.
-    """
-    run = Run(
-        commit      = "0",
-        lock_digest = "0",
-        settings    = Settings(
-            crop   = crop,
-            threat = ParametricThreat(grid=Grid(columns=200, rows=200))
-        )
-    )
-    for settings in (
-        run.settings,
-        Run.model_validate(run.model_dump(mode="json")).settings
-    ):
-        dataset = WrfOutput.from_settings(settings).dataset
-
-        assert (dataset.sizes["west_east"], dataset.sizes["south_north"]) == sizes
 
 
 def test_a_sample_s_run_record_reloads_to_the_rectangle_it_was_cut_to(
@@ -742,6 +738,45 @@ def test_a_sample_s_run_record_reloads_to_the_rectangle_it_was_cut_to(
         )
 
 
+@mark.parametrize(
+    ("crop", "sizes"),
+    [
+        param(Crop(), (200, 200), id="the-default"),
+        param(
+            Crop(x_m=Sample().x_m, y_m=Sample().y_m),
+            (125, 163),
+            id = "the-sample-s-rectangle"
+        )
+    ]
+)
+def test_a_threat_s_run_record_reloads_to_the_grid_it_read(
+    crop  : Crop,
+    sizes : tuple[int, int]
+):
+    """
+    Asserts that a parametric threat of 200 by 200 mass points, reaching
+    8000 m east and north past the 5000 m and 6500 m the sample keeps, reads
+    its whole grid under the default crop and the sample's 125 columns and
+    163 rows under a crop setting the sample's rectangle, and that the run
+    record of either reloads to the same grid.
+    """
+    run = Run(
+        commit      = "0",
+        lock_digest = "0",
+        settings    = Settings(
+            crop   = crop,
+            threat = ParametricThreat(grid=Grid(columns=200, rows=200))
+        )
+    )
+    for settings in (
+        run.settings,
+        Run.model_validate(run.model_dump(mode="json")).settings
+    ):
+        dataset = WrfOutput.from_settings(settings).dataset
+
+        assert (dataset.sizes["west_east"], dataset.sizes["south_north"]) == sizes
+
+
 def test_a_sample_whose_window_misses_its_figures_is_refused(
     crop       : Crop,
     developing : Path
@@ -758,6 +793,25 @@ def test_a_sample_whose_window_misses_its_figures_is_refused(
             sample   = sample,
             settings = Settings(crop=crop, plan={"duration_s": 150.0})
         )
+
+
+def test_a_window_cut_away_from_the_domain_s_edges_keeps_its_place_once_reopened(
+    crop     : Crop,
+    threat   : ParametricThreat,
+    tmp_path : Path
+):
+    """
+    Asserts that a window cropped away from the domain's western and
+    southern edges, written and opened again, keeps each mass point's and
+    each staggered point's distance from those edges, so a crop of the
+    reopened window keeps the points the same crop of the simulation keeps.
+    """
+    window = crop.model_copy(update={"x_m": (100.0, 300.0), "y_m": (60.0, 100.0)})
+    cut    = WrfOutput.from_dataset(threat.dataset, crop=window)
+    path   = cut.write(tmp_path / "window.nc", sample=Sample())
+
+    with closing(WrfOutput.from_path(path, crop=window).dataset) as reopened:
+        assert_equal(reopened.coords.to_dataset(), cut.dataset.coords.to_dataset())
 
 
 @mark.parametrize(
@@ -1577,6 +1631,42 @@ def test_the_head_is_centered_on_the_rows_burning_in_its_own_column(
     output = WrfOutput.from_dataset(data.assign(GRNHFX=flux), crop=crop)
 
     assert output.head(0.0) == (140.0, 40.0)
+
+
+@mark.parametrize(
+    ("burning", "north_m"),
+    [
+        param((0, 3, 4), 160.0, id="the-longer-run-north"),
+        param((0, 1, 2, 4), 60.0, id="the-longer-run-south"),
+        param((0, 4), 20.0, id="the-southern-of-two-runs-alike")
+    ]
+)
+def test_the_head_sits_on_the_longest_run_of_rows_burning_in_its_column(
+    burning : tuple[int, ...],
+    crop    : Crop,
+    north_m : float
+):
+    """
+    Asserts that where the rows burning in the easternmost burning column
+    break into runs, the head sits midway across the longest run, or the
+    southernmost of runs alike, and so on a burning cell, rather than
+    between runs, where no cell burns.
+    """
+    data = ParametricThreat(
+        edge_m = 10.0,
+        grid   = Grid(
+            columns   = 20,
+            levels    = 12,
+            rows      = 5,
+            snapshots = 3
+        )
+    ).dataset
+    flux = zeros_like(data.GRNHFX)
+    flux[{"south_north": list(burning), "west_east": 3}] = 1.0
+
+    output = WrfOutput.from_dataset(data.assign(GRNHFX=flux), crop=crop)
+
+    assert output.head(0.0) == (140.0, north_m)
 
 
 def test_the_height_above_the_ground_is_each_level_s_center(
