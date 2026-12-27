@@ -223,14 +223,20 @@ Maximum-entropy inference treats a starling flock as the least structured probab
 E = -\sum_{i < j} J_{ij}\, \mathbf{s}_i \cdot \mathbf{s}_j - \sum_i \mathbf{h}_i \cdot \mathbf{s}_i
 ```
 
-where the pairwise sum aligns neighboring flight directions and the external field $`\mathbf{h}_i`$ represents directional drives such as a thermal gradient. Under a uniform baseline coupling $`J_0`$ decaying over topological hop distance $`d_{ij}`$, or held constant across the immediate topological shell $`\mathcal{N}_k(i)`$ where $`d_{ij} = 1`$, the coupling and the gradient alignment force read:
+where the pairwise sum aligns neighboring flight directions and the external field $`\mathbf{h}_i`$ represents directional drives such as a thermal gradient. Under a uniform baseline coupling $`J_0`$ decaying over topological hop distance $`d_{ij}`$, or held constant across the immediate topological shell $`\mathcal{N}_k(i)`$ where $`d_{ij} = 1`$, the coupling and the force the energy's gradient exerts on a direction, which keeps unit length and so feels only the part of that gradient across itself, read:
 
 ```math
 J_{ij} = J_0 \exp\!\left(-\frac{d_{ij}}{\lambda}\right), \qquad
-\mathbf{F}_{\text{align}} = \sum_{j \in \mathcal{N}_k(i)} J_{ij}\,(\mathbf{v}_j - \mathbf{v}_i)
+\mathbf{F}_i^{\perp} = \left(\mathbf{I} - \mathbf{s}_i \mathbf{s}_i^{\top}\right)\Bigl(\sum_{j \neq i} J_{ij}\,\mathbf{s}_j + \mathbf{h}_i\Bigr)
 ```
 
-In *Thermur*'s coupling slot, the default `Constant` rule applies that uniform rate across each drone's seven topological neighbors, `Weighted` substitutes physical distance for hop count in the exponential decay, and `Salient` redistributes the same total alignment rate across the seven neighbors by angular motion salience.
+That force turns a direction toward its neighbors' and reads no speed, so two birds flying parallel at different speeds exert none on each other. *Thermur*'s `Consensus` heading rule is a separate term, and no gradient of $`E`$. It sums each neighbor's difference in velocity at the rate $`w_{ij}`$ the coupling slot sets, beside a relaxation toward the mean of those differences at `centering`, written $`\gamma`$, times the mean rate $`\bar{w}_i`$:
+
+```math
+\mathbf{F}_{\text{consensus}} = \sum_{j \in \mathcal{N}_k(i)} w_{ij}\,(\mathbf{v}_j - \mathbf{v}_i) + \gamma\,\bar{w}_i\,\overline{\mathbf{v}_j - \mathbf{v}_i}
+```
+
+Two drones flying parallel at 1 m/s and 2 m/s therefore change each other's speed under the consensus, where the spin energy exerts no force on either. In the coupling slot that sets those rates, the default `Constant` rule applies one uniform rate across each drone's seven topological neighbors, `Weighted` substitutes physical distance for hop count in the exponential decay, and `Salient` redistributes the same total alignment rate across the seven neighbors by angular motion salience.
 
 ## Noise
 
@@ -261,18 +267,18 @@ Beside that noise the default holds the zig of a starling model's waves of agita
 
 ### Heterogeneous Noise
 
-One route to continuous phase transitions in self-propelled flocks replaces a single noise amplitude with temporally varying, per-agent amplitudes drawn from a normal distribution[^guisandez2017]:
+One route to continuous phase transitions in self-propelled flocks replaces a single noise amplitude with one amplitude per agent, drawn once from a normal distribution[^guisandez2017]:
 
 ```math
-\eta_i(t) \sim \mathcal{N}(\mu_\eta, \sigma_\eta^2)
+\eta_i \sim \mathcal{N}(\mu_\eta, \sigma_\eta^2)
 ```
 
-With uniform coupling, varying $`\eta_i(t)`$ across individuals creates a continuous spectrum between strongly aligned agents at low $`\eta_i`$ and more independent ones at high $`\eta_i`$. In the heterogeneous vectorial-noise Vicsek study, the transition changes character with the spread $`\sigma_\eta`$[^guisandez2017]:
+Each agent keeps its amplitude $`\eta_i`$ at every step, while the direction of its noise vector is drawn anew at each one. With uniform coupling, varying $`\eta_i`$ across individuals creates a continuous spectrum between strongly aligned agents at low $`\eta_i`$ and more independent ones at high $`\eta_i`$. In the heterogeneous vectorial-noise Vicsek study, the transition changes character with the spread $`\sigma_\eta`$[^guisandez2017]:
 
 - For $`0 \leq \sigma_\eta < \sigma_{\text{tri}} \approx 0.11`$, the onset of order remains a discontinuous first-order transition with traveling bands, as in homogeneous metric flocks[^chate2008]
 - For larger heterogeneity across $`0.15 \leq \sigma_\eta \leq 0.30`$, such as $`\sigma_\eta = 0.20`$, the transition becomes continuous and second-order, where finite-size scaling extracts critical exponents
 
-*Thermur*'s current noise slot does not draw per-drone normal amplitudes $`\eta_i(t)`$. Instead, it flies a single white-noise amplitude beside the excitable zig relay (`Zig`) and evaluates state-dependent candidates (`Intrinsic`, `Persistent`, `Vectorial`), and the suite has not measured phase-transition exponents on the composite.
+*Thermur*'s current noise slot does not draw per-drone normal amplitudes $`\eta_i`$. Instead, it flies a single white-noise amplitude beside the excitable zig relay (`Zig`) and evaluates state-dependent candidates (`Intrinsic`, `Persistent`, `Vectorial`), and the suite has not measured phase-transition exponents on the composite.
 
 ### Density Waves and Agitation Waves
 
@@ -335,7 +341,7 @@ To keep trajectories below $`T_{\text{max}}`$ without discontinuous control jump
 c(\mathbf{x}, \mathbf{u}) = -\nabla T(\mathbf{x}) \cdot \mathbf{u} + \alpha\bigl(T_{\text{max}} - T(\mathbf{x})\bigr)
 ```
 
-Whenever $`c(\mathbf{x}, \mathbf{u}) \geq 0`$, the control $`\mathbf{u}`$ preserves or increases clearance below $`T_{\text{max}}`$, with larger $`\alpha`$ permitting faster approach only while far from the boundary. The KS formulation replaces the hard inequality with a smooth, differentiable penalty parameterized by weight $`\kappa > 0`$ and sharpness $`\rho > 0`$[^kreisselmeier1979]:
+For a drone whose velocity is the control, $`\dot{\mathbf{x}} = \mathbf{u}`$, in a steady temperature field, the clearance $`h = T_{\text{max}} - T(\mathbf{x})`$ changes at the rate $`\dot{h} = -\nabla T(\mathbf{x}) \cdot \mathbf{u}`$, so $`c(\mathbf{x}, \mathbf{u}) \geq 0`$ is the bound $`\dot{h} \geq -\alpha h`$. The constraint therefore permits the clearance to shrink, at no more than $`\alpha`$ times what remains of it, and a control meeting it at every instant holds $`h(t) \geq h(0)\,e^{-\alpha t}`$, which stays above zero from any start below the ceiling, while a larger $`\alpha`$ permits a faster approach to it. The KS formulation replaces the hard inequality with a smooth, differentiable penalty parameterized by weight $`\kappa > 0`$ and sharpness $`\rho > 0`$[^kreisselmeier1979]:
 
 ```math
 p(c) = \frac{\kappa}{\rho}\ln\!\left(1 + e^{-\rho c}\right)
@@ -352,7 +358,9 @@ The sigmoid factor separates the response into three smooth regimes:
 
 - Under deep violation, where $`c \ll 0`$, $`\sigma(-\rho c) \approx 1`$ and the full correction $`-\kappa\,\nabla T(\mathbf{x})`$ steers away from hotter air
 - Near the boundary, where $`c \approx 0`$, $`\sigma(-\rho c) \approx 0.5`$ and a moderate correction applies without discontinuous switching
-- In the safe region, where $`c > 0`$, $`\sigma(-\rho c) \approx 0`$ and the nominal control $`\mathbf{u}_{\text{nom}}`$ stays nearly unaltered
+- Well inside the constraint, where $`c \gg 0`$, $`\sigma(-\rho c) \approx 0`$ and the nominal control $`\mathbf{u}_{\text{nom}}`$ stays nearly unaltered
+
+The penalty is soft, in that the correction lowers $`p`$ without enforcing $`c \geq 0`$. Its length never exceeds $`\kappa \lVert \nabla T(\mathbf{x}) \rVert`$, so it lowers the rate of warming $`\nabla T(\mathbf{x}) \cdot \mathbf{u}`$ by at most $`\kappa \lVert \nabla T(\mathbf{x}) \rVert^2`$, a nominal control warming the drone faster than $`\alpha h`$ by more than that still leaves $`c < 0`$, and the bound on the clearance holds only where the constraint is enforced as a hard inequality.
 
 Because *Thermur*'s locality rule restricts each drone to its own state, the neighbors its radio hears, and the point air sample at its position, a drone does not read $`\nabla T(\mathbf{x})`$ directly. Applying a gradient penalty within that locality constraint therefore requires either estimating $`\nabla T`$ across radio neighbors or pairing scalar temperature sensing with an excitable escape slot rather than a direct gradient barrier.
 

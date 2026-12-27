@@ -52,8 +52,8 @@ PY = (
 SITE = (
     *LINT,
     "docs/pages/index.md", ".github/README.md", ".gitignore",
-    ".mise/mise.lock", "docs/pages/methods/rules.md", "pyproject.toml",
-    "src/thermur/identity/fonts/stand-in.woff2", "uv.lock"
+    ".mise/mise.lock", "docs/pages/methods/rules.md", "docs/stand-in.md",
+    "pyproject.toml", "src/thermur/identity/fonts/stand-in.woff2", "uv.lock"
 )
 
 TASKS = [

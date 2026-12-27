@@ -78,8 +78,8 @@ def test_a_broken_checkout_fails_naming_each_finding(
     edit(
         checkout,
         ".github/CONTRIBUTING.md",
-        new = "`mise run lock:scan`",
-        old = "`mise scan`"
+        new = "| `mise run lock:scan` |",
+        old = "| `mise scan` |"
     )
     edit(
         checkout,
