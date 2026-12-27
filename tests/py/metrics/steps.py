@@ -1,7 +1,7 @@
 """
 Pins the flight's steps, meaning the reference flight the settings describe,
-its frames and statistics as tables, one trial step per open slot, and the
-sweep through still air.
+its frames and statistics as tables, one trial step per open slot, the sweep
+through still air, and the calibration beside its reduced fit.
 """
 
 from collections.abc     import Callable
