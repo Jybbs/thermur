@@ -6,7 +6,7 @@ each drone flew through, which the `fire_head` step reads.
 
 from dataclasses import replace
 from jax         import jit, vmap
-from numpy       import asarray, inf, ndarray, quantile, where
+from numpy       import asarray, broadcast_to, concatenate, ndarray, sqrt, stack
 from pydantic    import BaseModel
 from xarray      import DataArray, Dataset, concat
 
@@ -14,6 +14,7 @@ from thermur.controller.schemas import Composite
 from thermur.environment.air    import Air
 from thermur.metrics.flight     import Flight
 from thermur.metrics.schemas    import Plan
+from thermur.metrics.trials     import summarized
 
 
 class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -21,7 +22,7 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     The flight of the sample with the roost's disk and the launch centered
     where its fire front arrives 60 s into a flight of 120 s, flown through
     the fire's air and through the same winds with no fire, both paths
-    scored in the fire's air over the drone-time inside the band it is
+    scored in the fire's air over the drone-time inside the grid it is
     regridded onto.
     """
 
@@ -37,6 +38,26 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     warmest operating temperature of the DJI Matrice 350 RTK
     (https://enterprise.dji.com/matrice-350-rtk/specs).
     """
+
+    def bounded(self, air: Air, descent_m_s: float) -> Air:
+        """
+        Lowers the temperature of `air` by `warm_k` and its rise by
+        `descent_m_s`, each bound at the precision the grid holds its
+        values in, so a reading above zero is past its bound. The weights
+        `Air.sampled` interpolates with are never negative, so a reading
+        rises above zero only where a value of the grid around the drone
+        does, whereas a reading of air holding a bound everywhere rounds
+        past it.
+        """
+        bounds = {"temperature": self.warm_k, "w": descent_m_s}
+        return replace(
+            air,
+            channels = air.channels
+            - asarray(
+                [bounds.get(name, 0.0) for name in air.names],
+                dtype = air.channels.dtype
+            )[:, None, None, None, None]
+        )
 
     def composite_at(self, composite: Composite) -> Composite:
         """
@@ -62,21 +83,17 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
 
         Returns:
             The scores `scored` lays out, by `air`, the air each path was
-            flown through, either `fire` or `quiet`.
+            flown through, either `fire` or `quiet`, beside `lowers_heat`,
+            whether the fire path's 90th percentile dose falls below the
+            no-fire path's by more than the standard error of the two means
+            across seeds.
 
         Raises:
             ValueError: Where `center_m` falls outside the ground `air`
                         covers, past which `Air.sampled` holds the edge's
                         values.
         """
-        east, north = (
-            (
-                air.origin[axis],
-                air.origin[axis]
-                + air.spacing[axis] * (air.channels.shape[axis + 1] - 1)
-            )
-            for axis in (3, 2)
-        )
+        _, _, north, east = air.extent
         if not all(
             low <= point <= high
             for point, (low, high) in zip(self.center_m, (east, north), strict=True)
@@ -89,12 +106,54 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
 
         launch  = self.plan_at(plan)
         housing = self.composite_at(composite)
-        return concat(
+        scores  = concat(
             [
                 self.scored(air, Flight.flown(sky, housing, launch))
                 for sky in (air, quiet)
             ],
             DataArray(["fire", "quiet"], dims="air")
+        )
+        return scores.assign(lowers_heat=self.lowers_heat(scores))
+
+    def lowers_heat(self, scores: Dataset) -> bool:
+        """
+        Checks whether the fire path's mean 90th percentile dose across
+        seeds falls below the no-fire path's by more than the standard error
+        of the two means across seeds.
+        """
+        summary = summarized(scores["dose_p90_k_s"])
+        mean    = summary["mean"]
+        error   = summary["error"]
+        margin  = sqrt(error.sel(air="fire") ** 2 + error.sel(air="quiet") ** 2)
+        return bool(mean.sel(air="quiet") - mean.sel(air="fire") > margin)
+
+    def past(self, air: Air, flight: Flight) -> DataArray:
+        """
+        Marks where each drone in each kept frame lies past the grid `air`
+        holds, by `axis`, each of `Air.axes`, and by `side`, `under` the
+        grid's first point along the axis or `over` its last, the frame's
+        time read at the precision of the positions, as `Air.sampled` reads
+        it.
+
+        Returns:
+            The marks, `(seed, frame, drone, axis, side)`.
+        """
+        spots  = asarray(flight.frames.positions)
+        edges  = asarray(air.extent).T
+        points = concatenate(
+            [
+                broadcast_to(
+                    flight.plan.times.astype(spots.dtype)[:, None, None],
+                    (*spots.shape[:-1], 1)
+                ),
+                spots[..., ::-1]
+            ],
+            axis = -1
+        )
+        return DataArray(
+            stack([points < edges[0], points > edges[1]], axis=-1),
+            coords = {"axis": list(Air.axes), "side": ["under", "over"]},
+            dims   = ("seed", "frame", "drone", "axis", "side")
         )
 
     def plan_at(self, plan: Plan) -> Plan:
@@ -118,57 +177,85 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
     def scored(self, air: Air, flight: Flight) -> Dataset:
         """
         Scores a flight through `air`, each frame standing for the seconds
-        to the next, and a drone above the top of the band `air` holds
-        counted as outside the data in `outside_share`, where `Air.sampled`
-        would hold the band's edge values, and left out of every other
-        score.
+        to the next. A drone past the grid `air` holds, in time, height,
+        northing, or easting, where `Air.sampled` would hold the grid's
+        edge values, counts as outside the data in `outside_share` and is
+        left out of every other score of the air. A score with no drone-time
+        inside the grid to read is `nan`, which a mean across seeds skips.
 
         Returns:
             By seed, and by drone where noted:
 
+            - `beyond_share`, `(seed, axis, side)`: the share of drone-time
+              `past` marks past each edge of the grid
             - `dose_k_s`, `(seed, drone)`: the excess over the ambient profile
-              summed over the flight, in kelvin-seconds
-            - `dose_p90_k_s`: the 90th percentile of the dose across drones
+              summed over the drone's time inside the grid, in
+              kelvin-seconds
+            - `dose_p90_k_s`: the 90th percentile of the dose across the
+              drones that were ever inside the grid
             - `dose_spread_k_s`, `(quantile,)`: the median, the 90th
-              percentile, and the largest dose across drones and seeds
-            - `heat_k`: the mean excess over drone-time, in kelvin
+              percentile, and the largest dose across those drones and the
+              seeds
+            - `heat_k`: the mean excess over the drone-time inside the grid,
+              in kelvin
             - `hot_s`, `(seed, drone)`: the seconds in air warmer than
               `warm_k`
-            - `hot_share`: the share of drones that ever fly there
+            - `hot_share`: the share of the drones ever inside the grid that
+              ever fly there
             - `hottest_k`: the warmest air any drone read, in kelvin
             - `largest_share`: the share of drones in the largest group at
               the flight's end
-            - `outside_share`: the share of drone-time above the band
+            - `outside_share`: the share of drone-time past any edge of the
+              grid
             - `polarization`: the mean over the settled frames
-            - `rising_share`: the share of drone-time in air rising faster
-              than the plant's descent bound
+            - `rising_share`: the share of the drone-time inside the grid in
+              air rising faster than the plant's descent bound
         """
-        read     = self.read(air, flight)
-        frame_s  = flight.plan.frame_s
-        top      = air.origin[1] + air.spacing[1] * (air.channels.shape[2] - 1)
-        inside   = asarray(flight.frames.positions)[..., 2] <= top
-        measured = inside.sum((1, 2)).clip(1)
-        excess   = where(inside, read["excess"], 0.0)
-        dose     = excess.sum(1) * frame_s
-        hot      = (read["temperature"] > self.warm_k) & inside
-        rising   = (read["w"] > flight.composite.plant.descent_m_s) & inside
+        past    = self.past(air, flight)
+        inside  = ~past.any(("axis", "side"))
+        seen    = inside.any("frame")
+        frame_s = flight.plan.frame_s
+        read    = {
+            name: DataArray(reading, dims=inside.dims).where(inside)
+            for name, reading in self.read(
+                self.bounded(air, flight.composite.plant.descent_m_s),
+                flight
+            ).items()
+        }
+        dose = read["excess"].sum("frame", min_count=1) * frame_s
+        hot  = read["temperature"] > 0
+        # `quantile` warns of a slice holding no dose, so one is filled, then emptied.
+        reached = seen.any("drone")
         return Dataset(
             {
-                "dose_k_s"        : (("seed", "drone"), dose),
-                "dose_p90_k_s"    : ("seed", quantile(dose, 0.9, axis=1)),
-                "dose_spread_k_s" : DataArray(dose, dims=("seed", "drone")).quantile(
-                    (0.5, 0.9, 1.0)
+                "beyond_share" : past.mean(("frame", "drone")),
+                "dose_k_s"     : dose,
+                "dose_p90_k_s" : (
+                    dose.where(reached, 0.0)
+                        .quantile(0.9, "drone")
+                        .drop_vars("quantile")
+                        .where(reached)
                 ),
-                "heat_k"          : ("seed", excess.sum((1, 2)) / measured),
-                "hot_s"           : (("seed", "drone"), hot.sum(1) * frame_s),
-                "hot_share"       : ("seed", hot.any(1).mean(1)),
-                "hottest_k"       : (
-                    "seed",
-                    where(inside, read["temperature"], -inf).max((1, 2))
+                "dose_spread_k_s": (
+                    dose.where(reached.any(), 0.0)
+                        .quantile((0.5, 0.9, 1.0))
+                        .where(reached.any())
                 ),
-                "largest_share"   : ("seed", flight.largest_share),
-                "outside_share"   : ("seed", 1 - inside.mean((1, 2))),
-                "polarization"    : ("seed", flight.polarization),
-                "rising_share"    : ("seed", rising.sum((1, 2)) / measured)
+                "heat_k"    : read["excess"].mean(("frame", "drone")),
+                "hot_s"     : (hot.sum("frame") * frame_s).where(seen),
+                "hot_share" : (
+                    hot.any("frame")
+                       .where(seen)
+                       .mean("drone")
+                ),
+                "hottest_k"     : self.warm_k
+                + read["temperature"].max(("frame", "drone")),
+                "largest_share" : ("seed", flight.largest_share),
+                "outside_share" : 1 - inside.mean(("frame", "drone")),
+                "polarization"  : ("seed", flight.polarization),
+                "rising_share"  : (
+                    (read["w"] > 0).where(inside)
+                                   .mean(("frame", "drone"))
+                )
             }
         )

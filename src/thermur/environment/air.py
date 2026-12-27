@@ -11,7 +11,7 @@ from jax               import Array, vmap
 from jax.numpy         import asarray, full_like, zeros
 from jax.scipy.ndimage import map_coordinates
 from jax.typing        import ArrayLike
-from numpy             import allclose, diff, finfo
+from numpy             import allclose, diff, finfo, inf
 from typing            import ClassVar, Self
 from xarray            import Dataset
 
@@ -53,6 +53,24 @@ class Air(Module):
     The distance between neighboring points along each axis, in the unit of
     `origin` along it.
     """
+
+    @property
+    def extent(self) -> tuple[tuple[float, float], ...]:
+        """
+        Lays out the first and the last point the grid holds along each
+        axis, the time counted from the first snapshot as `sampled` counts
+        it. An axis holding one point is unbounded, since `sampled` reads
+        that point everywhere along it.
+        """
+        return tuple(
+            (start, start + step * (points - 1)) if points > 1 else (-inf, inf)
+            for start, step, points in zip(
+                (0.0, *self.origin[1:]),
+                self.spacing,
+                self.channels.shape[1:],
+                strict = True
+            )
+        )
 
     @classmethod
     def from_dataset(cls, channels: Dataset) -> Self:
