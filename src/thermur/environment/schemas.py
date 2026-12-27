@@ -13,7 +13,7 @@ from equinox            import Module
 from hashlib            import file_digest
 from importlib.metadata import version
 from inspect            import cleandoc, getsource
-from itertools          import pairwise
+from itertools          import combinations, pairwise
 from math               import isnan
 from numpy              import arange, atleast_1d, tanh, zeros
 from pathlib            import Path, PurePosixPath
@@ -1021,8 +1021,9 @@ class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
           in whichever folder it sits
         - Its `source` attribute naming a window's simulation, in any case
           and however it is punctuated, where it holds several strings
-          whether they are read apart or run together, so a name split
-          across two of them still counts
+          read one by one or as each run of neighboring strings joined
+          together, so a name split across several of them counts even
+          beside other strings
         - Its SHA-256 digest, which a renamed copy or a link keeps
 
         Returns:
@@ -1042,10 +1043,14 @@ class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
 
         with open_dataset(path, engine="netcdf4") as opened:
             strings = list(map(str, atleast_1d(opened.attrs.get("source", ""))))
+        runs = {
+            "".join(strings[start:stop])
+            for start, stop in combinations(range(len(strings) + 1), 2)
+        }
         if attributed := [
             window.simulation
             for window in windows
-            if any(window.named_in(separator.join(strings)) for separator in (" ", ""))
+            if any(window.named_in(run) for run in runs)
         ]:
             return attributed
 

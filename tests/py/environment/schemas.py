@@ -967,6 +967,21 @@ def test_a_renamed_copy_of_a_held_out_window_is_refused(name: str, tmp_path: Pat
                 window.simulation[-2:]
             ],
             id = "split-before-its-last-two-characters"
+        ),
+        param(
+            lambda window: [
+                "Cut from", "wrfout_",
+                window.simulation.removeprefix("wrfout_")
+            ],
+            id = "split-after-a-string-of-attribution"
+        ),
+        param(
+            lambda window: [
+                "Cut from wrfout_",
+                window.simulation.removeprefix("wrfout_"),
+                "of the dataset"
+            ],
+            id = "split-between-strings-of-attribution"
         )
     ]
 )
@@ -1011,6 +1026,14 @@ def test_a_file_carrying_a_held_out_window_s_source_is_refused(
                 f"{window.simulation[-2:]}E"
             ],
             id = "a-simulation-extending-a-held-out-one-split-across-strings"
+        ),
+        param(
+            lambda window: [
+                "Cut from", "wrfout_",
+                f"{window.simulation.removeprefix('wrfout_')}E",
+                "of the dataset"
+            ],
+            id = "a-simulation-extending-a-held-out-one-beside-attribution"
         )
     ]
 )
