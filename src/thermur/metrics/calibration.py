@@ -331,6 +331,13 @@ class Calibration(
         factor = plan.similarity
         first_settled = plan.framed(plan.settled_s)
         unscaled      = {slot: getattr(settings, slot) for slot, _ in self.pairs}
+        if "roost" in unscaled and settings.roost.height_m is None:
+            unscaled["roost"] = tree_at(
+                lambda roost: roost.height_m,
+                unscaled["roost"],
+                plan.height_m,
+                is_leaf = lambda leaf: leaf is None
+            )
 
         def build(values: Array) -> Composite:
             """

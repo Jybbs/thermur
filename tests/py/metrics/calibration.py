@@ -22,10 +22,11 @@ from types           import SimpleNamespace
 from unittest.mock   import create_autospec
 from xarray          import Dataset, open_datatree
 
-from thermur.metrics             import calibration as module
-from thermur.metrics.calibration import Calibration
-from thermur.metrics.flight      import Flight
-from thermur.pipeline.settings   import Settings
+from thermur.controller.components import Home
+from thermur.metrics               import calibration as module
+from thermur.metrics.calibration   import Calibration
+from thermur.metrics.flight        import Flight
+from thermur.pipeline.settings     import Settings
 
 
 def test_calibration_applied_replaces_fitted_fields_and_validates():
@@ -118,6 +119,11 @@ def test_calibration_flown_writes_a_tree_that_round_trips_through_netcdf(
         sem([1.2, 1.3, 1.4] * 2, ddof=1)
     )
     assert_allclose(reloaded["target_mean"].values, [0.96, 21.0])
+    assert_allclose(
+        reloaded["held_out/30"]["speed_correlation_m"].values,
+        reloaded["held_out/30"]["extent_m"].values
+        * reloaded["held_out/30"]["speed_correlation_ratio"].values
+    )
     assert tuple(reloaded["field"].values) == cal.fields
 
 
@@ -301,8 +307,9 @@ def test_calibration_passes_gradient_free_vectorized_options_and_seeded_rng(
 def test_calibration_reads_bounds_from_each_fitted_field():
     """
     Asserts that `bounds` reads each fitted field's declared lower and upper
-    bounds from its component on `settings`, and refuses an unknown slot, an
-    unknown field, or a field declaring no upper bound.
+    bounds from its component on `settings`, exclusive bounds included, and
+    refuses an unknown slot, an unknown field, or a field declaring no upper
+    bound.
     """
     settings = Settings()
 
@@ -312,6 +319,7 @@ def test_calibration_reads_bounds_from_each_fitted_field():
         (0.0, 10.0),
         (0.0, 10.0)
     ]
+    assert Calibration(fields=("roost.free_share",)).bounds(settings) == [(0.0, 1.0)]
 
     with raises(ValueError, match="no slot"):
         Calibration(fields=("missing.weight",)).bounds(settings)
@@ -468,6 +476,68 @@ def test_still_matches_roost_height_to_the_raised_launch(monkeypatch: MonkeyPatc
     _, composite, run = flown.call_args.args
     assert run.height_m > settings.plan.height_m
     assert composite.roost.height_m == run.height_m
+
+
+@mark.parametrize(
+    ("roost_height", "from_plan"),
+    [
+        param(None, True, id="default-roost-follows-plan"),
+        param(250.0, False, id="explicit-roost-stays-fixed")
+    ]
+)
+def test_searched_preserves_roost_height_when_fitting_roost_slot(
+    from_plan    : bool,
+    monkeypatch  : MonkeyPatch,
+    roost_height : float | None
+):
+    """
+    Asserts that `searched` keeps the raised launch's height on the roost
+    when fitting a roost field with `roost.height_m` unset, leaves an
+    explicit `roost.height_m` unchanged, and scales the roost once.
+    """
+    settings = Settings(plan=short(), roost=Home(height_m=roost_height))
+    cal      = Calibration(
+        drones     = 2000,
+        duration_s = 1.5,
+        fields     = ("roost.free_share",),
+        seeds      = 1,
+        targets    = ("polarization",)
+    )
+    recorded: dict[str, object] = {}
+
+    def fake_kept(**asked: object) -> tuple[None, SimpleNamespace]:
+        """
+        Records the roost height, band, and plan height passed to the
+        flight, and marks velocities nonfinite if `free_share` is wrong.
+        """
+        composite = asked["composite"]
+        plan      = asked["plan"]
+        recorded["plan_height_m"]   = plan.height_m
+        recorded["plan_similarity"] = plan.similarity
+        recorded["roost_band_m"]    = composite.roost.band_m
+        recorded["roost_height_m"]  = composite.roost.height_m
+        frames = ones((asked["count"], 1, 3))
+        return None, SimpleNamespace(
+            positions  = frames,
+            velocities = where(isclose(composite.roost.free_share, 0.4), frames, nan)
+        )
+
+    monkeypatch.setattr(module, "opened", lambda *_: None)
+    monkeypatch.setattr(module, "kept", fake_kept)
+    monkeypatch.setattr(
+        module,
+        "differential_evolution",
+        lambda objective, **kwargs: objective(array([[0.4]]))
+    )
+
+    assert isfinite(cal.searched(settings)[0])
+    assert recorded["plan_height_m"] > settings.plan.height_m
+    expected = recorded["plan_height_m"] if from_plan else roost_height
+    assert recorded["roost_height_m"] == expected
+    assert_allclose(
+        recorded["roost_band_m"],
+        settings.roost.band_m * recorded["plan_similarity"]
+    )
 
 
 def test_verdict_rejects_when_fewer_than_three_finite_points_exist():
