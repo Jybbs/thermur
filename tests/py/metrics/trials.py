@@ -136,17 +136,18 @@ def measure_of(slot: str, statistic: str) -> Measure:
     return measure
 
 
-def ranked(likelihoods: dict[str, dict[str, object]]) -> dict[str, list[str]]:
+def ranked(
+    likelihoods: dict[str, dict[str, object]]
+) -> dict[str, list[tuple[str, bool]]]:
     """
-    Lists, for each replayed flight recorded in `likelihoods`, the models
-    holding a finite number as their likelihood on it, in the order
-    recorded.
+    Pairs, for each replayed flight recorded in `likelihoods`, every model
+    recorded on it, in the order recorded, with whether its likelihood is a
+    finite number.
     """
     return {
         flight: [
-            model
+            (model, type(likelihood) in (float, int) and isfinite(likelihood))
             for model, likelihood in models.items()
-            if type(likelihood) in (float, int) and isfinite(likelihood)
         ]
         for flight, models in likelihoods.items()
     }
@@ -629,10 +630,11 @@ def test_each_recorded_replay_ranks_every_composite_on_every_flight(
 
     assert ranked(saved["log_likelihood"][held.slot]) == dict.fromkeys(
         composites,
-        composites
+        [(name, True) for name in composites]
     )
 
 
+@mark.parametrize("model", ["other", "unexpected"])
 @mark.parametrize(
     "likelihood",
     [
@@ -643,15 +645,21 @@ def test_each_recorded_replay_ranks_every_composite_on_every_flight(
         param(True, id="flag")
     ]
 )
-def test_a_replay_ranks_only_the_models_holding_a_finite_likelihood(likelihood: object):
+def test_a_replay_keeps_every_model_and_marks_one_without_a_finite_likelihood(
+    likelihood : object,
+    model      : str
+):
     """
-    Asserts that a recorded flight ranks a model whose likelihood is a
-    finite number and leaves out one whose likelihood is absent, not a
-    number, infinite, or no number at all, so the record of such a flight
-    fails the check of every composite ranked on it.
+    Asserts that a recorded flight keeps every model recorded on it, a
+    composite the trial flies or one it does not, and marks one whose
+    likelihood is absent, not a number, infinite, or no number at all, so
+    the record of such a flight fails the check of every composite ranked
+    on it.
     """
-    assert ranked({"other": {"other": likelihood, REFERENCE: -1.5}}) == {
-        "other": [REFERENCE]
+    models = {"other": -1.5, REFERENCE: -1.5} | {model: likelihood}
+
+    assert ranked({"other": models}) == {
+        "other": [(name, name != model) for name in models]
     }
 
 
