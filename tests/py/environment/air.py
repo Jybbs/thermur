@@ -112,6 +112,20 @@ def test_air_spans_its_grid_from_the_first_snapshot(
     assert Air.from_dataset(Dataset({"field": linear(**coordinates)})).extent == extent
 
 
+def taken_along(air: Air, **indices: list[int]) -> Array:
+    """
+    Keeps the points the channels of `air` hold at `indices` along each axis
+    it names, in that order, and every point along the others.
+    """
+    channels = air.channels
+    for axis, kept in indices.items():
+        channels = channels.take(
+            numpy.array(kept, dtype=int),
+            axis = Air.axes.index(axis) + 1
+        )
+    return channels
+
+
 def test_air_clips_an_infinite_value_to_half_the_largest_finite_one():
     """
     Asserts that an infinite value becomes half the largest finite value in
@@ -133,18 +147,142 @@ def test_air_clips_an_infinite_value_to_half_the_largest_finite_one():
 
 def test_air_lays_each_variable_out_as_a_channel_on_the_grid(air: Air):
     """
-    Asserts that each data variable becomes one channel in the order the
-    dataset holds them, on the grid whose first point, last point, and
-    spacing along each axis the coordinates set.
+    Asserts that each data variable becomes one channel in the order
+    the dataset holds them, on the grid whose points along each axis the
+    coordinates set.
     """
     assert air.names == ("linear", "negated")
     assert air.channels.shape == (2, 2, 3, 2, 3)
     assert air.channels.dtype == numpy.float32
-    assert (air.origin, air.last, air.spacing) == (
-        (0.0, 5.0, 20.0, 20.0),
-        (10.0, 15.0, 60.0, 100.0),
-        (10.0, 5.0, 40.0, 40.0)
+    assert air.points == (
+        (0.0, 10.0),
+        (5.0, 10.0, 15.0),
+        (20.0, 60.0),
+        (20.0, 60.0, 100.0)
     )
+
+
+@mark.parametrize(
+    ("taken", "points", "extent"),
+    [
+        param(
+            {"height": [0]},
+            ((0.0, 10.0), (10.0,), (20.0, 60.0), (20.0, 40.0, 60.0)),
+            ((0.0, 10.0), (10.0, 10.0), (20.0, 60.0), (20.0, 60.0)),
+            id = "one-height-and-columns-20-m-apart"
+        ),
+        param(
+            {"Time": [0, 1, 1, 1]},
+            (
+                tuple((arange(4) * 0.1).tolist()),
+                (5.0, 10.0, 15.0),
+                (20.0, 60.0),
+                (20.0, 60.0, 100.0)
+            ),
+            ((0.0, 3 * 0.1), (5.0, 15.0), (20.0, 60.0), (20.0, 100.0)),
+            id = "snapshots-a-tenth-of-a-second-apart"
+        ),
+        param(
+            {},
+            (
+                (0.0, 10.0),
+                (5.0, 10.0, 15.0),
+                (20.0, 60.0),
+                tuple((nextafter(20.0, -inf) + arange(3) * 40.0).tolist())
+            ),
+            (
+                (0.0, 10.0),
+                (5.0, 15.0),
+                (20.0, 60.0),
+                (nextafter(20.0, -inf), nextafter(20.0, -inf) + 80.0)
+            ),
+            id = "columns-one-double-step-west"
+        )
+    ]
+)
+def test_air_spans_a_grid_built_with_its_own_points(
+    air    : Air,
+    extent : tuple[tuple[float, float], ...],
+    points : tuple[tuple[float, ...], ...],
+    taken  : dict[str, list[int]]
+):
+    """
+    Asserts that air built from new points beside the channels they
+    hold spans those points, one height kept at 10 m with columns 20 m
+    apart spanning that height alone and the columns up to 60 m, four
+    snapshots 0.1 s apart spanning up to `3 * 0.1` s, and columns moved one
+    double-precision step west ending on the moved last column rather than
+    the old one.
+    """
+    replaced = replace(air, channels=taken_along(air, **taken), points=points)
+
+    assert replaced.extent == extent
+
+
+@mark.parametrize(
+    ("taken", "changed", "refusal"),
+    [
+        param(
+            {"height": [0]},
+            {},
+            r"other than one value per point along \['height'\]",
+            id = "one-height-kept-beside-three"
+        ),
+        param(
+            {"south_north": [0]},
+            {},
+            r"other than one value per point along \['south_north'\]",
+            id = "one-row-kept-beside-two"
+        ),
+        param(
+            {},
+            {"south_north": (20.0, 60.0, 100.0)},
+            r"other than one value per point along \['south_north'\]",
+            id = "a-third-row"
+        ),
+        param(
+            {"Time": []},
+            {},
+            r"other than one value per point along \['Time'\]",
+            id = "snapshots-emptied"
+        ),
+        param(
+            {"Time": []},
+            {"Time": ()},
+            r"holds no point along \['Time'\]",
+            id = "no-snapshots"
+        ),
+        param(
+            {},
+            {"height": (5.0, 10.0, 20.0)},
+            r"\['height'\] are unevenly spaced",
+            id = "heights-unevenly-spaced"
+        )
+    ]
+)
+def test_air_refuses_a_grid_its_channels_and_points_disagree_on(
+    air     : Air,
+    changed : dict[str, tuple[float, ...]],
+    refusal : str,
+    taken   : dict[str, list[int]]
+):
+    """
+    Asserts that air built from channels holding other than one value per
+    point along an axis, as one height kept beside the three heights of the
+    old grid or the two snapshots emptied beside their points, is refused,
+    naming the axis, rather than spanning points it holds no value at, and
+    that an axis holding no point, or points unevenly spaced, is refused.
+    """
+    points = tuple(
+        changed.get(axis, along) for axis, along in zip(
+            Air.axes,
+            air.points,
+            strict = True
+        )
+    )
+
+    with raises(ValueError, match=refusal):
+        replace(air, channels=taken_along(air, **taken), points=points)
 
 
 def test_air_refuses_unevenly_spaced_points():
@@ -163,91 +301,10 @@ def test_air_refuses_unevenly_spaced_points():
         Air.from_dataset(Dataset({"field": field}))
 
 
-def test_air_spans_a_grid_built_with_its_own_last_point(air: Air):
-    """
-    Asserts that air built from a grid with one height kept at 10 m and
-    columns 20 m apart, each beside the last point it places, spans that
-    height alone and the columns up to 60 m.
-    """
-    replaced = replace(
-        air,
-        channels = thinned_along(air, "height"),
-        last     = (10.0, 10.0, 60.0, 60.0),
-        origin   = (0.0, 10.0, 20.0, 20.0),
-        spacing  = (10.0, 1.0, 40.0, 20.0)
-    )
-
-    assert replaced.extent == ((0.0, 10.0), (10.0, 10.0), (20.0, 60.0), (20.0, 60.0))
-
-
-@mark.parametrize(
-    ("changed", "thinned", "axis"),
-    [
-        param({"spacing": (2.0, 5.0, 40.0, 40.0)}, None, "Time", id="snapshot-spacing"),
-        param({"spacing": (1.0, 5.0, 40.0, 40.0)}, None, "Time", id="one-second-apart"),
-        param({"spacing": (10.0, 5.0, 40.0, 20.0)}, None, "west_east", id="columns"),
-        param({"origin": (0.0, 10.0, 20.0, 20.0)}, None, "height", id="first-height"),
-        param({}, "height", "height", id="one-height-kept"),
-        param(
-            {"origin": (0.0, 10.0, 20.0, 20.0)},
-            "height",
-            "height",
-            id = "height-at-10"
-        ),
-        param(
-            {"origin": (0.0, 5.0, 1000.0, 20.0)},
-            "south_north",
-            "south_north",
-            id = "row-at-1000"
-        ),
-        param(
-            {"spacing": (9.99999, 5.0, 40.0, 40.0)},
-            None,
-            "Time",
-            id = "snapshots-a-millionth-closer"
-        ),
-        param(
-            {"spacing": (10.0, 5.0, 40.0, 39.9999)},
-            None,
-            "west_east",
-            id = "columns-a-tenth-of-a-millimeter-closer"
-        ),
-        param(
-            {
-                "last"   : (10.0, 15.0, 20.0, 100.0),
-                "origin" : (0.0, 5.0, nextafter(20.0, inf), 20.0)
-            },
-            "south_north",
-            "south_north",
-            id = "row-one-step-north"
-        )
-    ]
-)
-def test_air_refuses_a_grid_its_last_point_is_off(
-    air     : Air,
-    axis    : str,
-    changed : dict[str, tuple[float, float, float, float]],
-    thinned : str | None
-):
-    """
-    Asserts that air built from a grid with a new spacing, a new first
-    point, or one point kept along an axis, beside the last point of the old
-    grid, is refused, naming the axis, rather than spanning the old grid's
-    edge, as snapshots 2 s apart would leave the extent ending on the old
-    last snapshot at 10 s. A spacing one part in a million short, and a lone
-    row moved one double-precision step north of its last point, are refused
-    as well.
-    """
-    channels = thinned_along(air, thinned) if thinned else air.channels
-
-    with raises(ValueError, match=rf"along \['{axis}'\] lies off the grid"):
-        replace(air, channels=channels, **changed)
-
-
 def test_air_spreads_a_variable_along_an_axis_it_lacks():
     """
     Asserts that a variable lacking one of the axes takes the same value
-    along it, and that an axis holding one point takes a spacing of one.
+    along it, on the points the variable holding every axis places.
     """
     coordinates = {
         "Time"        : [0.0],
@@ -260,7 +317,7 @@ def test_air_spreads_a_variable_along_an_axis_it_lacks():
 
     air = Air.from_dataset(Dataset({"field": field, "ground": ground}))
 
-    assert air.spacing == (1.0, 5.0, 1.0, 1.0)
+    assert air.points == ((0.0,), (5.0, 10.0), (20.0,), (20.0,))
     assert_allclose(air.channels[1, 0, :, 0, 0], [ground.item()] * 2)
 
 
@@ -365,6 +422,60 @@ def test_sampling_reads_an_axis_of_one_point_as_that_point_everywhere():
     assert_allclose(readings["field"], [30.0 + 2 * 5.0 + 3 * 20.0 + 4 * 40.0])
 
 
+@mark.parametrize("snapshot", [param(1, id="second"), param(2, id="third")])
+def test_sampling_on_a_snapshot_reads_that_snapshot_alone(snapshot: int):
+    """
+    Asserts that a drone at the time of a snapshot reads that snapshot's
+    value alone, on four snapshots WRF times 0.9 s apart in single
+    precision, whose rounding drifts the gaps between them apart, beside a
+    first snapshot holding a clipped infinity, which any weight left on it
+    would carry into the reading.
+    """
+    times = (arange(4) * 0.9).astype("float32").tolist()
+    field = linear(
+        Time        = times,
+        height      = [5.0],
+        south_north = [20.0],
+        west_east   = [20.0]
+    ).copy(data=[[[[inf]]], [[[1.0]]], [[[2.0]]], [[[3.0]]]])
+
+    readings = Air.from_dataset(Dataset({"field": field})).sampled(
+        numpy.array([[20.0, 20.0, 5.0]]),
+        times[snapshot]
+    )
+
+    assert readings["field"].tolist() == [float(snapshot)]
+
+
+def test_sampling_reads_points_laid_out_in_descending_order_as_ascending():
+    """
+    Asserts that each channel read between the points of a grid laid out in
+    descending order along the height, the rows, and the columns takes the
+    value it takes on the same grid laid out in ascending order.
+    """
+    ascending = {
+        "Time"        : [30.0, 40.0],
+        "height"      : [5.0, 10.0, 15.0],
+        "south_north" : [20.0, 60.0],
+        "west_east"   : [20.0, 60.0, 100.0]
+    }
+    positions = numpy.array([[40.0, 30.0, 7.5], [90.0, 50.0, 12.0]])
+
+    readings = [
+        Air.from_dataset(Dataset({"field": linear(**coordinates)})).sampled(
+            positions,
+            4.0
+        )["field"]
+        for coordinates in (
+            ascending,
+            ascending
+            | {axis: ascending[axis][::-1] for axis in Air.axes[1:]}
+        )
+    ]
+
+    assert_allclose(readings[1], readings[0], rtol=1e-6)
+
+
 def test_still_air_reads_no_excess_and_no_wind_anywhere():
     """
     Asserts that still air reads zero on every channel a flight samples at
@@ -377,13 +488,6 @@ def test_still_air_reads_no_excess_and_no_wind_anywhere():
 
     assert set(readings) == {"excess", "u", "v", "w"}
     assert all((reading == 0).all() for reading in readings.values())
-
-
-def thinned_along(air: Air, axis: str) -> Array:
-    """
-    Keeps the first point the channels of `air` hold along `axis` alone.
-    """
-    return air.channels.take(numpy.array([0]), axis=Air.axes.index(axis) + 1)
 
 
 @mark.parametrize(

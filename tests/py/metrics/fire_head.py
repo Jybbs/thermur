@@ -9,6 +9,7 @@ same seeds, both paths scored in the fire's air.
 from common.declarations import PACKAGED
 from common.drones       import flock_of, short, small
 from contextlib          import AbstractContextManager, nullcontext
+from dataclasses         import replace
 from equinox             import tree_at
 from numpy               import (
     arange,
@@ -478,6 +479,48 @@ def test_a_fire_head_is_flown_up_to_the_last_column_an_output_places(
 
     with flown:
         assert head.flown(air, composite, short(), air).air.values.tolist() == [
+            "fire", "quiet"
+        ]
+
+
+@mark.parametrize(
+    ("moved", "flown"),
+    [
+        param(True, nullcontext(), id="on-the-moved-column"),
+        param(
+            False,
+            raises(ValueError, match="falls outside the air"),
+            id = "on-the-old-column"
+        )
+    ]
+)
+def test_a_fire_head_is_flown_up_to_the_last_column_air_built_anew_holds(
+    composite   : Composite,
+    flown       : AbstractContextManager,
+    monkeypatch : MonkeyPatch,
+    moved       : bool
+):
+    """
+    Asserts that air whose two columns 33.3 m apart are moved one
+    double-precision step west is flown on its moved easternmost column, and
+    refuses a fire head on the old one, at 49.949999999999996 m, one step
+    east of the moved one.
+    """
+    air = banded(
+        excess      = 2.0,
+        placed      = {"west_east": [16.65, 16.65 + 33.3]},
+        temperature = 330.0,
+        u           = 0.0,
+        v           = 0.0,
+        w           = 0.0
+    )
+    west    = float(nextafter(16.65, 0.0))
+    shifted = replace(air, points=(*air.points[:3], (west, west + 33.3)))
+    head    = FireHead(center_m=((west if moved else 16.65) + 33.3, 1000.0))
+    monkeypatch.setattr(Flight, "flown", lambda sky, housing, launch: held(housing))
+
+    with flown:
+        assert head.flown(shifted, composite, short(), shifted).air.values.tolist() == [
             "fire", "quiet"
         ]
 
