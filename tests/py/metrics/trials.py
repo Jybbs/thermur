@@ -7,7 +7,7 @@ table a flown trial returns, and the mean and standard error across seeds.
 from common.drones import short, still_air
 from dataclasses   import asdict, fields
 from json          import loads
-from math          import inf, nan, sqrt
+from math          import inf, isfinite, nan, sqrt
 from numpy         import array, isnan
 from numpy.testing import assert_allclose
 from pytest        import Config, MonkeyPatch, fixture, mark, param, raises
@@ -134,6 +134,22 @@ def measure_of(slot: str, statistic: str) -> Measure:
         for each in held.measures if each.statistic == statistic
     )
     return measure
+
+
+def ranked(likelihoods: dict[str, dict[str, object]]) -> dict[str, list[str]]:
+    """
+    Lists, for each replayed flight recorded in `likelihoods`, the models
+    holding a finite number as their likelihood on it, in the order
+    recorded.
+    """
+    return {
+        flight: [
+            model
+            for model, likelihood in models.items()
+            if type(likelihood) in (float, int) and isfinite(likelihood)
+        ]
+        for flight, models in likelihoods.items()
+    }
 
 
 def table_of(
@@ -278,37 +294,80 @@ def test_a_candidate_is_kept_only_past_the_sample_error(
     assert kept.sel(candidate="other") == favored
 
 
+@mark.parametrize("precision", ["float32", "float64"])
 @mark.parametrize(
-    ("dense", "favored", "sparse"),
+    ("dense", "favored", "level", "sparse"),
     [
-        param([0.0, 0.0, 1.4, 0.0], False, 0.0, id="ahead-by-the-error"),
-        param([1e-6, 1e-6, 1.400001, 1e-6], True, 0.0, id="ahead-past-the-error"),
-        param([0.0, 0.0, -1.4, 0.0], True, 9.0, id="behind-by-the-error"),
+        param([0.0, 0.0, 1.4, 0.0], False, 0.0, 0.0, id="ahead-by-the-error"),
+        param(
+            [1e6, 1e6, 1e6 + 1.4, 1e6],
+            False,
+            1e6,
+            0.0,
+            id = "ahead-by-the-error-at-a-million"
+        ),
+        param(
+            [1e-6, 1e-6, 1.400001, 1e-6],
+            True,
+            0.0,
+            0.0,
+            id = "ahead-a-millionth-past-the-error"
+        ),
+        param(
+            [2**-32, 2**-32, 4 + 2**-32, 2**-32],
+            True,
+            0.0,
+            0.0,
+            id = "ahead-a-part-in-two-to-the-32-past-the-error"
+        ),
+        param([0.0, 0.0, -1.4, 0.0], True, 0.0, 9.0, id="behind-by-the-error"),
+        param(
+            [1e6, 1e6, 1e6 - 1.4, 1e6],
+            True,
+            1e6,
+            9.0,
+            id = "behind-by-the-error-at-a-million"
+        ),
         param(
             [-1e-6, -1e-6, -1.400001, -1e-6],
             False,
+            0.0,
             9.0,
-            id = "behind-past-the-error"
+            id = "behind-a-millionth-past-the-error"
+        ),
+        param(
+            [-2**-32, -2**-32, -4 - 2**-32, -2**-32],
+            False,
+            0.0,
+            9.0,
+            id = "behind-a-part-in-two-to-the-32-past-the-error"
         )
     ]
 )
 def test_a_gain_equal_to_the_sample_error_neither_wins_nor_falls_behind(
-    dense   : list[float],
-    favored : bool,
-    sparse  : float
+    dense     : list[float],
+    favored   : bool,
+    level     : float,
+    precision : str,
+    sparse    : float
 ):
     """
-    Asserts that seeds of 0, 0, 1.4, and 0 over a reference of zeros, a gain
-    of 0.35 whose standard error of 0.35 floating-point arithmetic computes
-    as just under it, win nothing on that score, that the same gain behind
-    leaves the candidate no worse, so a win on the other score keeps it, and
-    that a millionth past the error on either side reverses each.
+    Asserts that three seeds at the reference's `level` and one 1.4 above
+    it, whose mean gain of a quarter of that step equals its standard error,
+    win nothing on that score, at zero or at a million, and that the same
+    gain behind leaves the candidate no worse, so a win on the other score
+    keeps it. Moving the three seeds a millionth, or two to the power of
+    -32, off the level puts the gain that far past the error and reverses
+    each, with the readings at single and at double precision.
     """
     table = Dataset(
         {
             "spacing_m": (
                 ("candidate", "condition", "seed"),
-                array([[[0.0] * 4] * 2, [dense, [sparse] * 4]])
+                array(
+                    [[[level] * 4, [0.0] * 4], [dense, [sparse] * 4]],
+                    dtype = precision
+                )
             )
         },
         coords = {"candidate": [REFERENCE, "other"], "condition": ["dense", "sparse"]}
@@ -562,16 +621,38 @@ def test_each_recorded_replay_ranks_every_composite_on_every_flight(
     saved : dict[str, dict[str, object]]
 ):
     """
-    Asserts that every listed trial records the likelihood of each composite
-    it flies on the replayed flight of each, the reference first, then each
-    candidate, then each control.
+    Asserts that every listed trial records a finite likelihood of each
+    composite it flies on the replayed flight of each, the reference first,
+    then each candidate, then each control.
     """
     composites = [REFERENCE, *held.candidates, *held.controls]
 
-    assert {
-        name: list(models)
-        for name, models in saved["log_likelihood"][held.slot].items()
-    } == dict.fromkeys(composites, composites)
+    assert ranked(saved["log_likelihood"][held.slot]) == dict.fromkeys(
+        composites,
+        composites
+    )
+
+
+@mark.parametrize(
+    "likelihood",
+    [
+        param(None, id="absent"),
+        param(nan, id="nan"),
+        param(-inf, id="infinite"),
+        param("-1.5", id="text"),
+        param(True, id="flag")
+    ]
+)
+def test_a_replay_ranks_only_the_models_holding_a_finite_likelihood(likelihood: object):
+    """
+    Asserts that a recorded flight ranks a model whose likelihood is a
+    finite number and leaves out one whose likelihood is absent, not a
+    number, infinite, or no number at all, so the record of such a flight
+    fails the check of every composite ranked on it.
+    """
+    assert ranked({"other": {"other": likelihood, REFERENCE: -1.5}}) == {
+        "other": [REFERENCE]
+    }
 
 
 def test_each_listed_trial_opens_a_slot_of_the_composite_once():

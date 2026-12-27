@@ -2,16 +2,19 @@
 Holds `Trial`, one open slot's candidates flown against its reference over
 one set of seeds, keeping each candidate only where its measurements favor
 it, `Measure`, one measurement of a trial, which the `*_trial` steps read,
-and `summarized`, the mean across seeds and its standard error that both the
-trial and the rules page's charts read.
+`compared`, which sets one candidate's scores against the reference's in
+exact arithmetic for the trial's verdict, and `summarized`, the mean across
+seeds and its standard error that the rules page's figures and charts read.
 """
 
 from dataclasses import replace
+from fractions   import Fraction
 from math        import inf
-from numpy       import isfinite, sqrt
+from numpy       import isfinite, ndarray, sqrt
 from pydantic    import BaseModel, InstanceOf
+from statistics  import mean, variance
 from typing      import Self
-from xarray      import DataArray, Dataset, concat
+from xarray      import DataArray, Dataset, apply_ufunc, concat
 
 from thermur.controller.components import (
     Anisotropic,
@@ -224,14 +227,14 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         """
         Keeps each candidate no measure leaves worse than the reference
         and at least one leaves better, each difference compared with the
-        standard error of the two means across seeds. A difference within
-        floating-point rounding of that error counts as equal to it, which
-        leaves the candidate neither better nor worse. Where the reference
-        has no reading, no candidate is left worse, and one with a sample
-        error wins. A single reading supplies no sample error, so where
-        the reference has a reading, a score with fewer than two readings
-        on either side cannot show that a candidate is no worse, and the
-        candidate fails.
+        standard error of the two means across seeds as `compared` reads
+        it, in exact arithmetic over the scores. A difference equal to
+        that error leaves the candidate neither better nor worse. Where the
+        reference has no reading, no candidate is left worse, and one with
+        a sample error wins. A single reading supplies no sample error,
+        so where the reference has a reading, a score with fewer than two
+        readings on either side cannot show that a candidate is no worse,
+        and the candidate fails.
 
         Args:
             table: The statistics of every flight, by candidate, condition,
@@ -240,23 +243,18 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Returns:
             Whether each candidate is favored, by candidate.
         """
-        scores = summarized(
-            values = concat(
-                [measure.score(table) for measure in self.measures],
-                "measure"
-            )
+        scores = concat([measure.score(table) for measure in self.measures], "measure")
+        sides  = apply_ufunc(
+            compared,
+            scores,
+            scores.sel(candidate=REFERENCE, drop=True),
+            input_core_dims = [["seed"], ["seed"]],
+            output_dtypes   = [int],
+            vectorize       = True
         )
-        error     = scores["error"]
-        margin    = sqrt(error**2 + error.sel(candidate=REFERENCE) ** 2)
-        mean      = scores["mean"]
-        reference = mean.sel(candidate=REFERENCE)
-        gain      = mean - reference
-        missing   = ~isfinite(reference)
-        # Rounding leaves a tie within a billionth of the error, or 1e-12 at zero.
-        tied = abs(abs(gain) - margin) <= 1e-9 * margin + 1e-12
         return (
-            ((gain >= -margin) | tied | missing).all("measure")
-            & ((gain > margin) & ~tied | missing & isfinite(error)).any("measure")
+            (sides >= 0).all("measure")
+            & (sides > 0).any("measure")
             & table.candidate.isin(list(self.candidates))
         )
 
@@ -430,6 +428,44 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 slot = "speed"
             )
         ]
+
+
+def compared(candidate: ndarray, reference: ndarray) -> int:
+    """
+    Compares the mean of one candidate's scores across seeds with the mean
+    of the reference's, against the combined standard error of the two
+    means, the root of the sum of their squared standard errors. Each finite
+    score is read as the exact fraction its floating-point value holds, at
+    single or double precision, and the squared difference is set against
+    the squared error, so no step rounds and a difference equal to the error
+    is neither past it nor short of it.
+
+    Args:
+        candidate: The candidate's score at each seed.
+        reference: The reference's score at each seed.
+
+    Returns:
+        `1` where the candidate is ahead by more than the error, or where
+        the reference has no finite score and the candidate has two or
+        more. `-1` where it is behind by more than the error, or where the
+        reference has a finite score and either side has fewer than two.
+        `0` otherwise.
+    """
+    tried, base = (
+        [Fraction(score) for score in scores[isfinite(scores)].tolist()]
+        for scores in (candidate, reference)
+    )
+    if not base:
+        return int(len(tried) > 1)
+
+    if min(len(tried), len(base)) < 2:
+        return -1
+
+    gain = mean(tried) - mean(base)
+    if gain**2 <= variance(tried) / len(tried) + variance(base) / len(base):
+        return 0
+
+    return 1 if gain > 0 else -1
 
 
 def summarized(values: DataArray) -> Dataset:
