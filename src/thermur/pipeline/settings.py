@@ -19,6 +19,7 @@ from thermur.controller.components import (
     Cruise,
     HardSphere,
     Home,
+    Upwind,
     Zig
 )
 from thermur.controller.schemas  import Radio
@@ -116,6 +117,12 @@ class Settings(
     threat: ParametricThreat = ParametricThreat()
     """
     The front of hot air the graph reads where `simulation` names no output.
+    """
+
+    updraft: Upwind = Upwind()
+    """
+    The acceleration steering a drone out of air rising faster than the
+    plant descends.
     """
 
     @model_validator(mode="after")

@@ -2,7 +2,7 @@
 Holds the components filling each slot of the controller, each borrowed from
 another physical system and cited on the page that explains the choice among
 them, meaning the headings, the couplings, the noises, the cohesions, the
-one contact, the roost, and the speeds.
+one contact, the roost, the speeds, and the updraft's push.
 """
 
 from equinox import tree_at
@@ -1226,6 +1226,49 @@ class Salient(Component):
             lambda coupling: coupling.coupling_per_s,
             self,
             self.coupling_per_s / factor
+        )
+
+
+@documented
+class Upwind(Component):
+    """
+    The push steering a drone horizontally against the wind at its position
+    once the air there rises faster than the plant descends, where no
+    vertical command holds the drone's height.
+
+    The push reads the wind at the drone's own position alone, and a drone
+    in rising air holding no horizontal wind takes none.
+    """
+
+    bound_m_s2: NonNegative = Plant().level_m_s2
+    """
+    The push at full strength, in meters per second squared, by default the
+    plant's bound on a horizontal acceleration, and none at zero.
+    """
+
+    descent_m_s: Positive = Plant().descent_m_s
+    """
+    The upward wind the push starts past, in meters per second, by default
+    the fastest descent the plant's command holds.
+    """
+
+    ramp_m_s: Positive = 3.0
+    """
+    The upward wind past `descent_m_s` at which the push reaches
+    `bound_m_s2`, in meters per second.
+    """
+
+    def __call__(self, observation: Observation) -> Array:
+        """
+        Multiplies `bound_m_s2` by the share of `ramp_m_s` the upward wind
+        has risen past `descent_m_s`, held between zero and one, against the
+        direction of the horizontal wind.
+        """
+        wind = observation.wind
+        return (
+            -self.bound_m_s2
+            * clip((wind[2] - self.descent_m_s) / self.ramp_m_s, 0.0, 1.0)
+            * unit(wind * asarray([1.0, 1.0, 0.0]))
         )
 
 

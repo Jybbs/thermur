@@ -47,6 +47,7 @@ from pytest                 import CaptureFixture, FixtureRequest, MonkeyPatch, 
 from scipy.signal           import lfilter
 from scipy.spatial          import ConvexHull, KDTree, QhullError
 from scipy.spatial.distance import pdist
+from xarray                 import Dataset
 from xarray.testing         import assert_allclose as assert_datasets_close
 
 from thermur.controller.components import (
@@ -62,9 +63,11 @@ from thermur.controller.components import (
     Persistent,
     Projection,
     Quartic,
+    Upwind,
     White
 )
 from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
+from thermur.environment.air    import Air
 from thermur.environment.plant  import Plant
 from thermur.environment.wrf    import WrfOutput
 from thermur.metrics            import flight as flights
@@ -107,7 +110,8 @@ STILL = Composite(
     plant    = Plant(),
     radio    = Radio(delay_s=0.0, loss=0.0),
     roost    = Centroid(stiffness_per_s2=0.0),
-    speed    = Marginal(fixed=True)
+    speed    = Marginal(fixed=True),
+    updraft  = Upwind(bound_m_s2=0.0)
 )
 """
 The composite whose command rate is zero on every flock, every drone hearing
@@ -123,7 +127,8 @@ PUSHED = Composite(
     plant    = Plant(),
     radio    = Radio(delay_s=0.0, loss=0.0),
     roost    = Centroid(stiffness_per_s2=0.0),
-    speed    = Marginal(amplitude=0.0)
+    speed    = Marginal(amplitude=0.0),
+    updraft  = Upwind(bound_m_s2=0.0)
 )
 """
 The composite under which two drones 3 m apart, inside each other's hard
@@ -625,6 +630,77 @@ def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
     assert_array_equal(again.frames.positions, flight.frames.positions)
     assert (flight.frames.positions[0] != flight.frames.positions[1]).any()
     assert (another.frames.positions != flight.frames.positions).any()
+
+
+def test_a_flight_s_exposure_averages_the_air_each_drone_flew_through():
+    """
+    Asserts that a flight's exposure reads the air at each drone's position
+    in each frame at the frame's own time, through air whose excess rises
+    by 1 K per 100 m east and per second and whose updraft rises by 1 m/s
+    per 500 m east, and averages the excess and the share of readings rising
+    faster than the plant's 3 m/s descent bound over each seed's drones
+    and frames.
+    """
+    slope = arange(2.0)
+    grid  = ones((2, 2, 2, 2))
+    air   = Air.from_dataset(
+        Dataset(
+            {
+                "excess" : (
+                    Air.axes,
+                    (100 * slope[:, None, None, None] + 40 * slope) * grid
+                ),
+                "u"      : (Air.axes, 0 * grid),
+                "v"      : (Air.axes, 0 * grid),
+                "w"      : (Air.axes, 8 * slope * grid)
+            },
+            coords = dict(
+                zip(
+                    Air.axes,
+                    ([0.0, 100.0], [0.0, 1000.0], [0.0, 4000.0], [0.0, 4000.0])
+                )
+            )
+        )
+    )
+    east = asarray(
+        [[[1000.0, 2000.0], [1000.0, 2000.0]], [[1000.0, 1600.0], [3000.0, 3000.0]]]
+    )
+
+    exposure = laid(
+        drones      = 2,
+        frame_every = 50,
+        neighbors   = 1,
+        positions   = east[..., None] * [1.0, 0.0, 0.0] + [0.0, 1000.0, 100.0],
+        velocities  = zeros(3)
+    ).exposure(air)
+
+    assert_allclose(exposure["excess_k"], [16.5, 23.0], rtol=1e-5)
+    assert_allclose(exposure["rising"], [0.5, 0.75])
+
+
+@mark.slow
+def test_a_flight_through_rising_air_turns_upwind_under_the_updraft_s_push(
+    composite: Composite
+):
+    """
+    Asserts that a flock launched west into air rising at 6 m/s, twice the
+    plant's descent bound, in a wind blowing north at 5 m/s, commands a
+    flight south against that wind within six seconds on every seed, where
+    the same launches under a composite holding the updraft slot idle keep
+    commanding the course they launched on.
+    """
+    air  = still_air(wind=(0.0, 5.0, 6.0))
+    plan = short(duration_s=6.0)
+
+    pushed = Flight.flown(air, composite, plan)
+    idle   = Flight.flown(
+        air,
+        replace(composite, updraft=Upwind(bound_m_s2=0.0)),
+        plan
+    )
+
+    assert (asarray(pushed.frames.commands)[:, -1, :, 1].mean(-1) < -5.0).all()
+    assert (abs(asarray(idle.frames.commands)[:, -1, :, 1].mean(-1)) < 2.0).all()
 
 
 def test_a_flock_turning_at_once_reads_no_crossing_speed():
@@ -1986,8 +2062,9 @@ def test_quartic_soliton_propagates_an_inward_flank_turn_at_starling_scale():
             rate_hz = 200.0,
             slots   = 16
         ),
-        roost = Centroid(stiffness_per_s2=0.0),
-        speed = Marginal(amplitude=0.0, fixed=True)
+        roost   = Centroid(stiffness_per_s2=0.0),
+        speed   = Marginal(amplitude=0.0, fixed=True),
+        updraft = Upwind(bound_m_s2=0.0)
     )
     quartic_flight    = Flight.flown(AIR, base, plan)
     overdamped_flight = Flight.flown(AIR, replace(base, heading=Overdamped()), plan)

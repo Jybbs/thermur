@@ -1,7 +1,8 @@
 """
-Pins `Measure`, `Trial`, and `summarized`, meaning how a measurement scores
-a candidate, which candidates a trial keeps, the composites it flies, the
-table a flown trial returns, and the mean and standard error across seeds.
+Pins `Measure`, `Trial`, `compared`, and `summarized`, meaning how a
+measurement scores a candidate, which candidates a trial keeps, the
+composites it flies, the table a flown trial returns, each gain read against
+the error of two means, and the mean and standard error across seeds.
 """
 
 from common.drones import short, still_air
@@ -11,14 +12,14 @@ from numpy         import array
 from numpy.testing import assert_allclose
 from pytest        import MonkeyPatch, mark, param, raises
 from types         import SimpleNamespace
-from xarray        import Dataset, concat
+from xarray        import DataArray, Dataset, concat
 
 from thermur.controller.components import Constant, Cruise, Elastic, InertialSpin, Projection, Weighted
 from thermur.controller.schemas    import Composite
 from thermur.environment.air       import Air
 from thermur.metrics.flight        import Flight
 from thermur.metrics.schemas       import Plan
-from thermur.metrics.trials        import Measure, POLARIZATION, REFERENCE, SIZES, Trial, summarized
+from thermur.metrics.trials        import Measure, POLARIZATION, REFERENCE, SIZES, Trial, compared, summarized
 from thermur.pipeline.settings     import Settings
 
 TABLE = Dataset(
@@ -216,6 +217,42 @@ def test_a_trial_flies_its_own_flock_size_unless_its_condition_sets_one(
         ).flown(still_air(), Composite.from_settings(Settings()), short())
 
     assert sizes == [drones, 9]
+
+
+@mark.parametrize(
+    ("reference", "other", "gained", "held"),
+    [
+        param([1.0, 3.0], [4.0, 4.0], True, True, id="past-the-error"),
+        param([1.0, 3.0], [2.5, 2.5], False, True, id="ahead-within-the-error"),
+        param([1.0, 3.0], [1.5, 1.5], False, True, id="short-within-the-error"),
+        param([1.0, 3.0], [1.2, 1.2], False, False, id="short-past-the-error"),
+        param([1.0, 3.0], [nan, nan], False, False, id="unmeasured-alone"),
+        param([nan, nan], [1.0, 1.0], True, True, id="measured-alone"),
+        param([nan, nan], [nan, nan], False, True, id="neither-measured")
+    ]
+)
+def test_a_comparison_reads_each_gain_against_the_error_of_the_two_means(
+    gained    : bool,
+    held      : bool,
+    other     : list[float],
+    reference : list[float]
+):
+    """
+    Asserts that a candidate gains only where its mean across seeds passes
+    the reference's by more than the standard error of the two means, 0.707
+    here, or is measured where the reference's is not, and holds unless its
+    mean falls short by more than that error or goes unmeasured alone.
+    """
+    read = compared(
+        "base",
+        DataArray(
+            [reference, other],
+            coords = {"candidate": ["base", "other"]},
+            dims   = ("candidate", "seed")
+        )
+    ).sel(candidate="other")
+
+    assert (bool(read["gained"]), bool(read["held"])) == (gained, held)
 
 
 def test_a_summary_reads_the_mean_across_seeds_beside_its_standard_error():

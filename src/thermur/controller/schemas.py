@@ -987,12 +987,19 @@ class Composite(Module):
     The acceleration along a drone's command.
     """
 
+    updraft: Component
+    """
+    The acceleration steering a drone out of air rising faster than the
+    plant descends.
+    """
+
     def __call__(self, observation: Observation) -> tuple[Array, Array]:
         """
-        Turns the cohesion, the contact, the noise, and the roost through
-        the heading, which reads the weights the coupling sets, then adds
-        the speed slot's acceleration, or keeps only the part across the
-        drone's command where the speed slot holds the speed fixed.
+        Turns the cohesion, the contact, the noise, the roost, and the
+        updraft through the heading, which reads the weights the coupling
+        sets, then adds the speed slot's acceleration, or keeps only the
+        part across the drone's command where the speed slot holds the speed
+        fixed.
 
         Returns:
             The rate of the drone's command, in meters per second squared,
@@ -1008,7 +1015,8 @@ class Composite(Module):
             self.cohesion(observation)
             + self.contact(observation)
             + self.noise(observation)
-            + self.roost(observation),
+            + self.roost(observation)
+            + self.updraft(observation),
             weighted
         )
         return (
@@ -1090,7 +1098,7 @@ class Composite(Module):
         Advances the state the noise slot holds on each drone by one step
         of `step_s` from the state `flock` holds after the step, each drone
         reading one uniform draw from `key`, the roost's acceleration on it,
-        and the radio's `delay_s`.
+        which holds none of the updraft slot's, and the radio's `delay_s`.
         """
         return tree_at(
             lambda held: held.forces,

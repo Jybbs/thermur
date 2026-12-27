@@ -148,13 +148,13 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         on the Data page the fields `Sample`, `Crop`, `Ranges`, and
         `ParametricThreat` declare beside the plume dataset's credit as
         `credited` lays it out, on The Interaction Rules the fields `Plan`,
-        the contact, the plant, the radio, and the roost declare beside
-        those of each open slot's default and each of its candidates, every
-        one named for its component, on The Visual Identity the identity as
-        `specimens` lays it out, on The Kit the pieces each declaration in
-        the clone records, and on The Flock in Still Air each norm `Norms`
-        declares beside the fields `Sweep` declares and the anisotropy
-        measured on the sweep.
+        the contact, the plant, the radio, the roost, and the updraft
+        declare beside those of each open slot's default and each of
+        its candidates, every one named for its component, on The Visual
+        Identity the identity as `specimens` lays it out, on The Kit the
+        pieces each declaration in the clone records, and on The Flock
+        in Still Air each norm `Norms` declares beside the fields `Sweep`
+        declares and the anisotropy measured on the sweep.
         """
         defaults = Settings()
         return {

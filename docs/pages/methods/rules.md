@@ -1,6 +1,6 @@
 # The Interaction Rules
 
-Each drone in *Thermur* steers by the sum of a few rules, and each rule reads only what that one drone senses. The controller has a slot for each part of the motion, meaning the heading a drone turns toward, the rate it aligns with each neighbor at, the random increments driving it, the force holding it at a spacing, the contact keeping two drones apart, the roost holding the flock over one place, and the speed it flies at. Each slot holds a rule borrowed from another physical system, a starling flock, a school of fish, or a swarm of active particles. An open slot starts from a default and flies each candidate rule against it, keeping a candidate only where the measurements favor it. In the flights below one candidate passes that test, the coupling weighted by motion salience, while every default slot still holds its baseline rule until the composite is calibrated as a whole.
+Each drone in *Thermur* steers by the sum of a few rules, and each rule reads only what that one drone senses. The controller has a slot for each part of the motion, meaning the heading a drone turns toward, the rate it aligns with each neighbor at, the random increments driving it, the force holding it at a spacing, the contact keeping two drones apart, the roost holding the flock over one place, the push steering it out of air rising faster than it descends, and the speed it flies at. Each slot holds a rule borrowed from another physical system, a starling flock, a school of fish, or a swarm of active particles. An open slot starts from a default and flies each candidate rule against it, keeping a candidate only where the measurements favor it. In the flights below one candidate passes that test, the coupling weighted by motion salience, while every default slot still holds its baseline rule until the composite is calibrated as a whole.
 
 ## The Neighbors a Drone Senses
 
@@ -108,6 +108,20 @@ The roost slot keeps the flock flat through the vertical part of the starling mo
 | `stiffness_per_s2` | `2.5` | at least 0 | The acceleration toward the band per meter outside it, in reciprocal square seconds, at a starling's scale, by default the starling model's vertical weight of 0.2 newtons per meter over its bird's mass of 80 grams, read per meter since the model multiplies it by the height away, although its table of parameters lists it in newtons |
 
 <!-- /roost -->
+
+## The Updraft
+
+The plant holds a command's descent to 3 m/s, so once the air at a drone rises faster than that, no vertical command holds the drone's height, and the roost's pull toward its band no longer returns it. The updraft slot then pushes the drone horizontally against the wind at its position, which turns its command upwind. The push rises in proportion from zero, where the air rises at the plant's descent bound, to the plant's horizontal bound of 5 m/s², where the air rises 3 m/s faster, and holds that bound in air rising faster still. It reads only the east, north, and upward wind at the drone's own position, so it adds nothing in still air or in the parametric threat's, and it takes no direction from rising air that holds no horizontal wind. The heading turns the push beside the roost's pull, whereas the zig reads the roost's turn alone, so a drone the push turns out of rising air starts no zig the roost's turn would not start. The slot holds a drone's own bounds, so the starling scale leaves it as it is. `thermur fly ablation` flies the composite against the one holding the slot idle from the same seeds, through the air the run reads and through each size of the still-air sweep, and counts the push as kept only where the mean excess heat and the share of drone-time in air rising past the descent bound each fall by more than the standard error of the two means across seeds, the share of the drones in the largest group at the flight's end falls by no more than that error, and no still-air statistic a norm is set beside sits farther from its norm by more than that error at any size. The table is written from the slot's record, set under `[tool.thermur.updraft]` or through an `--updraft.` flag of `thermur fly`, and `mise render` rewrites it.
+
+<!-- updraft -->
+
+| **Field** | **Default** | **Bound** | **Holds** |
+|---|---|---|---|
+| `bound_m_s2` | `5.0` | at least 0 | The push at full strength, in meters per second squared, by default the plant's bound on a horizontal acceleration, and none at zero |
+| `descent_m_s` | `3.0` | above 0 | The upward wind the push starts past, in meters per second, by default the fastest descent the plant's command holds |
+| `ramp_m_s` | `3.0` | above 0 | The upward wind past `descent_m_s` at which the push reaches `bound_m_s2`, in meters per second |
+
+<!-- /updraft -->
 
 ## The Speed
 

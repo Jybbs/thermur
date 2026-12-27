@@ -1,7 +1,7 @@
 """
 Pins `Sweep`, meaning the flights it holds by size beside each size's
-fixed-speed control, the run length its pilot flight sets, and the slope of
-each statistic against the size.
+fixed-speed control, the run length its pilot flight sets, the statistics a
+norm is set beside, and the slope of each statistic against the size.
 """
 
 from common.drones import short
@@ -179,6 +179,35 @@ def test_a_tree_reads_its_sizes_in_ascending_order_by_flight():
     }
     assert list(Sweep.sized(tree, CONTROL)) == [10, 100]
     assert Sweep.sized(tree, CONTROL)[10].read.item() == -10.0
+
+
+def test_a_tree_reads_the_statistics_a_norm_is_set_beside_by_size_and_seed():
+    """
+    Asserts that `normed` keeps of the composite's flights only the
+    statistics the shipped norms name, by size in ascending order and by
+    seed, leaving out a statistic no norm is set beside and the control's
+    flights.
+    """
+    tree = DataTree.from_dict(
+        {
+            path: Dataset(
+                {
+                    "group_speed_m_s" : ("seed", array([10.0, 10.0])),
+                    "polarization"    : ("seed", array([value, value + 0.01]))
+                },
+                attrs = {"drones": size}
+            )
+            for size in (100, 10)
+            for path, value in ((str(size), size / 1000), (f"{size}/{CONTROL}", 0.0))
+        }
+    )
+
+    normed = Sweep.normed(tree)
+
+    assert list(normed.data_vars) == ["polarization"]
+    assert normed["polarization"].dims == ("size", "seed")
+    assert normed["size"].values.tolist() == [10, 100]
+    assert_allclose(normed["polarization"], [[0.01, 0.02], [0.1, 0.11]])
 
 
 @mark.parametrize(

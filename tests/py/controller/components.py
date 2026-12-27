@@ -36,6 +36,7 @@ from thermur.controller.components import (
     Projection,
     Quartic,
     Salient,
+    Upwind,
     Vectorial,
     Weighted,
     White,
@@ -1261,7 +1262,8 @@ def test_inertial_spin_and_quartic_defaults_match_the_three_dimensional_dispersi
             Marginal(amplitude=2.0, confinement_per_s=0.5),
             id = "marginal"
         ),
-        param(Overdamped(), Overdamped(), id="overdamped")
+        param(Overdamped(), Overdamped(), id="overdamped"),
+        param(Upwind(), Upwind(), id="upwind")
     ]
 )
 def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
@@ -1271,7 +1273,8 @@ def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
     """
     Asserts that each slot holding a starling flock's values multiplies its
     lengths and times by the factor, divides its accelerations and rates by
-    it, its stiffness by its square, and its noise by its square root.
+    it, its stiffness by its square, and its noise by its square root, and
+    that a slot holding a drone's own values stays as it stands.
     """
     assert_allclose(tree.leaves(component.scaled(4.0)), tree.leaves(expected))
 
@@ -1356,3 +1359,75 @@ def test_projection_steers_toward_silhouette_edges_and_regulates_opacity():
     )
     assert float(sparse_border[0]) > 0.0
     assert float(dense_core[0]) < 0.0
+
+
+def test_upwind_holds_the_plant_s_bounds_by_default():
+    """
+    Asserts that the push starts past the fastest descent the plant's
+    command holds and reaches the plant's bound on a horizontal acceleration
+    3 m/s past it.
+    """
+    upwind = Upwind()
+
+    assert upwind.descent_m_s == Plant().descent_m_s
+    assert upwind.bound_m_s2 == Plant().level_m_s2
+    assert upwind.ramp_m_s == 3.0
+
+
+@mark.parametrize(
+    ("wind", "expected"),
+    [
+        param((3.0, 4.0, -2.0), (0.0, 0.0, 0.0), id="sinking"),
+        param((3.0, 4.0, 0.0), (0.0, 0.0, 0.0), id="level"),
+        param((3.0, 4.0, 3.0), (0.0, 0.0, 0.0), id="at-the-descent-bound"),
+        param((3.0, 4.0, 3.03), (-0.03, -0.04, 0.0), id="just-past-the-bound"),
+        param((3.0, 4.0, 4.5), (-1.5, -2.0, 0.0), id="halfway-up-the-ramp"),
+        param((3.0, 4.0, 6.0), (-3.0, -4.0, 0.0), id="at-the-ramp-s-top"),
+        param((3.0, 4.0, 9.0), (-3.0, -4.0, 0.0), id="past-the-ramp-s-top"),
+        param((-2.0, 0.0, 6.0), (5.0, 0.0, 0.0), id="in-a-westward-wind"),
+        param((0.0, 0.0, 9.0), (0.0, 0.0, 0.0), id="in-no-horizontal-wind")
+    ]
+)
+def test_upwind_pushes_against_the_horizontal_wind_past_the_descent_bound(
+    expected : tuple[float, float, float],
+    wind     : tuple[float, float, float]
+):
+    """
+    Asserts that the push adds nothing while the air rises no faster than
+    the plant's 3 m/s descent bound, rises in proportion past it to the
+    plant's 5 m/s^2 horizontal bound 3 m/s past it, holds that bound beyond,
+    points horizontally against the wind, and takes no direction from rising
+    air holding no horizontal wind.
+    """
+    assert_allclose(
+        Upwind()(viewed([[1.0, 0.0, 0.0]], wind=wind)),
+        expected,
+        atol = 1e-5
+    )
+
+
+@mark.parametrize(
+    "changes",
+    [
+        param({"excess": 40.0}, id="hotter-air"),
+        param({"offsets": [[0.0, 30.0, -20.0], [5.0, 0.0, 0.0]]}, id="other-neighbors"),
+        param({"position": array([40.0, 3000.0, 480.0])}, id="another-position"),
+        param({"velocity": (0.0, -7.0, 2.0)}, id="another-command"),
+        param({"force": array([1.2, -1.0, 0.0])}, id="a-zig-under-way")
+    ]
+)
+def test_upwind_reads_only_the_wind_at_the_drone_s_own_position(
+    changes: dict[str, object]
+):
+    """
+    Asserts that the push on a drone in one wind stays as it stands whatever
+    else the drone senses, meaning the heat, its neighbors, its position,
+    its command, and its noise state.
+    """
+    wind = (3.0, 4.0, 4.5)
+
+    assert_allclose(
+        Upwind()(viewed(**{"wind": wind, "offsets": [[1.0, 0.0, 0.0]]} | changes)),
+        Upwind()(viewed([[1.0, 0.0, 0.0]], wind=wind)),
+        rtol = 0
+    )

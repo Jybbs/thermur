@@ -1,10 +1,13 @@
 """
 Pins `Norm` and `Norms`, meaning the norms `norms.toml` declares, the bounds
-a norm holds a statistic to, and the spreads it refuses.
+a norm holds a statistic to, how far it reads a value from its figure, and
+the spreads it refuses.
 """
 
-from pydantic import ValidationError
-from pytest   import mark, param, raises
+from numpy.testing import assert_allclose
+from pydantic      import ValidationError
+from pytest        import mark, param, raises
+from xarray        import DataArray
 
 from thermur.metrics.norms import Norm, Norms, Spread
 
@@ -63,6 +66,34 @@ def test_a_norm_holds_a_value_within_its_spread_or_past_its_bound(
     stating no spread holds its figure alone.
     """
     assert Norms.shipped()[statistic].holds(value) is held
+
+
+@mark.parametrize(
+    ("statistic", "value", "expected"),
+    [
+        param("polarization", 0.9, 0.06, id="below-the-figure"),
+        param("polarization", 0.96, 0.0, id="at-the-figure"),
+        param("polarization", 1.0, 0.04, id="above-the-figure"),
+        param("border_density", 0.8, 0.2, id="short-of-the-bound"),
+        param("border_density", 1.0, 0.0, id="at-the-bound"),
+        param("border_density", 1.4, 0.0, id="past-the-bound")
+    ]
+)
+def test_a_norm_measures_how_far_a_value_sits_from_its_figure(
+    expected  : float,
+    statistic : str,
+    value     : float
+):
+    """
+    Asserts that a norm reads a value's distance from its figure on either
+    side, and a norm stating only a lower bound reads the shortfall of a
+    value below it and none at or past it.
+    """
+    assert_allclose(
+        Norms.shipped()[statistic].departure(DataArray(value)),
+        expected,
+        atol = 1e-12
+    )
 
 
 @mark.parametrize(

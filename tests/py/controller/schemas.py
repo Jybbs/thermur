@@ -47,6 +47,7 @@ from thermur.controller.components import (
     Overdamped,
     Persistent,
     Salient,
+    Upwind,
     White,
     Zig
 )
@@ -618,6 +619,46 @@ def test_exciting_the_flock_counts_down_and_starts_a_zig_at_the_rim():
     )
 
 
+def test_exciting_the_flock_starts_no_zig_on_a_drone_the_updraft_pushes():
+    """
+    Asserts that resting drones over the roost's center, in air rising past
+    the descent bound whose push turns each command harder than a zig would,
+    start no zig, the roost turning none of them, so one step of the noise
+    leaves the state a composite holding the updraft slot idle leaves.
+    """
+    built = composite()
+    idle  = composite(updraft=Upwind(bound_m_s2=0.0))
+    flock = flock_of(
+        array(
+            [
+                [1000.0, 1000.0, 150.0],
+                [1000.0, 1005.0, 150.0],
+                [1005.0, 1000.0, 150.0]
+            ]
+        ),
+        array([10.0, 0.0, 0.0]) * ones((3, 3))
+    )
+    sensed = Observation.sensed(
+        still_air(wind=(0.0, 5.0, 6.0)),
+        2,
+        10.0,
+        flock,
+        Inbox.from_broadcast(flock, built.radio, flock),
+        0.0
+    )
+
+    excited = built.excited(flock, key(0), sensed, 0.1)
+
+    assert_allclose(
+        vmap(built)(sensed)[0] - vmap(idle)(sensed)[0],
+        [[0.0, -Upwind().bound_m_s2, 0.0]] * 3,
+        atol = 1e-5
+    )
+    assert Upwind().bound_m_s2 >= built.noise.accel_m_s2
+    assert_array_equal(excited.forces, zeros((3, 3)))
+    assert_array_equal(excited.forces, idle.excited(flock, key(0), sensed, 0.1).forces)
+
+
 def test_from_settings_keeps_a_roost_height_the_settings_set():
     """
     Asserts that a roost height set in the settings holds in the composite,
@@ -865,6 +906,41 @@ def test_the_composite_adds_each_slot_holding_the_flock_to_its_sum(
     assert_allclose(
         composite()(view)[0] - composite(**{slot: idle})(view)[0],
         getattr(Composite.from_settings(Settings()), slot)(view),
+        atol = 1e-5
+    )
+
+
+@mark.parametrize(
+    ("velocity", "wind", "expected"),
+    [
+        param(
+            (10.0, 0.0, 0.0),
+            (0.0, 5.0, 6.0),
+            (0.0, -5.0, 0.0),
+            id = "across-the-wind"
+        ),
+        param((6.0, 8.0, 0.0), (5.0, 0.0, 6.0), (-3.2, 2.4, 0.0), id="aslant-the-wind"),
+        param((0.0, -10.0, 0.0), (0.0, 5.0, 6.0), (0.0, 0.0, 0.0), id="upwind"),
+        param((10.0, 0.0, 0.0), (0.0, 5.0, 3.0), (0.0, 0.0, 0.0), id="at-the-bound")
+    ]
+)
+def test_the_composite_turns_a_drone_upwind_in_air_rising_past_the_descent_bound(
+    expected : tuple[float, float, float],
+    velocity : tuple[float, float, float],
+    wind     : tuple[float, float, float]
+):
+    """
+    Asserts that the composite's command rate carries the part of the
+    updraft slot's push across the drone's command, against a composite
+    holding that slot idle, which turns the drone toward the side the wind
+    blows from, leaves one already flying upwind as it flies, and adds
+    nothing in air rising no faster than the descent bound.
+    """
+    view = viewed([[20.0, 0.0, 0.0]] * 7, velocity=velocity, wind=wind)
+
+    assert_allclose(
+        composite()(view)[0] - composite(updraft=Upwind(bound_m_s2=0.0))(view)[0],
+        expected,
         atol = 1e-5
     )
 

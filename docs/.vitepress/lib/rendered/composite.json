@@ -69,6 +69,12 @@
     "cruise_m_s": 10.0,
     "relaxation_s": 34.40208354058685
   },
+  "updraft": {
+    "kind": "Upwind",
+    "bound_m_s2": 5.0,
+    "descent_m_s": 3.0,
+    "ramp_m_s": 3.0
+  },
   "plan": {
     "axes": [
       5.6,

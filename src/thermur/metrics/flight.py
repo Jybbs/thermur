@@ -840,6 +840,33 @@ class Flight(Module):
             times     = times
         )
 
+    def exposure(self, air: Air) -> Dataset:
+        """
+        Reads `air` at each drone's position in each kept frame, at the
+        frame's own time, and averages each reading over every drone and
+        frame of a seed.
+
+        Returns:
+            The mean excess temperature as `excess_k`, in kelvin, and the
+            share of drone-time in air rising faster than the plant's
+            `descent_m_s` as `rising`, by seed.
+        """
+        readings = vmap(vmap(air.sampled), in_axes=(0, None))(
+            self.frames.positions,
+            jnp.asarray(self.plan.times)
+        )
+        return Dataset(
+            {
+                "excess_k" : ("seed", asarray(readings["excess"]).mean((1, 2))),
+                "rising"   : (
+                    "seed",
+                    (
+                        asarray(readings["w"]) > self.composite.plant.descent_m_s
+                    ).mean((1, 2))
+                )
+            }
+        )
+
     @classmethod
     def flown(cls, air: Air, composite: Composite, plan: Plan) -> Self:
         """

@@ -2,8 +2,10 @@
 Holds `Trial`, one open slot's candidates flown against its reference over
 one set of seeds, keeping each candidate only where its measurements favor
 it, `Measure`, one measurement of a trial, which the `*_trial` steps read,
-and `summarized`, the mean across seeds and its standard error that both the
-trial and the rules page's charts read.
+`compared`, each candidate's mean across seeds set beside a reference's,
+which the trial and the ablation read, and `summarized`, the mean across
+seeds and its standard error that both the trial and the rules page's charts
+read.
 """
 
 from dataclasses import replace
@@ -212,25 +214,16 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Returns:
             Whether each candidate is favored, by candidate.
         """
-        scores = summarized(
-            values = concat(
+        read = compared(
+            reference = REFERENCE,
+            values    = concat(
                 [measure.score(table) for measure in self.measures],
                 "measure"
             )
         )
-        error     = scores["error"]
-        margin    = sqrt(error**2 + error.sel(candidate=REFERENCE) ** 2)
-        mean      = scores["mean"]
-        reference = mean.sel(candidate=REFERENCE)
-        gain      = mean - reference
-        not_worse = (
-            (gain >= -margin)
-            | isfinite(mean) & ~isfinite(reference)
-            | ~isfinite(mean) & ~isfinite(reference)
-        )
         return (
-            not_worse.all("measure")
-            & ((gain > margin) | isfinite(mean) & ~isfinite(reference)).any("measure")
+            read["held"].all("measure")
+            & read["gained"].any("measure")
             & table.candidate.isin(list(self.candidates))
         )
 
@@ -401,6 +394,34 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 slot = "speed"
             )
         ]
+
+
+def compared(reference: str, values: DataArray) -> Dataset:
+    """
+    Sets each candidate's mean of `values` across seeds beside that of the
+    candidate `reference` names, a larger mean favored, comparing their
+    difference with the standard error of the two means across seeds.
+
+    Returns:
+        Whether each candidate `gained`, its mean past the reference's by
+        more than that error or measured where the reference's is not, and
+        whether it `held`, its mean no more than that error short of the
+        reference's or neither mean measured, over every dimension of
+        `values` but `seed`.
+    """
+    scores = summarized(values)
+    error  = scores["error"]
+    margin = sqrt(error**2 + error.sel(candidate=reference) ** 2)
+    mean   = scores["mean"]
+    base   = mean.sel(candidate=reference)
+    gain   = mean - base
+    alone  = isfinite(mean) & ~isfinite(base)
+    return Dataset(
+        {
+            "gained" : (gain > margin) | alone,
+            "held"   : (gain >= -margin) | alone | ~isfinite(mean) & ~isfinite(base)
+        }
+    )
 
 
 def summarized(values: DataArray) -> Dataset:

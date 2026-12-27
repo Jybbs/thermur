@@ -1,8 +1,9 @@
 """
 Declares the flight's Hamilton steps, meaning the reference flight the
 settings describe, its frames and its statistics as saved tables, one step
-per open slot flying the slot's candidates against that reference, and the
-sweep of flock sizes through still air.
+per open slot flying the slot's candidates against that reference, the sweep
+of flock sizes through still air, and the ablation flying the composite
+against the one holding its updraft slot idle.
 """
 
 from hamilton.function_modifiers import parameterize, value
@@ -10,10 +11,28 @@ from xarray import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.environment.air    import Air
+from thermur.metrics.ablation   import Ablation
 from thermur.metrics.flight     import Flight
 from thermur.metrics.sweep      import Sweep
 from thermur.metrics.trials     import Trial
 from thermur.pipeline.settings  import Settings
+
+
+def ablation(
+    air            : Air,
+    composite      : Composite,
+    metrics_digest : str,
+    settings       : Settings
+) -> DataTree:
+    """
+    Flies the composite against the one holding its updraft slot idle.
+    """
+    return Ablation().flown(
+        air,
+        composite,
+        settings.plan,
+        follow_launch = settings.roost.height_m is None
+    )
 
 
 def flight(

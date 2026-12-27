@@ -9,12 +9,13 @@ from dataclasses import replace
 from numpy       import asarray, isfinite, log, nan, ndarray
 from pydantic    import BaseModel
 from scipy.stats import linregress
-from xarray      import DataTree, Dataset
+from xarray      import DataArray, DataTree, Dataset, concat
 
 from thermur.controller.schemas  import Composite
 from thermur.environment.air     import Air
 from thermur.environment.schemas import Count, Positive
 from thermur.metrics.flight      import Flight
+from thermur.metrics.norms       import Norms
 from thermur.metrics.schemas     import Plan
 
 CONTROL = "fixed"
@@ -126,6 +127,22 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             nodes[f"{size}/{CONTROL}"] = Flight.flown(air, fixed, run).still_statistics
 
         return DataTree.from_dict(nodes)
+
+    @staticmethod
+    def normed(tree: DataTree) -> Dataset:
+        """
+        Reads each statistic `Norms` sets a norm beside out of the
+        composite's flights in a tree `flown` returns, by size and seed.
+        """
+        tables = Sweep.sized(tree)
+        norms  = Norms.shipped().root
+        return concat(
+            [
+                table[[name for name in norms if name in table]]
+                for table in tables.values()
+            ],
+            DataArray(list(tables), dims="size")
+        )
 
     @staticmethod
     def sized(tree: DataTree, flight: str | None = None) -> dict[int, Dataset]:
