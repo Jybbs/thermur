@@ -1,0 +1,6 @@
+#!/usr/bin/env -S bash -euo pipefail
+#MISE description = "Report every Rust formatting rewrite and Clippy finding"
+#MISE sources     = [".cargo/**", ".mise/config.toml", ".mise/tasks/rs/**", "Cargo.lock", "Cargo.toml", "crate/**"]
+
+cargo fmt --all --check
+cargo clippy --all-targets --locked --workspace -- --deny warnings

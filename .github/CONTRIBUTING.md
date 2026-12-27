@@ -37,9 +37,10 @@ Every pull request runs `🐦‍⬛ CI`, whose `🧭 Scope` job reads the change
 
 | **Check** | **Runs Locally** | **Fails When** |
 |---|---|---|
-| `🪵 Lockfiles` | `mise lockfile` | `uv.lock`, `.mise/mise.lock`, `docs/bun.lock`, or the lockfile beside a task script drifts from its manifest, `.mise/mise.lock` lacks a pinned tool, a platform entry, or a checksum, or `.mise/config.toml` pins a version `mise ls-remote` does not list for its tool as a release older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
+| `🪵 Lockfiles` | `mise lockfile` | `uv.lock`, `.mise/mise.lock`, `Cargo.lock`, `docs/bun.lock`, or the lockfile beside a task script drifts from its manifest, `.mise/mise.lock` lacks a pinned tool, a platform entry, or a checksum, or `.mise/config.toml` pins a version `mise ls-remote` does not list for its tool as a release older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
 | `⛈️ Advisories` | `mise scan` | A pinned tool or locked package has an advisory outside the exceptions below, an exception has a fixed release, or a scan is incomplete |
 | `🪻 Prose` | `mise check` | *Prose* reports a rewrite or a lint finding, each shown as an annotation on the line it concerns |
+| `🦀 Rust` | `mise run rs:check` | `cargo fmt` reports a formatting difference or Clippy reports a finding in the compiled core |
 | `🕊️ Flight` | `mise coverage` | A test of the command line, the controller, the environment, the pipeline, or the startup entry point fails under coverage, or one of those suites fails to collect |
 | `🌡️ Metrics` | `mise coverage` | A test of the metrics, the measured properties of the flock and their calibration, fails under coverage, or the suite fails to collect |
 | `🌌 Scale` | `mise coverage` | The five-minute flight of 1,000 drones, the largest scale the suite flies, fails under coverage, or the suite fails to collect |

@@ -30,10 +30,11 @@ LINT = (
     "docs/kit/src/index.ts", "tests/kit/motion/gate.test.ts", "docs/package.json"
 )
 LOCK = (
-    ".mise/config.toml", ".mise/lib/lockfiles.sh", ".mise/lib/pins.py",
-    ".mise/mise.lock", ".mise/tasks/lock/check", "docs/bun.lock",
-    "docs/bunfig.toml", "docs/kit/package.json", "docs/package.json",
-    "pyproject.toml", "uv.lock"
+    ".cargo/config.toml", ".mise/config.toml", ".mise/lib/lockfiles.sh",
+    ".mise/lib/pins.py", ".mise/mise.lock", ".mise/tasks/lock/check",
+    "Cargo.lock", "Cargo.toml", "crate/Cargo.toml",
+    "docs/bun.lock", "docs/bunfig.toml", "docs/kit/package.json",
+    "docs/package.json", "pyproject.toml", "uv.lock"
 )
 PROGRAMS = ("coverage", "hk", "lychee", "mise", "node", "prose", "pytest", "zizmor")
 SKIPPED  = "sources up-to-date, skipping"
@@ -195,9 +196,14 @@ def test_the_lock_check_skips_while_its_files_are_unchanged_and_reruns_on_a_chan
     trusted(monkeypatch, lock_copy)
     skipped = f"[lock:check] {SKIPPED}"
     (lock_copy / "uv.lock").write_text("\n", encoding="utf-8")
-    (lock_copy / "docs/kit").mkdir(parents=True)
-    for name in ("bun.lock", "bunfig.toml", "kit/package.json", "package.json"):
-        (lock_copy / "docs" / name).write_text("{}\n", encoding="utf-8")
+    for folder in (".cargo", "crate", "docs/kit"):
+        (lock_copy / folder).mkdir(parents=True)
+    for name in (
+        ".cargo/config.toml", "Cargo.lock", "Cargo.toml",
+        "crate/Cargo.toml", "docs/bun.lock", "docs/bunfig.toml",
+        "docs/kit/package.json", "docs/package.json"
+    ):
+        (lock_copy / name).write_text("{}\n", encoding="utf-8")
 
     assert skipped not in mise_run(lock_copy, "lock:check")
     assert skipped in mise_run(lock_copy, "lock:check")

@@ -53,14 +53,18 @@ runs:
         install_args : ${{ inputs.tools }}
         version      : ${{ steps.floor.outputs.version }}
 
+    - name : Restore the Rust build cache
+      if   : ${{ contains(inputs.tools, 'mr-boxington') && inputs.verify != 'cold' }}
+      uses : jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
+
     - name  : Group downloads by platform and resolved runtimes
       id    : downloads
-      if    : ${{ inputs.tools == 'python ripgrep uv' || contains(inputs.tools, 'node') }}
+      if    : ${{ inputs.tools == 'mr-boxington python ripgrep rust uv' || contains(inputs.tools, 'node') }}
       shell : bash
       env:
         BUN_LOCK : ${{ hashFiles('docs/bun.lock') }}
         SITE     : ${{ contains(inputs.tools, 'node') }}
-        UV_LOCK  : ${{ hashFiles('uv.lock', '.mise/tasks/**/*.py.lock') }}
+        UV_LOCK  : ${{ hashFiles('uv.lock', '.mise/tasks/**/*.py.lock', '.cargo/config.toml', 'Cargo.lock', 'Cargo.toml', 'crate/Cargo.toml', 'crate/pyproject.toml', 'crate/src/**/*.rs') }}
         VERIFY   : ${{ inputs.verify }}
       run: |
         versions=$(mise ls --project --json)

@@ -13,7 +13,7 @@ jobs:
     steps:
       - name : Install the subset and save its archive
         uses : $/.github/actions/provision
-        with : { jax: "${{ matrix.tools == 'python ripgrep uv' }}", save: 'true', tools: "${{ matrix.tools }}" }
+        with : { jax: "${{ matrix.tools == 'mr-boxington python ripgrep rust uv' }}", save: 'true', tools: "${{ matrix.tools }}" }
 
     strategy:
       fail-fast: false
@@ -21,9 +21,9 @@ jobs:
       matrix:
         include:
           - name  : 🎒 Kit · Lockfiles
-            tools : bun gh python uv
+            tools : bun gh mr-boxington python rust uv
           - name  : 🎒 Kit · Package
-            tools : &package python ripgrep uv
+            tools : &package mr-boxington python ripgrep rust uv
           - name  : 🎒 Kit · Site
             tools : &site bun hk lychee node ripgrep
           - name  : 🎒 Kit · Workflows
@@ -138,7 +138,7 @@ jobs:
 on:
   push:
     branches : [main]
-    paths    : [.github/actions/provision/**, .github/workflows/warm.yml, .mise/lib/**, .mise/tasks/**, docs/bun.lock, docs/bunfig.toml, docs/kit/package.json, docs/package.json, pyproject.toml, src/**, tests/py/**, uv.lock, .mise/config.toml, .mise/mise.lock]
+    paths    : [.cargo/**, .github/actions/provision/**, .github/workflows/warm.yml, .mise/lib/**, .mise/tasks/**, Cargo.lock, Cargo.toml, crate/**, docs/bun.lock, docs/bunfig.toml, docs/kit/package.json, docs/package.json, pyproject.toml, src/**, tests/py/**, uv.lock, .mise/config.toml, .mise/mise.lock]
 
   workflow_dispatch:
 

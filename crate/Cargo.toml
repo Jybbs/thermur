@@ -1,0 +1,20 @@
+[package]
+description            = "The compiled core of Thermur's flight."
+edition.workspace      = true
+license.workspace      = true
+name                   = "thermur-core"
+publish                = false
+repository.workspace   = true
+rust-version.workspace = true
+version                = "0.0.0"
+
+[lib]
+crate-type = ["cdylib"]
+doctest    = false
+name       = "thermur_core"
+
+[lints]
+workspace = true
+
+[dependencies]
+pyo3.workspace = true

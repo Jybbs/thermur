@@ -568,7 +568,8 @@ class ParityCheck(Check):
     restate. `CITATION.cff` restates the manifest's version, license,
     repository, and authors. Vitest's coverage provider restates the release
     of Vitest it ships beside, and the major of Node's types restates the
-    major of the `node` mise pins.
+    major of the `node` mise pins. The crate's build requirement restates
+    the `maturin` mise pins.
     """
 
     @property
@@ -578,6 +579,7 @@ class ParityCheck(Check):
         """
         citation     = self.checkout.citation
         config       = self.checkout.config
+        crate_path   = Path("crate/pyproject.toml")
         manifest     = self.checkout.manifest
         package      = self.checkout.package
         license_path = Path("LICENSE")
@@ -614,6 +616,16 @@ class ParityCheck(Check):
                 label    = "The `required-version` in `[tool.uv]`",
                 origin   = f"the `uv` pin in `{config.file}` as a `==` requirement",
                 original = f"=={config.uv}"
+            ),
+            Parity(
+                copied = self.extract(
+                    r'"maturin==([^"]+)"',
+                    self.checkout.read(crate_path)
+                ),
+                file     = crate_path,
+                label    = f"The `maturin` requirement in `{crate_path}`",
+                origin   = f"the `maturin` pin in `{config.file}`",
+                original = config.maturin
             ),
             Parity(
                 copied   = badge.replace("--", "-") if badge else None,

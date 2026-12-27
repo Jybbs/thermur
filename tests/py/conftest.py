@@ -209,6 +209,7 @@ def pins(pytestconfig: Config) -> dict[str, str]:
         "glob"      : worktree.package.overrides["glob"],
         "image"     : next(job for _, _, job in worktree.jobs).image,
         "knip"      : site["knip"],
+        "maturin"   : tools["maturin"],
         "minijinja" : worktree.lock.versions["minijinja"],
         "node"      : worktree.config.node,
         "python"    : tools["python"],

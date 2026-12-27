@@ -7,13 +7,12 @@ stand-in `gh`.
 
 from collections.abc  import Callable
 from common.stand_ins import StandIn
-from common.tasks     import run_lock
+from common.tasks     import pinned_releases, run_lock
 from json             import dumps
 from pathlib          import Path
 from pytest           import MonkeyPatch, fixture, mark, param
 from shlex            import quote
 from syrupy.assertion import SnapshotAssertion
-from tomllib          import loads
 
 MICROMATCH = "GHSA-952p-6rrq-rcjv"
 PICOMATCH  = "GHSA-fc5q-39xc-vjpf"
@@ -24,7 +23,7 @@ def listing(lock_copy: Path) -> str:
     """
     Lists every project pin before the stand-in answers the audit.
     """
-    pins  = loads((lock_copy / ".mise/config.toml").read_text())["tools"]
+    pins  = pinned_releases((lock_copy / ".mise/config.toml").read_text())
     tools = dumps({name: [{"version": version}] for name, version in pins.items()})
     return f'[ "$1" = ls ] && echo {quote(tools)} && exit 0\n'
 

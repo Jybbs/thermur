@@ -1,11 +1,15 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "lockfile"
-#MISE description = "Verify `uv.lock`, the lockfile beside each task script declaring its own dependencies, `.mise/mise.lock`, and `docs/bun.lock` against their manifests, that the lock holds every pinned tool for this platform and every platform it records, and that `mise ls-remote` lists each version `.mise/config.toml` pins as a release older than the window `[tool.uv]` sets as `exclude-newer`"
+#MISE description = "Verify `uv.lock`, the lockfile beside each task script declaring its own dependencies, `.mise/mise.lock`, `Cargo.lock`, and `docs/bun.lock` against their manifests, that the lock holds every pinned tool for this platform and every platform it records, and that `mise ls-remote` lists each version `.mise/config.toml` pins as a release older than the window `[tool.uv]` sets as `exclude-newer`"
 #MISE sources     = [
+#MISE   ".cargo/config.toml",
 #MISE   ".mise/config.toml",
 #MISE   ".mise/lib/**",
 #MISE   ".mise/mise.lock",
 #MISE   ".mise/tasks/**",
+#MISE   "Cargo.lock",
+#MISE   "Cargo.toml",
+#MISE   "crate/Cargo.toml",
 #MISE   "docs/bun.lock",
 #MISE   "docs/bunfig.toml",
 #MISE   "docs/kit/package.json",
@@ -17,6 +21,7 @@
 source "$MISE_PROJECT_ROOT/.mise/lib/lockfiles.sh"
 
 each_lockfile uv lock --check
+cargo metadata --format-version 1 --locked >/dev/null
 report=$(mise lock --check --json) || {
   [[ -z "$report" ]] || echo "$report" >&2
   exit 1

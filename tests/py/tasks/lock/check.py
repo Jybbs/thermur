@@ -10,13 +10,12 @@ each pinned version `mise ls-remote` does not list.
 
 from collections.abc  import Callable
 from common.stand_ins import StandIn
-from common.tasks     import run_lock
+from common.tasks     import pinned_releases, run_lock
 from pathlib          import Path
 from pytest           import MonkeyPatch, mark, param
 from re               import escape, sub
 from shlex            import quote
 from shutil           import which
-from tomllib          import loads
 
 AGE     = "--minimum-release-age 259200s"
 CONFIG  = ".mise/config.toml"
@@ -249,7 +248,7 @@ def test_the_real_mise_fails_offline_on_what_a_locked_install_rejects(
     rather than after mise's retries.
     """
     found       = pinning(lock_copy)
-    pinned      = loads(found[CONFIG])["tools"]
+    pinned      = pinned_releases(found[CONFIG])
     found[path] = sub(pattern, replacement, found[path], count=1)
     written(lock_copy, found)
     monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
@@ -286,7 +285,7 @@ def test_a_pin_moved_with_its_lock_entry_to_no_release_fails(
     `mise` for the rest, while the online case reads each real version list.
     """
     found  = pinning(lock_copy)
-    pinned = loads(found[CONFIG])["tools"]
+    pinned = pinned_releases(found[CONFIG])
     held   = written(
         copy  = lock_copy,
         texts = {
@@ -352,7 +351,7 @@ def test_each_pin_inside_the_release_age_window_fails_naming_it(
         [
             f"{tool} pins {version}, {UNLISTED}"
             for tool, version in sorted(
-                loads((lock_copy / CONFIG).read_text())["tools"].items()
+                pinned_releases((lock_copy / CONFIG).read_text()).items()
             )
         ]
     )

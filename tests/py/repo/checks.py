@@ -131,6 +131,14 @@ def test_a_check_declaring_nothing_makes_no_finding(checked: Checkout):
             id = "required-version"
         ),
         param(
+            "crate/pyproject.toml",
+            '"maturin=={maturin}"',
+            '"maturin==0.0.1"',
+            "The `maturin` requirement in `crate/pyproject.toml` reads `0.0.1`, "
+            "where the `maturin` pin in `.mise/config.toml` reads `{maturin}`",
+            id = "maturin-requirement"
+        ),
+        param(
             ".github/README.md",
             "License-MIT-",
             "License-Apache--2.0-",
@@ -1175,7 +1183,9 @@ def test_a_renamed_label_is_named_in_every_file_naming_the_old_one(checkout: Che
             "  pull_request:\n    branches",
             [
                 ".mise/config.toml", ".mise/mise.lock", "docs/bun.lock", "uv.lock",
-                ".mise/tasks/**/*.py.lock", "src/**", "tests/py/**"
+                ".mise/tasks/**/*.py.lock", ".cargo/config.toml", "Cargo.lock",
+                "Cargo.toml", "crate/Cargo.toml", "crate/pyproject.toml",
+                "crate/src/**/*.rs", "src/**", "tests/py/**"
             ],
             id = "no-push"
         )

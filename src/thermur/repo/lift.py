@@ -915,20 +915,21 @@ class Tools(Manager):
 
     def places(self, tool: str) -> dict[Path, str]:
         """
-        Maps each file declaring the pin on `tool` to the pattern the
-        text ahead of its release matches there. In `.mise/config.toml`
-        the pattern reaches past the opening of the inline table a
-        tool takes for an option, and in `pyproject.toml` it finds the
-        `required-version` restating the `uv` pin.
+        Maps each file declaring the pin on `tool` to the pattern the text
+        ahead of its release matches there. In `.mise/config.toml` the
+        pattern reaches past the opening of the inline table a tool takes
+        for an option, in `pyproject.toml` it finds the `required-version`
+        restating the `uv` pin, and in the crate's manifest the build
+        requirement restating the `maturin` pin.
         """
+        restated = {
+            "maturin" : {Path("crate/pyproject.toml"): r'^requires\s*=\s*\["maturin=='},
+            "uv"      : {self.checkout.manifest.file: r'^required-version\s*=\s*"=='}
+        }
         return {
             self.checkout.config.file: rf'^"?{escape(tool)}"?\s*=\s*'
             r'(?:\{[^}\n]*?\bversion\s*=\s*)?"',
-            **(
-                {self.checkout.manifest.file: r'^required-version\s*=\s*"=='}
-                if tool == "uv"
-                else {}
-            )
+            **restated.get(tool, {})
         }
 
     def released(self, tool: str, version: str) -> str | None:

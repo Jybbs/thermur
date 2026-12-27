@@ -49,9 +49,10 @@ def lock_copy(
     `.mise/mise.lock`, and `pyproject.toml` into `tmp_path`, keeping each
     file's mode, names the copy as the root a task sources its library from,
     clears any `AUDIT_IGNORE` list the environment sets, and puts a stand-in
-    `uv` that reports `uv.lock` current, a stand-in `bun` that reports
-    `docs/bun.lock` current, and a stand-in `gh` that lists no patched
-    release ahead on the path.
+    `uv` that reports `uv.lock` current, a stand-in `cargo` that reports
+    `Cargo.lock` current, a stand-in `bun` that reports `docs/bun.lock`
+    current, and a stand-in `gh` that lists no patched release ahead on
+    the path.
 
     Returns:
         The copy's root.
@@ -66,6 +67,7 @@ def lock_copy(
     monkeypatch.delenv("AUDIT_IGNORE", raising=False)
     monkeypatch.setenv("MISE_PROJECT_ROOT", str(tmp_path))
     stand_in("bun", "exit 0")
+    stand_in("cargo", "exit 0")
     stand_in("gh", "exit 0")
     stand_in("uv", "exit 0")
     return tmp_path

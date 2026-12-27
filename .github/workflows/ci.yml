@@ -36,17 +36,20 @@ jobs:
         include:
           - name  : 🪵 Lockfiles
             task  : lock:check
-            tools : &lockfiles bun gh python uv
+            tools : &lockfiles bun gh mr-boxington python rust uv
           - name  : ⛈️ Advisories
             task  : lock:scan
             tools : *lockfiles
           - name  : 🪻 Prose
             task  : py:check
-            tools : &package python ripgrep uv
+            tools : &package mr-boxington python ripgrep rust uv
+          - name  : 🦀 Rust
+            task  : rs:check
+            tools : *package
           - name   : 🕊️ Flight
             domain : flight
             task   : py:coverage
-            tests  : tests/py/cli tests/py/controller tests/py/environment tests/py/pipeline tests/py/startup
+            tests  : tests/py/cli tests/py/controller tests/py/core tests/py/environment tests/py/pipeline tests/py/startup
             tools  : *package
           - name   : 🌡️ Metrics
             domain : metrics

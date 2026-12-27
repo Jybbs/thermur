@@ -366,6 +366,11 @@ class Config(Document, title=".mise/config.toml"):
     The oldest release of mise that `min_version` lets read the file.
     """
 
+    maturin: str = Field(validation_alias=AliasPath("tools", "maturin"))
+    """
+    The `maturin` release mise pins.
+    """
+
     node: Major = Field(validation_alias=AliasPath("tools", "node"))
     """
     The major of the `node` release mise pins.
