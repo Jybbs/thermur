@@ -906,6 +906,29 @@ def test_a_saved_child_writes_its_own_variables_alone(name: str, tmp_path: Path)
         assert list(read.data_vars) == ["t"]
 
 
+@mark.parametrize("name", [param("..", id = "dot-dot"), param("child", id = "plain")])
+def test_a_saved_child_its_parent_replaced_writes_its_own_values(
+    name     : str,
+    tmp_path : Path
+):
+    """
+    Asserts that saving a child after its parent has replaced it with
+    another child of the same name writes the saved child's values, as
+    `to_netcdf` does, never the values of the child that replaced it.
+    """
+    saved         = DataTree(Dataset({"t": ("x", [7, 8])}))
+    tree          = DataTree(Dataset(coords={"x": [1.0, 2.0]}))
+    tree.children = {name: saved}
+    tree[name]    = Dataset({"t": ("x", [40, 50])})
+    assert saved.parent is tree
+    path = str(tmp_path / "saved.nc")
+    NetcdfWriter(path=path).save_data(saved)
+    read, _ = NetcdfTreeReader(path=path).load_data(DataTree)
+    with read:
+        assert read["t"].values.tolist() == [7, 8]
+        assert read["x"].values.tolist() == [1.0, 2.0]
+
+
 def test_a_saved_subtree_keeps_the_path_of_each_group(tmp_path: Path):
     """
     Asserts that saving a group below the root writes its descendants at the
