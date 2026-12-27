@@ -1055,6 +1055,33 @@ def test_the_air_lays_out_every_channel_finitely(output: WrfOutput):
     assert isfinite(air.channels).all()
 
 
+@mark.parametrize("laid", [param("air", id="air"), param("quiet", id="quiet")])
+def test_the_air_spans_a_window_of_single_precision_snapshots(
+    crop   : Crop,
+    laid   : str,
+    threat : ParametricThreat
+):
+    """
+    Asserts that the air and the quiet air of the 9 snapshots 0.005 s apart
+    that a window from 0.599 s to 0.641 s keeps are laid out, spanning the
+    first snapshot to the last, though their single-precision times round
+    unevenly across the 8 gaps between them.
+    """
+    output = WrfOutput.from_threat(
+        threat.model_copy(
+            update = {
+                "grid": threat.grid.model_copy(
+                    update = {"interval_s": 0.005, "snapshots": 129}
+                )
+            }
+        ),
+        crop = crop.model_copy(update={"window_s": (0.599, 0.641)})
+    )
+    times = output.dataset.Time.values
+
+    assert getattr(output, laid).extent[0] == (0.0, float(times[-1]) - float(times[0]))
+
+
 def test_the_air_temperature_is_the_potential_temperature_at_its_pressure(
     output : WrfOutput,
     threat : ParametricThreat

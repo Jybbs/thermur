@@ -7,6 +7,7 @@ each drone's position and time, and the still air `Air.still` builds.
 from dataclasses   import replace
 from equinox       import filter_jit
 from jax           import Array, numpy
+from math          import nextafter
 from numpy         import arange, finfo, inf
 from numpy.testing import assert_allclose
 from pytest        import Subtests, fixture, mark, param, raises
@@ -198,6 +199,27 @@ def test_air_spans_a_grid_built_with_its_own_last_point(air: Air):
             "south_north",
             "south_north",
             id = "row-at-1000"
+        ),
+        param(
+            {"spacing": (9.99999, 5.0, 40.0, 40.0)},
+            None,
+            "Time",
+            id = "snapshots-a-millionth-closer"
+        ),
+        param(
+            {"spacing": (10.0, 5.0, 40.0, 39.9999)},
+            None,
+            "west_east",
+            id = "columns-a-tenth-of-a-millimeter-closer"
+        ),
+        param(
+            {
+                "last"   : (10.0, 15.0, 20.0, 100.0),
+                "origin" : (0.0, 5.0, nextafter(20.0, inf), 20.0)
+            },
+            "south_north",
+            "south_north",
+            id = "row-one-step-north"
         )
     ]
 )
@@ -212,7 +234,9 @@ def test_air_refuses_a_grid_its_last_point_is_off(
     point, or one point kept along an axis, beside the last point of the old
     grid, is refused, naming the axis, rather than spanning the old grid's
     edge, as snapshots 2 s apart would leave the extent ending on the old
-    last snapshot at 10 s.
+    last snapshot at 10 s. A spacing one part in a million short, and a lone
+    row moved one double-precision step north of its last point, are refused
+    as well.
     """
     channels = thinned_along(air, thinned) if thinned else air.channels
 

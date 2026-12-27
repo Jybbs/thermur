@@ -11,7 +11,7 @@ from jax               import Array, vmap
 from jax.numpy         import asarray, full_like, zeros
 from jax.scipy.ndimage import map_coordinates
 from jax.typing        import ArrayLike
-from numpy             import allclose, diff, finfo, isclose
+from numpy             import allclose, diff, finfo
 from typing            import ClassVar, Self
 from xarray            import Dataset
 
@@ -39,8 +39,7 @@ class Air(Module):
     last: tuple[float, float, float, float] = field(static=True)
     """
     The grid's last point along each axis as the dataset places it, in the
-    unit of `origin` along it, which the first point and the spacing reach
-    across the points `channels` holds along the axis.
+    unit of `origin` along it.
     """
 
     names: tuple[str, ...] = field(static=True)
@@ -58,17 +57,18 @@ class Air(Module):
     spacing: tuple[float, float, float, float] = field(static=True)
     """
     The distance between neighboring points along each axis, in the unit of
-    `origin` along it.
+    `origin` along it, which `spaced` divides out of the first and the last
+    point.
     """
 
     def __check_init__(self):
         """
-        Refuses a grid whose last point along an axis lies off the point
-        its first point and spacing reach across the points `channels`
-        holds along it, within the relative tolerance of `numpy.isclose`,
-        so a grid built with a new spacing, first point, or count of points
-        beside its old last point keeps no edge of the old grid. An axis
-        holding one point reaches its first point alone.
+        Refuses a grid whose spacing along an axis differs in any bit from
+        the one `spaced` divides out of its first point, its last point, and
+        the points `channels` holds along it, or whose one point along an
+        axis is not both its first and its last, so a grid built with a new
+        spacing, first point, or count of points beside its old last point
+        keeps no edge of the old grid.
 
         Raises:
             ValueError: Where the last point along an axis lies off the
@@ -84,7 +84,8 @@ class Air(Module):
                 self.channels.shape[1:],
                 strict = True
             )
-            if not isclose(end - start, step * (points - 1))
+            if step != self.spaced(end=end, points=points, start=start)
+            or (points == 1 and end != start)
         ]
         if off:
             raise ValueError(f"The last point along {off} lies off the grid")
@@ -116,28 +117,39 @@ class Air(Module):
 
         An infinite value becomes half the largest finite single-precision
         value, keeping its sign, so a reading stays finite, since the
-        weighted sum `map_coordinates` takes of values at the largest
-        one rounds past it to infinity. An axis holding one point takes
-        a spacing of one, which `mode="nearest"` reads as that point
-        everywhere along the axis.
+        weighted sum `map_coordinates` takes of values at the largest one
+        rounds past it to infinity. The spacing along each axis is the one
+        `spaced` divides out of its first and last point, so rounding in the
+        coordinates moves neither edge.
 
         Raises:
             ValueError: Where the points along an axis are unevenly spaced.
         """
         stacked = channels.to_dataarray("channel").transpose("channel", *cls.axes)
-        steps   = {axis: diff(stacked[axis].values) for axis in cls.axes}
-        uneven  = [axis for axis, step in steps.items() if not allclose(step, step[:1])]
+        uneven  = [
+            axis
+            for axis in cls.axes
+            if not allclose(step := diff(stacked[axis].values), step[:1])
+        ]
         if uneven:
             raise ValueError(f"The points along {uneven} are unevenly spaced")
 
-        bound = finfo("float32").max / 2
+        bound  = finfo("float32").max / 2
+        origin = tuple(float(stacked[axis][0]) for axis in cls.axes)
+        last   = tuple(float(stacked[axis][-1]) for axis in cls.axes)
         return cls(
             channels = asarray(stacked.values.clip(-bound, bound), dtype="float32"),
-            last     = tuple(float(stacked[axis][-1]) for axis in cls.axes),
+            last     = last,
             names    = tuple(channels.data_vars),
-            origin   = tuple(float(stacked[axis][0]) for axis in cls.axes),
+            origin   = origin,
             spacing  = tuple(
-                float(step[0]) if step.size else 1.0 for step in steps.values()
+                cls.spaced(end=end, points=points, start=start)
+                for start, end, points in zip(
+                    origin,
+                    last,
+                    stacked.shape[1:],
+                    strict = True
+                )
             )
         )
 
@@ -174,6 +186,16 @@ class Air(Module):
             self.channels
         )
         return dict(zip(self.names, readings, strict=True))
+
+    @staticmethod
+    def spaced(*, end: float, points: int, start: float) -> float:
+        """
+        Divides the distance from the first point `start` to the last point
+        `end` along an axis evenly among the gaps between its `points`,
+        and gives an axis holding one point a spacing of one, which
+        `mode="nearest"` reads as that point everywhere along the axis.
+        """
+        return (end - start) / (points - 1) if points > 1 else 1.0
 
     @classmethod
     def still(cls) -> Self:
