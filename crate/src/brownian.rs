@@ -20,7 +20,6 @@ struct Node {
 pub(crate) struct BrownianTree {
     depth: u32,
     t0: f64,
-    leaf_width: f64,
     span: f32,
     inv_span: f32,
     scale: f32,
@@ -85,7 +84,6 @@ impl BrownianTree {
         Ok(Self {
             depth,
             t0,
-            leaf_width: span * f64::from(pow2_neg(depth)),
             span: path_span,
             inv_span,
             scale: path_span.sqrt(),
@@ -161,13 +159,22 @@ impl BrownianTree {
         self.last_w.copy_from_slice(out);
     }
 
-    /// Tests the offsets in the precision of the path.
-    fn check_offsets(&self, start: f32, end: f32) -> Result<(), &'static str> {
-        let range = 0.0..=self.span;
+    /// Tests a pair of normalized times against `[0, 1]` in the precision of
+    /// the path, as Diffrax tests them after rescaling.
+    fn check_normalized(start: f32, end: f32) -> Result<(), &'static str> {
+        let range = 0.0_f32..=1.0;
         if !range.contains(&start) || !range.contains(&end) {
             return Err("Cannot evaluate BrownianTree outside of its range [t0, t1].");
         }
         Ok(())
+    }
+
+    /// Normalizes an absolute time as Diffrax rescales a Python scalar,
+    /// rounding its float64 offset from `t0` to float32 before dividing by
+    /// the span.
+    fn normalized(&self, time: f64) -> f32 {
+        let offset: f32 = (time - self.t0).as_();
+        offset / self.span
     }
 
     /// Evaluates a validated pair of normalized times in the leaf's precision.
@@ -184,43 +191,21 @@ impl BrownianTree {
     /// Computes the increment over `[start, end]`, returning an error where
     /// either time lies outside the tree's `[t0, t1]`.
     pub(crate) fn increment(&mut self, start: f64, end: f64) -> Result<Vec<f32>, &'static str> {
-        let start = (start - self.t0).as_();
-        let end = (end - self.t0).as_();
-        self.check_offsets(start, end)?;
+        let (start, end) = (self.normalized(start), self.normalized(end));
+        Self::check_normalized(start, end)?;
         let mut out = vec![0.0_f32; self.size];
-        self.increment_normalized(start / self.span, end / self.span, &mut out);
+        self.increment_normalized(start, end, &mut out);
         Ok(out)
     }
 
-    /// Normalizes a grid point independently of which batch contains it.
-    fn step_time(&self, index: f64, step_s: f64) -> f32 {
-        let offset = index * step_s;
-        // Identify subdivisions before rounding to float32, allowing for
-        // rounding the absolute time at a shifted origin.
-        let node = (offset / self.leaf_width).round();
-        let error = node.mul_add(self.leaf_width, -offset).abs();
-        let next: f32 = ((index + 1.0) * step_s).as_();
-        if next >= self.span || error <= f64::EPSILON * (self.t0.abs() + offset) {
-            // Use scalar division at nodes and for both ends of the final
-            // step. A rounded reciprocal can move a node into a bridge.
-            let time: f32 = offset.as_();
-            return time / self.span;
-        }
-        // Inside a bridge, preserve the compiled flight's float32 step
-        // and reciprocal. Round the product only once, as in i * dt + dt.
-        let dt: f32 = step_s.as_();
-        let time: f32 = (index * f64::from(dt)).as_();
-        time * self.inv_span
-    }
-
-    /// Computes `count` consecutive increments of `step_s` each, step `first`
-    /// starting `first` steps after the tree's `t0`, returning an error where
-    /// a step leaves the tree's `[t0, t1]` or its index exceeds `u32::MAX`.
-    pub(crate) fn step_increments(
+    /// Computes the increments of `count` consecutive steps from step `first`,
+    /// `times` giving the normalized start and end of a step, returning an
+    /// error where a step leaves `[0, 1]` or its index exceeds `u32::MAX`.
+    fn batch(
         &mut self,
-        step_s: f64,
         first: u32,
         count: u32,
+        times: impl Fn(&Self, u32) -> (f32, f32),
     ) -> Result<Vec<f32>, &'static str> {
         if count == 0 {
             return Ok(Vec::new());
@@ -229,22 +214,58 @@ impl BrownianTree {
             .checked_add(count - 1)
             .ok_or("step index exceeds u32")?;
         // Equal steps are monotone, so the last step bounds the whole batch.
-        let start = f64::from(last) * step_s;
-        let end = (f64::from(last) + 1.0) * step_s;
-        self.check_offsets(start.as_(), end.as_())?;
+        let (start, end) = times(self, last);
+        Self::check_normalized(start, end)?;
         if self.size == 0 {
             return Ok(Vec::new());
         }
 
         let mut out = vec![0.0_f32; count as usize * self.size];
-        let rows = out.chunks_exact_mut(self.size);
-        let mut start = self.step_time(f64::from(first), step_s);
-        for (step, row) in (first..=last).zip(rows) {
-            let end = self.step_time(f64::from(step) + 1.0, step_s);
+        for (step, row) in (first..=last).zip(out.chunks_exact_mut(self.size)) {
+            let (start, end) = times(self, step);
             self.increment_normalized(start, end, row);
-            start = end;
         }
         Ok(out)
+    }
+
+    /// Computes `count` consecutive increments of `step_s` each, step `index`
+    /// running between the absolute times `t0 + index * step_s` and `t0 +
+    /// (index + 1) * step_s` as `increment` evaluates them, returning an error
+    /// where a step leaves the tree's `[t0, t1]` or its index exceeds `u32::MAX`.
+    pub(crate) fn step_increments(
+        &mut self,
+        step_s: f64,
+        first: u32,
+        count: u32,
+    ) -> Result<Vec<f32>, &'static str> {
+        self.batch(first, count, |tree, step| {
+            let at = |index: f64| tree.normalized(tree.t0 + index * step_s);
+            (at(f64::from(step)), at(f64::from(step) + 1.0))
+        })
+    }
+
+    /// Computes `count` consecutive increments of `step_s` each in the float32
+    /// arithmetic of the compiled flight, whose step `index` runs from `index *
+    /// step_s` to `index * step_s + step_s`, returning an error where `t0` is not
+    /// zero, a step leaves the tree's `[t0, t1]`, or its index exceeds `u32::MAX`.
+    pub(crate) fn flight_increments(
+        &mut self,
+        step_s: f64,
+        first: u32,
+        count: u32,
+    ) -> Result<Vec<f32>, &'static str> {
+        if self.t0 != 0.0 {
+            return Err("flight steps are counted from a t0 of zero");
+        }
+        let dt: f32 = step_s.as_();
+        self.batch(first, count, |tree, step| {
+            let step: f32 = step.as_();
+            // The compiled flight fuses `step * dt + dt` before the reciprocal multiply.
+            (
+                step * dt * tree.inv_span,
+                step.mul_add(dt, dt) * tree.inv_span,
+            )
+        })
     }
 }
 
@@ -299,5 +320,29 @@ mod tests {
         assert!(tree.step_increments(step, u32::MAX, 2).is_err());
         assert!(tree.last_r_bits.is_none());
         assert!(tree.step_increments(step, u32::MAX, 1).is_ok());
+    }
+
+    #[test]
+    fn step_increments_reach_an_endpoint_a_far_origin_rounds() {
+        let (t0, t1) = (1e8_f64, 1e8_f64 + 0.1);
+        let mut stepped = BrownianTree::new([0, 1], 2, t0, t1, 0.005).expect("valid tree");
+        let mut direct = BrownianTree::new([0, 1], 2, t0, t1, 0.005).expect("valid tree");
+        let want = direct.increment(t0 + 4.0 * 0.02, t1);
+        assert!(want.is_ok());
+        assert_eq!(stepped.step_increments(0.02, 4, 1), want);
+        assert!(stepped.step_increments(0.02, 4, 2).is_err());
+    }
+
+    #[test]
+    fn flight_increments_count_from_zero_and_stay_inside_the_tree() {
+        let mut shifted = BrownianTree::new([0, 1], 2, 10.0, 11.0, 0.25).expect("valid tree");
+        assert!(shifted.flight_increments(0.25, 0, 1).is_err());
+        let mut tree = BrownianTree::new([0, 1], 2, 0.0, 1.0, 0.25).expect("valid tree");
+        assert!(tree.flight_increments(0.25, 3, 2).is_err());
+        assert!(tree.last_r_bits.is_none());
+        assert_eq!(
+            tree.flight_increments(0.25, 0, 4).map(|out| out.len()),
+            Ok(8)
+        );
     }
 }

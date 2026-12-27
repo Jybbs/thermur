@@ -41,11 +41,22 @@ mod thermur_core {
         }
 
         /// Returns `count` consecutive increments of `step_s` each as a flat
-        /// list, step `first` starting `first` steps after `t0`, raising
+        /// list, step `first` starting `first` steps after `t0` and each step
+        /// matching `increment` over the same absolute times, raising
         /// `ValueError` where a step leaves `[t0, t1]` or its index exceeds `u32::MAX`.
         fn step_increments(&mut self, step_s: f64, first: u32, count: u32) -> PyResult<Vec<f32>> {
             self.inner
                 .step_increments(step_s, first, count)
+                .map_err(PyValueError::new_err)
+        }
+
+        /// Returns `count` consecutive increments of `step_s` each as a flat
+        /// list, in the float32 arithmetic the compiled flight steps its
+        /// times by from zero, raising `ValueError` where `t0` is not zero,
+        /// a step leaves `[t0, t1]`, or its index exceeds `u32::MAX`.
+        fn flight_increments(&mut self, step_s: f64, first: u32, count: u32) -> PyResult<Vec<f32>> {
+            self.inner
+                .flight_increments(step_s, first, count)
                 .map_err(PyValueError::new_err)
         }
     }
@@ -396,7 +407,7 @@ mod parity_tests {
             let mut tree = BrownianTree::new(leaf_key, 24, 0.0, 120.02, 0.005)
                 .expect("the default flight's tree is valid");
             let out = tree
-                .step_increments(0.02, 0, 6000)
+                .flight_increments(0.02, 0, 6000)
                 .expect("6,000 steps stay inside the tree");
             assert_eq!(out[0].to_bits(), w0, "brownian seed {idx} step 0");
             assert_eq!(out[24].to_bits(), w1, "brownian seed {idx} step 1");
