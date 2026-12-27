@@ -82,11 +82,10 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Returns:
             The still-air statistics of each size's flight under the size,
             beside the control's under `CONTROL`, each flight's length and
-            the pilot's two relaxation times kept as the size's attributes,
-            and what `settings` gathers kept as the tree's.
+            the pilot's two relaxation times kept as the size's attributes.
         """
         air   = Air.still()
-        nodes = {"/": Dataset(attrs=self.settings(plan))}
+        nodes = {}
         for size in self.sizes:
             sized = plan.changed(drones=size, seeds=self.seeds)
             held  = composite
@@ -127,17 +126,6 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             nodes[f"{size}/{CONTROL}"] = Flight.flown(air, fixed, run).still_statistics
 
         return DataTree.from_dict(nodes)
-
-    def settings(self, plan: Plan) -> dict[str, float]:
-        """
-        Gathers the settings a sweep under `plan` shares across its sizes,
-        meaning each field setting the pilot's and the run's length, the
-        settling, and the scale of the α-shape each border is read from.
-        """
-        return self.model_dump(exclude={"seeds", "sizes"}) | {
-            "alpha_m"   : plan.alpha_m,
-            "settled_s" : plan.settled_s
-        }
 
     @staticmethod
     def sized(tree: DataTree, flight: str | None = None) -> dict[int, Dataset]:
