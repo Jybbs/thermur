@@ -134,19 +134,21 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         Marks where each drone in each kept frame lies past the grid `air`
         holds, by `axis`, each of `Air.axes`, and by `side`, `under` the
         grid's lowest point along the axis or `over` its highest, the
-        frame's time and the grid's edges read at the precision of the
-        positions, as `Air.sampled` reads them, so a drone on an edge lies
-        inside the grid.
+        positions, the frame's time, and the grid's edges read at the
+        precision `Air.precision` gives the positions, as `Air.sampled`
+        reads them, so a drone on an edge lies inside the grid and a frame
+        past the last snapshot lies past it.
 
         Returns:
             The marks, `(seed, frame, drone, axis, side)`.
         """
-        spots  = asarray(flight.frames.positions)
-        edges  = asarray(air.extent, dtype=spots.dtype).T
-        points = concatenate(
+        precision = Air.precision(flight.frames.positions)
+        spots     = asarray(flight.frames.positions, dtype=precision)
+        edges     = asarray(air.extent, dtype=precision).T
+        points    = concatenate(
             [
                 broadcast_to(
-                    flight.plan.times.astype(spots.dtype)[:, None, None],
+                    flight.plan.times.astype(precision)[:, None, None],
                     (*spots.shape[:-1], 1)
                 ),
                 spots[..., ::-1]

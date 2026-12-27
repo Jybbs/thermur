@@ -236,6 +236,109 @@ def test_air_lays_its_points_out_from_each_first_point_spacing_and_last_point(
 
 
 @mark.parametrize(
+    "built",
+    [
+        param(
+            lambda air: Air(air.channels, air.names, air.points),
+            id = "names-and-points-by-position"
+        ),
+        param(
+            lambda air: Air(air.channels, air.names, points=air.points),
+            id = "names-by-position-points-by-keyword"
+        ),
+        param(
+            lambda air: Air(
+                air.channels,
+                air.names,
+                last    = air.last,
+                origin  = air.origin,
+                spacing = air.spacing
+            ),
+            id = "names-by-position-grid-by-keyword"
+        )
+    ]
+)
+def test_air_takes_its_names_then_its_points_by_position(
+    air   : Air,
+    built : Callable[[Air], Air]
+):
+    """
+    Asserts that air given its names after its channels by position, then
+    its points by position or by keyword, or each first point, spacing, and
+    last point by keyword, holds the fixture's names and points.
+    """
+    rebuilt = built(air)
+
+    assert rebuilt.names == air.names
+    assert rebuilt.points == air.points
+
+
+@mark.parametrize(
+    ("built", "message"),
+    [
+        param(
+            lambda air: Air(air.channels, air.names, air.points, air.last),
+            r"at most \['names', 'points'\] after its channels",
+            id = "past-the-names-and-points"
+        ),
+        param(
+            lambda air: Air(
+                air.channels,
+                air.last,
+                air.names,
+                air.origin,
+                air.spacing,
+                air.points
+            ),
+            r"at most \['last', 'names', 'origin', 'spacing'\] after its channels",
+            id = "past-the-grid"
+        ),
+        param(
+            lambda air: Air(air.channels, air.names, names=air.names),
+            r"\['names'\] both by position and by keyword",
+            id = "names-twice"
+        ),
+        param(
+            lambda air: Air(
+                air.channels,
+                air.last,
+                air.names,
+                air.origin,
+                air.spacing,
+                last = air.last
+            ),
+            r"\['last'\] both by position and by keyword",
+            id = "last-twice"
+        )
+    ]
+)
+def test_air_refuses_a_value_given_by_position_twice_or_past_its_order(
+    air     : Air,
+    built   : Callable[[Air], Air],
+    message : str
+):
+    """
+    Asserts that air given more values by position than the order its first
+    one sets holds, or given one value both by position and by keyword,
+    is refused.
+    """
+    with raises(TypeError, match=message):
+        built(air)
+
+
+def test_air_lays_its_points_out_evenly_with_no_measured_points(air: Air):
+    """
+    Asserts that the points laid out from each first point, spacing, and
+    last point the fixture holds, with no measured points given, are the
+    points the fixture's dataset places.
+    """
+    assert (
+        air.laid_out(last=air.last, origin=air.origin, spacing=air.spacing)
+        == air.points
+    )
+
+
+@mark.parametrize(
     "given",
     [
         param({"points": ((0.0,), (0.0,), (0.0,), (0.0,))}, id="no-names"),

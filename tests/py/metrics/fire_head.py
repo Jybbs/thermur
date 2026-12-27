@@ -567,6 +567,52 @@ def test_a_frame_is_inside_the_data_up_to_the_last_snapshot_an_output_places(
     assert_allclose(scores.outside_share, outside)
 
 
+@mark.parametrize("dtype", ["float32", "float16", "int32"])
+def test_a_frame_past_the_last_snapshot_reads_no_rising_air_at_any_precision(
+    composite : Composite,
+    dtype     : str
+):
+    """
+    Asserts that a flight of 20 frames 0.1 s apart through the air of a
+    WRF output whose last of four snapshots falls one single-precision step
+    under 0.3 s, and the only one rising past the plant's descent bound,
+    leaves the frames from 0.3 s outside the data and reads no rising air
+    in the two frames inside it, whether the positions are held in single
+    precision, half precision, or whole meters.
+    """
+    air = WrfOutput.from_threat(
+        ParametricThreat(
+            grid = Grid(
+                columns    = 32,
+                interval_s = 0.1,
+                levels     = 10,
+                rows       = 32,
+                snapshots  = 4
+            )
+        ),
+        crop = small().crop
+    ).air
+    rising = tree_at(
+        lambda sky: sky.channels,
+        air,
+        air.channels.at[air.names.index("w")].set(
+            asarray([3.0, 3.0, 3.0, 4.0], dtype=float32)[:, None, None, None]
+        )
+    )
+    flight = held(composite)
+    placed = tree_at(
+        lambda kept: kept.frames.positions,
+        flight,
+        flight.frames.positions.astype(dtype)
+    )
+
+    scores = FireHead().scored(rising, placed)
+
+    assert_allclose(scores.beyond_share.sel(axis="Time", side="over"), 0.9)
+    assert_allclose(scores.outside_share, 0.9)
+    assert_allclose(scores.rising_share, 0.0)
+
+
 @mark.parametrize(
     ("placed", "height", "outside"),
     [

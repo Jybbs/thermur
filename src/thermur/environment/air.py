@@ -11,7 +11,7 @@ from jax               import Array, vmap
 from jax.numpy         import arange, asarray, full_like, interp, result_type, zeros
 from jax.scipy.ndimage import map_coordinates
 from jax.typing        import ArrayLike
-from numpy             import allclose, diff, finfo, fromiter, linspace
+from numpy             import allclose, diff, dtype, finfo, fromiter, linspace
 from typing            import ClassVar, Self
 from xarray            import Dataset
 
@@ -109,47 +109,69 @@ class Air(Module):
     def __init__(
         self,
         channels : Array,
-        last     : tuple[float, ...] | None = None,
-        names    : tuple[str, ...] | None   = None,
-        origin   : tuple[float, ...] | None = None,
-        spacing  : tuple[float, ...] | None = None,
-        *,
-        points   : tuple[tuple[float, ...], ...] | None = None
+        *placed  : tuple[str, ...] | tuple[float, ...] | tuple[tuple[float, ...], ...],
+        last     : tuple[float, ...] | None             = None,
+        names    : tuple[str, ...] | None               = None,
+        origin   : tuple[float, ...] | None             = None,
+        points   : tuple[tuple[float, ...], ...] | None = None,
+        spacing  : tuple[float, ...] | None             = None
     ):
         """
         Lays the grid out on `points`, or, where `origin`, `spacing`, or
         `last` is given, on points evenly spaced from each axis's first
         point to its last, with `points` supplying each of the three not
-        given, so a replacement naming a new first point, spacing, or
-        last point lays out a new grid along each axis it moves. It takes
-        `channels`, `last`, `names`, `origin`, and `spacing` by position in
-        that order, and `points` by keyword alone.
+        given, so a replacement naming a new first point, spacing, or last
+        point lays out a new grid along each axis it moves. Each of the five
+        is taken by keyword, or after `channels` by position in the order
+        `positional` reads off the first of `placed`.
 
         Raises:
-            TypeError: Where `names` is not given, or where neither `points`
-                       nor all of `origin`, `spacing`, and `last` are given.
+            TypeError: Where more values are given by position than that
+                       order holds, where one is given both by position
+                       and by keyword, where `names` is not given, or where
+                       neither `points` nor all of `origin`, `spacing`, and
+                       `last` are given.
             ValueError: Where the last point along an axis differs in any
                         bit from the one the first point and the spacing
                         reach across the channels' points along it.
         """
-        laid = (origin, spacing, last)
-        if names is None or (points is None and None in laid):
+        order = self.positional(placed)
+        given = {
+            "last"    : last,
+            "names"   : names,
+            "origin"  : origin,
+            "points"  : points,
+            "spacing" : spacing
+        }
+        if len(placed) > len(order):
+            raise TypeError(
+                f"Air takes at most {list(order)} after its channels by position"
+            )
+
+        doubled = [name for name in order[: len(placed)] if given[name] is not None]
+        if doubled:
+            raise TypeError(f"Air takes {doubled} both by position and by keyword")
+
+        given |= dict(zip(order, placed, strict=False))
+        laid   = (given["origin"], given["spacing"], given["last"])
+        if given["names"] is None or (given["points"] is None and None in laid):
             raise TypeError(
                 "Air takes its names, and its points or each first point, "
                 "spacing, and last point"
             )
 
         self.channels = channels
-        self.names    = names
-        if points is not None:
-            self.points = points
+        self.names    = given["names"]
+        if given["points"] is not None:
+            self.points = given["points"]
 
         if laid != (None, None, None):
             self.points = self.laid_out(
-                last     = self.last if last is None else last,
-                measured = points or ((),) * len(self.axes),
-                origin   = self.origin if origin is None else origin,
-                spacing  = self.spacing if spacing is None else spacing
+                last     = self.last if given["last"] is None else given["last"],
+                measured = given["points"],
+                origin   = self.origin if given["origin"] is None else given["origin"],
+                spacing  =
+                    self.spacing if given["spacing"] is None else given["spacing"]
             )
 
     @property
@@ -241,7 +263,7 @@ class Air(Module):
         order = slice(None, None, 1 if points[-1] >= points[0] else -1)
         return interp(
             coordinates,
-            asarray(points[order], dtype=result_type(coordinates, "float32")),
+            asarray(points[order], dtype=Air.precision(coordinates)),
             arange(len(points))[order]
         )
 
@@ -249,16 +271,17 @@ class Air(Module):
         self,
         *,
         last     : tuple[float, ...],
-        measured : tuple[tuple[float, ...], ...],
         origin   : tuple[float, ...],
-        spacing  : tuple[float, ...]
+        spacing  : tuple[float, ...],
+        measured : tuple[tuple[float, ...], ...] | None = None
     ) -> tuple[tuple[float, ...], ...]:
         """
         Lays out the points along each axis evenly from its first point in
         `origin` to its last point in `last`, one per value `channels` holds
         along it, as `spread` places them, so an axis whose first point,
         last point, and count of points match its `measured` points keeps
-        those points.
+        those points, and with no `measured` points every axis is spread
+        anew.
 
         Raises:
             ValueError: Where the spacing along an axis differs in any
@@ -291,13 +314,38 @@ class Air(Module):
                 start    = start
             )
             for along, start, end, count in zip(
-                measured,
+                measured or ((),) * len(self.axes),
                 origin,
                 last,
                 held,
                 strict = True
             )
         )
+
+    @staticmethod
+    def positional(placed: tuple[object, ...]) -> tuple[str, ...]:
+        """
+        Orders the values `__init__` takes after `channels` by position,
+        `names` and then `points` where the first of `placed` holds strings
+        alone, as the names of the channels do, and otherwise `last`,
+        `names`, `origin`, and `spacing`, the first of which holds a number
+        per axis.
+        """
+        if all(isinstance(name, str) for name in next(iter(placed), ())):
+            return ("names", "points")
+
+        return ("last", "names", "origin", "spacing")
+
+    @staticmethod
+    def precision(coordinates: ArrayLike) -> dtype:
+        """
+        Gives the precision `sampled` reads a coordinate and the points
+        of the grid in, the precision of `coordinates` raised to at least
+        single precision, so whole-number or half-precision positions leave
+        the points and the times unrounded, and 64-bit positions keep 64
+        bits where JAX's 64-bit mode is on.
+        """
+        return result_type(coordinates, "float32")
 
     def sampled(self, positions: Array, t: ArrayLike) -> dict[str, Array]:
         """
@@ -322,7 +370,7 @@ class Air(Module):
         indices = [
             self.indexed(coordinates, points)
             for coordinates, points in zip(
-                (full_like(x, t, dtype=result_type(x, "float32")), z, y, x),
+                (full_like(x, t, dtype=self.precision(x)), z, y, x),
                 self.timed,
                 strict = True
             )
