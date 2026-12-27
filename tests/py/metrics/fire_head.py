@@ -16,6 +16,7 @@ from numpy               import (
     broadcast_to,
     float32,
     full,
+    nan,
     nextafter,
     ones
 )
@@ -91,14 +92,6 @@ def held(composite: Composite, heights: dict[int, float] | None = None) -> Fligh
     )
 
 
-@fixture(scope="module")
-def composite() -> Composite:
-    """
-    Reads the default composite from the settings.
-    """
-    return Composite.from_settings(Settings())
-
-
 def test_a_drone_on_an_edge_of_the_air_is_inside_the_data(composite: Composite):
     """
     Asserts that a drone on the grid's first point along every axis and one
@@ -123,6 +116,80 @@ def test_a_drone_on_an_edge_of_the_air_is_inside_the_data(composite: Composite):
     assert_allclose(scores.beyond_share, 0.0)
     assert_allclose(scores.outside_share, 0.0)
     assert_allclose(scores.dose_k_s, 4.0, rtol=1e-6)
+
+
+@fixture(scope="module")
+def composite() -> Composite:
+    """
+    Reads the default composite from the settings.
+    """
+    return Composite.from_settings(Settings())
+
+
+@mark.parametrize(
+    ("axis", "point", "side", "spot"),
+    [
+        param("height", 50.0, "over", (1000.0, 1000.0, 50.5), id="above"),
+        param("height", 50.0, "under", (1000.0, 1000.0, 49.5), id="below"),
+        param("south_north", 1000.0, "over", (1000.0, 1000.5, 50.0), id="north"),
+        param("south_north", 1000.0, "under", (1000.0, 999.5, 50.0), id="south")
+    ]
+)
+def test_a_drone_off_the_one_point_an_axis_holds_is_outside_the_data(
+    axis      : str,
+    composite : Composite,
+    point     : float,
+    side      : str,
+    spot      : tuple[float, float, float]
+):
+    """
+    Asserts that in air holding one point along an axis, at the flock's own
+    height or northing, a drone half a meter off that point counts toward
+    the share past it alone and toward the share outside the data and takes
+    a missing dose, while each drone on the point takes the dose of the
+    whole flight.
+    """
+    air     = thinned(banded(excess=2.0, temperature=330.0, w=4.0), axis, point)
+    flight  = held(composite)
+    strayed = tree_at(
+        lambda kept: kept.frames.positions,
+        flight,
+        flight.frames.positions.at[:, :, 0].set(asarray(spot))
+    )
+
+    scores = FireHead().scored(air, strayed)
+
+    assert_allclose(scores.beyond_share.sel(axis=axis, side=side), 1 / DRONES)
+    assert_allclose(scores.beyond_share.sum(("axis", "side")), 1 / DRONES)
+    assert_allclose(scores.outside_share, 1 / DRONES)
+    assert (
+        scores.dose_k_s.isel(drone=0)
+              .isnull()
+              .all()
+    )
+    assert_allclose(scores.dose_k_s.isel(drone=slice(1, None)), 4.0, rtol=1e-6)
+
+
+def test_a_drone_warm_for_part_of_its_flight_counts_as_ever_warm(composite: Composite):
+    """
+    Asserts that a drone climbing into warm air halfway through the flight
+    reads a second there, counts toward the share that ever flies there, and
+    sets the warmest air the flight reads, over the cooler air every other
+    reading holds.
+    """
+    air     = banded(excess=0.0, temperature=[300.0, 300.0, 330.0], w=0.0)
+    flight  = held(composite)
+    climbed = tree_at(
+        lambda kept: kept.frames.positions,
+        flight,
+        flight.frames.positions.at[:, FRAMES // 2 :, 0, 2].set(100.0)
+    )
+
+    scores = FireHead().scored(air, climbed)
+
+    assert_allclose(scores.hot_s.isel(drone=0), 1.0, rtol=1e-6)
+    assert_allclose(scores.hot_share, 1 / DRONES)
+    assert_allclose(scores.hottest_k, 330.0, rtol=1e-6)
 
 
 @mark.parametrize(
@@ -176,23 +243,26 @@ def test_a_drone_past_an_edge_of_the_air_is_outside_the_data(
     assert_allclose(scores.rising_share, 1.0)
 
 
-def test_a_drone_warm_for_part_of_its_flight_counts_as_ever_warm(composite: Composite):
+def test_a_fire_head_off_the_one_row_the_air_holds_is_refused(composite: Composite):
     """
-    Asserts that a drone climbing into warm air halfway through the flight
-    reads a second there and counts toward the share that ever flies there.
+    Asserts that the default fire head is refused over air holding one
+    row, 20 m north of the southern edge, though the columns reach past its
+    easting, since the air is measured on that row alone.
     """
-    air     = banded(excess=0.0, temperature=[300.0, 300.0, 330.0], w=0.0)
-    flight  = held(composite)
-    climbed = tree_at(
-        lambda kept: kept.frames.positions,
-        flight,
-        flight.frames.positions.at[:, FRAMES // 2 :, 0, 2].set(100.0)
+    air = thinned(
+        air = banded(
+            excess      = 2.0,
+            temperature = 330.0,
+            u           = 0.0,
+            v           = 0.0,
+            w           = 0.0
+        ),
+        axis  = "south_north",
+        point = 20.0
     )
 
-    scores = FireHead().scored(air, climbed)
-
-    assert_allclose(scores.hot_s.isel(drone=0), 1.0, rtol=1e-6)
-    assert_allclose(scores.hot_share, 1 / DRONES)
+    with raises(ValueError, match="falls outside the air"):
+        FireHead().flown(air, composite, short(), air)
 
 
 def test_a_fire_head_outside_the_air_is_refused():
@@ -211,6 +281,34 @@ def test_a_fire_head_outside_the_air_is_refused():
             settings.plan,
             output.quiet
         )
+
+
+def test_a_flight_wholly_outside_the_air_scores_no_reading(composite: Composite):
+    """
+    Asserts that a flight whose every seed flies above the grid throughout
+    spends all of its time outside the data, past the grid's highest point,
+    and scores a missing value for every reading of the air, the doses
+    across seeds included, while the scores of the flock's own motion stand.
+    """
+    flight = held(composite, dict.fromkeys(range(DRONES), 500.0))
+
+    scores = FireHead().scored(banded(excess=2.0, temperature=330.0, w=4.0), flight)
+
+    assert_allclose(scores.outside_share, 1.0)
+    assert_allclose(scores.beyond_share.sel(axis="height", side="over"), 1.0)
+    assert (
+        scores[
+            [
+                "dose_k_s", "dose_p90_k_s", "dose_spread_k_s", "heat_k",
+                "hot_s", "hot_share", "hottest_k", "rising_share"
+            ]
+        ]
+        .to_array()
+        .isnull()
+        .all()
+    )
+    assert_allclose(scores.largest_share, 1.0)
+    assert_allclose(scores.polarization, 1.0)
 
 
 @mark.parametrize(
@@ -239,6 +337,24 @@ def test_a_fire_head_outside_the_air_is_refused():
             [340.0, 360.0, 380.0, 360.0],
             False,
             id = "hotter"
+        ),
+        param(
+            [280.0, 300.0, nan, 300.0],
+            [340.0, 360.0, 380.0, 360.0],
+            True,
+            id = "beyond-error-on-shared-seeds"
+        ),
+        param(
+            [10.0, 11.0, nan, nan],
+            [9.0, 10.0, 90.0, 100.0],
+            False,
+            id = "hotter-on-shared-seeds"
+        ),
+        param(
+            [10.0, 11.0, nan, nan],
+            [nan, nan, 90.0, 100.0],
+            False,
+            id = "no-shared-seed"
         )
     ]
 )
@@ -249,8 +365,10 @@ def test_a_fire_response_lowers_the_heat_only_beyond_the_standard_error(
 ):
     """
     Asserts that `lowers_heat` holds only where the fire path's mean 90th
-    percentile dose across seeds falls below the no-fire path's by more than
-    the standard error of the two means across seeds.
+    percentile dose falls below the no-fire path's by more than the standard
+    error of the two means, each read across the seeds both paths score a
+    dose in, so a seed missing from one path counts toward neither mean and
+    two paths sharing no seed lower nothing.
     """
     scores = Dataset(
         {"dose_p90_k_s": (("air", "seed"), [fire, quiet])},
@@ -305,6 +423,66 @@ def test_a_frame_after_the_last_snapshot_is_outside_the_data(composite: Composit
     assert_allclose(scores.heat_k, 2.0, rtol=1e-6)
 
 
+@mark.parametrize(
+    ("origin", "spacing", "height", "outside"),
+    [
+        param(
+            (0.0, 20.3, 0.0, 0.0),
+            (100.0, 20.0, 4000.0, 4000.0),
+            20.3,
+            0.0,
+            id = "first-height"
+        ),
+        param(
+            (0.0, 20.2, 0.0, 0.0),
+            (100.0, 20.0, 4000.0, 4000.0),
+            60.2,
+            0.0,
+            id = "last-height"
+        ),
+        param(
+            (0.0, 0.0, 0.0, 0.0),
+            (0.1, 50.0, 4000.0, 4000.0),
+            50.0,
+            0.95,
+            id = "last-snapshot"
+        ),
+        param(
+            (0.0, 100.0, 0.0, 0.0),
+            (100.0, -50.0, 4000.0, 4000.0),
+            50.0,
+            0.0,
+            id = "descending-heights"
+        )
+    ]
+)
+def test_a_flock_on_a_point_of_the_grid_is_inside_the_data(
+    composite : Composite,
+    height    : float,
+    origin    : tuple[float, float, float, float],
+    outside   : float,
+    spacing   : tuple[float, float, float, float]
+):
+    """
+    Asserts that a flock on a point of the grid counts as inside the data
+    and takes the dose of the frames the grid covers, where single precision
+    rounds the grid's first height below it, its last height above it, or
+    the first frame's time past a last snapshot 0.1 s in, and where the
+    grid's heights descend.
+    """
+    air = replace(
+        banded(excess=2.0, temperature=330.0, w=4.0),
+        origin  = origin,
+        spacing = spacing
+    )
+    flight = held(composite, dict.fromkeys(range(DRONES), height))
+
+    scores = FireHead().scored(air, flight)
+
+    assert_allclose(scores.outside_share, outside)
+    assert_allclose(scores.dose_k_s, 4.0 * (1 - outside), rtol=1e-6)
+
+
 def test_a_seed_wholly_outside_the_air_is_missing_from_the_means(composite: Composite):
     """
     Asserts that a seed whose flock flies above the grid throughout spends
@@ -338,6 +516,21 @@ def test_a_seed_wholly_outside_the_air_is_missing_from_the_means(composite: Comp
     )
     assert_allclose(summary["error"], 0.0, atol=1e-6)
     assert_allclose(scores.dose_spread_k_s, 4.0, rtol=1e-6)
+
+
+def test_each_frame_reads_the_air_at_its_own_time(composite: Composite):
+    """
+    Asserts that each frame reads the air at the time it was kept, in air
+    whose excess rises by 1 K each second.
+    """
+    still = banded(excess=0.0)
+    air   = tree_at(lambda sky: sky.channels, still, still.channels.at[:, 1].set(100.0))
+
+    assert_allclose(
+        FireHead().read(air, held(composite))["excess"],
+        broadcast_to(short().times[:, None], (2, FRAMES, DRONES)),
+        rtol = 1e-5
+    )
 
 
 @mark.parametrize(
@@ -376,21 +569,6 @@ def test_air_is_warm_and_rising_only_past_each_bound(
     assert bool((scores.hottest_k > head.warm_k).all()) is bool(past)
 
 
-def test_each_frame_reads_the_air_at_its_own_time(composite: Composite):
-    """
-    Asserts that each frame reads the air at the time it was kept, in air
-    whose excess rises by 1 K each second.
-    """
-    still = banded(excess=0.0)
-    air   = tree_at(lambda sky: sky.channels, still, still.channels.at[:, 1].set(100.0))
-
-    assert_allclose(
-        FireHead().read(air, held(composite))["excess"],
-        broadcast_to(short().times[:, None], (2, FRAMES, DRONES)),
-        rtol = 1e-5
-    )
-
-
 def test_the_dose_sums_each_drones_excess_over_its_flight(composite: Composite):
     """
     Asserts that two drones flying 25 m higher in air whose excess rises
@@ -414,32 +592,42 @@ def test_the_fire_and_the_air_with_no_fire_are_flown_over_the_same_seeds():
     """
     Asserts that the scores come by the air flown through and by seed, and
     that the default composite, which reads no fire, flies both paths alike
-    over ground the front crosses within the flight, so each spends time
-    inside the data and takes the same heat and dose in the fire's air.
+    over ground the front crosses within the flight, advancing 40 m each
+    second to reach the launch's column 1.5 s into the 2 s the two snapshots
+    span, so each spends time inside the data and takes the same heat and
+    dose in the fire's air.
     """
     settings = small().model_copy(
         update = {
             "threat": ParametricThreat(
                 edge_m = 10.0,
                 grid   = Grid(
-                    columns   = 8,
-                    levels    = 10,
-                    rows      = 8,
-                    snapshots = 2
+                    columns    = 8,
+                    interval_s = 2.0,
+                    levels     = 10,
+                    rows       = 8,
+                    snapshots  = 2
                 ),
-                speed_m_s = 5.0
+                speed_m_s = 40.0
             )
         }
     )
+    head   = FireHead(center_m=(60.0, 140.0))
     output = WrfOutput.from_settings(settings)
 
-    scores = FireHead(center_m=(60.0, 140.0)).flown(
+    scores = head.flown(
         output.air,
         Composite.from_settings(settings),
         settings.plan,
         output.quiet
     )
 
+    assert (
+        output.burning.sel(west_east=head.center_m[0])
+              .all("south_north")
+              .values
+              .tolist()
+    ) == [False, True]
     assert scores.air.values.tolist() == ["fire", "quiet"]
     assert scores.sizes["seed"] == settings.plan.seeds
     assert (scores.outside_share < 1).all()
@@ -499,3 +687,15 @@ def test_the_launch_and_the_roost_move_to_the_fire_head(composite: Composite):
     assert moved.roost.center_m == (10.0, 20.0)
     assert moved.roost.radius_m == composite.roost.radius_m
     assert moved.cohesion is composite.cohesion
+
+
+def thinned(air: Air, axis: str, point: float) -> Air:
+    """
+    Keeps the first point `air` holds along `axis` alone, placed at `point`.
+    """
+    at = Air.axes.index(axis)
+    return replace(
+        air,
+        channels = air.channels.take(asarray([0]), axis=at + 1),
+        origin   = (*air.origin[:at], point, *air.origin[at + 1 :])
+    )

@@ -69,8 +69,18 @@ def air() -> Air:
                 "south_north" : [20.0],
                 "west_east"   : [20.0, 60.0]
             },
-            ((-inf, inf), (-inf, inf), (-inf, inf), (20.0, 60.0)),
+            ((0.0, 0.0), (5.0, 5.0), (20.0, 20.0), (20.0, 60.0)),
             id = "one-point"
+        ),
+        param(
+            {
+                "Time"        : [40.0, 30.0],
+                "height"      : [15.0, 10.0, 5.0],
+                "south_north" : [60.0, 20.0],
+                "west_east"   : [100.0, 60.0, 20.0]
+            },
+            ((-10.0, 0.0), (5.0, 15.0), (20.0, 60.0), (20.0, 100.0)),
+            id = "descending"
         )
     ]
 )
@@ -79,9 +89,10 @@ def test_air_spans_its_grid_from_the_first_snapshot(
     extent      : tuple[tuple[float, float], ...]
 ):
     """
-    Asserts that the extent runs from the first to the last point along each
-    axis, the time counted from the first snapshot, and that an axis holding
-    one point is unbounded.
+    Asserts that the extent runs from the lowest to the highest point
+    along each axis, the time counted from the first snapshot, that an axis
+    holding one point spans that point alone, and that points laid out in
+    descending order span what they span in ascending order.
     """
     assert Air.from_dataset(Dataset({"field": linear(**coordinates)})).extent == extent
 

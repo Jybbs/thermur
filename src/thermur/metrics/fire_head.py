@@ -86,7 +86,7 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             flown through, either `fire` or `quiet`, beside `lowers_heat`,
             whether the fire path's 90th percentile dose falls below the
             no-fire path's by more than the standard error of the two means
-            across seeds.
+            across the seeds both paths score a dose in.
 
         Raises:
             ValueError: Where `center_m` falls outside the ground `air`
@@ -117,11 +117,13 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
 
     def lowers_heat(self, scores: Dataset) -> bool:
         """
-        Checks whether the fire path's mean 90th percentile dose across
-        seeds falls below the no-fire path's by more than the standard error
-        of the two means across seeds.
+        Checks whether the fire path's mean 90th percentile dose falls below
+        the no-fire path's by more than the standard error of the two means,
+        each read across the seeds both paths score a dose in, so a seed
+        missing from one path counts toward neither mean. Two paths sharing
+        no such seed lower nothing.
         """
-        summary = summarized(scores["dose_p90_k_s"])
+        summary = summarized(scores["dose_p90_k_s"].dropna("seed"))
         mean    = summary["mean"]
         error   = summary["error"]
         margin  = sqrt(error.sel(air="fire") ** 2 + error.sel(air="quiet") ** 2)
@@ -131,15 +133,16 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         """
         Marks where each drone in each kept frame lies past the grid `air`
         holds, by `axis`, each of `Air.axes`, and by `side`, `under` the
-        grid's first point along the axis or `over` its last, the frame's
-        time read at the precision of the positions, as `Air.sampled` reads
-        it.
+        grid's lowest point along the axis or `over` its highest, the
+        frame's time and the grid's edges read at the precision of the
+        positions, as `Air.sampled` reads them, so a drone on an edge lies
+        inside the grid.
 
         Returns:
             The marks, `(seed, frame, drone, axis, side)`.
         """
         spots  = asarray(flight.frames.positions)
-        edges  = asarray(air.extent).T
+        edges  = asarray(air.extent, dtype=spots.dtype).T
         points = concatenate(
             [
                 broadcast_to(

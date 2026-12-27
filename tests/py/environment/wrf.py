@@ -1511,20 +1511,34 @@ def test_the_plume_reads_the_convection_in_air_the_smoke_has_not_reached(
     assert_allclose(plume.convected_k[1:], plume.heated_k[1:])
 
 
-def test_the_quiet_air_keeps_the_winds_and_holds_no_fire(output: WrfOutput):
+def test_the_quiet_air_keeps_the_winds_and_holds_no_fire(
+    crop   : Crop,
+    threat : ParametricThreat
+):
     """
     Asserts that the air with no fire names the channels the air does and
-    carries its winds, holds the ambient temperature at each height and
-    snapshot over every row and column, and reads no excess, no smoke, and
-    the front at the largest finite value.
+    carries its winds, here 3 m/s east, 2 m/s south, and 0.5 m/s up, holds
+    the ambient temperature at each height and snapshot over every row and
+    column, and reads no excess, no smoke, and the front at the largest
+    finite value.
     """
+    data   = threat.dataset
+    output = WrfOutput.from_dataset(
+        data.assign(U=data.U + 3.0, V=data.V - 2.0, W=data.W + 0.5),
+        crop = crop
+    )
     air    = dict(zip(output.air.names, output.air.channels, strict=True))
     quiet  = output.quiet
     values = dict(zip(quiet.names, quiet.channels, strict=True))
+    winds  = array([values[wind] for wind in "uvw"])
 
     assert quiet.names == output.air.names
-    for wind in "uvw":
-        assert_allclose(values[wind], air[wind])
+    assert_allclose(winds, array([air[wind] for wind in "uvw"]))
+    assert_allclose(
+        winds - array([3.0, -2.0, 0.5])[:, None, None, None, None],
+        0.0,
+        atol = 1e-6
+    )
     assert_allclose(values["excess"], 0.0)
     assert_allclose(values["smoke"], 0.0)
     assert_allclose(

@@ -11,7 +11,7 @@ from jax               import Array, vmap
 from jax.numpy         import asarray, full_like, zeros
 from jax.scipy.ndimage import map_coordinates
 from jax.typing        import ArrayLike
-from numpy             import allclose, diff, finfo, inf
+from numpy             import allclose, diff, finfo
 from typing            import ClassVar, Self
 from xarray            import Dataset
 
@@ -57,13 +57,14 @@ class Air(Module):
     @property
     def extent(self) -> tuple[tuple[float, float], ...]:
         """
-        Lays out the first and the last point the grid holds along each
-        axis, the time counted from the first snapshot as `sampled` counts
-        it. An axis holding one point is unbounded, since `sampled` reads
-        that point everywhere along it.
+        Lays out the lowest and the highest point the grid holds along each
+        axis, whichever of the two the axis starts on, the time counted from
+        the first snapshot as `sampled` counts it. An axis holding one point
+        spans that point alone, though `sampled` reads the point everywhere
+        along it.
         """
         return tuple(
-            (start, start + step * (points - 1)) if points > 1 else (-inf, inf)
+            tuple(sorted((start, start + step * (points - 1))))
             for start, step, points in zip(
                 (0.0, *self.origin[1:]),
                 self.spacing,
