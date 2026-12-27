@@ -31,7 +31,8 @@ interface Companion {
 }
 
 const MINI = { left: 40, span: 264, width: 320 } as const
-const miniX = (index: number): number => MINI.left + (index / (SIZES.length - 1)) * MINI.span
+const miniStep = SIZES.length > 1 ? MINI.span / (SIZES.length - 1) : MINI.span
+const miniX = (index: number): number => (SIZES.length > 1 ? MINI.left + index * miniStep : MINI.left + MINI.span / 2)
 const symbol = (letter: string): VNode => h('span', { class: 'sb-sym' }, letter)
 const percent = (value: number): string => `${Math.round(value * 100)}%`
 const COMPANIONS: Readonly<Record<string, Companion>> = {
@@ -157,8 +158,8 @@ const renderMiniPoints = (
       onMouseenter: () => actions.onHoverSize(size),
       onMouseleave: () => actions.onHoverSize(null),
       style: 'cursor: pointer',
-      width: (MINI.span / (SIZES.length - 1)) * 0.9,
-      x: x - (MINI.span / (SIZES.length - 1)) * 0.45,
+      width: miniStep * 0.9,
+      x: x - miniStep * 0.45,
       y: 0
     })
   )
@@ -213,7 +214,8 @@ const miniName = ({ name, over }: Unnormed, value: Companion['value']): string =
   const readings = over.map(
     ({ mean }, size) => `${counted(SIZES[size]!)} drones ${mean === null ? 'not measured' : value(mean)}`
   )
-  return `${name} across six flock sizes: ${readings.join(', ')}`
+  const across = over.length === 1 ? 'one flock size' : `${counted(over.length)} flock sizes`
+  return `${name} across ${across}: ${readings.join(', ')}`
 }
 
 /**

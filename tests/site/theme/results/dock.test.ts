@@ -20,7 +20,9 @@ it.each([
   const readings = SIZES.map((size, index) => `${counted(size)} drones ${values[index]!}`)
   const chart = (await mountAt(624, 594)).find(`.sb-mini-svg[aria-label^="${name}"]`)
 
-  expect(chart.attributes('aria-label')).toBe(`${name} across six flock sizes: ${readings.join(', ')}`)
+  expect(chart.attributes('aria-label')).toBe(
+    `${name} across ${counted(SIZES.length)} flock sizes: ${readings.join(', ')}`
+  )
 })
 
 it('names a flock size no seed measured as not measured', () => {

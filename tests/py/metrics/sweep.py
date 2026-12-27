@@ -161,11 +161,13 @@ def test_a_statistic_growing_as_a_power_of_the_size_reads_that_power():
 
 def test_a_sweep_records_the_settings_it_flew_under(monkeypatch: MonkeyPatch):
     """
-    Asserts that the tree's root carries the settling and the launch spacing
-    of the plan flown beside the sweep's own cap and spans, and that its
-    sizes still read as the sizes alone.
+    Asserts that the tree's root carries the settling, the launch spacing,
+    and the neighbors of the plan flown and the radio's range of the
+    composite flown beside the sweep's own cap and spans, and that its sizes
+    still read as the sizes alone.
     """
-    plan = short()
+    plan      = short()
+    composite = Composite.from_settings(Settings(plan=plan))
     monkeypatch.setattr(
         Flight,
         "flown",
@@ -181,13 +183,12 @@ def test_a_sweep_records_the_settings_it_flew_under(monkeypatch: MonkeyPatch):
         pilot_s   = 3.0,
         sizes     = (9,),
         spans     = 2.0
-    ).flown(
-        Composite.from_settings(Settings(plan=plan)),
-        plan
-    )
+    ).flown(composite, plan)
 
     assert tree.attrs == {
         "longest_s" : 7.0,
+        "neighbors" : plan.neighbors,
+        "range_m"   : composite.radio.range_m,
         "settled_s" : plan.settled_s,
         "spacing_m" : plan.spacing_m,
         "spans"     : 2.0

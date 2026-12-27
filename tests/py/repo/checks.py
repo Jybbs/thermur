@@ -962,6 +962,67 @@ def test_a_hand_changed_still_air_sweep_is_named_on_the_page(
             {"speed_by_size": {"p": 0.0, "rho": float("nan")}},
             f"`speed_by_size.rho` in `{STILL_AIR}`: Input should be a finite number",
             id = "undefined-figure"
+        ),
+        param(
+            {
+                "anisotropy": {
+                    "flocking": {
+                        "10": {"neighbor": {"error": [], "mean": [], "seeds": []}}
+                    }
+                }
+            },
+            f"`anisotropy.flocking.10.uniform` in `{STILL_AIR}`: Field required",
+            id = "no-uniform-null"
+        ),
+        param(
+            {
+                "anisotropy": {
+                    "flocking": {
+                        "10": {
+                            "neighbor" : {
+                                "error" : [0.01],
+                                "mean"  : [0.5, 0.4],
+                                "seeds" : [9, 9]
+                            },
+                            "uniform"  : {"error": [], "mean": [], "seeds": []}
+                        }
+                    }
+                }
+            },
+            f"`anisotropy.flocking.10.neighbor` in `{STILL_AIR}`: Value error, A "
+            "sample reads 2 means, 1 standard errors, and 2 seed counts, where each "
+            "rank takes one of each",
+            id = "ragged-ranks"
+        ),
+        param(
+            {
+                "norms": {
+                    "polarization": {
+                        "doi"    : "10.1/a",
+                        "figure" : 0.0,
+                        "system" : "starlings",
+                        "unit"   : ""
+                    }
+                }
+            },
+            f"`{STILL_AIR}`: Value error, The norm of `polarization` sets a figure of "
+            "zero, which its table divides by",
+            id = "zero-divisor"
+        ),
+        param(
+            {
+                "norms": {
+                    "polarization": {
+                        "doi"    : "10.1/a",
+                        "figure" : float("nan"),
+                        "system" : "starlings",
+                        "unit"   : ""
+                    }
+                }
+            },
+            f"`norms.polarization.figure` in `{STILL_AIR}`: Input should be a finite "
+            "number",
+            id = "undefined-norm"
         )
     ]
 )
@@ -972,9 +1033,11 @@ def test_a_still_air_sweep_failing_validation_is_named_on_its_path(
     message  : str
 ):
     """
-    Asserts that a measured sweep holding a mistyped field or a figure JSON
-    has no literal for is reported on the sweep's file by the check reading
-    it, one finding for the field, rather than raised out of the audit.
+    Asserts that a measured sweep holding a mistyped field, a figure JSON
+    has no literal for, an anisotropy missing its uniform null or reading
+    ranks of uneven length, or a norm of zero its table divides by is
+    reported on the sweep's file by the check reading it, one finding for
+    the field, rather than raised out of the audit.
     """
     file = checkout.root / STILL_AIR
     file.write_text(

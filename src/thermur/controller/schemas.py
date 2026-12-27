@@ -921,8 +921,8 @@ class Speed(Component):
 
     fixed: bool = field(default=False, static=True)
     """
-    Whether a flight holds each drone at the cruise speed, leaving no speed
-    to fluctuate.
+    Whether a flight's speed slot commands each drone the cruise speed,
+    leaving the composite no speed of its own to vary.
     """
 
     def kicked(self, increment: Array, observation: Observation) -> Array:
@@ -992,7 +992,7 @@ class Composite(Module):
         Turns the cohesion, the contact, the noise, and the roost through
         the heading, which reads the weights the coupling sets, then adds
         the speed slot's acceleration, or keeps only the part across the
-        drone's command where the speed slot holds the speed fixed.
+        drone's command where the speed slot commands the cruise speed.
 
         Returns:
             The rate of the drone's command, in meters per second squared,

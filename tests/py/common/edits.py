@@ -109,8 +109,8 @@ def remeasure(
 ) -> dict:
     """
     Adds `shift` to the mean the copy's still-air sweep holds for
-    `statistic` under `flight`, at the place `index` among its sizes,
-    whatever that mean reads.
+    `statistic` under `flight`, at the place `index` among the sizes where a
+    mean was measured, whatever that mean reads.
 
     Returns:
         The sweep as changed, which a case derives the figures it expects
@@ -118,7 +118,11 @@ def remeasure(
     """
     file  = checkout.root / STILL_AIR
     swept = loads(file.read_text(encoding="utf-8"))
-    point = swept["statistics"][statistic][flight][index]
+    point = [
+        point
+        for point in swept["statistics"][statistic][flight]
+        if point["mean"] is not None
+    ][index]
 
     point["mean"] = round(point["mean"] + shift, 4)
     file.write_text(dumps(swept, indent=2) + "\n", encoding="utf-8")

@@ -26,6 +26,26 @@ from thermur.metrics.norms import Norm, Norms
 from thermur.metrics.sweep import CONTROL
 
 
+def ranked(
+    seeds   : Sequence[int],
+    uniform : Sequence[int] | None = None
+) -> dict[str, dict[str, list]]:
+    """
+    Builds one size's anisotropy as `still-air.json` writes it, the flock's
+    ranks counting `seeds` and the uniform null's counting `uniform`, or
+    `seeds` where a case passes none, each rank reading a mean of 0.5 beside
+    an error of 0.01.
+    """
+    return {
+        kind: {
+            "error" : [0.01] * len(counts),
+            "mean"  : [0.5] * len(counts),
+            "seeds" : list(counts)
+        }
+        for kind, counts in (("neighbor", seeds), ("uniform", uniform or seeds))
+    }
+
+
 def readings(
     means  : Sequence[float | None],
     sizes  : Sequence[int],
@@ -54,6 +74,36 @@ def readings(
             strict = True
         )
     )
+
+
+@mark.parametrize(
+    ("count", "refusal"),
+    [
+        param(
+            11,
+            "`polarization` counts 11 seeds under `flocking` at 10 drones, where "
+            "the run launched 10",
+            id = "above-the-launch"
+        ),
+        param(-1, "greater than or equal to 0", id="negative")
+    ]
+)
+def test_a_mean_counting_seeds_its_run_never_launched_is_refused(
+    count   : int,
+    refusal : str
+):
+    """
+    Asserts that a mean counting more seeds than the run at its size
+    launched fails validation naming the statistic, the flight, and the
+    size, as does a count below zero, so neither reads as every seed.
+    """
+    with raises(ValidationError, match=refusal):
+        sample_sweep(
+            sizes      = (10,),
+            statistics = {
+                "polarization": {"flocking": readings([0.8], [10], seeds=[count])}
+            }
+        )
 
 
 def sample_sweep(
@@ -93,33 +143,149 @@ def sample_sweep(
 
 
 @mark.parametrize(
-    ("count", "refusal"),
+    ("changed", "refusal"),
     [
         param(
-            11,
-            "`polarization` counts 11 seeds under `flocking` at 10 drones, where "
-            "the run launched 10",
-            id = "above-the-launch"
+            {"anisotropy": {"flocking": {"10": ranked([11, 10])}}},
+            "The flock's anisotropy counts 11 seeds under `flocking` at 10 drones, "
+            "where the run launched 10",
+            id = "rank-above-the-launch"
         ),
-        param(-1, "greater than or equal to 0", id="negative")
+        param(
+            {"anisotropy": {"flocking": {"10": {"neighbor": {}}}}},
+            "uniform\n  Field required",
+            id = "no-uniform-null"
+        ),
+        param(
+            {
+                "anisotropy": {
+                    "flocking": {
+                        "10": {
+                            "neighbor" : {
+                                "error" : [0.01],
+                                "mean"  : [0.5, 0.4],
+                                "seeds" : [10, 10]
+                            },
+                            "uniform"  : {"error": [], "mean": [], "seeds": []}
+                        }
+                    }
+                }
+            },
+            "A sample reads 2 means, 1 standard errors, and 2 seed counts",
+            id = "ragged-ranks"
+        ),
+        param(
+            {
+                "anisotropy": {
+                    "flocking" : {"10": ranked([10, 10])},
+                    CONTROL    : {"10": ranked([10, 10, 10])}
+                }
+            },
+            "The anisotropy samples read 2 and 3 ranks",
+            id = "uneven-ranks"
+        ),
+        param(
+            {"anisotropy": {"flocking": {"20": ranked([10])}}},
+            "The anisotropy under `flocking` names a size of `20` the sweep did not "
+            "fly",
+            id = "unflown-size"
+        ),
+        param(
+            {
+                "norms": Norms.shipped().model_dump(mode="json")
+                | {
+                    "polarization": {
+                        "doi"    : "10.1/a",
+                        "figure" : 0.0,
+                        "system" : "starlings",
+                        "unit"   : ""
+                    }
+                }
+            },
+            "The norm of `polarization` sets a figure of zero, which its table "
+            "divides by",
+            id = "zero-divisor"
+        ),
+        param(
+            {
+                "norms": Norms.shipped().model_dump(mode="json")
+                | {
+                    "polarization": {
+                        "doi"    : "10.1/a",
+                        "figure" : float("nan"),
+                        "system" : "starlings",
+                        "unit"   : ""
+                    }
+                }
+            },
+            "norms.polarization.figure\n  Input should be a finite number",
+            id = "undefined-norm"
+        )
     ]
 )
-def test_a_mean_counting_seeds_its_run_never_launched_is_refused(
-    count   : int,
-    refusal : str
+def test_a_sweep_no_region_can_render_is_refused(changed: dict, refusal: str):
+    """
+    Asserts that an anisotropy counting more seeds at a rank than its run
+    launched, one missing the uniform null, one whose ranks differ in length
+    within a sample or across samples, one at a size the sweep did not fly,
+    a norm of zero a table divides by, and a norm JSON has no literal for
+    each fail validation naming what they break, so `Document` reports them
+    on the measured file before any region renders.
+    """
+    sweep = sample_sweep(
+        sizes      = (10,),
+        statistics = {"polarization": {"flocking": readings([0.8], [10], seeds=[10])}}
+    )
+
+    with raises(ValidationError, match=refusal):
+        StillAir.model_validate(sweep.model_dump(mode="json") | changed)
+
+
+@mark.parametrize(
+    ("anisotropy", "sizes", "statistics", "shortfall"),
+    [
+        param(
+            {"flocking": {"10": ranked([9, 10], uniform=[10, 10])}},
+            (10,),
+            {"polarization": {"flocking": readings([0.8], [10], seeds=[10])}},
+            "at every size except the flock's anisotropy at 10 drones (as few as 9).",
+            id = "rank-short-of-the-launch"
+        ),
+        param(
+            {},
+            (10, 30),
+            {
+                "polarization": {
+                    "flocking" : readings([0.8], [10], seeds=[10]),
+                    CONTROL    : readings([0.8, 0.7], [10, 30], seeds=[10, 10])
+                }
+            },
+            "at every size except polarization at 30 drones (unrecorded).",
+            id = "largest-point-left-out"
+        )
+    ]
+)
+def test_a_seed_average_is_claimed_only_where_every_mean_counts_every_seed(
+    anisotropy : dict[str, dict[str, dict[str, dict[str, list]]]],
+    shortfall  : str,
+    sizes      : tuple[int, ...],
+    statistics : dict[str, dict[str, tuple[SweepPoint, ...]]]
 ):
     """
-    Asserts that a mean counting more seeds than the run at its size
-    launched fails validation naming the statistic, the flight, and the
-    size, as does a count below zero, so neither reads as every seed.
+    Asserts that a rank of the anisotropy counting fewer seeds than its run
+    launched, and a statistic whose series leaves out a size the sweep flew,
+    each read as short of every seed rather than as averaging all of them.
     """
-    with raises(ValidationError, match=refusal):
-        sample_sweep(
-            sizes      = (10,),
-            statistics = {
-                "polarization": {"flocking": readings([0.8], [10], seeds=[count])}
-            }
-        )
+    summary = StillAir(
+        anisotropy = anisotropy,
+        norms      = Norms.shipped().root,
+        runs = {str(size): SweepRun(duration_s=620.0, seeds=10) for size in sizes},
+        sizes      = sizes,
+        statistics = statistics
+    ).seed_summary
+
+    assert "averages all 10 seeds" not in summary
+    assert summary.endswith(shortfall)
 
 
 def test_a_mean_counting_every_seed_its_run_launched_is_kept():
@@ -196,6 +362,36 @@ def test_a_rank_correlation_of_zero_does_not_read_as_a_constant_speed():
         "The sweep cannot tell that correlation from the starlings', and a rank "
         "correlation reads the order of the speeds across sizes rather than their "
         "range, so it does not show the speed confined."
+    )
+
+
+def test_a_rank_trend_in_the_group_speed_claims_no_range_of_speeds():
+    """
+    Asserts that a perfect rank correlation across six means spanning only
+    0.0005 m/s reads as a speed falling in rank with size, never as one left
+    unconfined, since rank order alone establishes no range.
+    """
+    sizes = (10, 30, 100, 300, 1000, 3000)
+    text  = sample_sweep(
+        sizes      = sizes,
+        speed_corr = SpeedTrend(p=0.0, rho=-1.0),
+        statistics = {
+            "group_speed_m_s": {
+                "flocking": readings(
+                    means = [9.9905, 9.9904, 9.9903, 9.9902, 9.9901, 9.9900],
+                    seeds = [10] * 6,
+                    sizes = sizes
+                )
+            }
+        }
+    ).group_speed
+
+    assert "confined" not in text
+    assert text.endswith(
+        "Its speed falls in rank with its size where a starling flock's does not, "
+        "though a rank correlation reads the order of the speeds rather than their "
+        "range, so it does not show how far the speed strays, and the sweep does "
+        "not measure why."
     )
 
 
@@ -399,10 +595,42 @@ def test_connectivity_covers_single_and_multiple_sizes_and_control():
             "extent across sizes, against the starlings' $`0.36`$, and the "
             "control's own share matches the flock's at the largest size. The "
             "group speed shows a rank correlation with size of $`-0.10`$, which "
-            "the sweep cannot tell from the starlings'. So the sweep reads both "
-            "signs as the starling studies do, though neither is a response to a "
-            "push, the direct test of a critical point.",
-            id = "both-signs"
+            "the sweep cannot tell from the starlings'. So the sweep reads the "
+            "first sign as the starling studies do but cannot show the second, "
+            "since a rank correlation reads the order of the speeds across sizes "
+            "rather than their range, so it cannot show the speed held in a "
+            "narrow band, and neither is a response to a push, the direct test of "
+            "a critical point.",
+            id = "first-sign-alone"
+        ),
+        param(
+            sample_sweep(
+                sizes      = (10, 30, 100, 300, 1000, 3000),
+                speed_corr = SpeedTrend(p=1.0, rho=0.0),
+                statistics = {
+                    "group_speed_m_s"         : {
+                        "flocking": readings(
+                            means = [9.0, 6.0, 12.0, 12.0, 6.0, 9.0],
+                            sizes = (10, 30, 100, 300, 1000, 3000)
+                        )
+                    },
+                    "speed_correlation_ratio" : {
+                        "flocking": readings(
+                            means = [None, None, 0.40, None, None, None],
+                            sizes = (10, 30, 100, 300, 1000, 3000)
+                        )
+                    }
+                }
+            ),
+            "The length over which speeds correlate holds 0.40 of the extent at "
+            "100 drones, against the starlings' $`0.36`$. The group speed shows "
+            "a rank correlation with size of $`0.00`$, which the sweep cannot tell "
+            "from the starlings'. So the sweep contradicts neither sign but "
+            "measured too little to show either, since a length read at one size "
+            "cannot show it growing with the flock, and a rank correlation reads "
+            "the order of the speeds across sizes rather than their range, so it "
+            "cannot show the speed held in a narrow band.",
+            id = "one-correlation-and-ranging-speeds"
         ),
         param(
             sample_sweep(
@@ -412,8 +640,8 @@ def test_connectivity_covers_single_and_multiple_sizes_and_control():
                     "speed_correlation_ratio": {"flocking": readings([0.2], [100])}
                 }
             ),
-            "The length over which speeds correlate holds 0.20 of the extent "
-            "across sizes, below the starlings' $`0.36`$. The group speed shows a "
+            "The length over which speeds correlate holds 0.20 of the extent at "
+            "100 drones, below the starlings' $`0.36`$. The group speed shows a "
             "rank correlation with size of $`-0.10`$, which the sweep cannot tell "
             "from the starlings'. So the sweep does not show the flock near a "
             "critical point.",
@@ -577,10 +805,10 @@ def test_group_speed_covers_flight_counts_and_confinement():
             }
         }
     ).group_speed
-    assert "across every flight" in legacy
+    assert "across the flights that measured a speed" in legacy
     assert "$`-0.94`$" in legacy
     assert "[^cavagna2022]" in legacy
-    assert "not confined the way a starling flock's is" in legacy
+    assert "Its speed falls in rank with its size where a starling" in legacy
 
     single_no_corr = sample_sweep(
         sizes      = (10,),
@@ -640,7 +868,11 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             }
         }
     ).run_summary
-    assert "beside the same launches held at the cruise speed." in legacy
+    assert (
+        "beside the same launches flown again with the speed slot commanding each "
+            "drone the cruise speed."
+        in legacy
+    )
     assert "Each size flew a run of 620 s, the first 20 s of it settling" in legacy
     assert (
         "holds below 10 of the slower relaxation time the pilot read at every size"
@@ -716,7 +948,7 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
     assert "holding 10 drones below 10" in partial
     assert "4.0 of it at 10 drones and unread at 30" in partial
     assert "except border density at 10 drones (2)" in partial
-    assert "fixed-speed control except border density at 30 drones (5)." in partial
+    assert "in the control except border density at 30 drones (5)." in partial
 
     flock_only = sample_sweep(
         sizes      = (10,),
@@ -750,10 +982,7 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             }
         }
     ).run_summary
-    assert (
-        "every flocking statistic, and in the fixed-speed control except"
-        in control_only
-    )
+    assert "every flocking statistic, and in the control except" in control_only
     assert "turning wave speed at 10 drones (7)." in control_only
 
     uncounted_point = sample_sweep(
@@ -784,44 +1013,58 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
     ("settings", "summary"),
     [
         param(
-            SweepSettings(
-                longest_s = 600.0,
-                settled_s = 30.0,
-                spacing_m = 15.0,
-                spans     = 10.0
-            ),
+            {
+                "longest_s" : 600.0,
+                "neighbors" : 5,
+                "range_m"   : 40.0,
+                "settled_s" : 30.0,
+                "spacing_m" : 20.0,
+                "spans"     : 10.0
+            },
             "The figures and the table below come from one run of `thermur fly "
-            "sweep` at sizes of 30 drones, beside the same launches held at the "
-            "cruise speed. Each size flew a run of 630 s, the first 30 s of it "
-            "settling, which the 600 s cap holds below 10 of the slower relaxation "
-            "time the pilot read at every size. By the pilot's reading, the "
-            "settled run spans 5.4 of it at 30 drones, while by the rearrangement "
-            "time the run itself reads, it spans unread. This sweep did not record "
-            "the seeds behind each mean.",
+            "sweep` at sizes of 30 drones, beside the same launches flown again "
+            "with the speed slot commanding each drone the cruise speed. Each size "
+            "flew a run of 630 s, the first 30 s of it settling, which the 600 s "
+            "cap holds below 10 of the slower relaxation time the pilot read at "
+            "every size. By the pilot's reading, the settled run spans 5.4 of it "
+            "at 30 drones, while by the rearrangement time the run itself reads, "
+            "it spans unread. Each run was set to span 10 of the slower relaxation "
+            "time past the settling. The rearrangement time and the anisotropy "
+            "read each drone's 5 nearest neighbors, the radio joins two drones "
+            "within 40 m of each other in one group, and the border keeps each "
+            "tetrahedron narrower than three launch spacings of 20 m, 60 m. This "
+            "sweep did not record the seeds behind each mean.",
             id = "recorded"
         ),
         param(
             None,
             "The figures and the table below come from one run of `thermur fly "
-            "sweep` at sizes of 30 drones, beside the same launches held at the "
-            "cruise speed. Each size flew a run of 630 s, the first 20 s of it "
-            "settling. By the pilot's reading, the settled run spans 5.5 of it at "
-            "30 drones, while by the rearrangement time the run itself reads, it "
-            "spans unread. This sweep did not record the seeds behind each mean. "
-            "This sweep did not record the settings it flew under, so the "
-            "settling, the cap, the relaxation times a run spans, and the launch "
-            "spacing here are the package's defaults.",
+            "sweep` at sizes of 30 drones, beside the same launches flown again "
+            "with the speed slot commanding each drone the cruise speed. Each size "
+            "flew a run of 630 s, the first 20 s of it settling. By the pilot's "
+            "reading, the settled run spans 5.5 of it at 30 drones, while by the "
+            "rearrangement time the run itself reads, it spans unread. Each run "
+            "was set to span 10 of the slower relaxation time past the settling. "
+            "The rearrangement time and the anisotropy read each drone's 7 nearest "
+            "neighbors, the radio joins two drones within 50 m of each other in "
+            "one group, and the border keeps each tetrahedron narrower than three "
+            "launch spacings of 15 m, 45 m. This sweep did not record the seeds "
+            "behind each mean. This sweep did not record the settings it flew "
+            "under, so the settling, the cap, the relaxation times a run spans, "
+            "the neighbors read, the radio's range, and the launch spacing here "
+            "are the package's defaults.",
             id = "unrecorded"
         )
     ]
 )
 def test_a_run_summary_reads_the_settings_its_sweep_flew_under(
-    settings : SweepSettings | None,
+    settings : dict[str, float] | None,
     summary  : str
 ):
     """
-    Asserts that a 630 s run settling for 30 s under a 600 s cap spans
-    5.4 of its pilot's 111.1724 s and reads as capped, and that a sweep
+    Asserts that a 630 s run settling for 30 s under a 600 s cap spans 5.4
+    of its pilot's 111.1724 s and reads as capped, naming the neighbors,
+    the radio's range, and the border's reach it recorded, and that a sweep
     recording no settings names the package's defaults as what it reads.
     """
     sweep = sample_sweep(
@@ -832,7 +1075,7 @@ def test_a_run_summary_reads_the_settings_its_sweep_flew_under(
                 rearrangement_s   = 111.1724
             )
         },
-        settings = settings,
+        settings = None if settings is None else SweepSettings(**settings),
         sizes    = (30,)
     )
 
@@ -931,8 +1174,8 @@ def test_scaling_table_divides_by_norm_keeps_above_and_marks_unread():
             "alignment",
             "The flock holds a polarization of 0.86 at 10 drones and falls to 0.73 "
             "at 100, below the starlings' $`0.96 \\pm 0.03`$ at every measured "
-            "size. The control reads 0.87 at 10 drones, so holding the speed fixed "
-            "changes how well the flock aligns by 0.01.",
+            "size. The control reads 0.87 at 10 drones, so commanding every drone "
+            "the cruise speed changes how well the flock aligns by 0.01.",
             id = "polarization"
         ),
         param(
@@ -943,9 +1186,9 @@ def test_scaling_table_divides_by_norm_keeps_above_and_marks_unread():
                 }
             },
             "alignment",
-            "The control falls to 0.75 at 30 drones, so holding the speed fixed "
-            "changes how well the flock aligns by at most 0.05 at the sizes both "
-            "flights measured.",
+            "The control falls to 0.75 at 30 drones, so commanding every drone the "
+            "cruise speed changes how well the flock aligns by at most 0.05 at the "
+            "sizes both flights measured.",
             id = "polarization-control"
         ),
         param(
@@ -1248,6 +1491,8 @@ def test_the_border_reads_the_launch_spacing_its_sweep_flew_under():
     spacing = sample_sweep(
         settings = SweepSettings(
             longest_s = 600.0,
+            neighbors = 7,
+            range_m   = 50.0,
             settled_s = 20.0,
             spacing_m = 20.0,
             spans     = 10.0
@@ -1262,27 +1507,57 @@ def test_the_border_reads_the_launch_spacing_its_sweep_flew_under():
     assert "where neighbors sit within the α-shape's 60 m" in spacing
 
 
-def test_the_control_is_described_by_the_speed_it_commands():
+@mark.parametrize(
+    ("region", "statistic", "described"),
+    [
+        param(
+            "alignment",
+            "polarization",
+            "so commanding every drone the cruise speed changes how well the flock "
+            "aligns by 0.05.",
+            id = "alignment"
+        ),
+        param(
+            "correlation",
+            "speed_correlation_ratio",
+            "The control, whose speed slot commands every drone the cruise speed, "
+            "reads 0.40 at 100 drones",
+            id = "correlation"
+        ),
+        param(
+            "run",
+            "polarization",
+            "beside the same seeds flown again with the speed slot commanding each "
+            "drone the cruise speed.",
+            id = "run"
+        )
+    ]
+)
+def test_the_control_is_described_by_the_speed_it_commands(
+    described : str,
+    region    : str,
+    statistic : str
+):
     """
-    Asserts that the correlation paragraph describes the control by the
-    cruise speed its speed slot commands, attributing the spread of its
+    Asserts that each paragraph naming the control describes it by the
+    cruise speed its speed slot commands, never as a speed held fixed, since
+    the plant carries each drone's velocity toward that command and leaves
+    the speed it flies free to differ, and attributes the spread of its
     measured speeds to no cause the sweep leaves unmeasured.
     """
-    correlation = sample_sweep(
+    text = sample_sweep(
         sizes      = (100,),
         statistics = {
-            "speed_correlation_ratio": {
+            statistic: {
                 "flocking" : readings([0.45], [100]),
                 CONTROL    : readings([0.40], [100])
             }
         }
-    ).correlation
+    ).regions[region]
 
-    assert "noise" not in correlation
-    assert (
-        "The control, whose speed slot commands every drone the cruise speed, "
-            "reads 0.40 at 100 drones"
-        in correlation
+    assert described in text
+    assert not {"fixed", "held", "holding", "noise"} & set(
+        text.replace(",", "").split()
     )
 
 

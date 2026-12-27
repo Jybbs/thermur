@@ -34,8 +34,8 @@ interface Slope {
 
 /**
  * One normed statistic as the axis-pillar widget draws it, with its flights and
- * its fixed-speed control each divided by its norm, and a `null` slope where
- * the sweep fitted none.
+ * its control each divided by its norm, and a `null` slope where the sweep
+ * fitted none.
  */
 export interface Statistic {
   above: boolean
@@ -241,13 +241,17 @@ export const ratioBarWidth = (mean: number | null): number =>
 
 /**
  * Lays out a companion chart's vertical domain around every measured mean and
- * its standard error, with at most three round ticks inside it.
+ * its standard error, with at most three round ticks inside it, padding a
+ * domain of one value by a tenth of that value, or by one where it is zero,
+ * and reading a chart measuring nothing across zero to one.
  */
 export const companionScale = (points: readonly Point[]): { high: number; low: number; ticks: number[] } => {
   const bounds = points.flatMap(({ error, mean }) => (mean === null ? [] : [mean - (error ?? 0), mean + (error ?? 0)]))
-  const span = Math.max(...bounds) - Math.min(...bounds)
-  const low = Math.min(...bounds) - span * 0.1
-  const high = Math.max(...bounds) + span * 0.1
+  const drawn = bounds.length > 0 ? bounds : [0, 1]
+  const extent = Math.max(...drawn) - Math.min(...drawn)
+  const span = extent || Math.abs(drawn[0]!) || 1
+  const low = Math.min(...drawn) - span * 0.1
+  const high = Math.max(...drawn) + span * 0.1
   const round = ticks(low, high)
   const stride = Math.ceil(round.length / 3)
   return { high, low, ticks: round.filter((_, index) => index % stride === 0) }

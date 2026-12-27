@@ -16,6 +16,7 @@ repository holds:
   Visual Identity's regions lay the identity out as
 """
 
+from collections.abc     import Callable
 from common.declarations import RENDERED
 from common.edits        import append, edit, remeasure
 from dataclasses         import asdict, fields
@@ -25,7 +26,7 @@ from json                import dumps, loads
 from numpy               import asarray, linalg, minimum
 from pathlib             import Path
 from pydantic            import BaseModel, Field
-from pytest              import Subtests, mark
+from pytest              import Subtests, mark, param
 from typing              import Annotated
 
 from thermur.controller.components import HardSphere, Home
@@ -44,7 +45,8 @@ from thermur.docs.outputs          import (
     specimens,
     tabled
 )
-from thermur.docs.still_air    import StillAir
+from thermur.docs.pages        import Page
+from thermur.docs.still_air    import StillAir, SweepSettings
 from thermur.environment.plant import Plant
 from thermur.environment.schemas import (
     BASE_K,
@@ -145,6 +147,33 @@ def test_a_hand_changed_control_rewrites_the_reading_against_a_critical_point(
     assert fresh != stale
     assert fresh in checkout.read(STILL_AIR_PAGE)
     assert stale not in checkout.read(STILL_AIR_PAGE)
+
+
+@mark.parametrize(
+    "stated",
+    [
+        param(lambda flown: f"first {flown.settled_s:g} s", id="settling"),
+        param(lambda flown: f"{3 * flown.spacing_m:g} m", id="border"),
+        param(lambda flown: f"radio's {flown.range_m:g} m", id="radio"),
+        param(lambda flown: "seven neighbors", id="neighbors"),
+        param(lambda flown: "spans ten", id="spans")
+    ]
+)
+def test_the_still_air_page_states_no_setting_a_sweep_records_outside_its_regions(
+    checked : Checkout,
+    stated  : Callable[[SweepSettings], str]
+):
+    """
+    Asserts that the still-air page's own prose, outside every region
+    the render writes, states none of the settling, the border's reach,
+    the radio's range, the neighbors read, or the spans as the package's
+    defaults set them, spelled as the page would, so a sweep recording other
+    settings leaves no figure on the page contradicting its run summary.
+    """
+    regions = Outputs(checkout=checked).regions[STILL_AIR_PAGE]
+    prose   = Page(text=checked.read(STILL_AIR_PAGE)).filled(dict.fromkeys(regions, ""))
+
+    assert stated(SweepSettings.from_defaults()) not in prose
 
 
 def test_a_hand_changed_still_air_sweep_drifts_the_still_air_page(checkout: Checkout):
@@ -342,7 +371,7 @@ def test_a_sweep_reports_the_flock_and_its_null_by_rank(checkout: Checkout):
     }
     sample = {"neighbor": flock, "uniform": null}
     path.write_text(
-        dumps({"anisotropy": {"flocking": {"1000": sample}}}),
+        dumps({"anisotropy": {"flocking": {"1000": sample}}, "sizes": [1000]}),
         encoding = "utf-8"
     )
 
@@ -360,7 +389,7 @@ def test_a_sweep_reports_the_flock_and_its_null_by_rank(checkout: Checkout):
 
     sample = {"neighbor": null, "uniform": flock}
     path.write_text(
-        dumps({"anisotropy": {"flocking": {"1000": sample}}}),
+        dumps({"anisotropy": {"flocking": {"1000": sample}}, "sizes": [1000]}),
         encoding = "utf-8"
     )
     assert "no excess" not in anisotropy_table(checkout.root)

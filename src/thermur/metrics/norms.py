@@ -24,7 +24,13 @@ class Spread(StrEnum):
     RANGE      = "half range"
 
 
-class Norm(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
+class Norm(
+    BaseModel,
+    allow_inf_nan            = False,
+    extra                    = "forbid",
+    frozen                   = True,
+    use_attribute_docstrings = True
+):
     """
     One measurement a statistic is set beside, its figure in the unit the
     statistic reads.

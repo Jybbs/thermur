@@ -41,8 +41,8 @@ describe('formatting and scale helpers', () => {
     expect(stillAir.signed(0.564)).toBe('+0.56')
     expect(stillAir.signed(-0.072)).toBe('−0.07')
     expect(stillAir.signed(null)).toBe('—')
-    expect(stillAir.sloped(wave.slope)).toBe('+0.56')
-    expect(stillAir.sloped(wave.slope, true)).toBe('+0.56 ± 0.03')
+    expect(stillAir.sloped({ error: 0.03, slope: 0.564 })).toBe('+0.56')
+    expect(stillAir.sloped({ error: 0.03, slope: 0.564 }, true)).toBe('+0.56 ± 0.03')
     expect(stillAir.sloped(null, true)).toBe('—')
     expect(stillAir.rawLabel(wave, 5)).toMatch(/^\d+\.\d m\/s$/u)
     expect(stillAir.rawLabel(wave, 0)).toMatch(/^\d+\.\d{2} m\/s$/u)
@@ -77,6 +77,28 @@ describe('formatting and scale helpers', () => {
     expect(ticks.length).toBeLessThanOrEqual(3)
     expect(Math.min(...ticks)).toBeGreaterThanOrEqual(low)
     expect(Math.max(...ticks)).toBeLessThanOrEqual(high)
+  })
+})
+
+describe('a companion domain holding a single value', () => {
+  it.for([
+    {
+      name: 'one value',
+      points: [
+        { error: null, mean: 9.99, size: 10 },
+        { error: 0, mean: 9.99, size: 30 }
+      ]
+    },
+    { name: 'zero throughout', points: [{ error: null, mean: 0, size: 10 }] },
+    { name: 'no measured mean', points: [{ error: null, mean: null, size: 10 }] }
+  ])('lays a domain of $name out wider than a point, with a tick inside it', ({ points }) => {
+    const { high, low, ticks } = stillAir.companionScale(points)
+
+    expect(Number.isFinite(low)).toBe(true)
+    expect(Number.isFinite(high)).toBe(true)
+    expect(high).toBeGreaterThan(low)
+    expect(ticks.length).toBeGreaterThan(0)
+    expect(ticks.every(tick => Number.isFinite(tick))).toBe(true)
   })
 })
 
