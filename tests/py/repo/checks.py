@@ -1006,8 +1006,24 @@ def test_a_hand_changed_still_air_sweep_is_named_on_the_page(
                 }
             },
             f"`{STILL_AIR}`: Value error, The norm of `polarization` sets a figure of "
-            "zero, which its table divides by",
+            "zero, which the page divides its statistic by",
             id = "zero-divisor"
+        ),
+        param(
+            {
+                "norms": {
+                    "middle_aspect_ratio": {
+                        "above"  : True,
+                        "doi"    : "10.1/a",
+                        "figure" : 0.0,
+                        "system" : "starlings",
+                        "unit"   : ""
+                    }
+                }
+            },
+            f"`{STILL_AIR}`: Value error, The norm of `middle_aspect_ratio` sets a "
+            "figure of zero, which the page divides its statistic by",
+            id = "zero-lower-bound"
         ),
         param(
             {
@@ -1035,9 +1051,9 @@ def test_a_still_air_sweep_failing_validation_is_named_on_its_path(
     """
     Asserts that a measured sweep holding a mistyped field, a figure JSON
     has no literal for, an anisotropy missing its uniform null or reading
-    ranks of uneven length, or a norm of zero its table divides by is
-    reported on the sweep's file by the check reading it, one finding for
-    the field, rather than raised out of the audit.
+    ranks of uneven length, or a norm of zero the page divides by, a lower
+    bound's included, is reported on the sweep's file by the check reading
+    it, one finding for the field, rather than raised out of the audit.
     """
     file = checkout.root / STILL_AIR
     file.write_text(

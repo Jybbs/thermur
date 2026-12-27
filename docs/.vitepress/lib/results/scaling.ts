@@ -105,7 +105,8 @@ export function decades(low: number, high: number): number[] {
 
 /**
  * Fits the axes to the available observations and the bounds of the reference
- * norm, setting a sweep of one size at the middle of the horizontal axis.
+ * norm, spanning every size either flight carries a point at, and setting a
+ * sweep of one size at the middle of the horizontal axis.
  */
 function axes(chart: Scaling) {
   const { bottom, height, left, right, top, width } = FRAME
@@ -120,7 +121,7 @@ function axes(chart: Scaling) {
   const ends = [scale(span[0]), scale(span[1])] as const
   const pad = (ends[1] - ends[0] || Math.abs(ends[0]) || 1) * 0.08
   const range = [ends[0] - pad, ends[1] + pad] as const
-  const sizes = chart.flocking.map(point => point.size)
+  const sizes = [...new Set([...chart.flocking, ...chart.fixed].map(point => point.size))].toSorted((a, b) => a - b)
   const logs = [Math.log(Math.min(...sizes)), Math.log(Math.max(...sizes))] as const
   const x = (size: number) =>
     left + (logs[1] > logs[0] ? (Math.log(size) - logs[0]) / (logs[1] - logs[0]) : 0.5) * (width - left - right)

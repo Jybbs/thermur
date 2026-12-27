@@ -102,8 +102,8 @@ const renderDockTop = (stat: Statistic): VNode =>
   ])
 
 /**
- * Renders the docked six-flock readout bar beneath the axis-pillar canvas, the
- * panel the pillar tabs control.
+ * Renders the docked readout bar of each flock size beneath the axis-pillar
+ * canvas, the panel the pillar tabs control.
  */
 export const renderDock = (state: StageState, actions: StageActions): VNode => {
   const stat = STATISTICS[state.activeAxis]!

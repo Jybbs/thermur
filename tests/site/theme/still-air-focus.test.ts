@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 
 import { mountAt } from '../common/still-air.ts'
 
-it('leaves focus on the fixed-speed toggle once “Show all 6” unpins and hides itself', async () => {
+it('leaves focus on the control toggle once “Show all” unpins and hides itself', async () => {
   const wrapper = await mountAt(624, 594)
   const reset = wrapper.find<HTMLButtonElement>('.sb-reset')
   await wrapper.findAll('.sb-dock-btn')[4]!.trigger('click')

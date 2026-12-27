@@ -101,6 +101,16 @@ describe('a figure of a statistic by flock size', () => {
   })
 })
 
+describe('a figure whose flights measured different sizes', () => {
+  it('spans a size only the control measured, keeping its point inside the frame', () => {
+    const drawn = scaling.scaling({ ...CHART, fixed: CHART.flocking, flocking: CHART.flocking.slice(0, 2) }, 'light')
+    const columns = [...drawn.matchAll(/<circle[^>]* cx="([^"]+)"/gu)].map(match => Number(match[1]))
+
+    expect(Math.max(...columns)).toBe(664)
+    expect(drawn).toContain('>1,000</text>')
+  })
+})
+
 describe('a figure of a sweep spanning no range of sizes', () => {
   it.for([
     { name: 'one size', points: [{ error: null, mean: 0.5, size: 100 }] },

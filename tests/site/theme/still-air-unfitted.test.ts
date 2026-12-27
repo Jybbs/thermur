@@ -50,6 +50,26 @@ const single = (swept: Record<string, unknown>) => ({
   )
 })
 
+/**
+ * Leaves out the composite's point at the sweep's `place` from `statistic`,
+ * the first place at zero and the last at minus one, as a sweep missing that
+ * reading writes it.
+ */
+const omitted =
+  (place: number, statistic: string) =>
+  (swept: Record<string, unknown>): Record<string, unknown> => {
+    const statistics = swept.statistics as Record<string, Flights>
+    const points = statistics[statistic]!.flocking!
+    const dropped = points.at(place)
+    return {
+      ...swept,
+      statistics: {
+        ...statistics,
+        [statistic]: { ...statistics[statistic], flocking: points.filter(point => point !== dropped) }
+      }
+    }
+  }
+
 afterEach(() => {
   document.body.innerHTML = ''
   vi.doUnmock(SWEPT)
@@ -85,6 +105,34 @@ describe('ResultsScaling over a sweep of one size', () => {
     expect(widths.every(width => Number.isFinite(width))).toBe(true)
     expect(charts.map(chart => chart.attributes('aria-label'))).toEqual(
       charts.map(() => expect.stringContaining(' across one flock size: '))
+    )
+  })
+
+  it('names the one size in its heading and offers no size to show all of', async () => {
+    const wrapper = await mounted(single, 624, 594)
+
+    expect(wrapper.find('.sb-head h3').text()).toBe('One flock size across seven normed statistics')
+    expect(wrapper.find('.sb-reset').exists()).toBe(false)
+    expect(wrapper.find('.sb-fixed').text()).toBe('Control')
+  })
+})
+
+describe('ResultsScaling over a sweep leaving out one size’s reading', () => {
+  it('draws the control at every size where the composite’s largest polarization point is missing', async () => {
+    const wrapper = await mounted(omitted(-1, 'polarization'), 624, 594)
+    await wrapper.find('.sb-fixed').trigger('click')
+
+    expect(wrapper.find('.sb-svg-host').html()).not.toMatch(/NaN|Infinity/u)
+    expect(wrapper.findAll('.sb-ribbon-fixed')).toHaveLength(wrapper.findAll('.sb-ribbon-stroke').length)
+  })
+
+  it('reads the group speed at each size as that size measured it where the first is missing', async () => {
+    const swept = (await import(SWEPT, { with: { type: 'json' } })).default
+    const second = (swept.statistics as Record<string, Flights>).group_speed_m_s!.flocking![1]!
+    const wrapper = await mounted(omitted(0, 'group_speed_m_s'), 624, 594)
+
+    expect(wrapper.findAll('.sb-mini-svg')[0]!.attributes('aria-label')).toContain(
+      `10 drones not measured, ${second.size} drones ${second.mean!.toFixed(2)} m/s`
     )
   })
 })

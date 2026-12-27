@@ -111,8 +111,16 @@ export const SERIES_SWATCHES: readonly string[] = [
   'light-dark(var(--th-heat-4), var(--th-heat-2))'
 ] as const
 
-const scaled = (points: readonly Point[], figure: number): Point[] =>
-  points.map(({ error, mean, size }) => ({
+/**
+ * Lays `points` out one per size the sweep flew, in the sweep's order, reading
+ * a size the series leaves out as one no seed measured, so a reader indexing
+ * by size never lands on another size's point.
+ */
+const aligned = (points: readonly Point[] = []): Point[] =>
+  SIZES.map(size => points.find(point => point.size === size) ?? { error: null, mean: null, size })
+
+const scaled = (points: readonly Point[] | undefined, figure: number): Point[] =>
+  aligned(points).map(({ error, mean, size }) => ({
     error: error === null ? null : error / figure,
     mean: mean === null ? null : mean / figure,
     size
@@ -150,7 +158,12 @@ export const STATISTICS: readonly Statistic[] = NORMED.map(entry => {
 export const UNNORMED: readonly Unnormed[] = [
   { key: 'group_speed_m_s', name: 'Group speed' },
   { key: 'connected', name: 'Radio connectivity' }
-].map(({ key, name }) => ({ key, name, over: rawStats[key]!.flocking, slope: rawSlopes[key] ?? null }))
+].map(({ key, name }) => ({
+  key,
+  name,
+  over: aligned(rawStats[key]!.flocking),
+  slope: rawSlopes[key] ?? null
+}))
 
 /**
  * Spearman rank correlation of group speed with flock size beside the starling
@@ -172,9 +185,21 @@ export const RATIOS = [0.1, 10] as const
 export const RATIO_TICKS = [0.1, 0.2, 0.5, 1, 2, 5, 10] as const
 
 /**
+ * The words a count from zero through nine is spelled with.
+ */
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'] as const
+
+/**
  * Formats a count with US thousands separators.
  */
 export const counted = (value: number): string => value.toLocaleString('en-US')
+
+/**
+ * Counts `noun` in prose, spelling a count below ten as a word and writing a
+ * larger one in figures, with the plural past one.
+ */
+export const tallied = (count: number, noun: string): string =>
+  `${COUNT_WORDS[count] ?? counted(count)} ${noun}${count === 1 ? '' : 's'}`
 
 /**
  * Formats a ratio over its norm to two decimal places.
