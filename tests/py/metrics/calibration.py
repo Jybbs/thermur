@@ -23,6 +23,7 @@ from unittest.mock   import create_autospec
 from xarray          import Dataset, open_datatree
 
 from thermur.controller.components import Home
+from thermur.controller.schemas    import Radio
 from thermur.metrics               import calibration as module
 from thermur.metrics.calibration   import Calibration
 from thermur.metrics.flight        import Flight
@@ -327,6 +328,21 @@ def test_calibration_reads_bounds_from_each_fitted_field():
         Calibration(fields=("coupling.missing",)).bounds(settings)
     with raises(ValueError, match="lower and an upper bound"):
         Calibration(fields=("contact.weight_m_s2",)).bounds(settings)
+
+
+def test_calibration_rejects_a_radio_too_small_for_its_neighbor_count():
+    """
+    Asserts that both the search and held-out flights reject a radio that
+    holds enough senders for the original plan but too few for calibration.
+    """
+    settings = Settings(plan=short(neighbors=3), radio=Radio(slots=3))
+    cal      = Calibration()
+    message  = "3 senders holds too few for 7 neighbors"
+
+    with raises(ValidationError, match=message):
+        cal.searched(settings)
+    with raises(ValidationError, match=message):
+        cal.still(settings, drones=30, seeds=2)
 
 
 def test_reduced_calibration_holds_seven_neighbors_on_a_smaller_budget():
@@ -692,25 +708,51 @@ def test_verdict_uses_the_t_interval_at_calibration_confidence():
 
 
 @mark.slow
-def test_a_tiny_calibration_runs_end_to_end_under_vmap():
+@mark.parametrize(
+    ("seed", "seeds", "turn_deg"),
+    [
+        param(0, 1, 0.0, id="straight"),
+        param(-1, 2, 90.0, id="turn")
+    ]
+)
+def test_a_tiny_calibration_runs_end_to_end_under_vmap(
+    seed     : int,
+    seeds    : int,
+    turn_deg : float
+):
     """
-    Asserts that a tiny calibration runs `differential_evolution` with one
-    `vmap` per generation and evaluates held-out sizes end to end without
-    mocks.
+    Asserts that the search objective agrees with the saved target means for
+    a straight flight and for a prescribed turn over two launches starting
+    from a negative seed.
     """
     cal = Calibration(
         drones         = 10,
         duration_s     = 2.0,
         fields         = ("coupling.coupling_per_s", "noise.amplitude"),
         generations    = 1,
-        held_out_seeds = 1,
+        held_out_seeds = seeds,
         held_out_sizes = (10, 12),
         population     = 2,
-        seeds          = 1
+        seeds          = seeds
     )
 
-    tree = cal.flown(Settings(plan=short().changed(drones=10, seeds=1)))
+    plan = short(
+        drones   = 10,
+        seed     = seed,
+        seeds    = 1,
+        turn_deg = turn_deg
+    )
+    tree = cal.flown(Settings(plan=plan))
 
     assert set(tree["held_out"].children) == {"10", "12"}
+    assert tree["held_out/10"].sizes["seed"] == seeds
     assert len(tree["fitted"].values) == 2
+    assert tree.attrs["seed"] == seed
     assert isfinite(tree.attrs["objective"])
+    departure = (
+        (tree["target_mean"].values - tree["target_norm"].values)
+        / tree["target_spread"].values
+    )
+    assert_allclose(
+        tree.attrs["objective"], sqrt((departure**2).mean()), rtol=1e-4
+    )

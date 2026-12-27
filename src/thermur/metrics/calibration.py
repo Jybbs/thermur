@@ -23,7 +23,7 @@ from numpy           import (
     take_along_axis,
     where
 )
-from numpy.random   import default_rng
+from numpy.random   import SeedSequence, default_rng
 from pydantic       import BaseModel, Field, TypeAdapter, model_validator
 from scipy.optimize import OptimizeResult, differential_evolution
 from scipy.stats    import linregress, sem, t as student_t
@@ -317,18 +317,14 @@ class Calibration(
         `settings.plan.seed`, flying every candidate of a generation across
         `seeds` in one `vmap`.
         """
-        defaults = self.defaults(settings)
-        norms    = Norms.shipped()
-        plan     = settings.plan.changed(
-            drones     = self.drones,
-            duration_s = self.duration_s,
-            neighbors  = self.neighbors,
-            seeds      = self.seeds
-        )
-        air    = Air.still()
-        base   = Composite.from_settings(settings.model_copy(update={"plan": plan}))
-        keys   = split(seeded(plan.seed), plan.seeds)
-        factor = plan.similarity
+        settings      = self.sized(settings, drones=self.drones, seeds=self.seeds)
+        defaults      = self.defaults(settings)
+        norms         = Norms.shipped()
+        plan          = settings.plan
+        air           = Air.still()
+        base          = Composite.from_settings(settings)
+        keys          = split(seeded(plan.seed), plan.seeds)
+        factor        = plan.similarity
         first_settled = plan.framed(plan.settled_s)
         unscaled      = {slot: getattr(settings, slot) for slot, _ in self.pairs}
         if "roost" in unscaled and settings.roost.height_m is None:
@@ -379,7 +375,7 @@ class Calibration(
                     key       = key,
                     plan      = plan,
                     state     = opened(composite, key, plan),
-                    turning   = False
+                    turning   = True
                 )
                 settled = frames.velocities[first_settled:]
                 return (
@@ -435,17 +431,34 @@ class Calibration(
             scores = sqrt((departures**2).mean(0))
             return where(asarray(valid) & isfinite(scores), scores, inf)
 
+        seed = (
+            plan.seed if plan.seed >= 0
+            else SeedSequence(-plan.seed, spawn_key=(1,))
+        )
         return differential_evolution(
             objective,
             bounds     = self.bounds(settings),
             maxiter    = self.generations,
             polish     = False,
             popsize    = self.population,
-            rng        = default_rng(settings.plan.seed),
+            rng        = default_rng(seed),
             tol        = self.tolerance,
             updating   = "deferred",
             vectorized = True
         )
+
+    def sized(self, settings: Settings, *, drones: int, seeds: int) -> Settings:
+        """
+        Validates the settings for a search or held-out flight, including
+        the radio's capacity for the calibration's neighbor count.
+        """
+        plan = settings.plan.changed(
+            drones     = drones,
+            duration_s = self.duration_s,
+            neighbors  = self.neighbors,
+            seeds      = seeds
+        )
+        return Settings.model_validate(settings.model_dump() | {"plan": plan})
 
     def still(self, calibrated: Settings, drones: int, seeds: int) -> Dataset:
         """
@@ -453,16 +466,11 @@ class Calibration(
         launches, for `duration_s` with `neighbors` sensed by each drone,
         and reads the flight's still-air statistics.
         """
-        run = calibrated.plan.changed(
-            drones     = drones,
-            duration_s = self.duration_s,
-            neighbors  = self.neighbors,
-            seeds      = seeds
-        )
+        settings = self.sized(calibrated, drones=drones, seeds=seeds)
         return Flight.flown(
             Air.still(),
-            Composite.from_settings(calibrated.model_copy(update={"plan": run})),
-            run
+            Composite.from_settings(settings),
+            settings.plan
         ).still_statistics
 
     @model_validator(mode="after")

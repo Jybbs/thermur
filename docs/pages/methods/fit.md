@@ -36,7 +36,7 @@ Any candidate that violates a strict field bound, exceeds the integrator stabili
 
 - `polish=False`, so no gradient-based local optimizer refines the final point
 - `vectorized=True` beside `updating="deferred"`, so each generation evaluates every candidate across all seeds in a single compiled JAX `vmap`
-- `rng` drawn from `numpy.random.default_rng(settings.plan.seed)`, so the search reproduces from one seed
+- `rng` from `numpy.random.default_rng`, seeded from `settings.plan.seed` with a separate stream for negative seeds
 - `bounds` read from each fitted field's declared lower and upper bounds
 
 The table is written from `Calibration`, and `mise render` rewrites it.
