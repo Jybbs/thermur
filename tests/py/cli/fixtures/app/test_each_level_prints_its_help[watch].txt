@@ -64,6 +64,18 @@ Serves the Lookout on flights the graph flies.
 │                               its alignment strength of 50 per neighbor, so  │
 │                               it carries to any scale the coupling does.     │
 │                               [default: 0.0002]                              │
+│ --heat.bound-m-s2 FLOAT       The largest turning acceleration, in meters    │
+│                               per second squared, 0 by default, which turns  │
+│                               the turn off, whereas the plant's bound on a   │
+│                               horizontal acceleration, 5, turns it on at the │
+│                               bound the turn reads. [default: 0.0]           │
+│ --heat.onset-k FLOAT          The excess air temperature standing as the     │
+│                               wall, in kelvin, by default the one past which │
+│                               Metric turns metric. [default: 5.0]            │
+│ --heat.turn FLOAT             The turn rate times the time the reading takes │
+│                               to reach onset_k, in radians, by default the   │
+│                               strength fitted to fish turning from the wall  │
+│                               of their tank. [default: 0.94]                 │
 │ --noise.amplitude FLOAT       The amplitude, in meters per second per root   │
 │                               second, at a starling's scale, by default 10 * │
 │                               sqrt(2 * T) at 10 meters per second, the       │

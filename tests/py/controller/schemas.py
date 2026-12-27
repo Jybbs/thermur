@@ -33,6 +33,7 @@ from lineax        import FunctionLinearOperator
 from math          import inf
 from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import Subtests, mark, param, raises
+from xarray        import Dataset
 
 from thermur.controller.components import (
     Centroid,
@@ -46,6 +47,7 @@ from thermur.controller.components import (
     Marginal,
     Overdamped,
     Persistent,
+    Rising,
     Salient,
     White,
     Zig
@@ -64,7 +66,8 @@ from thermur.controller.schemas import (
     unit,
     zorder
 )
-from thermur.pipeline.settings  import Settings
+from thermur.environment.air   import Air
+from thermur.pipeline.settings import Settings
 
 EASTWARD = flock_of(zeros((8, 3)), array([10.0, 0.0, 0.0]) * ones((8, 3)))
 """
@@ -893,6 +896,71 @@ def test_sensing_reads_a_neighbor_out_of_range_as_one_on_the_drone():
     assert_allclose(sensed.delayed[2], 2.0)
 
 
+@mark.parametrize(
+    ("wind", "expected"),
+    [
+        param(0.0, 0.001 * 10.0 + 0.01, id="still"),
+        param(-4.0, 0.001 * 6.0 + 0.01, id="headwind"),
+        param(5.0, 0.001 * 15.0 + 0.01, id="tailwind")
+    ]
+)
+def test_sensing_reads_each_channel_s_rate_along_the_drone_s_path(
+    expected : float,
+    wind     : float
+):
+    """
+    Asserts that each drone reads the rate at which the excess changes along
+    its path, the excess's rise over time beside its slope along the drone's
+    velocity plus the wind, through air warming by 0.01 K/s and by 0.001 K/m
+    eastward, and that a channel holding one value reads no rate.
+    """
+    flock = flock_of(
+        full((8, 3), array([1000.0, 1000.0, 100.0])),
+        array([10.0, 0.0, 0.0]) * ones((8, 3))
+    )
+    times = array([0.0, 100.0])
+    easts = array([0.0, 4000.0])
+    air   = Air.from_dataset(
+        Dataset(
+            {
+                "excess": (
+                    ("Time", "height", "south_north", "west_east"),
+                    broadcast_to(
+                        0.01 * times[:, newaxis, newaxis, newaxis]
+                        + 0.001 * easts,
+                        (2, 2, 2, 2)
+                    )
+                ),
+                **{
+                    name: (
+                        ("Time", "height", "south_north", "west_east"),
+                        full((2, 2, 2, 2), value)
+                    )
+                    for name, value in zip("uvw", (wind, 0.0, 0.0), strict=True)
+                }
+            },
+            coords = {
+                "Time"        : times,
+                "west_east"   : easts,
+                "height"      : [0.0, 1000.0],
+                "south_north" : [0.0, 4000.0]
+            }
+        )
+    )
+
+    sensed = Observation.sensed(
+        air,
+        7,
+        10.0,
+        flock,
+        Inbox.from_broadcast(flock, UNBOUNDED, flock),
+        50.0
+    )
+
+    assert_allclose(sensed.rates["excess"], expected, rtol=1e-4)
+    assert_allclose(sensed.rates["u"], 0.0, atol=1e-7)
+
+
 def test_sensing_reads_centrality_over_every_held_sender():
     """
     Asserts that each drone's centrality is the length of the mean bearing
@@ -935,6 +1003,29 @@ def test_summing_a_neighbor_on_the_drone_stays_finite():
     zero, so a slot reading it stays finite.
     """
     assert_allclose(viewed([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]).bearings[0], 0.0)
+
+
+def test_the_composite_carries_the_heat_turn_across_the_command():
+    """
+    Asserts that a composite whose heat slot turns adds that turn to
+    its command rate against the default composite, whose heat slot adds
+    nothing, for a drone at cruise over the roost's center whose reading of
+    the excess rises.
+    """
+    view = viewed(
+        [[20.0, 0.0, 0.0]] * 7,
+        excess    = 1.0,
+        rising    = 0.5,
+        cruise    = array(10.0),
+        neighbors = array([[10.0, -2.0, 0.0]] * 7),
+        position  = array([1000.0, 1000.0, 150.0])
+    )
+
+    assert_allclose(
+        composite(heat=Rising(bound_m_s2=5.0))(view)[0] - composite()(view)[0],
+        [0.0, -0.94 * 10.0 / 8.0, 0.0],
+        atol = 1e-5
+    )
 
 
 def test_the_curve_gives_each_drone_its_predecessor_even_at_a_tie():

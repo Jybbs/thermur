@@ -10,7 +10,15 @@ from dataclasses import fields
 from equinox     import Module, field, filter_jit, tree_at
 from functools   import partial
 from itertools   import product
-from jax         import Array, ShapeDtypeStruct, lax, pure_callback, tree, vmap
+from jax import (
+    Array,
+    ShapeDtypeStruct,
+    lax,
+    linearize,
+    pure_callback,
+    tree,
+    vmap
+)
 from jax.numpy import (
     broadcast_to,
     concatenate,
@@ -642,6 +650,13 @@ class Observation(Module):
     The drone's own east, north, and height above the ground, in meters.
     """
 
+    rates: dict[str, Array]
+    """
+    The rate at which each channel of the air at the drone changes along
+    its path, as it moves over the ground at its velocity plus the wind, by
+    the channel's name, in the channel's unit per second.
+    """
+
     spin: Array
     """
     The drone's own spin, the angular velocity at which its command turns,
@@ -701,7 +716,7 @@ class Observation(Module):
         Gathers the east, north, and upward wind at the drone's position, in
         meters per second.
         """
-        return stack([self.air[name] for name in ("u", "v", "w")], axis=-1)
+        return gathered(self.air)
 
     @classmethod
     def sensed(
@@ -721,8 +736,10 @@ class Observation(Module):
 
         A rank no heard sender fills reads as a neighbor sitting on the
         drone and flying its command, so it adds nothing to a sum of offsets
-        or of differences from the command, though it still counts toward a
-        mean over the neighbors.
+        or of differences from the command, though it still counts toward
+        a mean over the neighbors. The rate of each reading along the
+        drone's path is the derivative of the interpolated air at `t` in the
+        direction of the drone's velocity plus the wind and of one second.
 
         Args:
             air: The channels each drone reads at its position.
@@ -754,10 +771,15 @@ class Observation(Module):
             """
             return where(found, held[rows, slots], own[:, newaxis])
 
-        offsets       = told(inbox.positions, positions) - positions[:, newaxis]
-        heard_offsets = where(inbox.heard[..., newaxis], apart, 0.0)
+        offsets          = told(inbox.positions, positions) - positions[:, newaxis]
+        heard_offsets    = where(inbox.heard[..., newaxis], apart, 0.0)
+        readings, moving = linearize(
+            air.sampled,
+            positions,
+            full((), t, positions.dtype)
+        )
         return cls(
-            air        = air.sampled(positions, t),
+            air        = readings,
             centrality = linalg.norm(
                 where(inbox.heard[..., newaxis], unit(apart), 0.0).sum(1),
                 axis = -1
@@ -772,10 +794,14 @@ class Observation(Module):
             neighbors       = told(inbox.velocities, flock.commands),
             offsets         = offsets,
             position        = positions,
-            spin            = flock.spins,
-            spins           = told(inbox.spins, flock.spins),
-            velocity        = flock.commands,
-            weights         = zeros_like(indices, dtype="float32")
+            rates           = moving(
+                flock.velocities + gathered(readings),
+                full((), 1.0, positions.dtype)
+            ),
+            spin     = flock.spins,
+            spins    = told(inbox.spins, flock.spins),
+            velocity = flock.commands,
+            weights  = zeros_like(indices, dtype="float32")
         )
 
 
@@ -961,6 +987,12 @@ class Composite(Module):
     The acceleration turning a drone toward its neighbors.
     """
 
+    heat: Component
+    """
+    The acceleration turning a drone off a path along which its reading of
+    the excess heat rises.
+    """
+
     noise: Noise
     """
     The random increments on each drone's command and the zig each drone
@@ -989,10 +1021,10 @@ class Composite(Module):
 
     def __call__(self, observation: Observation) -> tuple[Array, Array]:
         """
-        Turns the cohesion, the contact, the noise, and the roost through
-        the heading, which reads the weights the coupling sets, then adds
-        the speed slot's acceleration, or keeps only the part across the
-        drone's command where the speed slot holds the speed fixed.
+        Turns the cohesion, the contact, the heat, the noise, and the roost
+        through the heading, which reads the weights the coupling sets, then
+        adds the speed slot's acceleration, or keeps only the part across
+        the drone's command where the speed slot holds the speed fixed.
 
         Returns:
             The rate of the drone's command, in meters per second squared,
@@ -1007,6 +1039,7 @@ class Composite(Module):
         turned, spun = self.heading.steered(
             self.cohesion(observation)
             + self.contact(observation)
+            + self.heat(observation)
             + self.noise(observation)
             + self.roost(observation),
             weighted
@@ -1219,6 +1252,14 @@ SKY_NEIGHBORS: ndarray = geodesic_neighbors(SKY_RAYS, 6)
 The six nearest angular neighbor rays on the sphere for each direction of
 `SKY_RAYS`.
 """
+
+
+def gathered(air: dict[str, Array]) -> Array:
+    """
+    Stacks the east, north, and upward wind out of the channels of `air`, in
+    meters per second, along a last axis.
+    """
+    return stack([air[name] for name in ("u", "v", "w")], axis=-1)
 
 
 def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarray]:

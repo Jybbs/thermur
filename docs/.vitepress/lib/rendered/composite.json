@@ -19,6 +19,12 @@
     "kind": "Consensus",
     "centering": 0.0002
   },
+  "heat": {
+    "kind": "Rising",
+    "bound_m_s2": 0.0,
+    "onset_k": 5.0,
+    "turn": 0.94
+  },
   "noise": {
     "kind": "Zig",
     "amplitude": 0.41856133937835693,
