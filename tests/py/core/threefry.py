@@ -9,7 +9,7 @@ from jax.random import (
     split as jax_split, uniform as jax_uniform, wrap_key_data
 )
 from numpy  import array_equal, asarray, float32 as np_f32
-from pytest import mark, param
+from pytest import mark, param, raises
 
 from thermur.controller.schemas import Radio
 from thermur_core               import (
@@ -33,6 +33,83 @@ def test_key_derivations_match_jax_across_seeds(value: int):
 
     expected_flight = jax_split(expected_split[value], 4)
     assert flight_keys(split(got_root, 10)[value]) == key_data(expected_flight).tolist()
+
+
+@mark.parametrize(
+    "value",
+    [
+        param(-1, id="negative"),
+        param(-2**31, id="int32-floor"),
+        param(2**32, id="bit-32"),
+        param(2**32 + 5, id="above-32-bits"),
+        param(2**63 - 1, id="int64-ceiling"),
+        param(-2**63, id="int64-floor")
+    ]
+)
+def test_seed_keeps_the_bits_jax_keeps_of_a_signed_or_wide_value(value: int):
+    """
+    Asserts that `seed` builds the key `jax.random.key` builds from a
+    negative seed and from one wider than 32 bits.
+    """
+    assert seed(value) == key_data(jax_key(value)).tolist()
+
+
+@mark.parametrize(
+    ("receivers", "senders"),
+    [
+        param([0], [[1, 2]], id="one-receiver"),
+        param([0, 3, 7], [[1, 2], [-1, 4], [0, 98]], id="receiver-column")
+    ]
+)
+def test_packet_draws_broadcast_a_receiver_column_as_the_flight_does(
+    receivers : list[int],
+    senders   : list[list[int]]
+):
+    """
+    Asserts that `packet_draws` gives every sender in a receiver's row
+    the draw `Radio.draws` gives it, broadcasting the column of receivers
+    against the rows of senders as `Radio.heard` passes them.
+    """
+    table = array(senders, dtype=int32)
+
+    assert array_equal(
+        asarray(
+            packet_draws(
+                flight_keys(seed(1))[2],
+                1,
+                receivers,
+                table.ravel().tolist()
+            ),
+            dtype = np_f32
+        ).reshape(table.shape),
+        asarray(
+            Radio().draws(
+                jax_split(jax_key(1), 4)[2],
+                array(receivers, dtype=int32)[:, None],
+                table,
+                int32(1)
+            )
+        )
+    )
+
+
+@mark.parametrize(
+    ("receivers", "senders"),
+    [
+        param([0, 3], [1, 2, 4], id="ragged-rows"),
+        param([], [1], id="no-receiver")
+    ]
+)
+def test_packet_draws_refuse_senders_that_fill_no_whole_row(
+    receivers : list[int],
+    senders   : list[int]
+):
+    """
+    Asserts that `packet_draws` raises where `senders` holds no whole row
+    per receiver, dropping no sender.
+    """
+    with raises(ValueError, match="one row of equal width per receiver"):
+        packet_draws((0, 1), 1, receivers, senders)
 
 
 def test_packet_and_zig_draws_match_present_flight_bit_for_bit():

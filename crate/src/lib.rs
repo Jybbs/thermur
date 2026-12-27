@@ -7,7 +7,8 @@ mod launch;
 /// The module Python imports as `thermur_core`.
 #[pyo3::pymodule]
 mod thermur_core {
-    use pyo3::{pyclass, pyfunction, pymethods};
+    use pyo3::exceptions::PyValueError;
+    use pyo3::{PyResult, pyclass, pyfunction, pymethods};
 
     use crate::brownian::BrownianTree as InnerTree;
     use crate::key;
@@ -21,22 +22,31 @@ mod thermur_core {
 
     #[pymethods]
     impl PyBrownianTree {
-        /// Builds a tree over `[t0, t1]` at resolution `tol` for `size` floats.
+        /// Builds a tree over `[t0, t1]` at resolution `tol` for `size` floats,
+        /// raising `ValueError` unless `t0` is below `t1` and `tol` is positive
+        /// and at least 2^-31 of the interval.
         #[new]
-        fn new(leaf_key: [u32; 2], size: usize, t0: f32, t1: f32, tol: f32) -> Self {
-            Self {
-                inner: InnerTree::new(leaf_key, size, t0, t1, tol),
-            }
+        fn new(leaf_key: [u32; 2], size: usize, t0: f32, t1: f32, tol: f32) -> PyResult<Self> {
+            InnerTree::new(leaf_key, size, t0, t1, tol)
+                .map(|inner| Self { inner })
+                .map_err(PyValueError::new_err)
         }
 
-        /// Returns the increment over `[start, end]`.
-        fn increment(&mut self, start: f32, end: f32) -> Vec<f32> {
-            self.inner.increment(start, end)
+        /// Returns the increment over `[start, end]`, raising `ValueError`
+        /// where either time lies outside `[t0, t1]`.
+        fn increment(&mut self, start: f32, end: f32) -> PyResult<Vec<f32>> {
+            self.inner
+                .increment(start, end)
+                .map_err(PyValueError::new_err)
         }
 
-        /// Returns `count` consecutive increments from step `first` as a flat list.
-        fn step_increments(&mut self, step_s: f32, first: u32, count: u32) -> Vec<f32> {
-            self.inner.step_increments(step_s, first, count)
+        /// Returns `count` consecutive increments of `step_s` each as a flat
+        /// list, step `first` starting `first` steps after `t0`, raising
+        /// `ValueError` where a step leaves `[t0, t1]`.
+        fn step_increments(&mut self, step_s: f32, first: u32, count: u32) -> PyResult<Vec<f32>> {
+            self.inner
+                .step_increments(step_s, first, count)
+                .map_err(PyValueError::new_err)
         }
     }
 
@@ -46,9 +56,9 @@ mod thermur_core {
         key::threefry(key, counter)
     }
 
-    /// Builds a Threefry key from an integer seed.
+    /// Builds a Threefry key from the low 32 bits of a signed 64-bit seed.
     #[pyfunction]
-    fn seed(value: u64) -> [u32; 2] {
+    fn seed(value: i64) -> [u32; 2] {
         key::seed(value)
     }
 
@@ -82,15 +92,19 @@ mod thermur_core {
         key::normals(key, count)
     }
 
-    /// Draws packet-loss uniforms for `receivers` and `senders` at `step`.
+    /// Draws one packet-loss uniform per sender at `step`, where `senders`
+    /// holds one row of equal width per receiver in row-major order, raising
+    /// `ValueError` where it does not divide into such rows.
     #[pyfunction]
     fn packet_draws(
         radio_key: [u32; 2],
         step: u32,
         receivers: Vec<i32>,
         senders: Vec<i32>,
-    ) -> Vec<f32> {
-        key::packet_draws(radio_key, step, receivers, senders)
+    ) -> PyResult<Vec<f32>> {
+        key::packet_draws(radio_key, step, receivers, senders).ok_or_else(|| {
+            PyValueError::new_err("senders must hold one row of equal width per receiver")
+        })
     }
 
     /// Draws per-drone zig uniforms for `drones` at `step`.
@@ -285,10 +299,10 @@ mod parity_tests {
             0x8521_d306_e2b8_32ca,
             0x6247_a98c_a1d5_5362,
         ];
-        for (idx, want) in expected.iter().enumerate() {
-            let got = sha256_prefix(&normals(seed(idx as u64), 10_000));
+        for (idx, want) in (0_i64..).zip(expected) {
+            let got = sha256_prefix(&normals(seed(idx), 10_000));
             assert_eq!(
-                got, *want,
+                got, want,
                 "normal seed {idx}: got {got:016x}, want {want:016x}"
             );
         }
@@ -379,8 +393,11 @@ mod parity_tests {
         ];
         for (idx, &(want_sha, w0, w1, w5999)) in expected.iter().enumerate() {
             let leaf_key = split(flight_keys(seeds[idx])[1], 5)[0];
-            let mut tree = BrownianTree::new(leaf_key, 24, 0.0, 120.02, 0.005);
-            let out = tree.step_increments(0.02, 0, 6000);
+            let mut tree = BrownianTree::new(leaf_key, 24, 0.0, 120.02, 0.005)
+                .expect("the default flight's tree is valid");
+            let out = tree
+                .step_increments(0.02, 0, 6000)
+                .expect("6,000 steps stay inside the tree");
             assert_eq!(out[0].to_bits(), w0, "brownian seed {idx} step 0");
             assert_eq!(out[24].to_bits(), w1, "brownian seed {idx} step 1");
             assert_eq!(

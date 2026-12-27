@@ -30,10 +30,11 @@ pub(crate) fn threefry(key: [u32; 2], counter: [u32; 2]) -> [u32; 2] {
     [low, high]
 }
 
-/// Builds a key from an integer seed, matching `jax.random.key`.
+/// Builds a key from an integer seed, matching `jax.random.key` at JAX's
+/// default 32-bit integers, which keep only the low 32 bits of the seed.
 #[must_use]
-pub(crate) const fn seed(value: u64) -> [u32; 2] {
-    [(value >> 32) as u32, (value & 0xFFFF_FFFF) as u32]
+pub(crate) const fn seed(value: i64) -> [u32; 2] {
+    [0, (value.cast_unsigned() & 0xFFFF_FFFF) as u32]
 }
 
 /// Folds `data` into `key`, matching `jax.random.fold_in`.
@@ -210,26 +211,40 @@ pub(crate) fn normals(key: [u32; 2], count: u32) -> Vec<f32> {
     out
 }
 
-/// Draws packet-loss uniform values matching `Radio.draws`.
+/// Draws one packet-loss uniform value per sender, matching `Radio.draws`
+/// broadcasting a column of `receivers` against the rows of `senders`, which
+/// holds one row of equal width per receiver in row-major order.
+///
+/// Returns `None` where `senders` does not divide into one such row per
+/// receiver.
 #[must_use]
 pub(crate) fn packet_draws(
     radio_key: [u32; 2],
     step: u32,
-    receivers: impl IntoIterator<Item = i32>,
-    senders: impl IntoIterator<Item = i32>,
-) -> Vec<f32> {
+    receivers: impl IntoIterator<Item = i32, IntoIter: ExactSizeIterator>,
+    senders: impl IntoIterator<Item = i32, IntoIter: ExactSizeIterator>,
+) -> Option<Vec<f32>> {
+    let (receivers, mut senders) = (receivers.into_iter(), senders.into_iter());
+    let spare = senders
+        .len()
+        .checked_rem(receivers.len())
+        .unwrap_or(senders.len());
+    if spare != 0 {
+        return None;
+    }
+    let width = senders.len().checked_div(receivers.len()).unwrap_or(0);
     let stepped = fold_in(radio_key, step);
-    receivers
-        .into_iter()
-        .zip(senders)
-        .map(|(receiver, sender)| {
-            let pair_key = fold_in(
-                fold_in(stepped, receiver.cast_unsigned()),
-                sender.cast_unsigned(),
-            );
-            uniform_at(pair_key, 0)
-        })
-        .collect()
+    let mut draws = Vec::with_capacity(senders.len());
+    for receiver in receivers {
+        let heard = fold_in(stepped, receiver.cast_unsigned());
+        draws.extend(
+            senders
+                .by_ref()
+                .take(width)
+                .map(|sender| uniform_at(fold_in(heard, sender.cast_unsigned()), 0)),
+        );
+    }
+    Some(draws)
 }
 
 /// Draws per-drone zig uniforms matching `Composite.excited`.
@@ -258,6 +273,44 @@ mod tests {
             let got = xla_log1p(x).to_bits();
             assert_eq!(got, want, "x={x}: got {got:#010x}, want {want:#010x}");
         }
+    }
+
+    #[test]
+    fn seed_keeps_the_low_32_bits_of_signed_and_wide_values() {
+        let cases = [
+            (-1_i64, 0xFFFF_FFFF_u32),
+            (i64::from(i32::MIN), 0x8000_0000),
+            (1_i64 << 32, 0),
+            ((1_i64 << 32) + 5, 5),
+            (i64::MAX, 0xFFFF_FFFF),
+            (i64::MIN, 0),
+        ];
+        for (value, low) in cases {
+            assert_eq!(seed(value), [0, low], "seed {value}");
+        }
+    }
+
+    #[test]
+    fn packet_draws_pair_each_receiver_with_its_row_of_senders() {
+        let key = seed(1);
+        let pair = |receiver: i32, sender: i32| {
+            let stepped = fold_in(key, 1);
+            let heard = fold_in(stepped, receiver.cast_unsigned());
+            uniform_at(fold_in(heard, sender.cast_unsigned()), 0)
+        };
+        assert_eq!(
+            packet_draws(key, 1, [0], [1, 2]),
+            Some(vec![pair(0, 1), pair(0, 2)])
+        );
+        assert_eq!(
+            packet_draws(key, 1, [0, 3], [1, 2, -1, 4]),
+            Some(vec![pair(0, 1), pair(0, 2), pair(3, -1), pair(3, 4)])
+        );
+        let none = [0_i32; 0];
+        assert_eq!(packet_draws(key, 1, none, none), Some(Vec::new()));
+        assert_eq!(packet_draws(key, 1, [0, 3], none), Some(Vec::new()));
+        assert_eq!(packet_draws(key, 1, [0, 3], [1, 2, 4]), None);
+        assert_eq!(packet_draws(key, 1, none, [1]), None);
     }
 
     #[test]

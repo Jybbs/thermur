@@ -128,6 +128,11 @@ def test_the_scan_fails_before_auditing_on_an_entry_it_cannot_set_aside(
         param("{}", 0, id="missing-fields"),
         param('{"unchecked":null,"vulnerabilities":[]}', 0, id="malformed"),
         param('{"unchecked":[{"tool":"uv"}],"vulnerabilities":[]}', 0, id="unchecked"),
+        param(
+            '{"unchecked":[{"tool":"rust","version":"1.100.1"}],"vulnerabilities":[]}',
+            0,
+            id = "unchecked-rust"
+        ),
         param('{"unchecked":[],"vulnerabilities":[]}', 1, id="unresolved"),
         param('{"unchecked":[],"vulnerabilities":[]}', 2, id="service")
     ]

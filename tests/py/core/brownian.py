@@ -11,9 +11,51 @@ from jax.numpy     import arange, float32, int32
 from jax.random    import key as jax_key, split as jax_split
 from numpy         import asarray, float32 as np_f32
 from numpy.testing import assert_allclose
+from pytest        import mark, param, raises
 
 from thermur.controller.schemas import Flock
 from thermur_core               import BrownianTree, flight_keys, seed, split
+
+
+@mark.parametrize(
+    ("t0", "t1", "tol"),
+    [
+        param(1.0, 1.0, 0.25, id="empty-interval"),
+        param(2.0, 1.0, 0.25, id="reversed-interval"),
+        param(0.0, 1.0, 0.0, id="zero-tol"),
+        param(0.0, 1.0, 2.0**-32, id="tol-past-31-halvings")
+    ]
+)
+def test_brownian_tree_refuses_an_interval_or_tol_it_cannot_descend(
+    t0  : float,
+    t1  : float,
+    tol : float
+):
+    """
+    Asserts that building a `BrownianTree` raises unless `t0` is below `t1`
+    and `tol` is positive and reached within 31 halvings of the interval.
+    """
+    with raises(ValueError, match="t0 must be strictly less|tol must be positive"):
+        BrownianTree((0, 1), 1, t0, t1, tol)
+
+
+@mark.parametrize(
+    ("start", "end"),
+    [
+        param(9.5, 10.5, id="before-t0"),
+        param(10.5, 11.5, id="after-t1")
+    ]
+)
+def test_brownian_tree_refuses_a_time_outside_its_interval(
+    end   : float,
+    start : float
+):
+    """
+    Asserts that `BrownianTree.increment` raises for a time outside the
+    tree's `[t0, t1]`, as `diffrax.VirtualBrownianTree.evaluate` does.
+    """
+    with raises(ValueError, match="outside of its range"):
+        BrownianTree((0, 1), 1, 10.0, 11.0, 0.25).increment(start, end)
 
 
 def test_brownian_tree_cached_descent_matches_fresh_tree():
@@ -91,3 +133,17 @@ def test_brownian_tree_matches_diffrax_across_10_seeds_and_6000_steps():
 
         # 1e-5 holds the 2.6e-6 by which a `jax` normal's shape moves a step.
         assert_allclose(got, asarray(evaluate(indices)), atol=1e-5, rtol=0)
+
+
+def test_brownian_tree_steps_from_its_own_t0():
+    """
+    Asserts that `BrownianTree.step_increments` counts its steps from the
+    tree's `t0`, giving the increments `increment` gives over the same
+    intervals of a tree that starts after zero.
+    """
+    tree = BrownianTree((0, 1), 2, 10.0, 11.0, 0.25)
+
+    assert tree.step_increments(0.25, 0, 2) == [
+        *tree.increment(10.0, 10.25),
+        *tree.increment(10.25, 10.5)
+    ]
