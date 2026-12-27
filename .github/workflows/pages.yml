@@ -63,7 +63,11 @@ jobs:
         with : { tools: bun hk lychee node ripgrep }
 
       - name : Press the site and check every link in it
-        run  : mise run site:links
+        run  : mise run --report-file "$RUNNER_TEMP/report.json" site:links
+
+      - name : Summarize the tasks the run scheduled
+        if   : ${{ always() }}
+        run  : ./.mise/tasks/gha/report.py "$RUNNER_TEMP/report.json"
 
       - name : Include the measured percentage in the site
         env  : { PERCENT: "${{ needs.coverage.outputs.percent }}" }
