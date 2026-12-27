@@ -17,4 +17,5 @@ name       = "thermur_core"
 workspace = true
 
 [dependencies]
-pyo3.workspace = true
+num-traits.workspace = true
+pyo3.workspace       = true

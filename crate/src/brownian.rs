@@ -1,6 +1,8 @@
 //! Cached-descent virtual Brownian tree matching `diffrax.VirtualBrownianTree`
 //! with `BrownianIncrement` and `spline="sqrt"`.
 
+use num_traits::AsPrimitive;
+
 use crate::key::{fill_normals, split_array};
 
 #[derive(Clone)]
@@ -17,8 +19,8 @@ struct Node {
 /// without altering any floating-point result.
 pub(crate) struct BrownianTree {
     depth: u32,
-    t0: f32,
-    t1: f32,
+    t0: f64,
+    span: f32,
     inv_span: f32,
     scale: f32,
     size: usize,
@@ -39,30 +41,29 @@ fn pow2_neg(level: u32) -> f32 {
     f32::from_bits((127_u32 - level) << 23)
 }
 
-fn exact_f32(value: u32) -> f32 {
-    let hi = u16::try_from(value >> 16).expect("high 16 bits fit in u16");
-    let lo = u16::try_from(value & 0xFFFF).expect("low 16 bits fit in u16");
-    f32::from(hi) * 65_536.0_f32 + f32::from(lo)
-}
-
 impl BrownianTree {
     /// Creates a tree over `[t0, t1]` at resolution `tol` for `size` floats.
     ///
-    /// Returns an error naming the argument at fault unless `t0` is below
-    /// `t1` and `tol` is positive and reached within `DEEPEST` halvings of
-    /// the interval, the most a `u32` path holds beside its unset marker.
+    /// Requires an increasing interval whose length and reciprocal fit in
+    /// `f32`, and a positive `tol` reached within `DEEPEST` halvings.
     pub(crate) fn new(
         leaf_key: [u32; 2],
         size: usize,
-        t0: f32,
-        t1: f32,
-        tol: f32,
+        t0: f64,
+        t1: f64,
+        tol: f64,
     ) -> Result<Self, &'static str> {
         if ![t0, t1].is_sorted_by(|low, high| low < high) {
             return Err("t0 must be strictly less than t1");
         }
+        // Diffrax normalizes Python scalars before JAX rounds to the leaf dtype.
         let span = t1 - t0;
-        let scaled_tol = tol / span;
+        let scaled_tol: f32 = (tol / span).as_();
+        let span: f32 = span.as_();
+        let inv_span = span.recip();
+        if !span.is_finite() || !inv_span.is_finite() {
+            return Err("the interval and its reciprocal must be finite in float32");
+        }
         let depth = (0..=DEEPEST)
             .find(|&level| pow2_neg(level) <= scaled_tol)
             .ok_or("tol must be positive and at least 2^-31 of the interval")?;
@@ -83,8 +84,8 @@ impl BrownianTree {
         Ok(Self {
             depth,
             t0,
-            t1,
-            inv_span: 1.0_f32 / span,
+            span,
+            inv_span,
             scale: span.sqrt(),
             size,
             nodes,
@@ -158,55 +159,67 @@ impl BrownianTree {
         self.last_w.copy_from_slice(out);
     }
 
-    /// Computes the increment over `[start, end]` into `out`, returning an
-    /// error where either time lies outside the tree's `[t0, t1]`.
-    pub(crate) fn increment_into(
-        &mut self,
-        start: f32,
-        end: f32,
-        out: &mut [f32],
-    ) -> Result<(), &'static str> {
-        if [start, end]
-            .iter()
-            .any(|&time| ![self.t0, time, self.t1].is_sorted())
-        {
+    /// Tests the same offsets that the float32 path evaluates.
+    fn check_offsets(&self, start: f32, end: f32) -> Result<(), &'static str> {
+        let range = 0.0..=self.span;
+        if !range.contains(&start) || !range.contains(&end) {
             return Err("Cannot evaluate BrownianTree outside of its range [t0, t1].");
         }
-        let r0 = (start - self.t0) * self.inv_span;
-        let r1 = (end - self.t0) * self.inv_span;
+        Ok(())
+    }
+
+    /// Evaluates a validated pair of offsets from `t0` in the leaf's precision.
+    fn increment_at_offsets(&mut self, start: f32, end: f32, out: &mut [f32]) {
         let mut low = std::mem::take(&mut self.low);
-        self.eval_normalized(r0, &mut low);
-        self.eval_normalized(r1, out);
+        self.eval_normalized(start * self.inv_span, &mut low);
+        self.eval_normalized(end * self.inv_span, out);
         for (value, &start_val) in out.iter_mut().zip(&low) {
             *value = self.scale * (*value - start_val);
         }
         self.low = low;
-        Ok(())
     }
 
     /// Computes the increment over `[start, end]`, returning an error where
     /// either time lies outside the tree's `[t0, t1]`.
-    pub(crate) fn increment(&mut self, start: f32, end: f32) -> Result<Vec<f32>, &'static str> {
+    pub(crate) fn increment(&mut self, start: f64, end: f64) -> Result<Vec<f32>, &'static str> {
+        let start = (start - self.t0).as_();
+        let end = (end - self.t0).as_();
+        self.check_offsets(start, end)?;
         let mut out = vec![0.0_f32; self.size];
-        self.increment_into(start, end, &mut out)?;
+        self.increment_at_offsets(start, end, &mut out);
         Ok(out)
     }
 
     /// Computes `count` consecutive increments of `step_s` each, step `first`
     /// starting `first` steps after the tree's `t0`, returning an error where
-    /// a step leaves the tree's `[t0, t1]`.
+    /// a step leaves the tree's `[t0, t1]` or its index exceeds `u32::MAX`.
     pub(crate) fn step_increments(
         &mut self,
         step_s: f32,
         first: u32,
         count: u32,
     ) -> Result<Vec<f32>, &'static str> {
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        let last = first
+            .checked_add(count - 1)
+            .ok_or("step index exceeds u32")?;
+        let offsets = |step: u32| {
+            let step: f32 = step.as_();
+            (step * step_s, step.mul_add(step_s, step_s))
+        };
+        // Equal steps are monotone, so the last step bounds the whole batch.
+        let (start, end) = offsets(last);
+        self.check_offsets(start, end)?;
+        if self.size == 0 {
+            return Ok(Vec::new());
+        }
+
         let mut out = vec![0.0_f32; count as usize * self.size];
-        for (offset, row) in (0..count).zip(out.chunks_mut(self.size.max(1))) {
-            let step_f = exact_f32(first + offset);
-            let start = self.t0 + step_f * step_s;
-            let end = self.t0 + step_f.mul_add(step_s, step_s);
-            self.increment_into(start, end, row)?;
+        let rows = out.chunks_exact_mut(self.size);
+        for ((start, end), row) in (first..=last).map(offsets).zip(rows) {
+            self.increment_at_offsets(start, end, row);
         }
         Ok(out)
     }
@@ -218,19 +231,26 @@ mod tests {
 
     #[test]
     fn new_rejects_an_empty_interval_and_an_unreachable_tol() {
-        for (t0, t1) in [(1.0_f32, 1.0_f32), (2.0, 1.0), (f32::NAN, 1.0)] {
+        for (t0, t1) in [(1.0_f64, 1.0_f64), (2.0, 1.0), (f64::NAN, 1.0)] {
             assert!(BrownianTree::new([0, 1], 1, t0, t1, 0.25).is_err());
         }
-        for tol in [0.0_f32, -0.25, f32::NAN, f32::from_bits(95 << 23)] {
+        for tol in [0.0_f64, -0.25, f64::NAN, 2.0_f64.powi(-32)] {
             assert!(BrownianTree::new([0, 1], 1, 0.0, 1.0, tol).is_err());
         }
-        assert!(BrownianTree::new([0, 1], 1, 0.0, 1.0, f32::from_bits(96 << 23)).is_ok());
+        assert!(BrownianTree::new([0, 1], 1, 0.0, 1.0, 2.0_f64.powi(-31)).is_ok());
+    }
+
+    #[test]
+    fn new_rejects_unrepresentable_spans() {
+        for span in [f64::MIN_POSITIVE, f64::MAX] {
+            assert!(BrownianTree::new([0, 1], 1, 0.0, span, span).is_err());
+        }
     }
 
     #[test]
     fn increment_rejects_a_time_outside_the_interval() {
         let mut tree = BrownianTree::new([0, 1], 2, 10.0, 11.0, 0.25).expect("valid tree");
-        for (start, end) in [(9.5_f32, 10.5_f32), (10.5, 11.5), (f32::NAN, 10.5)] {
+        for (start, end) in [(9.5_f64, 10.5_f64), (10.5, 11.5), (f64::NAN, 10.5)] {
             assert!(tree.increment(start, end).is_err());
         }
         assert!(tree.increment(10.0, 11.0).is_ok());
@@ -247,5 +267,14 @@ mod tests {
         ]
         .concat();
         assert_eq!(stepped.step_increments(0.25, 0, 2), Ok(want));
+    }
+
+    #[test]
+    fn step_increments_check_the_last_index_before_evaluating() {
+        let mut tree = BrownianTree::new([0, 1], 2, 0.0, 1.0, 0.25).expect("valid tree");
+        let step = 2.0_f32.powi(-32);
+        assert!(tree.step_increments(step, u32::MAX, 2).is_err());
+        assert!(tree.last_r_bits.is_none());
+        assert!(tree.step_increments(step, u32::MAX, 1).is_ok());
     }
 }

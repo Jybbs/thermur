@@ -78,6 +78,26 @@ def test_brownian_tree_cached_descent_matches_fresh_tree():
         assert cached.increment(t0, t_end) == fresh.increment(t0, t_end)
 
 
+def test_brownian_tree_checks_the_endpoint_in_the_path_precision():
+    """
+    Asserts that three tenths reach the float32 endpoint of the path.
+    """
+    tree = BrownianTree((0, 1), 2, 0.0, 0.3, 0.025)
+
+    assert tree.step_increments(0.1, 2, 1) == tree.increment(0.2, 3 * 0.1)
+
+
+def test_brownian_tree_checks_the_step_range_even_for_an_empty_shape():
+    """
+    Asserts that every step must be in range even with no output elements.
+    """
+    tree = BrownianTree((0, 1), 0, 0.0, 1.0, 0.25)
+
+    assert tree.step_increments(0.25, 3, 1) == []
+    with raises(ValueError, match="outside of its range"):
+        tree.step_increments(0.25, 3, 2)
+
+
 def test_brownian_tree_matches_diffrax_across_10_seeds_and_6000_steps():
     """
     Asserts that `BrownianTree.step_increments` matches
@@ -147,3 +167,35 @@ def test_brownian_tree_steps_from_its_own_t0():
         *tree.increment(10.0, 10.25),
         *tree.increment(10.25, 10.5)
     ]
+
+
+@mark.parametrize("t0", [10.0, 1000.0])
+def test_brownian_tree_matches_diffrax_at_a_shifted_depth_boundary(t0: float):
+    """
+    Asserts that shifting the interval preserves the draws when the
+    tolerance is one quarter of the span.
+    """
+    t1     = t0 + 0.1
+    step_s = 1 / 32
+    start  = t0 + step_s
+    end    = t0 + 2 * step_s
+    vbt    = VirtualBrownianTree(t0, t1, 0.025, shape=(2,), key=jax_key(1))
+    tree   = BrownianTree(split(seed(1), 1)[0], 2, t0, t1, 0.025)
+    want   = asarray(vbt.evaluate(start, end))
+
+    assert_allclose(tree.increment(start, end), want, atol=1e-5, rtol=0)
+    assert_allclose(tree.step_increments(step_s, 1, 1), want, atol=1e-5, rtol=0)
+
+
+@mark.parametrize("size", [0, 2])
+def test_brownian_tree_refuses_a_wrapping_step_index(size: int):
+    """
+    Asserts that the last valid step index cannot wrap to zero.
+    """
+    tree = BrownianTree((0, 1), size, 0.0, 1.0, 0.25)
+    last = 2**32 - 1
+
+    assert tree.step_increments(2.0**-32, last, 0) == []
+    assert len(tree.step_increments(2.0**-32, last, 1)) == size
+    with raises(ValueError, match="step index"):
+        tree.step_increments(2.0**-32, last, 2)

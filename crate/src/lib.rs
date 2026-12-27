@@ -23,10 +23,10 @@ mod thermur_core {
     #[pymethods]
     impl PyBrownianTree {
         /// Builds a tree over `[t0, t1]` at resolution `tol` for `size` floats,
-        /// raising `ValueError` unless `t0` is below `t1` and `tol` is positive
-        /// and at least 2^-31 of the interval.
+        /// raising `ValueError` unless `t0` is below `t1`, the span and its
+        /// reciprocal fit in float32, and `tol` is at least 2^-31 of the span.
         #[new]
-        fn new(leaf_key: [u32; 2], size: usize, t0: f32, t1: f32, tol: f32) -> PyResult<Self> {
+        fn new(leaf_key: [u32; 2], size: usize, t0: f64, t1: f64, tol: f64) -> PyResult<Self> {
             InnerTree::new(leaf_key, size, t0, t1, tol)
                 .map(|inner| Self { inner })
                 .map_err(PyValueError::new_err)
@@ -34,7 +34,7 @@ mod thermur_core {
 
         /// Returns the increment over `[start, end]`, raising `ValueError`
         /// where either time lies outside `[t0, t1]`.
-        fn increment(&mut self, start: f32, end: f32) -> PyResult<Vec<f32>> {
+        fn increment(&mut self, start: f64, end: f64) -> PyResult<Vec<f32>> {
             self.inner
                 .increment(start, end)
                 .map_err(PyValueError::new_err)
@@ -42,7 +42,7 @@ mod thermur_core {
 
         /// Returns `count` consecutive increments of `step_s` each as a flat
         /// list, step `first` starting `first` steps after `t0`, raising
-        /// `ValueError` where a step leaves `[t0, t1]`.
+        /// `ValueError` where a step leaves `[t0, t1]` or its index exceeds `u32::MAX`.
         fn step_increments(&mut self, step_s: f32, first: u32, count: u32) -> PyResult<Vec<f32>> {
             self.inner
                 .step_increments(step_s, first, count)
