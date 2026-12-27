@@ -36,6 +36,12 @@ class Air(Module):
     n_times, n_heights, n_rows, n_columns)`.
     """
 
+    last: tuple[float, float, float, float] = field(static=True)
+    """
+    The grid's last point along each axis as the dataset places it, in the
+    unit of `origin` along it.
+    """
+
     names: tuple[str, ...] = field(static=True)
     """
     The name of each channel, in the order `channels` holds them.
@@ -57,18 +63,17 @@ class Air(Module):
     @property
     def extent(self) -> tuple[tuple[float, float], ...]:
         """
-        Lays out the lowest and the highest point the grid holds along each
-        axis, whichever of the two the axis starts on, the time counted from
-        the first snapshot as `sampled` counts it. An axis holding one point
-        spans that point alone, though `sampled` reads the point everywhere
-        along it.
+        Lays out the lowest and the highest point the grid holds along
+        each axis, whichever of the two the axis starts on, each the point
+        `origin` or `last` holds, the time counted from the first snapshot
+        as `sampled` counts it. An axis holding one point spans that point
+        alone, though `sampled` reads the point everywhere along it.
         """
         return tuple(
-            tuple(sorted((start, start + step * (points - 1))))
-            for start, step, points in zip(
+            tuple(sorted((start, end)))
+            for start, end in zip(
                 (0.0, *self.origin[1:]),
-                self.spacing,
-                self.channels.shape[1:],
+                (self.last[0] - self.origin[0], *self.last[1:]),
                 strict = True
             )
         )
@@ -99,6 +104,7 @@ class Air(Module):
         bound = finfo("float32").max / 2
         return cls(
             channels = asarray(stacked.values.clip(-bound, bound), dtype="float32"),
+            last     = tuple(float(stacked[axis][-1]) for axis in cls.axes),
             names    = tuple(channels.data_vars),
             origin   = tuple(float(stacked[axis][0]) for axis in cls.axes),
             spacing  = tuple(
@@ -149,6 +155,7 @@ class Air(Module):
         """
         return cls(
             channels = zeros((4, 1, 1, 1, 1), dtype="float32"),
+            last     = (0.0, 0.0, 0.0, 0.0),
             names    = ("excess", "u", "v", "w"),
             origin   = (0.0, 0.0, 0.0, 0.0),
             spacing  = (1.0, 1.0, 1.0, 1.0)

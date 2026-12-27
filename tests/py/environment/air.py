@@ -81,6 +81,16 @@ def air() -> Air:
             },
             ((-10.0, 0.0), (5.0, 15.0), (20.0, 60.0), (20.0, 100.0)),
             id = "descending"
+        ),
+        param(
+            {
+                "Time"   : ((arange(6) * 0.3 / 60).astype("float32") * 60).tolist(),
+                "height" : [5.0],
+                "south_north" : [20.0],
+                "west_east"   : ((arange(4) + 0.5) * 39.9).tolist()
+            },
+            ((0.0, 1.5), (5.0, 5.0), (20.0, 20.0), (19.95, 139.65)),
+            id = "rounded-spacing"
         )
     ]
 )
@@ -90,9 +100,12 @@ def test_air_spans_its_grid_from_the_first_snapshot(
 ):
     """
     Asserts that the extent runs from the lowest to the highest point
-    along each axis, the time counted from the first snapshot, that an axis
-    holding one point spans that point alone, and that points laid out in
-    descending order span what they span in ascending order.
+    along each axis, the time counted from the first snapshot, that an
+    axis holding one point spans that point alone, that points laid out in
+    descending order span what they span in ascending order, and that the
+    extent ends on the last point itself, at 1.5 s and 139.65 m, where the
+    first spacing, of snapshots WRF times in single-precision minutes and of
+    columns 39.9 m apart, steps out to a point short of it.
     """
     assert Air.from_dataset(Dataset({"field": linear(**coordinates)})).extent == extent
 
@@ -119,15 +132,17 @@ def test_air_clips_an_infinite_value_to_half_the_largest_finite_one():
 def test_air_lays_each_variable_out_as_a_channel_on_the_grid(air: Air):
     """
     Asserts that each data variable becomes one channel in the order the
-    dataset holds them, on the grid whose first point and spacing along each
-    axis the coordinates set.
+    dataset holds them, on the grid whose first point, last point, and
+    spacing along each axis the coordinates set.
     """
     assert air.names == ("linear", "negated")
     assert air.channels.shape == (2, 2, 3, 2, 3)
     assert air.channels.dtype == numpy.float32
-    assert (
-        air.origin, air.spacing
-    ) == ((0.0, 5.0, 20.0, 20.0), (10.0, 5.0, 40.0, 40.0))
+    assert (air.origin, air.last, air.spacing) == (
+        (0.0, 5.0, 20.0, 20.0),
+        (10.0, 15.0, 60.0, 100.0),
+        (10.0, 5.0, 40.0, 40.0)
+    )
 
 
 def test_air_refuses_unevenly_spaced_points():

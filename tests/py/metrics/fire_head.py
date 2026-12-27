@@ -8,7 +8,7 @@ same seeds, both paths scored in the fire's air.
 
 from common.declarations import PACKAGED
 from common.drones       import flock_of, short, small
-from dataclasses         import replace
+from contextlib          import AbstractContextManager, nullcontext
 from equinox             import tree_at
 from numpy               import (
     arange,
@@ -46,27 +46,36 @@ The kept frames of a flight of `short`, 0.1 s apart.
 """
 
 
-def banded(**values: float | list[float]) -> Air:
+def banded(
+    placed   : dict[str, list[float]] | None = None,
+    **values : float | list[float]
+) -> Air:
     """
-    Builds air over the heights 0, 50, and 100 m, each channel holding one
-    value at every height or one value per height.
+    Builds air over two snapshots 100 s apart, the heights 0, 50, and 100 m,
+    and two rows and two columns 4,000 m apart, or over the points `placed`
+    holds along an axis, each channel holding one value at every height or
+    one value per height.
     """
+    points = {
+        "Time"        : [0.0, 100.0],
+        "height"      : [0.0, 50.0, 100.0],
+        "south_north" : [0.0, 4000.0],
+        "west_east"   : [0.0, 4000.0]
+    } | (placed or {})
+    shape = tuple(len(points[axis]) for axis in Air.axes)
     return Air.from_dataset(
         Dataset(
             {
                 name: (
                     Air.axes,
-                    ones((2, 3, 2, 2))
-                    * broadcast_to(asarray(value, dtype=float), (3,))[:, None, None]
+                    ones(shape)
+                    * broadcast_to(asarray(value, dtype=float), shape[1:2])[
+                        :, None, None
+                    ]
                 )
                 for name, value in values.items()
             },
-            coords = {
-                "Time"        : [0.0, 100.0],
-                "height"      : [0.0, 50.0, 100.0],
-                "south_north" : [0.0, 4000.0],
-                "west_east"   : [0.0, 4000.0]
-            }
+            coords = points
         )
     )
 
@@ -98,9 +107,11 @@ def test_a_drone_on_an_edge_of_the_air_is_inside_the_data(composite: Composite):
     on its last, in air whose last snapshot falls on the last frame, count
     as inside the data and take the dose of the whole flight.
     """
-    air = replace(
-        banded(excess=2.0, temperature=330.0, w=4.0),
-        spacing = (2.0, 50.0, 4000.0, 4000.0)
+    air = banded(
+        excess      = 2.0,
+        placed      = {"Time": [0.0, 2.0]},
+        temperature = 330.0,
+        w           = 4.0
     )
     flight   = held(composite)
     cornered = tree_at(
@@ -149,7 +160,12 @@ def test_a_drone_off_the_one_point_an_axis_holds_is_outside_the_data(
     a missing dose, while each drone on the point takes the dose of the
     whole flight.
     """
-    air     = thinned(banded(excess=2.0, temperature=330.0, w=4.0), axis, point)
+    air = banded(
+        excess      = 2.0,
+        placed      = {axis: [point]},
+        temperature = 330.0,
+        w           = 4.0
+    )
     flight  = held(composite)
     strayed = tree_at(
         lambda kept: kept.frames.positions,
@@ -249,16 +265,13 @@ def test_a_fire_head_off_the_one_row_the_air_holds_is_refused(composite: Composi
     row, 20 m north of the southern edge, though the columns reach past its
     easting, since the air is measured on that row alone.
     """
-    air = thinned(
-        air = banded(
-            excess      = 2.0,
-            temperature = 330.0,
-            u           = 0.0,
-            v           = 0.0,
-            w           = 0.0
-        ),
-        axis  = "south_north",
-        point = 20.0
+    air = banded(
+        excess      = 2.0,
+        placed      = {"south_north": [20.0]},
+        temperature = 330.0,
+        u           = 0.0,
+        v           = 0.0,
+        w           = 0.0
     )
 
     with raises(ValueError, match="falls outside the air"):
@@ -408,9 +421,11 @@ def test_a_frame_after_the_last_snapshot_is_outside_the_data(composite: Composit
     the frames after it count as past the grid in time and outside the data,
     leaving each drone the dose and the warm seconds of its first second.
     """
-    air = replace(
-        banded(excess=2.0, temperature=330.0, w=4.0),
-        spacing = (1.0, 50.0, 4000.0, 4000.0)
+    air = banded(
+        excess      = 2.0,
+        placed      = {"Time": [0.0, 1.0]},
+        temperature = 330.0,
+        w           = 4.0
     )
 
     scores = FireHead().scored(air, held(composite))
@@ -424,44 +439,105 @@ def test_a_frame_after_the_last_snapshot_is_outside_the_data(composite: Composit
 
 
 @mark.parametrize(
-    ("origin", "spacing", "height", "outside"),
+    ("step", "flown"),
     [
-        param(
-            (0.0, 20.3, 0.0, 0.0),
-            (100.0, 20.0, 4000.0, 4000.0),
-            20.3,
-            0.0,
-            id = "first-height"
+        param(0, nullcontext(), id="on-the-column"),
+        param(1, raises(ValueError, match="falls outside the air"), id="past-it")
+    ]
+)
+def test_a_fire_head_is_flown_up_to_the_last_column_an_output_places(
+    composite   : Composite,
+    flown       : AbstractContextManager,
+    monkeypatch : MonkeyPatch,
+    step        : int
+):
+    """
+    Asserts that a fire head on the easternmost column a WRF output places,
+    at 139.65 m on four columns 39.9 m apart, where the first spacing steps
+    out to a point short of the column, is flown, and that a fire head one
+    double-precision step east of the column is refused.
+    """
+    output = WrfOutput.from_threat(
+        ParametricThreat(
+            edge_m = 10.0,
+            grid   = Grid(
+                columns   = 4,
+                levels    = 10,
+                rows      = 2,
+                snapshots = 2,
+                spacing_m = 39.9
+            ),
+            speed_m_s = 0.0
         ),
-        param(
-            (0.0, 20.2, 0.0, 0.0),
-            (100.0, 20.0, 4000.0, 4000.0),
-            60.2,
-            0.0,
-            id = "last-height"
+        crop = small().crop
+    )
+    air  = output.air
+    east = float(output.dataset.west_east[-1])
+    head = FireHead(center_m=(float(nextafter(east, east + step)), 19.95))
+    monkeypatch.setattr(Flight, "flown", lambda sky, housing, launch: held(housing))
+
+    with flown:
+        assert head.flown(air, composite, short(), air).air.values.tolist() == [
+            "fire", "quiet"
+        ]
+
+
+@mark.parametrize(
+    ("interval_s", "snapshots", "outside"),
+    [
+        param(0.3, 6, 0.25, id="frame-on-the-last-snapshot"),
+        param(0.1, 4, 0.9, id="frame-a-step-past-the-last-snapshot")
+    ]
+)
+def test_a_frame_is_inside_the_data_up_to_the_last_snapshot_an_output_places(
+    composite  : Composite,
+    interval_s : float,
+    outside    : float,
+    snapshots  : int
+):
+    """
+    Asserts that a flight of 20 frames 0.1 s apart through the air of a WRF
+    output counts the frame at 1.5 s as inside the data where the last of
+    six snapshots falls at 1.5 s, short of which the first spacing steps
+    out, leaving the five later frames outside, and counts the frame at 0.3
+    s as outside where the last of four snapshots falls one single-precision
+    step under it, past which the first spacing steps out, leaving two
+    frames inside.
+    """
+    output = WrfOutput.from_threat(
+        ParametricThreat(
+            grid = Grid(
+                columns    = 32,
+                interval_s = interval_s,
+                levels     = 10,
+                rows       = 32,
+                snapshots  = snapshots
+            )
         ),
-        param(
-            (0.0, 0.0, 0.0, 0.0),
-            (0.1, 50.0, 4000.0, 4000.0),
-            50.0,
-            0.95,
-            id = "last-snapshot"
-        ),
-        param(
-            (0.0, 100.0, 0.0, 0.0),
-            (100.0, -50.0, 4000.0, 4000.0),
-            50.0,
-            0.0,
-            id = "descending-heights"
-        )
+        crop = small().crop
+    )
+
+    scores = FireHead().scored(output.air, held(composite))
+
+    assert_allclose(scores.beyond_share.sel(axis="Time", side="over"), outside)
+    assert_allclose(scores.beyond_share.sum(("axis", "side")), outside)
+    assert_allclose(scores.outside_share, outside)
+
+
+@mark.parametrize(
+    ("placed", "height", "outside"),
+    [
+        param({"height": [20.3, 40.3, 60.3]}, 20.3, 0.0, id="first-height"),
+        param({"height": [20.2, 40.2, 60.2]}, 60.2, 0.0, id="last-height"),
+        param({"Time": [0.0, 0.1]}, 50.0, 0.95, id="last-snapshot"),
+        param({"height": [100.0, 50.0, 0.0]}, 50.0, 0.0, id="descending-heights")
     ]
 )
 def test_a_flock_on_a_point_of_the_grid_is_inside_the_data(
     composite : Composite,
     height    : float,
-    origin    : tuple[float, float, float, float],
     outside   : float,
-    spacing   : tuple[float, float, float, float]
+    placed    : dict[str, list[float]]
 ):
     """
     Asserts that a flock on a point of the grid counts as inside the data
@@ -470,10 +546,11 @@ def test_a_flock_on_a_point_of_the_grid_is_inside_the_data(
     the first frame's time past a last snapshot 0.1 s in, and where the
     grid's heights descend.
     """
-    air = replace(
-        banded(excess=2.0, temperature=330.0, w=4.0),
-        origin  = origin,
-        spacing = spacing
+    air = banded(
+        excess      = 2.0,
+        placed      = placed,
+        temperature = 330.0,
+        w           = 4.0
     )
     flight = held(composite, dict.fromkeys(range(DRONES), height))
 
@@ -687,15 +764,3 @@ def test_the_launch_and_the_roost_move_to_the_fire_head(composite: Composite):
     assert moved.roost.center_m == (10.0, 20.0)
     assert moved.roost.radius_m == composite.roost.radius_m
     assert moved.cohesion is composite.cohesion
-
-
-def thinned(air: Air, axis: str, point: float) -> Air:
-    """
-    Keeps the first point `air` holds along `axis` alone, placed at `point`.
-    """
-    at = Air.axes.index(axis)
-    return replace(
-        air,
-        channels = air.channels.take(asarray([0]), axis=at + 1),
-        origin   = (*air.origin[:at], point, *air.origin[at + 1 :])
-    )
