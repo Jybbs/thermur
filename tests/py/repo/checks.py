@@ -1941,17 +1941,22 @@ def test_a_source_edited_since_the_recordings_is_named(checkout: Checkout):
     ]
 
 
-def test_a_source_the_stamp_leaves_out_is_named(checkout: Checkout):
+@mark.parametrize(
+    "source",
+    ["docs/.vitepress/theme/roost.ts", "docs/pages/public/mark-dark.svg"]
+)
+def test_a_source_the_stamp_leaves_out_is_named(checkout: Checkout, source: str):
     """
-    Asserts that a source the stamp lacks is named on the stamp.
+    Asserts that a source the stamp lacks is named on the stamp, whether the
+    view imports it or draws its birds from it, as it does the dark mark.
     """
-    stamped(checkout, leaving="roost.ts")
+    stamped(checkout, leaving=Path(source).name)
 
     assert [finding.message for finding in RecordingCheck(
         checkout = checkout
     ).findings] == [
-        "`docs/.vitepress/theme/roost.ts` is a source of the flight recordings "
-        "the stamp leaves out, which `mise run site:record` makes again"
+        f"`{source}` is a source of the flight recordings the stamp leaves "
+        "out, which `mise run site:record` makes again"
     ]
 
 

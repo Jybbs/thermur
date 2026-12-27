@@ -30,12 +30,13 @@ git clone https://github.com/Jybbs/thermur.git
 mise trust thermur
 mise -C thermur install
 cd thermur
-thermur fetch sample
-thermur fly
-mise doctor project
+mise exec -- thermur fetch sample
+mise exec -- thermur fly
 ```
 
-When you `cd` into the clone, [mise](https://mise.jdx.dev/) adds `.mise/bin/` to your path, and on its first run, `.mise/bin/thermur` builds `.venv` from `uv.lock`, so there’s nothing else to install.
+[mise](https://mise.jdx.dev/) is the one tool to install first. `mise exec` runs each command with `.mise/bin/` on the path, whether or not your shell activates mise, and on its first run, `.mise/bin/thermur` builds `.venv` from `uv.lock`, so there’s nothing else to install. In a shell that activates mise, `thermur` runs inside the clone without the prefix.
+
+To work on *Thermur*, continue with [Setting Up the Clone](CONTRIBUTING.md#setting-up-the-clone), which covers what only a contributor’s clone needs.
 
 ## 🐦‍⬛ Read the Site
 

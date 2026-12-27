@@ -1,6 +1,7 @@
-df9d444b413c5683dfceb7e6776e3770a3a5ab0923a2bf914a888ae7792b0a8f  docs/.vitepress/config/record.ts
+d6e92604ca936ea0a903900fdfebf40689529ad7cd9f74520d3c87bd3c4d70dd  docs/.vitepress/config/record.ts
 cb92edba745fa8b53a7b3937a8091676d107a0766dc9fb100990db3710e325bf  docs/.vitepress/lib/record/webp.ts
 2f7e994807c148edeee1414deca17e2f371beedcdbaeb18b9bc82749f9fec473  docs/pages/roost.md
+9b6a42a40394913699ac00b1314b6f2b4e1069400fa12f33d26313a5ecfaf3c8  docs/pages/public/mark-dark.svg
 25033b4dd71cbcad8f9b13f9a49034e1f75791ab729b58a0cbb95687d7909ff9  docs/pages/public/readme/flight-dark.webp
 3d4ce5f04f00a65c07269c76c3b264fcfde0b716b5b3dfe8f302f518c72eba10  docs/pages/public/readme/flight-light.webp
 e12a6645b40e0809f89c902fb8a031a7fd04628c06f01fb7c87bbbf08c68517e  docs/.vitepress/lib/canvas/marks.ts

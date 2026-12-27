@@ -10,6 +10,12 @@ import { repoRoot } from '../../../../docs/.vitepress/lib/paths.ts'
 const root = repoRoot(import.meta.url)
 
 /**
+ * The record the render writes of the identity, from the repository's root,
+ * which names the mark the view traces its birds from.
+ */
+const IDENTITY = 'docs/.vitepress/lib/rendered/identity.json'
+
+/**
  * The module listing what `@thermur/kit` exports, from the repository's root.
  */
 const KIT = 'docs/kit/src/index.ts'
@@ -82,6 +88,12 @@ describe('the flight stamp', () => {
     const loaded = [...view, ...sheets, 'docs/kit/src/styles/label.css', 'docs/.vitepress/theme/styles/roost.css']
     expect(sheets).not.toEqual([])
     expect(loaded.filter(file => !stamped.has(file))).toEqual([])
+  })
+
+  it('holds the mark the view traces its birds from', () => {
+    const { marks } = JSON.parse(readFileSync(join(root, IDENTITY), 'utf8'))
+    const stamp = readFileSync(join(root, 'docs/pages/public/readme/flight.stamp'), 'utf8')
+    expect(stamp.split('\n').map(line => line.split('  ')[1])).toContain(`docs/pages/public/${marks.mark.dark}`)
   })
 
   it('holds the digest of each source as it stands', () => {

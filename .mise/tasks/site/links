@@ -8,12 +8,14 @@
 #MISE   "../.github/README.md",
 #MISE   "../.mise/config.toml",
 #MISE   "../.mise/mise.lock",
+#MISE   "../CITATION.cff",
 #MISE   "../LICENSE",
 #MISE   "../pyproject.toml",
 #MISE   ".vitepress/dist/**",
 #MISE   ".vitepress/lib/**",
 #MISE   "bun.lock",
-#MISE   "package.json"
+#MISE   "package.json",
+#MISE   "pages/public/**"
 #MISE ]
 
 dist="$PWD/.vitepress/dist"

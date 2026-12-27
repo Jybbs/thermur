@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { globSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
@@ -33,6 +34,7 @@ const SOURCES = [
   '.vitepress/config/record.ts',
   '.vitepress/lib/record/webp.ts',
   'pages/roost.md',
+  'pages/public/mark-dark.svg',
   'pages/public/readme/flight-*.webp',
   '.vitepress/lib/canvas/marks.ts',
   '.vitepress/lib/canvas/part.ts',
@@ -233,11 +235,7 @@ async function record(browser: string, origin: string, scheme: 'dark' | 'light')
   try {
     const target = await (await fetch(`http://127.0.0.1:${line[1]}/json/new?about:blank`, { method: 'PUT' })).json()
     const socket = new WebSocket(target.webSocketDebuggerUrl)
-    await new Promise<void>(open => {
-      socket.addEventListener('open', () => {
-        open()
-      })
-    })
+    await once(socket, 'open')
     const page = new Page(socket)
     await page.send('Emulation.setDeviceMetricsOverride', {
       deviceScaleFactor: 1,

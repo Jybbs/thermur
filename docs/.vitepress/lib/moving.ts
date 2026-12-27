@@ -4,9 +4,9 @@ import { FRONT_PAGE } from './head.ts'
 
 /**
  * The pages carrying a drawing that moves on its own, the front page, the Data
- * page's drawing of the threat's front, and the Lookout.
+ * page's drawing of the threat's front, the Lookout, and the roost view.
  */
-const MOVING: ReadonlySet<string> = new Set([FRONT_PAGE, 'data/index.md', 'methods/lookout.md'])
+const MOVING: ReadonlySet<string> = new Set([FRONT_PAGE, 'data/index.md', 'methods/lookout.md', 'roost.md'])
 
 /**
  * Reports whether `page` carries a drawing that moves on its own, one of the
