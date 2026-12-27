@@ -384,6 +384,14 @@ class Flight(Module):
         ]
 
     @property
+    def largest_share(self) -> ndarray:
+        """
+        Divides the size of the largest group the last frame splits into by
+        the flock's size, one value per seed.
+        """
+        return asarray([bincount(labels).max() / labels.size for labels in self.groups])
+
+    @property
     def last(self) -> Flock:
         """
         Keeps the last ten frames, which the neighbor statistics read.

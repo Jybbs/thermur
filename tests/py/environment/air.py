@@ -49,6 +49,43 @@ def air() -> Air:
     return Air.from_dataset(Dataset({"linear": field, "negated": -field}))
 
 
+@mark.parametrize(
+    ("coordinates", "extent"),
+    [
+        param(
+            {
+                "Time"        : [30.0, 40.0],
+                "height"      : [5.0, 10.0, 15.0],
+                "south_north" : [20.0, 60.0],
+                "west_east"   : [20.0, 60.0, 100.0]
+            },
+            ((0.0, 10.0), (5.0, 15.0), (20.0, 60.0), (20.0, 100.0)),
+            id = "grid"
+        ),
+        param(
+            {
+                "Time"        : [30.0],
+                "height"      : [5.0],
+                "south_north" : [20.0],
+                "west_east"   : [20.0, 60.0]
+            },
+            ((-inf, inf), (-inf, inf), (-inf, inf), (20.0, 60.0)),
+            id = "one-point"
+        )
+    ]
+)
+def test_air_spans_its_grid_from_the_first_snapshot(
+    coordinates : dict[str, list[float]],
+    extent      : tuple[tuple[float, float], ...]
+):
+    """
+    Asserts that the extent runs from the first to the last point along each
+    axis, the time counted from the first snapshot, and that an axis holding
+    one point is unbounded.
+    """
+    assert Air.from_dataset(Dataset({"field": linear(**coordinates)})).extent == extent
+
+
 def test_air_clips_an_infinite_value_to_half_the_largest_finite_one():
     """
     Asserts that an infinite value becomes half the largest finite value in
