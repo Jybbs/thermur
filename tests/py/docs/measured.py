@@ -11,8 +11,9 @@ from pytest  import mark, param
 from xarray  import DataTree, Dataset
 
 from thermur.docs.measured  import anisotropic, measured, merged, swept
+from thermur.metrics.norms  import Norms
 from thermur.metrics.sweep  import CONTROL
-from thermur.metrics.trials import REFERENCE
+from thermur.metrics.trials import REFERENCE, SIZES
 
 
 def test_a_crossing_reads_the_means_before_rounding():
@@ -42,10 +43,10 @@ def test_a_crossing_reads_the_means_before_rounding():
 
 def test_a_record_holds_each_seed_the_verdict_and_the_replay(tmp_path: Path):
     """
-    Asserts that a trial no chart draws keeps each statistic its measures
-    read by rule, condition, and seed, and by rank within a seed, with
-    `None` wherever a value is not finite, beside the rules the trial keeps
-    and each drift's likelihood on each replayed flight.
+    Asserts that a single spacing supplies no verdict on the spread across
+    spacings. The record keeps the readings by rule, condition, seed, and
+    rank, with `None` wherever a value is not finite, beside each drift's
+    likelihood on each replayed flight.
     """
     Dataset(
         {
@@ -82,13 +83,79 @@ def test_a_record_holds_each_seed_the_verdict_and_the_replay(tmp_path: Path):
             REFERENCE : {"dense": [0.9877, 0.9]}
         }
     }
-    assert found["favored"] == {"coupling": ["salient"]}
+    assert "favored" not in found
     assert found["log_likelihood"] == {
         "coupling": {
             "salient" : {"salient": None, REFERENCE: -3.0},
             REFERENCE : {"salient": -4.0, REFERENCE: -5.0}
         }
     }
+
+
+@mark.parametrize(
+    ("offsets", "conditions", "saved", "favored"),
+    [
+        param(
+            [0.0005, 0.0205, 0.0205, 0.0205],
+            list(SIZES),
+            [False, True],
+            {"speed": []},
+            id = "a-saved-pass-within-the-sample-error-fails"
+        ),
+        param(
+            [0.0, 0.0, 0.0, 0.0],
+            list(SIZES),
+            [False, False],
+            {"speed": ["marginal"]},
+            id = "a-saved-fail-past-the-sample-error-passes"
+        ),
+        param(
+            [0.0, 0.0, 0.0, 0.0],
+            list(SIZES),
+            None,
+            {"speed": ["marginal"]},
+            id = "a-table-without-a-saved-verdict"
+        ),
+        param(
+            [0.0, 0.0, 0.0, 0.0],
+            list(SIZES)[:-1],
+            [False, True],
+            None,
+            id = "a-table-missing-a-measured-condition-keeps-no-verdict"
+        )
+    ]
+)
+def test_a_record_scores_its_verdict_from_the_readings(
+    tmp_path   : Path,
+    offsets    : list[float],
+    conditions : list[str],
+    saved      : list[bool] | None,
+    favored    : dict | None
+):
+    """
+    Asserts that the record scores the readings afresh. A gain of 0.0045
+    exceeds the population error of 0.0043 but falls within the sample error
+    of 0.005. A missing condition leaves the trial without a verdict.
+    """
+    table = Dataset(
+        {
+            "polarization": (
+                ("candidate", "condition", "seed"),
+                Norms.shipped()["polarization"].figure + array(
+                    [
+                        [[0.02] * 4] * len(conditions),
+                        [offsets] * len(conditions)
+                    ]
+                )
+            )
+        },
+        coords = {"condition": conditions, "candidate": [REFERENCE, "marginal"]}
+    )
+    if saved is not None:
+        table["favored"] = ("candidate", array(saved))
+    table.to_netcdf(tmp_path / "speed_trial.nc")
+
+    assert measured(tmp_path).get("favored") == favored
 
 
 def test_a_run_of_one_trial_reads_it_with_what_it_flew_under(tmp_path: Path):

@@ -17,7 +17,7 @@ from xarray          import DataArray, Dataset, open_dataset, open_datatree
 
 from thermur.metrics.norms  import Norms
 from thermur.metrics.sweep  import CONTROL, Sweep
-from thermur.metrics.trials import Trial, summarized
+from thermur.metrics.trials import REFERENCE, Trial, summarized
 
 MEASURED = Path("docs/.vitepress/lib/measured/trials.json")
 """
@@ -112,7 +112,7 @@ def measured(run: Path) -> dict[str, dict[str, object]]:
 
         charted = {"coupling": "polarization", "heading": "turn_reach"}
         with open_dataset(path) as table:
-            if trial.slot in charted:
+            if trial.slot in charted and charted[trial.slot] in table:
                 found[trial.slot] = tabled(
                     summary = summarized(
                         (
@@ -175,10 +175,12 @@ def recorded(table: Dataset, trial: Trial) -> dict[str, object]:
         the polarization and the number of fragments, by candidate and then
         by condition, one value per seed, and per rank within a seed where
         the statistic has ranks, leaving out a condition no flight read.
-        Under `favored`, the candidates the trial keeps, under
-        `log_likelihood`, each drift's on each candidate's replayed flight,
-        and under `flown_under`, what the trial flew under, each only where
-        the table holds it.
+        Under `favored`, the candidates `Trial.favored` keeps on the table's
+        readings, whatever verdict the table saved. A comparison requires
+        the reference, all trial conditions, and every measured statistic.
+        Under `log_likelihood`, each drift's on each candidate's replayed
+        flight, and under `flown_under`, what the trial flew under, each
+        only where the table holds it.
     """
     wanted = {measure.statistic for measure in trial.measures}
     found  = {
@@ -203,8 +205,13 @@ def recorded(table: Dataset, trial: Trial) -> dict[str, object]:
             ]
         }
     }
-    if "favored" in table:
-        found["favored"] = table.candidate.values[table.favored.values].tolist()
+    if (
+        wanted.issubset(table.data_vars)
+        and REFERENCE               in table.candidate.values
+        and trial.conditions.keys() <= set(table.condition.values)
+    ):
+        kept             = trial.favored(table.sel(condition=list(trial.conditions)))
+        found["favored"] = kept.candidate.values[kept.values].tolist()
 
     if "log_likelihood" in table:
         models = table.model.values.tolist()
