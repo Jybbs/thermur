@@ -260,7 +260,7 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
                 ),
                 "hottest_k"     : self.warm_k
                 + read["temperature"].max(("frame", "drone")),
-                "largest_share" : ("seed", flight.largest_share),
+                "largest_share" : ("seed", flight.giant_fraction),
                 "outside_share" : 1 - inside.mean(("frame", "drone")),
                 "polarization"  : ("seed", flight.polarization),
                 "rising_share"  : (

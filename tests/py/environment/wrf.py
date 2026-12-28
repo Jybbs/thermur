@@ -1545,9 +1545,10 @@ def test_the_quiet_air_keeps_the_winds_and_holds_no_fire(
     """
     Asserts that the air with no fire names the channels the air does and
     carries its winds, here 3 m/s east, 2 m/s south, and 0.5 m/s up, holds
-    the ambient temperature at each height and snapshot over every row and
-    column, and reads no excess, no smoke, and the front at the largest
-    finite value.
+    the ambient temperature at each height and snapshot over every row
+    and column, and reads no excess, no smoke, and the front at half the
+    largest finite single-precision value, where `Air.from_dataset` holds an
+    infinite one.
     """
     data   = threat.dataset
     output = WrfOutput.from_dataset(

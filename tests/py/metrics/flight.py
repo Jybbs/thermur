@@ -2165,7 +2165,7 @@ def test_the_largest_group_holds_its_share_of_the_flock_at_the_flight_s_end():
     string = stack([10.0 * arange(6), zeros(6), zeros(6)], -1)
     spots  = concat([string, [[500.0, 0.0, 0.0], [510.0, 0.0, 0.0]]])
 
-    assert_allclose(laid(spots, [10.0, 0.0, 0.0]).largest_share, [0.75, 0.75])
+    assert_allclose(laid(spots, [10.0, 0.0, 0.0]).giant_fraction, [0.75, 0.75])
 
 
 def test_the_largest_group_reads_its_own_shape_apart_from_a_stray_pair():
