@@ -34,17 +34,16 @@ from thermur.docs.kit              import Piece
 from thermur.docs.measured         import STILL_AIR
 from thermur.docs.outputs          import (
     Outputs,
-    anisotropy_table,
     credited,
     flown,
-    markdown_table,
     normed,
     paired,
     pieces,
     specimens,
     tabled
 )
-from thermur.environment.plant     import Plant
+from thermur.docs.still_air    import StillAir
+from thermur.environment.plant import Plant
 from thermur.environment.schemas import (
     BASE_K,
     Crop,
@@ -372,22 +371,7 @@ def test_a_sweep_reports_the_flock_and_its_null_by_rank(checkout: Checkout):
             dumps({"anisotropy": {"flocking": {"1000": sample}}}),
             encoding = "utf-8"
         )
-        assert "no excess" not in anisotropy_table(path)
-
-
-def test_a_table_bolds_each_heading_above_its_rows():
-    """
-    Asserts that a table sets each heading in bold above a divider of one
-    cell per heading and each row in the order given.
-    """
-    assert markdown_table(
-        ["Step", "Color"],
-        [["1", "red"], ["2", "blue"]]
-    ) == "\n".join(
-        [
-            "| **Step** | **Color** |", "|---|---|", "| 1 | red |", "| 2 | blue |"
-        ]
-    )
+        assert "no excess" not in StillAir.read(path).anisotropy_section
 
 
 def test_a_table_names_each_field_beside_its_default_bound_and_description():

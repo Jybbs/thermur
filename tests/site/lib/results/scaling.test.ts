@@ -51,7 +51,10 @@ describe('the ticks across a logarithmic range', () => {
 })
 
 it('centers a single size with no error estimate', () => {
-  expect(plotted([0.5])).not.toMatch(/NaN|Infinity/u)
+  const drawn = plotted([0.5])
+
+  expect(drawn).toContain('cx="368.0"')
+  expect(drawn).not.toMatch(/NaN|Infinity/u)
 })
 
 describe('a figure of a statistic by flock size', () => {

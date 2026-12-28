@@ -7,11 +7,12 @@ Pins how a Markdown page's footnotes and regions are found and rewritten:
 - Each marker naming no entry reported at its line
 - A region between a pair of HTML comments found, rewritten, and named
   where it has drifted
+- A Markdown table laid out with each heading in bold above its rows
 """
 
 from pytest  import Config, fixture, mark, param
 
-from thermur.docs.pages   import Page
+from thermur.docs.pages   import Page, markdown_table
 from thermur.docs.schemas import Bibliography
 
 
@@ -119,22 +120,18 @@ def test_a_page_citing_no_study_loses_a_stale_definition(shipped: Bibliography):
     assert page.cited(shipped) == "# Notes\n\nA paragraph.\n"
 
 
-def test_each_cited_study_is_defined_at_the_end_in_first_cited_order(
-    shipped: Bibliography
-):
+def test_a_table_bolds_each_heading_above_its_rows():
     """
-    Asserts that a page citing two studies, one of them twice and out of
-    their keys' order, gains one definition of each at its end, in the order
-    the page first cites them, with a blank line before them and between
-    them.
+    Asserts that a table sets each heading in bold above a divider of one
+    cell per heading and each row in the order given.
     """
-    page = Page(
-        text = "# Turning\n\nInertia[^cavagna2015] sets the speed a turn "
-        "travels at[^attanasi2014].\n\nIt fades without it[^cavagna2015].\n"
-    )
-
-    assert page.cited(shipped) == (
-        f"{page.text.rstrip()}\n\n{shipped.cite('cavagna2015', 'attanasi2014')}\n"
+    assert markdown_table(
+        ["Step", "Color"],
+        [["1", "red"], ["2", "blue"]]
+    ) == "\n".join(
+        [
+            "| **Step** | **Color** |", "|---|---|", "| 1 | red |", "| 2 | blue |"
+        ]
     )
 
 
@@ -167,6 +164,25 @@ def test_a_region_s_body_lies_between_its_one_pair_of_markers(
     no body.
     """
     assert Page(text=text).bounds("table") == bounds
+
+
+def test_each_cited_study_is_defined_at_the_end_in_first_cited_order(
+    shipped: Bibliography
+):
+    """
+    Asserts that a page citing two studies, one of them twice and out of
+    their keys' order, gains one definition of each at its end, in the order
+    the page first cites them, with a blank line before them and between
+    them.
+    """
+    page = Page(
+        text = "# Turning\n\nInertia[^cavagna2015] sets the speed a turn "
+        "travels at[^attanasi2014].\n\nIt fades without it[^cavagna2015].\n"
+    )
+
+    assert page.cited(shipped) == (
+        f"{page.text.rstrip()}\n\n{shipped.cite('cavagna2015', 'attanasi2014')}\n"
+    )
 
 
 def test_filling_a_region_sets_its_body_between_blank_lines():

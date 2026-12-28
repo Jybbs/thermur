@@ -3,7 +3,12 @@ Pins `StillAir` and its helpers, covering every table and result paragraph
 `mise render` writes onto The Flock in Still Air from `still-air.json`.
 """
 
+from contextlib import nullcontext
+from pydantic   import ValidationError
+from pytest     import mark, param, raises
+
 from thermur.docs.still_air import (
+    RankSample,
     SpeedTrend,
     StillAir,
     SweepPoint,
@@ -181,6 +186,70 @@ def test_alignment_covers_norm_positions_and_control_gaps():
         statistics = {"polarization": {"flocking": (SweepPoint(mean=high, size=10),)}}
     ).alignment
     assert "within the starlings' $`0.96 \\pm 0.03`$ at every size" in at_high
+
+
+@mark.parametrize(
+    ("count", "raised"),
+    [param(10, False, id="every seed flown"), param(11, True, id="one seed above")]
+)
+def test_anisotropy_counts_hold_to_the_seeds_flown(count: int, raised: bool):
+    """
+    Pins that an anisotropy rank counting every seed flown at its size
+    validates, and that one counting a seed more raises naming the count
+    flown.
+    """
+    sample = RankSample(error=(0.01,), mean=(0.3,), seeds=(count,))
+    with raises(ValidationError, match="exceeds 10") if raised else nullcontext():
+        StillAir(
+            anisotropy = {"flocking": {"10": {"neighbor": sample, "uniform": sample}}},
+            runs       = {"10": SweepRun(duration_s=620.0, seeds=10)}
+        )
+
+
+def test_anisotropy_names_the_sizes_without_an_excess_as_a_list():
+    """
+    Asserts that the sizes whose nearest rank shows no excess above one
+    third read as one list joined by `and`.
+    """
+    flat = RankSample(
+        above = False,
+        error = (0.01,),
+        mean  = (0.3,),
+        seeds = (10,)
+    )
+    sweep = StillAir(
+        anisotropy = {
+            "flocking": {
+                size: {"neighbor": flat, "uniform": flat}
+                for size in ("10", "30")
+            }
+        }
+    )
+    assert "At 10 and 30 drones, the flock shows no excess" in sweep.anisotropy_section
+
+
+@mark.parametrize(
+    ("errors", "verdict"),
+    [
+        param((0.0,), "with a standard error of zero", id="zero"),
+        param((0.0, 0.1), "by at least 5 standard errors", id="mixed"),
+        param((None,), "two standard errors do not support that", id="missing"),
+        param((0.0, None), "do not support that at every size", id="one missing")
+    ]
+)
+def test_border_verdicts_count_a_zero_standard_error_as_support(
+    errors  : tuple[float | None, ...],
+    verdict : str
+):
+    """
+    Pins that a border mean whose standard error is zero clears two standard
+    errors, while a mean with no standard error recorded does not.
+    """
+    readings = [
+        SweepPoint(error=error, mean=0.5, size=10 * place)
+        for place, error in enumerate(errors, start=1)
+    ]
+    assert verdict in border_verdict(readings)
 
 
 def test_connectivity_covers_single_and_multiple_sizes_and_control():
@@ -395,7 +464,7 @@ def test_empty_sweep_reports_missing_measurements():
 
 def test_equal_endpoints_do_not_hide_intermediate_readings():
     """
-    Checks the range across sizes when both endpoints round alike.
+    Pins the range across sizes when both endpoints round alike.
     """
     points = (
         SweepPoint(mean=0.86, size=10),
@@ -415,7 +484,7 @@ def test_equal_endpoints_do_not_hide_intermediate_readings():
 
 def test_even_density_and_decimal_error_boundaries():
     """
-    Checks both sides of the two-error boundary and equality with the core.
+    Pins both sides of the two-error boundary and equality with the core.
     """
     even = SweepPoint(error=0.1, mean=1.0, size=10)
     assert border_verdict([even]) == "equal to an even density of 1"
@@ -555,8 +624,8 @@ def test_helpers_format_lists_ratios_spans_and_directions():
 
 def test_incomplete_controls_compare_only_paired_sizes():
     """
-    Checks missing controls at both ends and includes the exact combined
-    standard error in the wave comparison.
+    Pins the comparison where controls are missing at both ends, at the
+    exact combined standard error in the wave comparison.
     """
     sizes    = (10, 100, 300, 1000)
     points   = tuple(SweepPoint(error=3, mean=30, size=size) for size in sizes)

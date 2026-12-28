@@ -16,6 +16,30 @@ from thermur.metrics.sweep   import CONTROL, Sweep
 from thermur.metrics.trials  import REFERENCE
 
 
+def test_a_constant_group_speed_leaves_the_rank_correlation_unset(tmp_path: Path):
+    """
+    Asserts that a group speed equal at every seed of two sizes writes the
+    rank correlation and its p-value as `None`.
+    """
+    DataTree.from_dict(
+        {
+            path: Dataset(
+                {
+                    "group_speed_m_s" : ("seed", array([9.0, 9.0])),
+                    "wave_speed_m_s"  : ("seed", array([float(size), nan]))
+                },
+                attrs = {"drones": size, "duration_s": 30.0} if path == str(
+                    size
+                ) else {}
+            )
+            for size in (10, 100)
+            for path in (str(size), f"{size}/{CONTROL}")
+        }
+    ).to_netcdf(tmp_path / "sweep.nc")
+
+    assert swept(tmp_path)["speed_by_size"] == {"p": None, "rho": None}
+
+
 def test_a_crossing_reads_the_means_before_rounding():
     """
     Asserts that a mean just above a third rounds below it without supplying
@@ -83,7 +107,7 @@ def test_no_rank_is_inferred_across_missing_data():
 
 def test_sparse_sweeps_write_strict_json_and_keep_defined_readings(tmp_path: Path):
     """
-    Checks a single size and a two-point fit with no finite uncertainty.
+    Pins a single size and a two-point fit with no finite uncertainty.
     """
     for sizes in ((10,), (10, 100)):
         DataTree.from_dict(

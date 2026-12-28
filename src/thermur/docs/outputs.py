@@ -314,15 +314,6 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         return drifted
 
 
-def anisotropy_table(path: Path) -> str:
-    """
-    Lays out the flock and the uniform null at each size and neighbor rank
-    in the still-air sweep at `path`. Distinguishes an unreadable rank from
-    a nearest-rank mean at or below a third.
-    """
-    return StillAir.read(path).anisotropy_section
-
-
 def bounded(field: Mapping[str, object]) -> str:
     """
     Phrases the numeric bounds a field's JSON Schema sets in words, the

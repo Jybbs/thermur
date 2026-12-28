@@ -166,7 +166,7 @@ class SweepRun(SweepRecord):
     @property
     def pilot_slower_s(self) -> float | None:
         """
-        Returns the slower of the two pilot relaxation times, or `None` when
+        Takes the slower of the two pilot relaxation times, or `None` when
         neither was measured.
         """
         times = [
@@ -430,7 +430,7 @@ class StillAir(SweepRecord):
         ]
         if sizes:
             sections.append(
-                f"At {', '.join(sizes)} drones, the flock shows no excess above "
+                f"At {oxford(sizes)} drones, the flock shows no excess above "
                 "one third at the nearest rank."
             )
 
@@ -635,7 +635,7 @@ class StillAir(SweepRecord):
     @property
     def regions(self) -> dict[str, str]:
         """
-        Returns every rendered region The Flock in Still Air reads from the
+        Gathers every rendered region The Flock in Still Air reads from the
         measured sweep, keyed by region marker name.
         """
         return {
@@ -1072,7 +1072,7 @@ class StillAir(SweepRecord):
 
     def mean(self, size: int, statistic: str, flight: str = "flocking") -> float | None:
         """
-        Returns the mean of `statistic` for `flight` at `size`, or `None`
+        Reads the mean of `statistic` for `flight` at `size`, or `None`
         where unmeasured.
         """
         for point in self.series(statistic, flight):
@@ -1230,7 +1230,7 @@ class StillAir(SweepRecord):
         flight    : str = "flocking"
     ) -> tuple[SweepPoint, ...]:
         """
-        Returns the summary points recorded for `statistic` under `flight`.
+        Reads the summary points recorded for `statistic` under `flight`.
         """
         return self.statistics.get(statistic, {}).get(flight, ())
 
@@ -1309,28 +1309,38 @@ def border_verdict(readings: Sequence[SweepPoint]) -> str:
 
     below = high < 1
 
-    side   = "below" if below else "above"
+    side        = "below" if below else "above"
+    unsupported = (
+        f"{side} an even density, though two standard errors do not support "
+        f"that{' at every size' if len(readings) > 1 else ''}"
+    )
+    if any(reading.error is None for reading in readings):
+        return unsupported
+
     sigmas = [
         abs(Decimal(str(reading.mean)) - 1) / Decimal(str(reading.error))
         for reading in readings
         if reading.error
     ]
-    if len(sigmas) < len(readings) or min(sigmas) < 2.0:
-        return (
-            f"{side} an even density, though two standard errors do not support "
-            f"that{' at every size' if len(readings) > 1 else ''}"
-        )
+    if sigmas and min(sigmas) < 2.0:
+        return unsupported
 
-    least      = min(sigmas)
-    floor      = int(least)
     subject    = "each " if len(readings) > 1 else ""
-    comparator = "more than" if least > floor else "at least"
     conclusion = (
         "so the core is denser than the border rather than the denser border "
         "of a starling flock"
         if below
         else "matching the denser border of a starling flock"
     )
+    if not sigmas:
+        return (
+            f"{subject}{side} an even density with a standard error of zero, "
+            f"{conclusion}"
+        )
+
+    least      = min(sigmas)
+    floor      = int(least)
+    comparator = "more than" if least > floor else "at least"
     return (
         f"{subject}{side} an even density by {comparator} {floor} standard "
         f"errors, {conclusion}"
