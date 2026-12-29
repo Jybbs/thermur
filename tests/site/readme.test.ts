@@ -6,11 +6,8 @@ import { projectFacts } from '../../docs/.vitepress/lib/manifest.ts'
 import source from '../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
 import dark from '../../docs/pages/public/readme/nameplate-dark.svg?raw'
 import light from '../../docs/pages/public/readme/nameplate-light.svg?raw'
+import { bounded, firstViolation, type Point } from './common/clearance.ts'
 import { held, styled } from './common/sheets.ts'
-
-type Point = readonly [number, number]
-type Polygon = { maxX: number; maxY: number; minX: number; minY: number; points: Point[] }
-type Pose = { at: number; deg: number; x: number; y: number }
 
 /**
  * Each end of a loop beside the selectors that name its frame, since happy-dom
@@ -18,14 +15,6 @@ type Pose = { at: number; deg: number; x: number; y: number }
  * as the sheet writes it.
  */
 const ENDS = { first: ['from', '0%'], last: ['to', '100%'] }
-const SAMPLES = 200
-const VIEW = { height: 232, width: 900 }
-
-function bounded(points: Point[]): Polygon {
-  const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)]
-  return { maxX: Math.max(...xs), maxY: Math.max(...ys), minX: Math.min(...xs), minY: Math.min(...ys), points }
-}
-
 function bracket<T extends { at: number }>(at: number, frames: T[]): [T, T, number] {
   const hi = frames.findIndex(frame => frame.at > at)
   if (hi === 0) return [frames[0]!, frames[0]!, 0]
@@ -33,8 +22,6 @@ function bracket<T extends { at: number }>(at: number, frames: T[]): [T, T, numb
   const [start, end] = [frames[hi - 1]!, frames[hi]!]
   return [start, end, (at - start.at) / (end.at - start.at)]
 }
-
-const cross = (a: Point, b: Point, c: Point): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
 /**
  * Reads the still picture and the stylesheet of the nameplate whose text is
@@ -56,27 +43,6 @@ function flocked(end: keyof typeof ENDS, svg: string): string[] {
   const map = tracks(sheet)
   return listed(picture, part =>
     part.hasAttribute('class') ? posed(end, map.get(part.getAttribute('class')!)!) : part.getAttribute('fill')
-  )
-}
-
-function inside(point: Point, ring: Point[]): boolean {
-  const [px, py] = point
-  let hit = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-    const [[xi, yi], [xj, yj]] = [ring[i]!, ring[j]!]
-    if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) hit = !hit
-  }
-  return hit
-}
-
-function intersects(a: Point, b: Point, c: Point, d: Point): boolean {
-  const [d1, d2, d3, d4] = [cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d)]
-  if (d1 * d2 < 0 && d3 * d4 < 0) return true
-  return (
-    (d1 === 0 && spans(c, d, a)) ||
-    (d2 === 0 && spans(c, d, b)) ||
-    (d3 === 0 && spans(a, b, c)) ||
-    (d4 === 0 && spans(a, b, d))
   )
 }
 
@@ -103,30 +69,20 @@ function listed(picture: Element, read: (part: Element) => string | null | undef
 const looped = (sheet: string): CSSKeyframesRule[] => held(sheet).filter(rule => 'name' in rule) as CSSKeyframesRule[]
 
 function outlines(path: string): Point[][] {
-  return path
-    .split('M')
-    .filter(Boolean)
-    .map(seg => [...seg.matchAll(/([\d.-]+)\s+([\d.-]+)/gu)].map(m => [Number(m[1]), Number(m[2])] as const))
-}
-
-/**
- * Reports whether `bird` enters or crosses `fire`.
- */
-function overlaps(bird: Polygon, fire: Polygon): boolean {
-  if (bird.maxX < fire.minX || bird.minX > fire.maxX || bird.maxY < fire.minY || bird.minY > fire.maxY) return false
-  if (bird.points.some(point => inside(point, fire.points))) return true
-  if (bird.points.length < 2) return false
-  return bird.points.some((a, i) => {
-    const b = bird.points[(i + 1) % bird.points.length]!
-    return fire.points.some((c, j) => intersects(a, b, c, fire.points[(j + 1) % fire.points.length]!))
+  const [prefix, ...rings] = path.trim().split('M')
+  if (prefix !== '' || rings.length === 0) throw new Error('Expected an SVG outline starting with M')
+  return rings.map(ring => {
+    const points: Point[] = []
+    for (const line of ring.trim().replace(/[Zz]$/u, '').split('L')) {
+      const values = line.trim().split(/\s*,\s*|\s+/u)
+      if (values.length % 2 !== 0 || values.some(v => !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/u.test(v))) {
+        throw new Error(`Invalid SVG coordinate pairs in M${ring}`)
+      }
+      for (let i = 0; i < values.length; i += 2) points.push([Number(values[i]), Number(values[i + 1])])
+    }
+    if (points.length < 3) throw new Error(`Incomplete SVG outline M${ring}`)
+    return points
   })
-}
-
-function placed(pose: Pose, ring: Point[], scale: number): Polygon {
-  const [cos, sin] = [Math.cos((pose.deg * Math.PI) / 180), Math.sin((pose.deg * Math.PI) / 180)]
-  return bounded(
-    ring.map(([x, y]) => [pose.x + (x * cos - y * sin) * scale, pose.y + (x * sin + y * cos) * scale] as const)
-  )
 }
 
 /**
@@ -155,28 +111,11 @@ function rested(part: Element): string | null {
  */
 const settled = (svg: string): string[] => listed(drawn(svg).picture, rested)
 
-function spans(a: Point, b: Point, c: Point): boolean {
-  const [minX, maxX] = a[0] < b[0] ? [a[0], b[0]] : [b[0], a[0]]
-  const [minY, maxY] = a[1] < b[1] ? [a[1], b[1]] : [b[1], a[1]]
-  return minX <= c[0] && c[0] <= maxX && minY <= c[1] && c[1] <= maxY
-}
-
-/**
- * Samples every animated group and bird outline across the loop, returning any
- * border or fire-clearance violations.
- */
 function strays(picture: Element, sheet: string): string[] {
   const map = tracks(sheet)
   const fires = [...picture.querySelectorAll(':scope > path')].flatMap(p =>
     outlines(p.getAttribute('d')!).map(ring => bounded(ring))
   )
-  const grid = Array.from({ length: SAMPLES + 1 }, (_, index) => (index * 100) / SAMPLES)
-  const check = (tag: string, world: Polygon): string[] => [
-    ...(world.minX <= 0 || world.maxX >= VIEW.width || world.minY <= 0 || world.maxY >= VIEW.height
-      ? [`${tag}:border`]
-      : []),
-    ...(fires.some(fire => overlaps(world, fire)) ? [`${tag}:fire`] : [])
-  ]
   return [...picture.querySelectorAll('g[class]')].flatMap(group => {
     const id = group.getAttribute('class')!
     const track = keyframes(map.get(id)!, (at, css) => {
@@ -191,16 +130,25 @@ function strays(picture: Element, sheet: string): string[] {
           : keyframes(map.get(partId)!, (at, css) => ({ at, scale: Number(/scale\(([\d.-]+)\)/u.exec(css)![1]) }))
       return { rings: outlines(path.getAttribute('d')!), scales }
     })
-    const extra = parts.flatMap(part => part.scales.map(frame => frame.at))
-    const times = [...new Set([...grid, ...track.map(frame => frame.at), ...extra])]
-    return times.flatMap(at => {
-      const [a, b, u] = bracket(at, track)
-      const pose: Pose = { at, deg: a.deg + (b.deg - a.deg) * u, x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }
-      if (parts.length === 0) return check(`${id}@${at}`, bounded([[pose.x, pose.y]]))
-      return parts.flatMap(part => {
-        const [s0, s1, su] = bracket(at, part.scales)
-        const scale = s0.scale + (s1.scale - s0.scale) * su
-        return part.rings.flatMap(ring => check(`${id}@${at}`, placed(pose, ring, scale)))
+    if (parts.length === 0) parts.push({ rings: [[[0, 0]]], scales: [{ at: 0, scale: 1 }] })
+    return parts.flatMap(({ rings, scales }) => {
+      const stops = new Set([...track, ...scales].map(frame => frame.at))
+      const poses = [...stops]
+        .toSorted((a, b) => a - b)
+        .map(at => {
+          const [a, b, u] = bracket(at, track)
+          const [s, t, v] = bracket(at, scales)
+          return {
+            at,
+            deg: a.deg + (b.deg - a.deg) * u,
+            scale: s.scale + (t.scale - s.scale) * v,
+            x: a.x + (b.x - a.x) * u,
+            y: a.y + (b.y - a.y) * u
+          }
+        })
+      return rings.flatMap(ring => {
+        const hit = firstViolation(poses, ring, fires)
+        return hit === undefined ? [] : [`${id}@${hit}`]
       })
     })
   })
@@ -217,6 +165,46 @@ function tracks(sheet: string): Map<string, CSSKeyframesRule> {
 }
 
 const turned = (turn: string): string => (((Number(turn) % 360) + 360) % 360).toFixed(1)
+
+it('reads comma and whitespace separators across every outline', () => {
+  expect(outlines('M0,1L2 , 3L4 5ZM6,7 8,9 10,11Z')).toEqual([
+    [
+      [0, 1],
+      [2, 3],
+      [4, 5]
+    ],
+    [
+      [6, 7],
+      [8, 9],
+      [10, 11]
+    ]
+  ])
+})
+
+it('rejects empty, incomplete, and unsupported outlines even after a valid ring', () => {
+  expect(() => outlines('')).toThrow('Expected an SVG outline starting with M')
+  expect(() => outlines('M0 0L1 0L1 1ZM1,2L3,4Z')).toThrow('Incomplete SVG outline')
+  for (const ring of ['MZ', 'M1,2L3,4L5Z', 'M1,2L3,4Q5,6 7,8Z']) {
+    expect(() => outlines(`M0 0L1 0L1 1Z${ring}`)).toThrow('Invalid SVG coordinate pairs')
+  }
+})
+
+it('detects a brush with the fire between 35% and 35.5% of the loop', () => {
+  const { picture, sheet } = drawn(light)
+  const lowered = sheet
+    .replace('translate(659.8px,46.5px)', 'translate(659.8px,60.4px)')
+    .replace('translate(683.3px,49.9px)', 'translate(683.3px,60.4px)')
+  expect(strays(picture, lowered)).toContainEqual(expect.stringMatching(/^p3s@35\.[0-4]\d*:fire$/u))
+})
+
+it('detects a rotating tip crossing the border between two safe poses', () => {
+  const poses = [
+    { at: 0, deg: -45, scale: 1, x: 9, y: 100 },
+    { at: 0.5, deg: 45, scale: 1, x: 9, y: 100 }
+  ]
+  const [ring] = outlines('M-10,0L0,-1L0,1Z')
+  expect(firstViolation(poses, ring!, [])).toMatch(/^0\.[0-4]\d*:border$/u)
+})
 
 it('opens on the nameplate drawn for each scheme, linked to the site', () => {
   document.body.innerHTML = readme
@@ -285,7 +273,8 @@ describe.each([
 
   it('ends its loop where it began', () => {
     const timings = new Set(styled(sheet).map(rule => rule.style.getPropertyValue('animation').replace(/^\w+ /u, '')))
-    expect([...timings]).toEqual([expect.stringMatching(/ infinite$/u)])
+    expect([...timings]).toEqual([expect.stringMatching(/^[\d.]+s linear infinite$/u)])
+    expect(sheet).not.toMatch(/animation-timing-function/iu)
     expect(looped(sheet)).not.toHaveLength(0)
     expect(flocked('last', svg)).toEqual(flocked('first', svg))
   })
