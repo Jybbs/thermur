@@ -1,7 +1,6 @@
 //! Exposes the flight and its statistics through `thermur_core`.
 
 use crate::{radio, statistics};
-use num_traits::AsPrimitive;
 use numpy::{
     IntoPyArray, PyArray1, PyArrayDyn, PyArrayMethods, PyReadonlyArrayDyn, PyUntypedArrayMethods,
 };
@@ -55,6 +54,10 @@ fn triples(array: &Bound<PyArrayDyn<f64>>) -> PyResult<Vec<[f64; 3]>> {
 }
 
 /// Names the class of a slot's component.
+///
+/// Compiled dispatch matches only the built-in component classes by exact type
+/// name; custom Python subclasses are rejected with `PyValueError` and run on
+/// the Python reference path.
 fn kind(slot: &Bound<PyAny>) -> PyResult<String> {
     Ok(slot.get_type().name()?.to_string())
 }
@@ -209,7 +212,8 @@ fn heading(slot: &Bound<PyAny>) -> PyResult<Heading> {
     })
 }
 
-/// Reads the noise slot.
+/// Reads the noise slot, rejecting custom Python subclasses not compiled into
+/// `thermur_core`.
 fn noise(slot: &Bound<PyAny>) -> PyResult<Noise> {
     Ok(match kind(slot)?.as_str() {
         "Intrinsic" => Noise::Intrinsic {
@@ -353,6 +357,10 @@ fn air(record: &Bound<PyAny>) -> PyResult<Air> {
     })
 }
 
+/// Upper bound on total radio history bytes allocated across all lanes of one
+/// flight, preventing multi-lane oversized timings from exhausting memory.
+const MAX_TOTAL_HISTORY_BYTES: usize = 2 * 1024 * 1024 * 1024;
+
 /// The flocks of one flight, one per seed and turn lane, flown together a
 /// chunk of frames at a time.
 #[pyclass(module = "thermur_core")]
@@ -397,11 +405,27 @@ impl Flights {
                 "Invalid integrator step or controller lag",
             ));
         }
-        let lag: i64 = (controller.lag_s / course.step_s).round_ties_even().as_();
-        controller
-            .radio
-            .history_len(lag, course.step_s)
+        let lag = radio::rounded_steps(controller.lag_s / course.step_s)
             .map_err(PyValueError::new_err)?;
+        let kept = controller
+            .radio
+            .history_len(course.drones, lag, course.step_s)
+            .map_err(PyValueError::new_err)?;
+        let per_lane = controller
+            .radio
+            .history_bytes(course.drones, kept)
+            .map_err(PyValueError::new_err)?;
+        let lane_count = usize::from(if course.turn_deg == 0.0 { 1_u8 } else { 2_u8 })
+            .checked_mul(course.seeds as usize)
+            .ok_or_else(|| PyValueError::new_err("Flight lane count overflows capacity"))?;
+        if lane_count
+            .checked_mul(per_lane)
+            .is_none_or(|total| total > MAX_TOTAL_HISTORY_BYTES)
+        {
+            return Err(PyValueError::new_err(
+                "Radio history across lanes exceeds allocation capacity",
+            ));
+        }
         for name in ["u", "v", "w"] {
             if air.channel(name).is_none() {
                 return Err(PyValueError::new_err(format!(

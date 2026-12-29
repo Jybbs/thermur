@@ -417,19 +417,20 @@ The comprehensive metrics suite evaluates both imitation learning performance an
 ### System Requirements
 
 - **Python**: 3.15, installed by mise at the version `.mise/config.toml` pins
+- **Rust and maturin**: installed by mise at the versions `.mise/config.toml` pins (with `clippy` and `rustfmt`), to compile the `thermur_core` extension under `crate/` during `uv sync`
 - **Node and Bun**: installed by mise at the versions `.mise/config.toml` pins, for the docs site under `docs/`
 - **Storage**: 81MB for sample data, 6TB for full dataset
 - **OS**: Linux on x86-64 or arm64, or macOS 15 or later on Apple silicon, each a platform `.mise/mise.lock` records every pinned tool for, or Windows through WSL2, since the tasks under `.mise/tasks/` run in bash. No other macOS installs the wheels `uv.lock` resolves, because [netCDF4](https://pypi.org/project/netCDF4/1.7.5.1.post1/#files)'s macOS wheels need macOS 15 and [JAX](https://docs.jax.dev/en/latest/installation.html) publishes macOS wheels for Apple silicon alone
 
 ### Installation
 
-*Thermur* pins Python, [uv](https://docs.astral.sh/uv/), Node, and [Bun](https://bun.sh/) through [mise](https://mise.jdx.dev/), and `uv.lock` and `docs/bun.lock` record the version every dependency resolves to on each platform, so a fresh clone installs those same versions on every platform System Requirements lists, the site's packages on the first `site` task it runs. The commands under Quick Start build that environment, after which one command reports any condition the clone still lacks, beside the command that supplies it:
+*Thermur* pins Python, [uv](https://docs.astral.sh/uv/), Rust, [maturin](https://www.maturin.rs/), Node, and [Bun](https://bun.sh/) through [mise](https://mise.jdx.dev/), and `uv.lock`, `Cargo.lock`, and `docs/bun.lock` record the version every dependency resolves to on each platform, so a fresh clone installs those same versions and compiles the `thermur_core` extension from `crate/` on every platform System Requirements lists, the site's packages on the first `site` task it runs. The commands under Quick Start build that environment, after which one command reports any condition the clone still lacks, beside the command that supplies it:
 
 ```bash
 mise doctor project
 ```
 
-Worktrees and standalone clones share downloads through the default uv and Bun caches. Each checkout keeps its own `.venv`, `docs/node_modules`, and Vitest modules under `.cache/vitest/modules`.
+Worktrees and standalone clones share downloads through the default uv, Cargo, and Bun caches. Each checkout keeps its own `.venv`, `target/`, `docs/node_modules`, and Vitest modules under `.cache/vitest/modules`.
 
 CI restores downloads by platform, runtime, and lockfile. When a lock changes, the package manager can reuse matching downloads from the previous lock. Only `warm.yml` on `main` saves archives. It keeps JAX compilations separate by CPU, compiler inputs, and backend. Treat compiled entries as executable code and keep the cache writable only by trusted users.
 
@@ -481,10 +482,13 @@ Each operation runs as a mise task, and the tasks that run the formatter and pyt
 
 ## 📁 Project Structure
 
-The repository holds the pinned toolchain and its tasks, the package the audit and the pipeline run from and its test suite, the docs site and the documentation pages, and the manifest beside its lockfile, with the gitignored `data/` holding the sample `mise fetch` downloads under `samples/` and the record of each run under `runs/`:
+The repository holds the pinned toolchain and its tasks, the Cargo workspace and compiled core under `crate/`, the Python package the audit and the pipeline run from and its test suite, the docs site and the documentation pages, and each manifest beside its lockfile, with the gitignored `data/` holding the sample `mise fetch` downloads under `samples/` and the record of each run under `runs/`:
 
 ```
 thermur/
+├── .cargo/
+│   └── config.toml                 # Cargo registry minimum publish age
+│
 ├── .github/
 │   ├── actions/provision/          # The composite every job installs mise and its tools through
 │   ├── CONTRIBUTING.md             # From a clone to a pull request, the style, the checks, releasing, and the labels
@@ -500,10 +504,15 @@ thermur/
 │
 ├── .mise/
 │   ├── bin/                        # The script each task runs Prose, pytest, and thermur through
-│   ├── config.toml                 # Pinned Python, uv, Node, Bun, lychee, and zizmor, the environment, and the doctor checks
+│   ├── config.toml                 # Pinned Python, uv, Rust, maturin, Node, Bun, lychee, and zizmor, the environment, and the doctor checks
 │   ├── lib/                        # The shell functions the lock tasks share
 │   ├── mise.lock                   # Locked tool downloads and checksums
-│   └── tasks/                      # The data, docs, gha, lock, py, repo, and site tasks
+│   └── tasks/                      # The data, docs, gha, lock, py, repo, rs, and site tasks
+│
+├── crate/
+│   ├── Cargo.toml                  # The `thermur-core` crate manifest, built as the `thermur_core` PyO3 extension
+│   ├── pyproject.toml              # The maturin build manifest `pyproject.toml` installs `thermur-core` from
+│   └── src/                        # The compiled flight integrator, radio, slots, Brownian paths, and statistics
 │
 ├── data/
 │   ├── samples/                    # The WRF-SFIRE sample `mise fetch` downloads
@@ -530,10 +539,12 @@ thermur/
 │
 ├── tests/
 │   ├── kit/                        # The Vitest suite of the site's component kit under docs/kit
-│   ├── py/                         # The pytest suite, mirroring src/thermur, with tests/py/tasks covering the tasks and .mise/bin, and tests/py/scale flying the largest flock
+│   ├── py/                         # The pytest suite, mirroring src/thermur, with tests/py/core covering thermur_core, tests/py/tasks covering the tasks and .mise/bin, and tests/py/scale flying the largest flock
 │   ├── scripts/                    # The Vitest suite of the scripts under .github/scripts, which runs under Bun
 │   └── site/                       # The docs site's Vitest suite
 │
+├── Cargo.lock                      # Locked Rust crate dependencies for the workspace
+├── Cargo.toml                      # Cargo workspace manifest, shared crate pins, and Clippy lints
 ├── CITATION.cff                    # The citation GitHub's "Cite this repository" link reads
 ├── pyproject.toml                  # Package configuration, its dependencies, and each tool's table
 └── uv.lock                         # Locked dependencies

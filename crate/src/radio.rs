@@ -87,6 +87,21 @@ impl Packets<'_> {
     }
 }
 
+/// Upper bound on one lane's radio history allocation (`lists` and `sent`),
+/// in bytes, keeping oversized timings from exhausting memory.
+const MAX_HISTORY_BYTES: usize = 512 * 1024 * 1024;
+
+/// Converts a finite nonnegative step count rounded to nearest-even into
+/// `i64`, rejecting values that overflow or saturate `i64`.
+pub fn rounded_steps(value: f64) -> Result<i64, &'static str> {
+    const LIMIT: f64 = 9_223_372_036_854_775_808.0;
+    let rounded = value.round_ties_even();
+    if !rounded.is_finite() || rounded < 0.0 || rounded >= LIMIT {
+        return Err("Radio timing exceeds supported step range");
+    }
+    Ok(rounded.as_())
+}
+
 /// The link's settings, as `Radio` holds them.
 #[derive(Clone, Copy)]
 pub struct Radio {
@@ -99,15 +114,35 @@ pub struct Radio {
 }
 
 impl Radio {
-    /// Counts the steps `delay_s` spans.
-    pub fn delay_steps(&self, step_s: f64) -> i64 {
-        (self.delay_s / step_s).round_ties_even().as_()
+    /// Counts the steps `delay_s` spans, rejecting non-finite, negative, or
+    /// overflowing timings.
+    pub fn delay_steps(&self, step_s: f64) -> Result<i64, &'static str> {
+        if !step_s.is_finite() || step_s <= 0.0 || !self.delay_s.is_finite() || self.delay_s < 0.0 {
+            return Err("Invalid radio timing, hold period, or table capacity");
+        }
+        rounded_steps(self.delay_s / step_s)
     }
 
-    /// Counts the steps between two packets, at least one.
-    pub fn period_steps(&self, step_s: f64) -> i64 {
-        let period: i64 = (1.0 / (self.rate_hz * step_s)).round_ties_even().as_();
-        period.max(1)
+    /// Counts the steps between two packets, at least one, rejecting
+    /// non-finite, non-positive, or overflowing timings.
+    pub fn period_steps(&self, step_s: f64) -> Result<i64, &'static str> {
+        if !step_s.is_finite() || step_s <= 0.0 || !self.rate_hz.is_finite() || self.rate_hz <= 0.0
+        {
+            return Err("Invalid radio timing, hold period, or table capacity");
+        }
+        rounded_steps(1.0 / (self.rate_hz * step_s)).map(|period| period.max(1))
+    }
+
+    /// Counts the steps a receiver keeps hearing a silent sender, rejecting
+    /// hold counts below one or products that overflow `i64`.
+    pub fn holding_steps(&self, step_s: f64) -> Result<i64, &'static str> {
+        if self.hold_periods < 1 {
+            return Err("Invalid radio timing, hold period, or table capacity");
+        }
+        let period = self.period_steps(step_s)?;
+        self.hold_periods
+            .checked_mul(period)
+            .ok_or("Radio hold duration overflows i64")
     }
 
     /// Draws the number the packet from `sender` to `receiver` at a step
@@ -117,30 +152,75 @@ impl Radio {
         uniform_at(fold_in(fold_in(stepped, index(receiver)), index(sender)), 0)
     }
 
-    /// Validates the link's timing and capacity and returns its history length.
-    pub fn history_len(&self, lag: i64, step_s: f64) -> Result<usize, &'static str> {
-        if !step_s.is_finite()
-            || step_s <= 0.0
-            || !self.delay_s.is_finite()
-            || self.delay_s < 0.0
-            || !self.rate_hz.is_finite()
-            || self.rate_hz <= 0.0
-            || self.hold_periods < 0
-            || self.slots == 0
-            || lag < 0
-        {
+    /// Computes the bytes one lane's radio history (`lists` and `sent`)
+    /// allocates for `drones` across `kept` steps, rejecting capacity
+    /// overflows or allocations past `MAX_HISTORY_BYTES`.
+    pub fn history_bytes(&self, drones: usize, kept: usize) -> Result<usize, &'static str> {
+        let max_vec_bytes = usize::try_from(isize::MAX).unwrap_or(usize::MAX);
+        let table = drones
+            .checked_mul(self.slots)
+            .ok_or("Radio table size overflows capacity")?;
+        let width = self
+            .slots
+            .checked_mul(self.slots)
+            .and_then(|sq| sq.checked_add(self.slots))
+            .and_then(|sum| sum.checked_add(self.slots))
+            .ok_or("Radio candidate width overflows capacity")?;
+        let width_bytes = width
+            .checked_mul(size_of::<usize>())
+            .filter(|&bytes| bytes <= max_vec_bytes)
+            .ok_or("Radio candidate width exceeds allocation capacity")?;
+        let _ = table
+            .checked_mul(size_of::<V3>())
+            .filter(|&bytes| bytes <= max_vec_bytes)
+            .ok_or("Radio table exceeds allocation capacity")?;
+        let lists_header = kept
+            .checked_mul(size_of::<Vec<usize>>())
+            .filter(|&bytes| bytes <= max_vec_bytes)
+            .ok_or("Radio history exceeds allocation capacity")?;
+        let sent_header = kept
+            .checked_mul(size_of::<Swarm>())
+            .filter(|&bytes| bytes <= max_vec_bytes)
+            .ok_or("Radio history exceeds allocation capacity")?;
+        let list_row = table
+            .checked_mul(size_of::<usize>())
+            .filter(|&bytes| bytes <= max_vec_bytes)
+            .ok_or("Radio table exceeds allocation capacity")?;
+        let lists_data = list_row
+            .checked_mul(kept)
+            .ok_or("Radio history exceeds allocation capacity")?;
+        let swarm_row = drones
+            .checked_mul(5)
+            .and_then(|vecs| vecs.checked_mul(size_of::<V3>()))
+            .filter(|&bytes| bytes <= max_vec_bytes)
+            .ok_or("Radio swarm buffer exceeds allocation capacity")?;
+        let sent_data = swarm_row
+            .checked_mul(kept)
+            .ok_or("Radio history exceeds allocation capacity")?;
+        lists_header
+            .checked_add(sent_header)
+            .and_then(|sum| sum.checked_add(lists_data))
+            .and_then(|sum| sum.checked_add(sent_data))
+            .filter(|&bytes| bytes <= MAX_HISTORY_BYTES && width_bytes <= MAX_HISTORY_BYTES)
+            .ok_or("Radio history exceeds allocation capacity")
+    }
+
+    /// Validates the link's timing, hold duration, capacity, and per-lane
+    /// history allocation size for `drones`, returning its history length.
+    pub fn history_len(&self, drones: usize, lag: i64, step_s: f64) -> Result<usize, &'static str> {
+        if self.slots == 0 || lag < 0 {
             return Err("Invalid radio timing, hold period, or table capacity");
         }
-        let delay = self.delay_steps(step_s);
-        if delay < 0 {
-            return Err("Radio delay must be nonnegative");
-        }
-        delay
+        let delay = self.delay_steps(step_s)?;
+        let _ = self.holding_steps(step_s)?;
+        let kept = delay
             .checked_add(lag)
             .and_then(|total| total.checked_add(1))
             .and_then(|total| usize::try_from(total).ok())
             .filter(|&kept| kept > 0)
-            .ok_or("Radio history length must be positive")
+            .ok_or("Radio history length must be positive")?;
+        let _ = self.history_bytes(drones, kept)?;
+        Ok(kept)
     }
 
     /// Builds what every drone heard at launch and the broadcasts kept.
@@ -150,8 +230,8 @@ impl Radio {
         lag: i64,
         step_s: f64,
     ) -> Result<(Inbox, Vec<Swarm>), &'static str> {
-        let kept = self.history_len(lag, step_s)?;
         let drones = flock.len();
+        let kept = self.history_len(drones, lag, step_s)?;
         let (found, heard) = gridded(&flock.positions, self.range_m, self.slots);
         let senders: Vec<usize> = (0..drones * self.slots)
             .map(|at| {
@@ -196,6 +276,9 @@ impl Radio {
         if sent.is_empty() || inbox.lists.len() != sent.len() {
             return Err("Radio history must be nonempty");
         }
+        let period = self.period_steps(step_s)?;
+        let delay = self.delay_steps(step_s)?;
+        let holding = self.holding_steps(step_s)?;
         let stepped = fold_in(key, step);
         let step = i64::from(step);
         let kept = i64::try_from(sent.len()).map_err(|_| "Radio history length exceeds i64")?;
@@ -204,23 +287,20 @@ impl Radio {
         };
         sent[at(step)] = flock.clone();
         inbox.lists[at(step)] = inbox.senders.clone();
-        if step.rem_euclid(self.period_steps(step_s)) == 0 {
-            let late = step - self.delay_steps(step_s);
+        if step.rem_euclid(period) == 0 {
+            let late = step
+                .checked_sub(delay)
+                .ok_or("Radio delay step underflows i64")?;
+            let next = step.checked_add(1).ok_or("Radio step overflows i64")?;
             let listed = inbox.lists[at(late)].clone();
             let packets = Packets {
                 broadcast: &sent[at(late)],
                 // The ring spans the delay and lag, so its oldest entry follows the newest.
-                earlier: &sent[at(step + 1)],
+                earlier: &sent[at(next)],
                 listed: &listed,
                 stepped,
             };
-            self.delivered(
-                &packets,
-                flock,
-                inbox,
-                step,
-                self.hold_periods * self.period_steps(step_s),
-            );
+            self.delivered(&packets, flock, inbox, step, holding);
         }
         Ok(())
     }
@@ -484,12 +564,49 @@ mod tests {
         assert!(valid.opened(&flock, -1, 1.0).is_err());
         assert!(valid.opened(&flock, 0, 0.0).is_err());
 
-        let (mut inbox, _) = valid
+        let (mut inbox, mut sent) = valid
             .opened(&flock, 0, 1.0)
-            .expect("zero delay and lag still keep one broadcast");
+            .expect("zero delay, lag, and minimum hold_periods=1 open history");
+        assert!(
+            valid
+                .heard(&flock, &mut inbox, [0; 2], &mut sent, 0, 1.0)
+                .is_ok()
+        );
         assert!(
             valid
                 .heard(&flock, &mut inbox, [0; 2], &mut [], 0, 1.0)
+                .is_err()
+        );
+
+        let zero_hold = Radio {
+            hold_periods: 0,
+            ..valid
+        };
+        assert!(zero_hold.holding_steps(1.0).is_err());
+        assert!(zero_hold.opened(&flock, 0, 1.0).is_err());
+        assert!(
+            zero_hold
+                .heard(&flock, &mut inbox, [0; 2], &mut sent, 0, 1.0)
+                .is_err()
+        );
+
+        let oversized_delay = Radio {
+            delay_s: 2.0_f64.powi(54),
+            ..valid
+        };
+        assert!(oversized_delay.history_len(flock.len(), 0, 0.02).is_err());
+        assert!(oversized_delay.opened(&flock, 0, 0.02).is_err());
+
+        let overflowing_hold = Radio {
+            hold_periods: 1_i64 << 62,
+            rate_hz: 25.0,
+            ..valid
+        };
+        assert!(overflowing_hold.holding_steps(0.02).is_err());
+        assert!(overflowing_hold.opened(&flock, 0, 0.02).is_err());
+        assert!(
+            overflowing_hold
+                .heard(&flock, &mut inbox, [0; 2], &mut sent, 0, 0.02)
                 .is_err()
         );
     }

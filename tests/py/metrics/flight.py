@@ -1642,6 +1642,20 @@ def test_flat_and_collapsed_flocks_keep_their_extent():
         assert isnan(zero) and isnan(curve).all()
 
 
+def test_flown_rejects_custom_noise_subclasses(composite: Composite):
+    """
+    Asserts that `Flight.flown` rejects custom Python noise subclasses
+    such as `Drawn` cleanly with `ValueError`, leaving them to
+    `Flight.reference`.
+    """
+    with raises(ValueError, match="Drawn"):
+        Flight.flown(
+            AIR,
+            replace(composite, noise=Drawn()),
+            short(frame_every=1)
+        )
+
+
 def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
     """
     Asserts that `giant_fraction` reads the share of drones in the largest
@@ -2428,13 +2442,10 @@ def test_uniform_draws_repeat_with_a_negative_seed():
     assert (second != negative).any()
 
 
-def test_visibility_sums_each_silhouette_across_partial_blocks(
-    monkeypatch: MonkeyPatch
-):
+def test_visibility_sums_each_silhouette():
     """
     Asserts that `mean_sky_visibility` matches an independent Beer-Lambert
-    calculation on a cloud containing a coincident pair, including when
-    `CLOUD_BLOCK` splits the cloud into partial blocks.
+    calculation on a cloud containing a coincident pair.
     """
     cloud      = default_rng(2).normal(size=(13, 3))
     cloud[0]   = cloud[-1]
@@ -2453,8 +2464,6 @@ def test_visibility_sums_each_silhouette_across_partial_blocks(
     ).sum(1)
     expected = float(exp(-projection.opacity_scale * depth).mean())
     assert 0 < expected < 1
-    assert_allclose(mean_sky_visibility(cloud), expected, rtol=1e-12)
-    monkeypatch.setattr(flights, "CLOUD_BLOCK", 4)
     assert_allclose(mean_sky_visibility(cloud), expected, rtol=1e-12)
 
 

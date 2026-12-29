@@ -280,7 +280,7 @@ impl Lane {
         }
         let [launch_key, path_key, radio_key, noise_key] = flight_keys(key);
         let flock = launched(course, launch_key);
-        let lag = (controller.lag_s / course.step_s).round_ties_even().as_();
+        let lag = crate::radio::rounded_steps(controller.lag_s / course.step_s)?;
         let (inbox, sent) = controller.radio.opened(&flock, lag, course.step_s)?;
         let [commands, forces, ..] = split_array::<5>(path_key);
         let tree = |key| {

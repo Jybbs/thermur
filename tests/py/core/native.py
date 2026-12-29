@@ -136,6 +136,41 @@ def plan() -> Plan:
     )
 
 
+def radio_proxy(
+    composite     : Composite,
+    lag_s         : float,
+    radio_updates : dict[str, float | int]
+) -> SimpleNamespace:
+    """
+    Builds a composite stand-in carrying `lag_s` and `radio_updates` past
+    Python's schema checks so the native boundary validates them directly.
+    """
+    radio = SimpleNamespace(
+        **
+            {
+                "delay_s"      : composite.radio.delay_s,
+                "hold_periods" : composite.radio.hold_periods,
+                "loss"         : composite.radio.loss,
+                "range_m"      : composite.radio.range_m,
+                "rate_hz"      : composite.radio.rate_hz,
+                "slots"        : composite.radio.slots
+            }
+            | radio_updates
+    )
+    return SimpleNamespace(
+        cohesion = composite.cohesion,
+        contact  = composite.contact,
+        coupling = composite.coupling,
+        heading  = composite.heading,
+        lag_s    = lag_s,
+        noise    = composite.noise,
+        plant    = composite.plant,
+        radio    = radio,
+        roost    = composite.roost,
+        speed    = composite.speed
+    )
+
+
 def swapped(candidate: Component, slot: str) -> Composite:
     """
     Builds the default composite with `candidate` in `slot`.
@@ -245,6 +280,16 @@ def test_autocorrelation_reads_what_emcee_reads():
     assert_allclose(autocorrelation_s(headings, 0.5), expected, rtol=1e-9)
 
 
+def test_flights_accepts_minimum_hold_period(air: Air, plan: Plan):
+    """
+    Asserts that `Flights` accepts the minimum valid `hold_periods` of one
+    and flies the plan cleanly.
+    """
+    proxy = radio_proxy(Composite.from_settings(Settings()), 0.0, {"hold_periods": 1})
+    flown = Flights(air, proxy, plan).flown(plan.frames)
+    assert flown["positions"].shape == (1, plan.seeds, plan.frames, plan.drones, 3)
+
+
 def test_flights_validates_required_air_channels(air: Air, plan: Plan):
     """
     Asserts that `Flights` rejects air missing any wind component under
@@ -340,9 +385,12 @@ def test_sky_visibility_reads_the_beer_lambert_sky():
     ("lag_s", "radio_updates"),
     [
         param(0.0, {"delay_s": -0.02}, id="delay-minus-one-lag-zero"),
+        param(0.0, {"delay_s": float(2**54)}, id="oversized-delay"),
         param(-0.02, {"delay_s": 0.0}, id="negative-lag"),
         param(0.0, {"rate_hz": 0.0}, id="zero-rate"),
         param(0.0, {"hold_periods": -1}, id="negative-hold"),
+        param(0.0, {"hold_periods": 0}, id="zero-hold"),
+        param(0.0, {"hold_periods": 2**62, "rate_hz": 25.0}, id="hold-overflow"),
         param(0.0, {"slots": 0}, id="zero-slots")
     ]
 )
@@ -354,33 +402,11 @@ def test_flights_rejects_invalid_radio_timing(
 ):
     """
     Asserts that `Flights` raises `ValueError` at the FFI boundary on
-    negative delay or lag, non-positive packet rate, negative hold, or zero
-    table slots rather than panicking on empty radio history.
+    negative delay or lag, oversized delay allocation, non-positive packet
+    rate, non-positive or overflowing hold duration, or zero table slots
+    rather than panicking or exhausting memory.
     """
-    composite = Composite.from_settings(Settings())
-    radio     = SimpleNamespace(
-        **
-            {
-                "delay_s"      : composite.radio.delay_s,
-                "hold_periods" : composite.radio.hold_periods,
-                "loss"         : composite.radio.loss,
-                "range_m"      : composite.radio.range_m,
-                "rate_hz"      : composite.radio.rate_hz,
-                "slots"        : composite.radio.slots
-            }
-            | radio_updates
-    )
-    proxy = SimpleNamespace(
-        cohesion = composite.cohesion,
-        contact  = composite.contact,
-        coupling = composite.coupling,
-        heading  = composite.heading,
-        lag_s    = lag_s,
-        noise    = composite.noise,
-        plant    = composite.plant,
-        radio    = radio,
-        roost    = composite.roost,
-        speed    = composite.speed
-    )
+    assert plan.step_s == 0.02
+    proxy = radio_proxy(Composite.from_settings(Settings()), lag_s, radio_updates)
     with raises(ValueError):
         Flights(air, proxy, plan)
