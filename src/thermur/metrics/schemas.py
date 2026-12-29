@@ -51,9 +51,10 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     clearance_sd: Positive = 4.0
     """
-    The minimum height of the launch center in vertical standard deviations
-    of the Gaussian reference cloud. At the default spacings, the uniform
-    ellipsoid extends at most 2.65 such deviations below its center.
+    The vertical standard deviations of the Gaussian reference cloud the
+    launch's center sits at least above the ground, by default 4, which
+    clears the uniform launch's lowest drone at every flock size, its
+    vertical semi-axis reaching at most 2.65 of those deviations.
     """
 
     course_deg: float = 180.0
@@ -133,9 +134,10 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     spacing_m: Positive = 15.0
     """
-    The cube root of the volume per drone inside the one-standard-deviation
-    ellipsoid of the Gaussian reference cloud, in meters. It sets the
-    starling scale and the launch height, and scales the uniform spacing.
+    The cube root of the volume per drone of the Gaussian reference cloud,
+    whose ellipsoid at one standard deviation holds it, in meters, which
+    the starling scale and the launch's height read and the uniform
+    launch's spacing scales in proportion to.
     """
 
     spacings: tuple[tuple[Count, Positive], ...] = (
@@ -145,9 +147,11 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         (1000, 23.3 / 15)
     )
     """
-    The uniform launch spacing as a multiple of `spacing_m` at each flock
-    size. Between sizes it varies linearly with the logarithm of the size
-    and beyond them it stays at the nearest endpoint.
+    The uniform launch's spacing at each flock size as a multiple of
+    `spacing_m`, running linearly in the logarithm of the size between
+    points and holding flat below the first and past the last, by default
+    32.7 m at 30 drones, 39.7 m at 100 and 200, and 23.3 m at 1,000, the
+    last the spacing at the center of the reference cloud.
     """
 
     starling_m: Positive = 0.69
@@ -199,9 +203,8 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     uniform: bool = True
     """
-    Whether to draw positions uniformly inside the ellipsoid at the
-    spacing for this flock size. When off, positions follow the Gaussian
-    reference cloud.
+    Whether each drone launches uniformly inside the ellipsoid at the flock
+    size's spacing rather than from the Gaussian reference cloud.
     """
 
     @property

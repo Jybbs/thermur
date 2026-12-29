@@ -64,7 +64,9 @@ describe('launched', () => {
     expect(mean(raised) / cloud(model.plan, 2000).depth).toBeCloseTo(model.plan.clearance_sd, 1)
     expect(mean(plain)).toBeCloseTo(model.plan.center_m[2]!, 0)
   })
+})
 
+describe('launched parity', () => {
   it('launches the package’s raised flock from its draws, each drone it sets on the ground climbing', () => {
     const { draws, plan, positions, velocities } = parity.launch
     const launch = { positions: new Float64Array(plan.drones * 3), velocities: new Float64Array(plan.drones * 3) }
