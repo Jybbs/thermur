@@ -8,6 +8,11 @@ from contextlib      import contextmanager
 from pathlib         import Path
 from tempfile        import TemporaryDirectory
 
+FILTERS = frozenset({"blosc", "bzip2", "compression", "szip", "zlib", "zstd"})
+"""
+The netCDF4 encoding keys that select a compression filter.
+"""
+
 
 def compressed(
     encoding : Mapping[str, object],
@@ -29,13 +34,12 @@ def compressed(
     Returns:
         The encoding `to_netcdf` reads for the variable.
     """
-    filters    = {"blosc", "bzip2", "compression", "szip", "zlib", "zstd"}
-    active     = any(encoding.get(key) for key in filters)
-    chosen     = not filters.isdisjoint(override)
+    active     = any(encoding.get(key) for key in FILTERS)
+    chosen     = not FILTERS.isdisjoint(override)
     contiguous = override.get("contiguous")
     dropped    = {"contiguous"}
     if contiguous or chosen or not active:
-        dropped |= filters
+        dropped |= FILTERS
     if contiguous or not active:
         dropped |= {"complevel", "shuffle"}
     if contiguous:

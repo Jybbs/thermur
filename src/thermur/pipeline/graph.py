@@ -44,7 +44,7 @@ from sqlite3   import Connection, OperationalError
 from uuid      import UUID
 from xarray    import DataArray, DataTree, Dataset, open_dataset, open_datatree
 
-from thermur.pipeline.files    import compressed, staged
+from thermur.pipeline.files    import FILTERS, compressed, staged
 from thermur.pipeline.schemas  import Run, Subpackage
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
@@ -512,13 +512,21 @@ class NetcdfWriter(NetcdfFile, DataSaver):
 
     def encoded(
         self,
-        data    : Dataset | DataTree,
-        options : Mapping[Hashable, Mapping[Hashable, object]] = frozendict()
-    ) -> Dataset | DataTree:
+        data           : Dataset | DataTree,
+        options        : Mapping[Hashable, Mapping[Hashable, object]] = frozendict(),
+        unlimited_dims : object = None
+    ) -> tuple[Dataset | DataTree, dict[Hashable, object]]:
         """
-        Copies `data` with compression defaults for each data variable. The
+        Copies `data` with compression defaults for each data variable and
+        builds the explicit encoding mapping `to_netcdf` validates. The
         writer's `encoding` overrides the encoding in its file options key
         by key, and both take precedence over the defaults.
+
+        Variables named in either explicit encoding stay in the returned
+        encoding mapping so `to_netcdf` validates every caller key and keeps
+        explicit chunk sizes even after a slice changes a variable's shape,
+        while read-only source metadata and stale source chunk sizes are
+        pruned before merging.
 
         A tree is copied from `data` itself, beside the coordinates it
         inherits, and hung below empty ancestors carrying the names of
@@ -532,7 +540,7 @@ class NetcdfWriter(NetcdfFile, DataSaver):
 
         Returns:
             The copy `save_data` writes, leaving the encoding of `data` as
-            it was.
+            it was, beside the explicit encoding mapping `to_netcdf` takes.
 
         Raises:
             ValueError: Where either encoding names a group that `data`
@@ -548,38 +556,58 @@ class NetcdfWriter(NetcdfFile, DataSaver):
                 node.path: node.to_dataset(inherit=node is copy)
                 for node in copy.subtree
             }
-            overrides = self.encoding
+            overrides     = self.encoding
+            unlimited_map = (
+                unlimited_dims if isinstance(unlimited_dims, Mapping) else {}
+            )
         else:
             copy, overrides = data.copy(), {"/": self.encoding}
             options         = {"/": options}
             groups          = {"/": copy}
+            unlimited_map   = (
+                {"/": unlimited_dims} if unlimited_dims is not None else {}
+            )
         if missing := (options.keys() | overrides.keys()) - groups.keys():
             raise ValueError(f"No group in the data at {sorted(missing)}")
 
+        explicit: dict[Hashable, dict[Hashable, dict[str, object]]] = {}
         for path, group in groups.items():
             base     = options.get(path, {})
             encoding = overrides.get(path, {})
             if missing := (base.keys() | encoding.keys()) - group.variables.keys():
                 raise ValueError(f"No variable in {path} named {sorted(missing)}")
-            filters = {"blosc", "bzip2", "compression", "szip", "zlib", "zstd"}
+            raw_unlimited = unlimited_map.get(path)
+            if raw_unlimited is None:
+                raw_unlimited = group.encoding.get("unlimited_dims")
+            unlimited = (
+                {raw_unlimited}
+                if isinstance(raw_unlimited, str)
+                else set(raw_unlimited or ())
+            )
+            group_explicit: dict[Hashable, dict[str, object]] = {}
             for name, variable in group.variables.items():
+                if name not in base and name not in encoding:
+                    variable.encoding = compressed(
+                        variable.encoding,
+                        default = name in group.data_vars
+                    )
+                    continue
                 merged = dict(base.get(name, {}))
                 if override := encoding.get(name):
+                    dropped: set[str] = set()
                     if override.get("contiguous"):
-                        dropped = filters | {
+                        dropped |= FILTERS | {
                             "chunksizes", "complevel", "fletcher32", "shuffle"
                         }
-                    elif any(override.get(key) for key in filters):
-                        dropped = filters | {"contiguous"}
-                    elif not filters.isdisjoint(override):
-                        dropped = filters
-                    elif (
-                        override.get("chunksizes") is not None
-                        or override.get("fletcher32")
-                    ):
-                        dropped = {"contiguous"}
                     else:
-                        dropped = set()
+                        if not FILTERS.isdisjoint(override):
+                            dropped |= FILTERS
+                        if (
+                            any(override.get(key) for key in FILTERS)
+                            or override.get("chunksizes") is not None
+                            or override.get("fletcher32")
+                        ):
+                            dropped.add("contiguous")
                     merged = {
                         **{
                             key: value
@@ -588,12 +616,40 @@ class NetcdfWriter(NetcdfFile, DataSaver):
                         },
                         **override
                     }
-                variable.encoding = compressed(
-                    variable.encoding,
+                source = {
+                    key: value
+                    for key, value in variable.encoding.items()
+                    if key not in {
+                        "coordinates", "original_shape", "preferred_chunks", "source"
+                    }
+                }
+                if (chunksizes := source.get("chunksizes")) is not None:
+                    changed_shape = (
+                        "original_shape" in variable.encoding
+                        and variable.encoding["original_shape"] != variable.shape
+                    )
+                    too_big = (
+                        len(chunksizes) != variable.ndim
+                        or any(
+                            size > length and dim not in unlimited
+                            for size, length, dim in zip(
+                                chunksizes,
+                                variable.shape,
+                                variable.dims,
+                                strict = True
+                            )
+                        )
+                    )
+                    if changed_shape or too_big:
+                        del source["chunksizes"]
+                group_explicit[name] = compressed(
+                    source,
                     merged,
                     default = name in group.data_vars
                 )
-        return copy
+            if group_explicit:
+                explicit[path] = group_explicit
+        return copy, explicit if isinstance(data, DataTree) else explicit.get("/", {})
 
     def save_data(self, data: Dataset | DataTree) -> dict[str, str]:
         """
@@ -613,7 +669,12 @@ class NetcdfWriter(NetcdfFile, DataSaver):
         options  = dict(self.options)
         encoding = options.pop("encoding", None) or {}
         with staged(path) as temporary:
-            self.encoded(data, encoding).to_netcdf(temporary, **options)
+            prepared, explicit = self.encoded(
+                data,
+                encoding,
+                options.get("unlimited_dims")
+            )
+            prepared.to_netcdf(temporary, encoding=explicit, **options)
         return {"path": str(path)}
 
 

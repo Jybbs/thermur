@@ -374,14 +374,15 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
     """
     Asserts that a variable stored uncompressed can take a filter and a
     chunked one can become contiguous, the writer's `encoding` setting the
-    level and leaving the shuffle its file options set, with every value
-    unchanged bit for bit.
+    level and leaving the shuffle its file options set, disabling a filter
+    alongside chunking or checksum dropping contiguous storage, with every
+    value unchanged bit for bit.
     """
     source, target = tmp_path / "source.nc", tmp_path / "target.nc"
     values         = Dataset(
         {
             name: ("x", [1.0, -0.0, 3.0])
-            for name in ("a", "b", "c", "d", "e", "f", "g", "h")
+            for name in ("a", "b", "c", "d", "e", "f", "g", "h", "i", "j")
         }
     )
     values.to_netcdf(
@@ -397,7 +398,9 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
         "e" : {"compression": "zlib"},
         "f" : {"compression": None},
         "g" : {"contiguous": True},
-        "h" : {"contiguous": True}
+        "h" : {"contiguous": True},
+        "i" : {"contiguous": True},
+        "j" : {"contiguous": True}
     }
     override = {
         "a" : {"complevel": 7},
@@ -405,7 +408,9 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
         "e" : {"zlib": False},
         "f" : {"dtype": "float32"},
         "g" : {"dtype": "float32"},
-        "h" : {"zlib": False}
+        "h" : {"zlib": False},
+        "i" : {"zlib": False, "chunksizes": (2,)},
+        "j" : {"fletcher32": True, "zlib": False}
     }
     writer = NetcdfWriter(
         encoding = {"/child": override} if tree else override,
@@ -435,8 +440,12 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
             "e" : (0, True, False, False),
             "f" : (0, True, False, False),
             "g" : (0, True, False, False),
-            "h" : (0, True, False, False)
+            "h" : (0, True, False, False),
+            "i" : (0, False, False, False),
+            "j" : (0, False, False, False)
         }
+        assert read["i"].encoding["chunksizes"] == (2,)
+        assert read["j"].encoding["fletcher32"] is True
         assert (str(read["f"].dtype), str(read["g"].dtype)) == ("float32", "float32")
         assert {name: read[name].values.tobytes() for name in read.data_vars} == {
             name: (
@@ -720,6 +729,117 @@ def test_an_encoding_naming_what_the_data_lacks_is_refused(
         NetcdfWriter(encoding=encoding, path=str(path)).save_data(data)
 
     assert not path.exists()
+
+
+@mark.parametrize(
+    ("tree", "via_options"),
+    [
+        param(False, False, id="dataset-writer"),
+        param(True, False, id="tree-writer"),
+        param(False, True, id="dataset-options"),
+        param(True, True, id="tree-options")
+    ]
+)
+def test_an_unknown_encoding_option_is_refused(
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path,
+    tree        : bool,
+    via_options : bool
+):
+    """
+    Asserts that an unknown encoding option in either the writer's
+    `encoding` or its file options fails xarray's netCDF4 validation and
+    writes no file.
+    """
+    path     = tmp_path / "saved.nc"
+    values   = Dataset({"t": ("x", ones(3))})
+    data     = DataTree.from_dict({"/child": values}) if tree else values
+    encoding = {"/child": {"t": {"bogus": 1}}} if tree else {"t": {"bogus": 1}}
+    writer   = NetcdfWriter(
+        encoding = {} if via_options else encoding,
+        path     = str(path)
+    )
+    if via_options:
+        monkeypatch.setattr(
+            NetcdfWriter,
+            "options",
+            writer.options | {"encoding": encoding}
+        )
+
+    with raises(ValueError, match="unexpected encoding parameters.*bogus"):
+        writer.save_data(data)
+
+    assert not path.exists()
+
+
+@mark.parametrize("tree", [False, True])
+def test_explicit_chunksizes_survive_slicing_while_stale_source_chunks_drop(
+    tmp_path : Path,
+    tree     : bool
+):
+    """
+    Asserts that explicit `chunksizes` survive when saving a sliced dataset
+    or tree whose `original_shape` differs from its current shape, a
+    non-chunking override drops stale source chunk sizes, and an explicit
+    chunk size larger than the sliced dimension raises rather than dropping.
+    """
+    source, target, oversized = (
+        tmp_path / "source.nc",
+        tmp_path / "target.nc",
+        tmp_path / "oversized.nc"
+    )
+    values = Dataset(
+        {name: ("x", [1.0, -0.0, 3.0, 4.0, 5.0, 6.0]) for name in ("a", "b", "c", "d")}
+    )
+    values.to_netcdf(
+        source,
+        encoding = {
+            "a" : {"zlib": True, "chunksizes": (6,)},
+            "c" : {"zlib": True, "chunksizes": (6,)},
+            "d" : {"zlib": True, "chunksizes": (6,)}
+        },
+        engine = "netcdf4"
+    )
+    override = {
+        "a" : {"chunksizes": (2,)},
+        "b" : {"chunksizes": (2,)},
+        "c" : {"complevel": 7}
+    }
+    bad = {"a": {"chunksizes": (6,)}}
+
+    with open_dataset(source, engine="netcdf4") as opened:
+        sliced = opened.isel(x=slice(0, 4))
+        assert sliced["a"].encoding["original_shape"] == (6,)
+        payload = DataTree.from_dict({"/child": sliced}) if tree else sliced
+        NetcdfWriter(
+            encoding = {"/child": override} if tree else override,
+            path     = str(target)
+        ).save_data(payload)
+        with raises(ValueError):
+            NetcdfWriter(
+                encoding = {"/child": bad} if tree else bad,
+                path     = str(oversized)
+            ).save_data(payload)
+        expected_bytes = {
+            name: sliced[name].values.tobytes() for name in sliced.data_vars
+        }
+
+    assert not oversized.exists()
+    with open_dataset(
+        target,
+        engine = "netcdf4",
+        group  = "child" if tree else None
+    ) as read:
+        assert read["a"].encoding["chunksizes"] == (2,)
+        assert read["a"].encoding["zlib"] is True
+        assert read["b"].encoding["chunksizes"] == (2,)
+        assert read["b"].encoding["zlib"] is True
+        assert read["c"].encoding["complevel"] == 7
+        assert read["c"].encoding["chunksizes"] == (4,)
+        assert read["d"].encoding["chunksizes"] == (4,)
+        assert {
+            name: read[name].values.tobytes() for name in read.data_vars
+        } == expected_bytes
 
 
 def test_a_call_naming_no_step_is_refused(graphed: Callable[..., Graph]):
