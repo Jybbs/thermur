@@ -47,29 +47,50 @@ def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
         assert_allclose(node[CONTROL]["group_speed_m_s"], plan.cruise_m_s, rtol=1e-3)
 
 
-def test_a_fire_sweep_checks_the_snapshots_left_after_cropping():
+def test_a_fire_sweep_allows_float_rounding_at_the_threat_span(
+    monkeypatch: MonkeyPatch
+):
     """
-    Asserts that keeping only the first half of a thirty-second field leaves
-    a sixteen-second launch one second short of data. At fifteen seconds the
-    front and its edge just reach the western median column at 60 m.
+    Thirty-one snapshots spaced 4.1 seconds apart span `122.99999999999999`
+    seconds in double precision, which still covers a 123-second plan, even
+    where the final kept frame time rounds slightly above 123 seconds, while
+    a plan genuinely exceeding 123 seconds is rejected.
     """
     settings = small()
-    grid     = settings.threat.grid.model_copy(update={"snapshots": 3})
-    cropped  = settings.model_copy(
-        update = {
-            "crop"   : settings.crop.model_copy(
-                update = {"window_s": (0.0, 15.0), "x_m": (0.0, 160.0)}
-            ),
-            "plan"   : short(duration_s=16.0),
-            "threat" : settings.threat.model_copy(update={"grid": grid})
-        }
+    grid     = settings.threat.grid.model_copy(
+        update = {"interval_s": 4.1, "snapshots": 31}
+    )
+    threat    = settings.threat.model_copy(update={"grid": grid, "speed_m_s": 0.5})
+    base      = settings.model_copy(update={"threat": threat})
+    sweep     = Sweep(approaches_m_s=(0.5,))
+    composite = Composite.from_settings(base)
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        lambda air, model, plan: SimpleNamespace(
+            alarmed           = array([0]),
+            escape_statistics = lambda reference, window: Dataset()
+        )
     )
 
-    with raises(ValueError, match="outlasts the cropped"):
-        Sweep(approaches_m_s=(2 / 3,)).approached(
-            Composite.from_settings(cropped),
-            cropped
+    for plan in (
+        short(duration_s=123.0),
+        short(duration_s=123.0, frame_every=3, step_s=0.1)
+    ):
+        assert_array_equal(
+            sweep.approached(
+                composite,
+                base.model_copy(update={"plan": plan})
+            ).speed_m_s,
+            [0.5]
         )
+
+    for plan in (
+        short(duration_s=123.01),
+        short(duration_s=123.0, frame_every=1, step_s=0.09)
+    ):
+        with raises(ValueError, match="outlasts the threat's snapshots"):
+            sweep.approached(composite, base.model_copy(update={"plan": plan}))
 
 
 @mark.parametrize("window_s", [(0.0, 120.0), (4.0, 125.0)])
@@ -112,6 +133,87 @@ def test_a_fire_sweep_can_end_at_the_last_retained_snapshot(
             composite,
             cropped.model_copy(update={"plan": short(duration_s=120.01)})
         )
+
+
+def test_a_fire_sweep_checks_the_snapshots_left_after_cropping():
+    """
+    Asserts that keeping only the first half of a thirty-second field leaves
+    a sixteen-second launch one second short of data. At fifteen seconds the
+    front and its edge just reach the western median column at 60 m.
+    """
+    settings = small()
+    grid     = settings.threat.grid.model_copy(update={"snapshots": 3})
+    cropped  = settings.model_copy(
+        update = {
+            "crop"   : settings.crop.model_copy(
+                update = {"window_s": (0.0, 15.0), "x_m": (0.0, 160.0)}
+            ),
+            "plan"   : short(duration_s=16.0),
+            "threat" : settings.threat.model_copy(update={"grid": grid})
+        }
+    )
+
+    with raises(ValueError, match="outlasts the cropped"):
+        Sweep(approaches_m_s=(2 / 3,)).approached(
+            Composite.from_settings(cropped),
+            cropped
+        )
+
+
+@mark.parametrize(
+    "plan",
+    [
+        param(
+            short(duration_s=120.0, frame_every=1, step_s=0.11),
+            id = "final-frame-past-span"
+        ),
+        param(
+            short(duration_s=120.01, frame_every=10, step_s=0.1),
+            id = "duration-past-span"
+        )
+    ]
+)
+def test_a_fire_sweep_checks_both_requested_duration_and_final_sampled_frame(
+    plan: Plan
+):
+    """
+    Asserts that the sweep rejects a plan when either its requested duration
+    or its final kept frame time exceeds the uncropped or cropped snapshots.
+    """
+    settings  = small()
+    uncropped = settings.model_copy(
+        update = {
+            "plan"   : plan,
+            "threat" : settings.threat.model_copy(
+                update = {
+                    "grid"      : settings.threat.grid.model_copy(
+                        update = {"interval_s": 15.0, "snapshots": 9}
+                    ),
+                    "speed_m_s" : 0.5
+                }
+            )
+        }
+    )
+    cropped = settings.model_copy(
+        update = {
+            "crop"   : settings.crop.model_copy(update={"window_s": (0.0, 120.0)}),
+            "plan"   : plan,
+            "threat" : settings.threat.model_copy(
+                update = {
+                    "grid"      : settings.threat.grid.model_copy(
+                        update = {"interval_s": 4.8, "snapshots": 27}
+                    ),
+                    "speed_m_s" : 0.5
+                }
+            )
+        }
+    )
+    sweep = Sweep(approaches_m_s=(0.5,))
+
+    with raises(ValueError, match="outlasts the threat's snapshots"):
+        sweep.approached(Composite.from_settings(uncropped), uncropped)
+    with raises(ValueError, match="outlasts the cropped snapshots"):
+        sweep.approached(Composite.from_settings(cropped), cropped)
 
 
 @mark.parametrize(

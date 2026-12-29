@@ -74,8 +74,9 @@ Flies the flock, or computes the steps of the graph named.
 │ --escape.refractory-s FLOAT   The time after firing during which the drone   │
 │                               fires no more, in seconds, at a starling's     │
 │                               scale, by default the other half of that time, │
-│                               so a drone the fire holds alarmed fires at     │
-│                               most once per pulse. [default:                 │
+│                               limiting each drone's own firing rate to at    │
+│                               most once per starling pulse period rather     │
+│                               than once per flock-wide pulse. [default:      │
 │                               0.607638888888889]                             │
 │ --escape.relaxation-s FLOAT   The time over which the alertness relaxes      │
 │                               toward the stimulus, in seconds, by default    │

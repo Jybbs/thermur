@@ -90,11 +90,13 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                         crop leaves no ambient median, or the settings name
                         a simulation.
         """
-        plan   = settings.plan
-        threat = settings.threat
+        plan    = settings.plan
+        threat  = settings.threat
+        horizon = max(plan.duration_s, float(plan.times[-1]))
         if settings.simulation is not None:
             raise ValueError("The fire sweep takes a parametric threat")
-        if plan.duration_s > threat.grid.span_s:
+        span = threat.grid.span_s
+        if horizon > span + max(horizon, span) * finfo(float).resolution:
             raise ValueError("The fire sweep outlasts the threat's snapshots")
 
         trials   = []
@@ -109,7 +111,7 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             first, last = times[[0, -1]].astype(float)
             # Each endpoint rounds once in minutes and again in seconds.
             tolerance = (first + last) * finfo(times.dtype).eps
-            if first == last or plan.duration_s > last - first + tolerance:
+            if first == last or horizon > last - first + tolerance:
                 raise ValueError("The fire sweep outlasts the cropped snapshots")
 
             air     = output.air

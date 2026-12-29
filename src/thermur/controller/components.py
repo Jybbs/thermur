@@ -424,8 +424,9 @@ class Excitable(Escape):
     refractory_s: Positive = 3.5 / 2.88 / 2
     """
     The time after firing during which the drone fires no more, in seconds,
-    at a starling's scale, by default the other half of that time, so a
-    drone the fire holds alarmed fires at most once per pulse.
+    at a starling's scale, by default the other half of that time, limiting
+    each drone's own firing rate to at most once per starling pulse period
+    rather than once per flock-wide pulse.
     """
 
     relaxation_s: Positive = 1.0
