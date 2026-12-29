@@ -493,4 +493,7 @@ def test_the_trials_read_by_slot_rule_and_condition(tmp_path: Path):
         "large" : {"error": 0.1, "mean": 0.6},
         "small" : {"error": 0.0, "mean": 0.4}
     }
+    assert set(trials["readings"]["heading"]["turn_reach"][REFERENCE]) == {
+        "large", "small"
+    }
     assert trials["heading"]["other"]["large"] == {"error": None, "mean": 0.5}

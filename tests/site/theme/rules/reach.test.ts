@@ -6,10 +6,7 @@ import RulesReach from '../../../../docs/.vitepress/theme/rules/reach.ts'
 import { RELEASED } from '../../common/browser.ts'
 import { type Charted, arcs, barsOf, centerOf, charted, roomAfter, xsOf } from '../../common/rules.ts'
 
-/**
- * Two rules on the 20° and 90° turns, the second's farthest drones turning
- * past the first drone on both, out to 44° and 144° with their errors.
- */
+/** Two rules on 20° and 90° turns, the second turning past the first drone on both. */
 const PAST: readonly measured.Rule[] = [
   {
     color: '#bb7733',
@@ -30,34 +27,29 @@ const PAST: readonly measured.Rule[] = [
     short: 'Past'
   }
 ]
-/**
- * The heading chart drawn for `PAST`.
- */
-function pastChart(): Charted {
-  vi.spyOn(measured, 'rulesOf').mockReturnValueOnce([...PAST])
+
+/** The heading chart drawn for `rules`. */
+function pastChart(rules: readonly measured.Rule[] = PAST): Charted {
+  vi.spyOn(measured, 'rulesOf').mockReturnValueOnce([...rules])
   return charted(RulesReach, 672)
 }
 
-/**
- * Reads the words of every line of text in the chart.
- */
+/** Reads the first ring's inner and past error-band path attributes. */
+const bands = ({ host }: Charted): (string | null)[] =>
+  [2, 4].map(at => host.querySelector('g.rules-fade')!.querySelectorAll('path')[at]!.getAttribute('d'))
+
+/** Reads the words of every line of text in the chart. */
 const words = ({ host }: Charted): string[] => [...host.querySelectorAll('text')].map(text => text.textContent)
 
-/**
- * Reads each rule's angle beside the share of the turn it reaches.
- */
+/** Reads each rule's angle beside the share of the turn it reaches. */
 const readings = (chart: Charted): string[] => words(chart).filter(line => /^\d+\.\d°$|^—$|^of /u.test(line))
 
-/**
- * Finds the radios standing over the stops on the dial's rim, one per turn.
- */
+/** Finds the radios standing over the stops on the dial's rim, one per turn. */
 const knobs = ({ host }: Charted): HTMLInputElement[] => [
   ...host.querySelectorAll<HTMLInputElement>('input[type=radio]')
 ]
 
-/**
- * Reads which stops drawn on the rim show their dot.
- */
+/** Reads which stops drawn on the rim show their dot. */
 const dots = ({ host }: Charted): (string | undefined)[] =>
   [...host.querySelectorAll<SVGElement>('.rules-knob')].map(knob => knob.dataset.on)
 
@@ -250,6 +242,11 @@ describe('the rings past the first drone’s turn', () => {
     expect(readings(chart)).toContain('of 20° · 50.0%')
     const whiskers = [...chart.host.querySelectorAll('g.rules-fade line')]
     expect(whiskers.map(line => line.getAttribute('visibility'))).toEqual(['hidden', 'visible'])
+    expect(bands(chart)).toEqual(['', ''])
+    const points = PAST[1]!.points.map(({ given, mean }) => ({ error: null, given, mean }))
+    const beyond = pastChart([{ ...PAST[1]!, points }])
+    expect(bands(beyond)).toEqual(['', ''])
+    beyond.widget.unmount()
   })
 
   it('draws a lighter ring past the first drone’s turn, on a frame running past the vertical', () => {

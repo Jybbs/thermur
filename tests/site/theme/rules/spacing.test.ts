@@ -7,11 +7,7 @@ import RulesSpacing from '../../../../docs/.vitepress/theme/rules/spacing.ts'
 import { RELEASED } from '../../common/browser.ts'
 import { type Charted, charted, press } from '../../common/rules.ts'
 
-/**
- * The parts of the chart a case reads and moves: the track's caption, the
- * slider standing over the track, its thumb, the toggle playing the sweep, the
- * spacing read above the handle drawn, each rule's row, and each row's reading.
- */
+/** The parts of the chart a case reads and moves. */
 interface Parts {
   caption: SVGElement
   player: HTMLElement
@@ -21,9 +17,7 @@ interface Parts {
   values: string[]
 }
 
-/**
- * Reads the chart's parts as they stand.
- */
+/** Reads the chart's parts as they stand. */
 function parts({ host }: Charted): Parts {
   const rows = [...host.querySelectorAll<SVGElement>('g.rules-fade')]
   return {
@@ -36,16 +30,11 @@ function parts({ host }: Charted): Parts {
   }
 }
 
-/**
- * Lists the places in `marks` of the hidden ones.
- */
+/** Lists the places in `marks` of the hidden ones. */
 const hiddenAmong = (marks: Element[]): number[] =>
   marks.flatMap((mark, place) => (mark.getAttribute('visibility') === 'hidden' ? [place] : []))
 
-/**
- * Reads each row's reading beside the rows hiding their dot and their tie,
- * and the default's guide where it is hidden.
- */
+/** Reads each row's reading, hidden dots and ties, and whether the default's guide is hidden. */
 function drawn(chart: Charted): Record<'dots' | 'guide' | 'ties', number[]> & { values: string[] } {
   const readings = parts(chart).rows.map(row => row.lastElementChild!)
   return {
@@ -56,10 +45,7 @@ function drawn(chart: Charted): Record<'dots' | 'guide' | 'ties', number[]> & { 
   }
 }
 
-/**
- * Moves the slider over the track to `spacing`, as a drag along it does, and
- * lets it go there where `released` is set.
- */
+/** Moves the slider to `spacing`, committing it where `released` is set. */
 async function drag(chart: Charted, spacing: number, released = false): Promise<void> {
   await chart.widget.vm.$nextTick()
   const slider = chart.widget.getComponent(Slider)
@@ -68,19 +54,14 @@ async function drag(chart: Charted, spacing: number, released = false): Promise<
   await chart.widget.vm.$nextTick()
 }
 
-/**
- * Presses the toggle playing the sweep, once the chart has laid it out.
- */
+/** Presses the toggle playing the sweep, once the chart has laid it out. */
 async function play(chart: Charted): Promise<void> {
   await chart.widget.vm.$nextTick()
   parts(chart).player.click()
   await chart.widget.vm.$nextTick()
 }
 
-/**
- * Plays the sweep on a chart of its own, runs one frame coming `late`
- * milliseconds after the sweep starts, and reads where the handle stands.
- */
+/** Plays the sweep on a chart of its own, steps one frame `late` ms later, and reads the handle's `cx`. */
 async function swept(late: number): Promise<string | null> {
   const chart = charted(RulesSpacing, 672)
   await play(chart)
@@ -88,6 +69,24 @@ async function swept(late: number): Promise<string | null> {
   const at = chart.host.querySelector('.rules-handle')!.getAttribute('cx')
   chart.widget.unmount()
   return at
+}
+
+/** Draws the coupling chart over a sparse table with multi-stop, single-stop, and empty rules. */
+function sparseChart(): Charted {
+  const rules = measured.rulesOf(
+    { reference: ['Ref', 'Ref'], metric: ['Metric', 'Metric'], one: ['One', 'One'], other: ['Other', 'Other'] },
+    {
+      given: { dense: 10, middle: 15, sparse: 25 },
+      measured: {
+        reference: { dense: { error: null, mean: null }, middle: { error: 0, mean: 1 }, sparse: { error: 0, mean: 1 } },
+        metric: { dense: { error: 0, mean: 0 }, sparse: { error: null, mean: 0.5 } },
+        one: { dense: { error: null, mean: 0.25 } },
+        other: {}
+      }
+    }
+  )
+  vi.spyOn(measured, 'rulesOf').mockReturnValueOnce(rules)
+  return charted(RulesSpacing, 672)
 }
 
 afterEach(() => {
@@ -176,34 +175,29 @@ describe('the track', () => {
 
 describe('a drag along the track', () => {
   it('draws comparisons only where both means exist, restoring them at the next measured stop', async () => {
-    const rules = measured.rulesOf(
-      { reference: ['Constant', 'Constant'], metric: ['Metric', 'Metric'], other: ['Other', 'Other'] },
-      {
-        given: { dense: 10, middle: 15, sparse: 25 },
-        measured: {
-          reference: {
-            dense: { error: null, mean: null },
-            middle: { error: 0, mean: 1 },
-            sparse: { error: 0, mean: 1 }
-          },
-          metric: { dense: { error: 0, mean: 0 }, sparse: { error: null, mean: 0.5 } },
-          other: {}
-        }
-      }
-    )
-    vi.spyOn(measured, 'rulesOf').mockReturnValueOnce(rules)
-    const chart = charted(RulesSpacing, 672)
-    expect(drawn(chart)).toEqual({ dots: [0, 2], guide: [0], ties: [0, 1, 2], values: ['—', '0.00 ± 0.00', '—'] })
+    const chart = sparseChart()
+    expect(drawn(chart)).toEqual({
+      dots: [0, 3],
+      guide: [0],
+      ties: [0, 1, 2, 3],
+      values: ['—', '0.00 ± 0.00', '0.25', '—']
+    })
+    expect(parts(chart).rows.map(row => row.querySelectorAll('line').length)).toEqual([2, 2, 1, 1])
     expect(chart.host.innerHTML).not.toMatch(/NaN|Infinity|−/u)
     await drag(chart, 20)
-    expect(drawn(chart)).toEqual({ dots: [1, 2], guide: [], ties: [1, 2], values: ['≈ 1.00', '—', '—'] })
-    expect(chart.host.textContent).not.toContain('−')
+    expect(drawn(chart)).toEqual({ dots: [1, 2, 3], guide: [], ties: [1, 2, 3], values: ['≈ 1.00', '—', '—', '—'] })
+    expect(chart.host.querySelector('svg')!.lastElementChild!.textContent).toBe('')
     await drag(chart, 25)
-    expect(drawn(chart)).toEqual({ dots: [2], guide: [], ties: [2], values: ['1.00 ± 0.00', '0.50', '—'] })
+    expect(drawn(chart)).toEqual({
+      dots: [2, 3],
+      guide: [],
+      ties: [2, 3],
+      values: ['1.00 ± 0.00', '0.50', '—', '—']
+    })
     expect(chart.host.textContent).toContain('−0.50')
     await drag(chart, 15)
-    expect(drawn(chart)).toMatchObject({ dots: [1, 2], guide: [], ties: [1, 2] })
-    expect(chart.host.textContent).not.toContain('−')
+    expect(drawn(chart)).toMatchObject({ dots: [1, 2, 3], guide: [], ties: [1, 2, 3] })
+    expect(chart.host.querySelector('svg')!.lastElementChild!.textContent).toBe('')
   })
 
   it('reads a dragged handle between the measured spacings and settles it on the nearest once let go', async () => {

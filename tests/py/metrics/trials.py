@@ -308,6 +308,20 @@ def test_a_candidate_is_kept_only_past_the_sample_error(
             id = "ahead-by-the-error-at-a-million"
         ),
         param(
+            [1e6, 1e6, 1e6 + 0.1, 1e6],
+            False,
+            1e6,
+            0.0,
+            id = "ahead-by-a-tenth-at-a-million"
+        ),
+        param(
+            [0.0, 0.0, 7.9089, nan],
+            False,
+            0.0,
+            0.0,
+            id = "ahead-by-the-error-over-three-seeds"
+        ),
+        param(
             [1e-6, 1e-6, 1.400001, 1e-6],
             True,
             0.0,
@@ -353,13 +367,13 @@ def test_a_gain_equal_to_the_sample_error_neither_wins_nor_falls_behind(
     sparse    : float
 ):
     """
-    Asserts that three seeds at the reference's `level` and one 1.4 above
-    it, whose mean gain of a quarter of that step equals its standard error,
-    win nothing on that score, at zero or at a million, and that the same
-    gain behind leaves the candidate no worse, so a win on the other score
-    keeps it. Moving the three seeds a millionth, or two to the power of
-    -32, off the level puts the gain that far past the error and reverses
-    each, with the readings at single and at double precision.
+    Asserts that seeds holding one step above the reference's `level` and
+    the rest at it, whose mean gain equals its standard error over four
+    seeds or three, win nothing on that score, at zero or at a million, and
+    that the same gain behind leaves the candidate no worse, so a win on the
+    other score keeps it. Moving the three seeds a millionth, or two to the
+    power of -32, off the level puts the gain that far past the error and
+    reverses each, with the readings at single and at double precision.
     """
     table = Dataset(
         {
