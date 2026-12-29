@@ -93,9 +93,40 @@ def test_a_record_holds_each_seed_the_verdict_and_the_replay(tmp_path: Path):
 
 
 @mark.parametrize(
-    ("offsets", "conditions", "saved", "favored"),
+    ("slot", "statistic", "condition"),
+    [
+        param("coupling", "fragments", "dense", id="coupling-without-polarization"),
+        param("heading", "polarization", "small", id="heading-without-turn-reach")
+    ]
+)
+def test_a_charted_trial_without_its_charted_statistic_omits_its_summary(
+    tmp_path  : Path,
+    slot      : str,
+    statistic : str,
+    condition : str
+):
+    """
+    Asserts that a coupling or heading table lacking its charted statistic
+    omits its top-level chart entry while keeping the readings it carries.
+    """
+    Dataset(
+        {statistic: (("candidate", "condition", "seed"), array([[[1.0, 2.0]]]))},
+        coords = {"candidate": [REFERENCE], "condition": [condition]}
+    ).to_netcdf(tmp_path / f"{slot}_trial.nc")
+
+    found = measured(tmp_path)
+
+    assert slot not in found
+    assert found["readings"] == {
+        slot: {statistic: {REFERENCE: {condition: [1.0, 2.0]}}}
+    }
+
+
+@mark.parametrize(
+    ("candidates", "offsets", "conditions", "saved", "favored"),
     [
         param(
+            [REFERENCE, "marginal"],
             [0.0005, 0.0205, 0.0205, 0.0205],
             list(SIZES),
             [False, True],
@@ -103,6 +134,7 @@ def test_a_record_holds_each_seed_the_verdict_and_the_replay(tmp_path: Path):
             id = "a-saved-pass-within-the-sample-error-fails"
         ),
         param(
+            [REFERENCE, "marginal"],
             [0.0, 0.0, 0.0, 0.0],
             list(SIZES),
             [False, False],
@@ -110,6 +142,7 @@ def test_a_record_holds_each_seed_the_verdict_and_the_replay(tmp_path: Path):
             id = "a-saved-fail-past-the-sample-error-passes"
         ),
         param(
+            [REFERENCE, "marginal"],
             [0.0, 0.0, 0.0, 0.0],
             list(SIZES),
             None,
@@ -117,16 +150,26 @@ def test_a_record_holds_each_seed_the_verdict_and_the_replay(tmp_path: Path):
             id = "a-table-without-a-saved-verdict"
         ),
         param(
+            [REFERENCE, "marginal"],
             [0.0, 0.0, 0.0, 0.0],
             list(SIZES)[:-1],
             [False, True],
             None,
             id = "a-table-missing-a-measured-condition-keeps-no-verdict"
+        ),
+        param(
+            ["other", "marginal"],
+            [0.0, 0.0, 0.0, 0.0],
+            list(SIZES),
+            [False, True],
+            None,
+            id = "a-table-missing-the-reference-keeps-no-verdict"
         )
     ]
 )
 def test_a_record_scores_its_verdict_from_the_readings(
     tmp_path   : Path,
+    candidates : list[str],
     offsets    : list[float],
     conditions : list[str],
     saved      : list[bool] | None,
@@ -135,7 +178,8 @@ def test_a_record_scores_its_verdict_from_the_readings(
     """
     Asserts that the record scores the readings afresh. A gain of 0.0045
     exceeds the population error of 0.0043 but falls within the sample error
-    of 0.005. A missing condition leaves the trial without a verdict.
+    of 0.005. A missing reference or condition leaves the trial without
+    a verdict.
     """
     table = Dataset(
         {
@@ -149,7 +193,7 @@ def test_a_record_scores_its_verdict_from_the_readings(
                 )
             )
         },
-        coords = {"condition": conditions, "candidate": [REFERENCE, "marginal"]}
+        coords = {"candidate": candidates, "condition": conditions}
     )
     if saved is not None:
         table["favored"] = ("candidate", array(saved))
@@ -255,6 +299,48 @@ def test_the_sweep_omits_a_single_seed_standard_error(tmp_path: Path):
         "error" : 1.0,
         "mean"  : 5.0,
         "size"  : 10
+    }
+
+
+@mark.parametrize(
+    ("replaced", "untouched"),
+    [
+        param("coupling", "heading", id="coupling-omits-its-chart-summary"),
+        param("heading", "coupling", id="heading-omits-its-chart-summary")
+    ]
+)
+def test_a_merge_drops_the_previous_chart_entry_of_a_replaced_trial(
+    replaced  : str,
+    untouched : str
+):
+    """
+    Asserts that a replaced coupling or heading trial omitting its charted
+    statistic drops its previous chart entry and omitted record sections
+    while leaving the untouched trial in place.
+    """
+    kept = {
+        "coupling"    : {"old": "c"},
+        "favored"     : {"coupling": ["a"], "heading": ["b"]},
+        "flown_under" : {"coupling": "c0", "heading": "h0"},
+        "heading"     : {"old": "h"},
+        "readings"    : {"coupling": {"old": 1}, "heading": {"old": 2}}
+    }
+    read = {
+        "flown_under" : {replaced: "new_under"},
+        "readings"    : {replaced: {"new": 3}}
+    }
+
+    assert merged(kept, read) == {
+        untouched     : kept[untouched],
+        "favored"     : {untouched: kept["favored"][untouched]},
+        "flown_under" : {
+            replaced  : "new_under",
+            untouched : kept["flown_under"][untouched]
+        },
+        "readings"    : {
+            untouched : kept["readings"][untouched],
+            replaced  : {"new": 3}
+        }
     }
 
 

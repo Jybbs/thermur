@@ -137,12 +137,15 @@ def merged(
     flew one trial leaves the others' figures in place.
 
     Returns:
-        Both sets of figures, each part of a trial's record going with the
-        trial, so a trial `read` replaces without a part keeps none of it.
+        Both sets of figures, each chart summary and each part of a trial's
+        record going with the trial, so a trial `read` replaces without one
+        keeps none of it.
     """
     sections = ("favored", "flown_under", "log_likelihood", "readings")
-    replaced = set(read).union(*(read.get(name, {}) for name in sections))
-    records  = {
+    replaced = set(read).difference(sections).union(
+        *(read.get(name, {}) for name in sections)
+    )
+    records = {
         name: {
             slot: held
             for slot, held in kept.get(name, {}).items()
@@ -150,9 +153,10 @@ def merged(
         } | read.get(name, {})
         for name in sections
     }
+    retained = {name: held for name, held in kept.items() if name not in replaced}
     return {
         name: held
-        for name, held in ({**kept, **read} | records).items()
+        for name, held in ({**retained, **read} | records).items()
         if name not in sections or held
     }
 
