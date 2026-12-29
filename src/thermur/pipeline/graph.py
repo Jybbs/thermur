@@ -45,6 +45,7 @@ from uuid      import UUID
 from xarray    import DataArray, DataTree, Dataset, open_dataset, open_datatree
 
 from thermur.pipeline.files import (
+    NETCDF_ENCODING,
     UnlimitedDimensions,
     compressed,
     merge_unnamed_groups,
@@ -600,12 +601,10 @@ class NetcdfWriter(NetcdfFile, DataSaver):
                     default = name in group.data_vars
                 )
                 if name in base or name in encoding:
-                    for key in (
-                        "coordinates", "original_shape", "preferred_chunks", "source"
-                    ):
-                        if key not in merged:
-                            layout.pop(key, None)
-                    group_explicit[name] = layout
+                    group_explicit[name] = {
+                        key: value for key, value in layout.items()
+                        if key in NETCDF_ENCODING or key in merged
+                    }
                 else:
                     variable.encoding = layout
             if group_explicit:

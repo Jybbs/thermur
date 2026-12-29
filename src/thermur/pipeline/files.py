@@ -5,13 +5,14 @@ encoding each NetCDF-4 file is written with.
 
 from collections.abc import Hashable, Iterable, Iterator, Mapping
 from contextlib      import contextmanager
+from netCDF4         import default_fillvals
 from numpy           import asarray, dtype, isnan
 from pathlib         import Path
 from tempfile        import TemporaryDirectory
 from xarray          import DataTree, Dataset, Variable
 from xarray.backends.common import ensure_dtype_not_object
 from xarray.coding.strings  import CharacterArrayCoder, EncodedStringCoder
-from xarray.conventions     import encode_cf_variable
+from xarray.conventions     import CF_RELATED_DATA, encode_cf_variable
 
 FILTERS = frozenset({"blosc", "bzip2", "compression", "szip", "zlib", "zstd"})
 """
@@ -21,6 +22,32 @@ The netCDF4 encoding keys that select a compression filter.
 FILTER_OPTIONS = frozenset({"blosc_shuffle", "szip_coding", "szip_pixels_per_block"})
 """
 Options specific to Blosc and SZIP.
+"""
+
+NETCDF_ENCODING = FILTERS | FILTER_OPTIONS | {
+    *CF_RELATED_DATA,
+    "_Encoding",
+    "_FillValue",
+    "_Unsigned",
+    "add_offset",
+    "calendar",
+    "char_dim_name",
+    "chunksizes",
+    "complevel",
+    "contiguous",
+    "dtype",
+    "endian",
+    "fletcher32",
+    "least_significant_digit",
+    "missing_value",
+    "quantize_mode",
+    "scale_factor",
+    "shuffle",
+    "significant_digits",
+    "units"
+}
+"""
+Source settings consumed by xarray's coders or the netCDF4 writer.
 """
 
 type UnlimitedDimensions = Iterable[Hashable] | Mapping[str, Iterable[Hashable]]
@@ -38,7 +65,7 @@ def compatible_markers(
     """
     try:
         values = asarray(list(markers.values())).astype(
-            encoding["dtype"],
+            encoding.get("dtype", variable.dtype),
             casting = "same_value"
         )
     except ValueError:
@@ -60,9 +87,10 @@ def compressed(
     """
     Lays the caller's `override` over a variable's own `encoding`, keeping
     the variable's packing and any compression filter it turns on. Where
-    neither sets a filter, `default` gives the variable zlib at level 4 with
-    a byte shuffle. A bare `zlib=False` disables compression, while the same
-    flag beside a file's layout describes how it was stored.
+    neither sets a filter, `default` gives the variable zlib at level 4
+    with a byte shuffle. A bare `zlib=False` or `compression=None` disables
+    compression, while the same flag beside a file's layout describes how it
+    was stored.
 
     An override naming any filter, even to turn it off, replaces the filter
     the variable carries. A contiguous override drops the chunking and the
@@ -72,21 +100,32 @@ def compressed(
     Returns:
         The encoding `to_netcdf` reads for the variable.
     """
-    active   = any(encoding.get(key) for key in FILTERS)
-    disabled = (
-        encoding.get("zlib")     is False
-        and "source"         not in encoding
-        and "original_shape" not in encoding
-        and not ("contiguous" in encoding and encoding.get("complevel") == 0)
-    )
     dropped = {"contiguous"}
-    if not active:
+    if not any(encoding.get(key) for key in FILTERS):
         dropped |= FILTERS | FILTER_OPTIONS | {"complevel", "shuffle"}
+        if (
+            "source"             not in encoding
+            and "original_shape" not in encoding
+            and not ("contiguous" in encoding and encoding.get("complevel") == 0)
+        ):
+            if encoding.get("zlib") is False:
+                dropped.remove("zlib")
+            if "compression" in encoding and encoding["compression"] is None:
+                dropped.remove("compression")
     kept = {key: value for key, value in encoding.items() if key not in dropped}
-    if not active and FILTERS.isdisjoint(override):
-        if disabled:
-            kept["zlib"] = False
-        elif default:
+    if FILTERS.isdisjoint(override):
+        if isinstance(szip := kept.get("szip"), Mapping):
+            del kept["szip"]
+            kept["compression"]           = "szip"
+            kept["szip_coding"]           = szip["coding"]
+            kept["szip_pixels_per_block"] = szip["pixels_per_block"]
+            if kept.get("complevel") == 0:
+                del kept["complevel"]
+        elif isinstance(blosc := kept.get("blosc"), Mapping):
+            del kept["blosc"]
+            kept["compression"]   = blosc["compressor"]
+            kept["blosc_shuffle"] = blosc["shuffle"]
+        elif default and FILTERS.isdisjoint(kept):
             kept |= {"complevel": 4, "shuffle": True, "zlib": True}
     return merged_encoding(kept, override)
 
@@ -99,6 +138,49 @@ def dimension_names(names: Iterable[Hashable] | None) -> tuple[Hashable, ...]:
     if names is None:
         return ()
     return (names,) if isinstance(names, str) else tuple(names)
+
+
+def inherited_markers(
+    encoding : dict[str, object],
+    markers  : dict[str, object],
+    name     : Hashable,
+    variable : Variable
+) -> dict[str, object]:
+    """
+    Keeps markers that distinguish missing entries after packing. For
+    complete floating point data packed as integers, xarray still expects a
+    marker, so check the NetCDF default before replacing a collision.
+
+    Raises:
+        ValueError: Integer storage needs an explicit missing value.
+    """
+    target = dtype(encoding.get("dtype", variable.dtype))
+    if target.kind not in "iuf" or (
+        markers and compatible_markers(
+            encoding = encoding,
+            markers  = markers,
+            name     = name,
+            variable = variable
+        )
+    ):
+        return markers
+    if target.kind in "iu":
+        if variable.isnull().any():
+            raise ValueError(
+                f"The missing entries of {name!r} have no marker as {target}. "
+                "Set an explicit _FillValue or missing_value."
+            )
+        if markers and variable.dtype.kind == "f":
+            fallback = {"_FillValue": default_fillvals[target.str[1:]]}
+            if not compatible_markers(
+                encoding = encoding,
+                markers  = fallback,
+                name     = name,
+                variable = variable
+            ):
+                raise ValueError(f"Set a nonconflicting _FillValue for {name!r}.")
+            return fallback
+    return {}
 
 
 def merge_unnamed_groups(tree: DataTree):
@@ -214,37 +296,36 @@ def source_encoding(
 ) -> dict[str, object]:
     """
     Keeps source settings compatible with the destination. A new storage
-    type can turn a valid number into a missing value if it rounds to the
-    source marker. Compare the mask after xarray's packing and conversion
-    before reusing that marker.
+    type, scale, or offset can turn a valid number into a missing value if
+    it rounds to the source marker. Compare the mask after xarray's packing
+    and conversion before reusing that marker.
 
     Raises:
         ValueError: Integer storage would lose a missing entry.
     """
     source = variable.encoding.copy()
-    if "dtype" in override and {"_FillValue", "missing_value"}.isdisjoint(override):
-        target = dtype(override["dtype"])
-        if target.kind in "iuf":
-            markers = {
-                key: source.pop(key)
-                for key in ("_FillValue", "missing_value")
-                if source.get(key) is not None
-            }
-            if (
-                markers
-                and compatible_markers(
-                    encoding = source | override,
-                    markers  = markers,
-                    name     = name,
-                    variable = variable
-                )
-            ):
-                source.update(markers)
-            elif target.kind in "iu" and variable.isnull().any():
-                raise ValueError(
-                    f"The missing entries of {name!r} have no marker as {target}. "
-                    "Set an explicit _FillValue or missing_value."
-                )
+    if "compression_opts" in source:
+        match source.get("compression"), source.pop("compression_opts"):
+            case "gzip", int(level): source.update(complevel=level, compression="zlib")
+            case "szip", (coding, pixels):
+                source["szip"] = {"coding": coding, "pixels_per_block": pixels}
+            case "lzf" | int(), _: del source["compression"]
+    if (
+        not {"add_offset", "dtype", "scale_factor"}.isdisjoint(override)
+        and {"_FillValue", "missing_value"}.isdisjoint(override)
+    ):
+        markers = {
+            key: source.pop(key) for key in ("_FillValue", "missing_value")
+            if source.get(key) is not None
+        }
+        source.update(
+            inherited_markers(
+                encoding = source | override,
+                markers  = markers,
+                name     = name,
+                variable = variable
+            )
+        )
 
     if (chunks := source.get("chunksizes")) is not None:
         stored = variable

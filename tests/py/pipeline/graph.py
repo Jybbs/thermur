@@ -28,6 +28,7 @@ from hamilton.function_modifiers     import cache
 from importlib         import import_module
 from jax               import Array, numpy
 from json              import loads
+from netCDF4           import default_fillvals
 from numpy             import append, arange, float32, int32, int64, linspace, nan, ones, zeros
 from pathlib           import Path
 from pickle            import dumps
@@ -940,6 +941,42 @@ def test_the_saver_preserves_variable_encodings(group: str | None, tmp_path: Pat
     source = data[group] if group else data
     assert source.t.encoding == {"dtype": "float32"}
     assert source.u.encoding == {"zlib": False}
+
+
+@mark.parametrize("marker", ["_FillValue", "missing_value"])
+@mark.parametrize("packing", [{"scale_factor": 2.0}, {"add_offset": 1.0}])
+def test_repacking_checks_the_inherited_integer_marker(
+    marker     : str,
+    packing    : dict[str, float],
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that a valid value packed as one stays visible even where the
+    source used one for missing entries, and a safe marker survives.
+    """
+    source = tmp_path / "source.nc"
+    table  = Dataset({"t": ("x", [2.0, 4.0]), "u": ("x", [2.0, nan])})
+    for name, fill in (("t", 1), ("u", -1)):
+        table[name].encoding.update(
+            {
+                "add_offset"   : 0.0,
+                "dtype"        : "int16",
+                "scale_factor" : 1.0,
+                marker         : fill
+            }
+        )
+    table.to_netcdf(source, engine="netcdf4")
+
+    with open_dataset(source, engine="netcdf4") as opened:
+        read = save_group(opened, encoding={"t": packing, "u": packing})
+        assert opened.t.encoding[marker] == 1
+
+    assert_identical(read, table)
+    assert read.t.encoding["dtype"] == "int16"
+    assert read.t.encoding.get(marker) != 1
+    assert read.u.encoding[marker] == -1
+    assert packing.items() <= read.t.encoding.items()
 
 
 @mark.parametrize("marker", ["_FillValue", "missing_value"])
@@ -1974,6 +2011,48 @@ def test_the_saver_drops_chunks_of_the_wrong_rank_with_inherited_compression(
     assert read.t.encoding["zlib"]
     assert len(read.t.encoding["chunksizes"]) == 1
     assert part.t.encoding["chunksizes"] == (1, 2)
+
+
+def test_the_saver_drops_foreign_storage_options_from_explicit_encodings(
+    save_group: Callable[..., Dataset]
+):
+    """
+    Asserts that a NetCDF override keeps packing and discards storage
+    options from Zarr and h5netcdf, while caller keys still face validation.
+    """
+    table = Dataset({"t": ("x", [2.0, 4.0]), "u": ("x", [3.0, 5.0])})
+    table.t.encoding.update(
+        chunks       = (2,),
+        compressors  = (),
+        filters      = (),
+        scale_factor = 0.5
+    )
+    table.u.encoding.update(compression="lzf", compression_opts=None)
+
+    read = save_group(table, encoding={"t": {"complevel": 7}, "u": {"complevel": 6}})
+
+    assert_identical(read, table)
+    assert read.t.encoding["scale_factor"] == 0.5
+    assert read.t.encoding["complevel"] == 7
+    assert read.u.encoding["zlib"]
+    assert read.u.encoding["complevel"] == 6
+    assert table.t.encoding["chunks"] == (2,)
+    assert "compression_opts" in table.u.encoding
+    with raises(ValueError, match="unexpected encoding parameters.*chunks"):
+        save_group(table, encoding={"t": {"chunks": (2,)}, "u": {"zlib": True}})
+
+
+def test_the_saver_refuses_a_collision_with_both_integer_markers(
+    save_group: Callable[..., Dataset]
+):
+    """
+    Asserts that a collision with the source marker cannot hide another
+    valid entry behind the NetCDF default.
+    """
+    table = Dataset({"t": ("x", [2.0, 2.0 * default_fillvals["i2"]])})
+    table.t.encoding.update(_FillValue=1, dtype="int16")
+    with raises(ValueError, match="nonconflicting _FillValue"):
+        save_group(table, encoding={"t": {"scale_factor": 2.0}})
 
 
 def test_the_saver_takes_its_recorder_as_its_second_positional_argument(tmp_path: Path):

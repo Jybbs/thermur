@@ -4,9 +4,12 @@ gives a variable beneath the caller's own.
 """
 
 from collections.abc import Mapping
+from numpy           import arange
 from os              import umask
 from pathlib         import Path
 from pytest          import mark, param
+from xarray          import Dataset, load_dataset
+from xarray.testing  import assert_identical
 
 from thermur.pipeline.files import compressed, staged
 
@@ -85,6 +88,12 @@ from thermur.pipeline.files import compressed, staged
             id = "disabled-in-memory"
         ),
         param(
+            {"compression": None},
+            frozendict(),
+            {"compression": None},
+            id = "no-compressor-in-memory"
+        ),
+        param(
             {
                 "complevel"             : 0,
                 "shuffle"               : False,
@@ -120,6 +129,47 @@ def test_the_caller_s_override_decides_whether_zlib_joins_the_encoding(
     set contiguous storage, the variable keeping its dtype throughout.
     """
     assert compressed(encoding, override) == expected
+
+
+@mark.parametrize(
+    ("key", "settings"),
+    [
+        param(
+            "szip",
+            {"compression": "szip", "szip_coding": "ec", "szip_pixels_per_block": 16},
+            id = "szip"
+        ),
+        param(
+            "blosc",
+            {"blosc_shuffle": 2, "complevel": 6, "compression": "blosc_lz4"},
+            id = "blosc"
+        )
+    ]
+)
+def test_a_reopened_filter_keeps_its_settings(
+    key      : str,
+    settings : dict[str, object],
+    tmp_path : Path
+):
+    """
+    Asserts that saving a reopened variable preserves its SZIP coding and
+    block size or its Blosc compressor, shuffle, and level.
+    """
+    source = tmp_path / "source.nc"
+    target = tmp_path / "target.nc"
+    table  = Dataset({"t": ("x", arange(128, dtype="int32"))})
+    table.to_netcdf(source, encoding={"t": settings}, engine="netcdf4")
+    opened = load_dataset(source, engine="netcdf4")
+    before = opened.t.encoding.copy()
+    assert before[key]
+
+    opened.t.encoding = compressed(opened.t.encoding)
+    opened.to_netcdf(target, engine="netcdf4")
+
+    read = load_dataset(target, engine="netcdf4")
+    assert_identical(read, table)
+    assert read.t.encoding[key] == before[key]
+    assert read.t.encoding["complevel"] == before["complevel"]
 
 
 @mark.parametrize(
