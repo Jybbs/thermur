@@ -56,8 +56,7 @@ fn triples(array: &Bound<PyArrayDyn<f64>>) -> PyResult<Vec<[f64; 3]>> {
 /// Identifies the exact built-in component class from
 /// `thermur.controller.components` by Python type object identity
 /// (`type(slot) is BuiltinClass`), returning `None` for any custom Python
-/// class or subclass, even one sharing a built-in class's name. Callers
-/// needing custom Python subclasses must explicitly select `Flight.reference`.
+/// class or subclass, even one sharing a built-in class's name.
 fn builtin_kind(
     slot: &Bound<PyAny>,
     components: &Bound<PyModule>,
@@ -394,13 +393,23 @@ fn air(record: &Bound<PyAny>) -> PyResult<Air> {
             "Expected one four-dimensional grid per air channel",
         ));
     }
+    let spacing = record.getattr("spacing")?.extract()?;
+    Air::validate_spacing(spacing).map_err(PyValueError::new_err)?;
     Ok(Air {
         channels: read.as_slice()?.to_vec(),
         names: record.getattr("names")?.extract()?,
         origin: record.getattr("origin")?.extract()?,
         shape: [shape[1], shape[2], shape[3], shape[4]],
-        spacing: record.getattr("spacing")?.extract()?,
+        spacing,
     })
+}
+
+fn validate_neighbors(neighbors: usize, slots: usize) -> Result<(), &'static str> {
+    if (1..=slots).contains(&neighbors) {
+        Ok(())
+    } else {
+        Err("Neighbor count must be positive and fit the radio table")
+    }
 }
 
 /// Upper bound on total radio history bytes allocated across all lanes of one
@@ -452,14 +461,12 @@ impl Flights {
         let course = course(plan)?;
         let controller = controller(composite)?;
         let air = air(air_record)?;
-        if course.drones == 0
-            || course.drones > (u32::MAX / 3) as usize
-            || course.seeds == 0
-            || course.frame_every == 0
-            || course.neighbors > controller.radio.slots
-        {
+        crate::launch::validate_count(course.drones).map_err(PyValueError::new_err)?;
+        validate_neighbors(course.neighbors, controller.radio.slots)
+            .map_err(PyValueError::new_err)?;
+        if course.drones == 0 || course.seeds == 0 || course.frame_every == 0 {
             return Err(PyValueError::new_err(
-                "Invalid flock, seed count, frame interval, or radio capacity",
+                "Invalid flock, seed count, or frame interval",
             ));
         }
         if !course.step_s.is_finite()
@@ -683,8 +690,16 @@ pub(crate) fn autocorrelation_s<'py>(
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_TOTAL_HISTORY_BYTES, total_history_bytes};
+    use super::{MAX_TOTAL_HISTORY_BYTES, total_history_bytes, validate_neighbors};
     use crate::radio::{MAX_HISTORY_BYTES, Radio};
+
+    #[test]
+    fn neighbors_must_fill_at_least_one_radio_slot() {
+        assert!(validate_neighbors(0, 7).is_err());
+        assert!(validate_neighbors(1, 7).is_ok());
+        assert!(validate_neighbors(7, 7).is_ok());
+        assert!(validate_neighbors(8, 7).is_err());
+    }
 
     #[test]
     fn total_history_bytes_enforces_aggregate_cap_and_turn_doubling() {

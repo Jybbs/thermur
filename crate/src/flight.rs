@@ -7,7 +7,7 @@ use crate::brownian::BrownianTree;
 use crate::key::{Key, flight_keys, fold_in, seed, split, split_array, uniform_at};
 use crate::launch::{LaunchSpec, launch};
 use crate::radio::{Inbox, Radio, Swarm, closest};
-use crate::slots::{Composite, Observation};
+use crate::slots::{Composite, Noise, Observation};
 use crate::vector::{V3, ZERO, add, cross, divide, dot, norm, scale, sub, unit};
 use num_traits::AsPrimitive;
 
@@ -58,7 +58,8 @@ pub struct Lane {
     flock: Swarm,
     inbox: Inbox,
     noise_key: Key,
-    path: [BrownianTree; 2],
+    commands: BrownianTree,
+    forces: Option<BrownianTree>,
     radio_key: Key,
     sent: Vec<Swarm>,
     pub turn: Turn,
@@ -202,19 +203,21 @@ impl Lane {
         )?;
         let t1 = index.mul_add(step_s, step_s);
         let dt = t1 - t;
-        let [commands, forces] = &mut self.path;
-        let increments = [
-            commands.flight_increments(course.step_s, step, 1)?,
-            forces.flight_increments(course.step_s, step, 1)?,
-        ];
+        let commands = self.commands.flight_increments(course.step_s, step, 1)?;
+        let forces = self
+            .forces
+            .as_mut()
+            .map(|path| path.flight_increments(course.step_s, step, 1))
+            .transpose()?;
         let mut moved = Swarm::default();
         for (drone, observation) in observations.iter_mut().enumerate() {
             let (rate, spin_rate) = composite.rates(observation);
-            let shift = |leaf: usize| -> V3 {
-                std::array::from_fn(|axis| increments[leaf][drone * 3 + axis])
-            };
-            let (commands_kick, forces_kick, spins_kick) =
-                composite.kicked(shift(0), shift(1), observation);
+            let shift = |leaf: &[f32]| -> V3 { leaf.as_chunks::<3>().0[drone] };
+            let (commands_kick, forces_kick, spins_kick) = composite.kicked(
+                shift(&commands),
+                forces.as_deref().map_or(ZERO, shift),
+                observation,
+            );
             let euler = |value: V3, drift: V3, kick: V3| add(value, add(scale(drift, dt), kick));
             let command = flock.commands[drone];
             let stepped_command = euler(command, rate, commands_kick);
@@ -243,24 +246,25 @@ impl Lane {
             moved
                 .commands
                 .push(composite.plant.held(scale(unit(turned), speed)));
+            let force = if matches!(composite.noise, Noise::Zig(_)) {
+                let turn = composite.roost.call(observation);
+                observation.force = force;
+                composite.noise.excited(
+                    controller.radio.delay_s.as_(),
+                    uniform_at(key, u32::try_from(drone).expect("validated drone count")),
+                    observation,
+                    step_s,
+                    turn,
+                )
+            } else {
+                force
+            };
             moved.forces.push(force);
             moved
                 .positions
                 .push([position[0], position[1], position[2].max(0.0)]);
             moved.spins.push(spin);
             moved.velocities.push(velocity);
-        }
-        for (drone, observation) in observations.iter().enumerate() {
-            let mut held = observation.clone();
-            held.force = moved.forces[drone];
-            let turn = composite.roost.call(observation);
-            moved.forces[drone] = composite.noise.excited(
-                controller.radio.delay_s.as_(),
-                uniform_at(key, u32::try_from(drone).expect("validated drone count")),
-                &held,
-                step_s,
-                turn,
-            );
         }
         Ok(moved)
     }
@@ -295,7 +299,11 @@ impl Lane {
         Ok(Self {
             inbox,
             noise_key,
-            path: [tree(commands)?, tree(forces)?],
+            commands: tree(commands)?,
+            // Only persistent noise applies Brownian increments to the force.
+            forces: matches!(controller.composite.noise, Noise::Persistent { .. })
+                .then(|| tree(forces))
+                .transpose()?,
             radio_key,
             sent,
             turn: Turn {

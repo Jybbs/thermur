@@ -21,6 +21,7 @@ hint        = "Run `mise x -- uv venv --clear` and then `mise x -- uv sync`, whi
 run         = '''test .venv/bin/python -ef "$(mise which python)"'''
 
 [env]
+CARGO_DENY_DB_PATH           = "{{config_root}}/.cache/cargo-deny"
 HAMILTON_AUTOLOAD_EXTENSIONS = "0"
 NPM_CONFIG_IGNORE_SCRIPTS    = "true"
 PROSE_CACHE_DIR              = "{{config_root}}/.cache/prose"
@@ -80,6 +81,7 @@ locked = true
 [tools]
 actionlint   = "1.7.12"
 bun          = "1.4.5"
+cargo-deny   = "0.22.3"
 gh           = "2.108.0"
 hk           = "2.17.0"
 lychee       = "0.24.2"

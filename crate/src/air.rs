@@ -23,6 +23,15 @@ pub struct Air {
 }
 
 impl Air {
+    /// Rejects invalid divisors once, before sampling any grid point.
+    pub fn validate_spacing(spacing: [f32; 4]) -> Result<(), &'static str> {
+        if spacing.iter().all(|step| step.is_finite() && *step > 0.0) {
+            Ok(())
+        } else {
+            Err("Air spacing must be finite and positive on every axis")
+        }
+    }
+
     /// Finds the place of the channel called `name`.
     pub fn channel(&self, name: &str) -> Option<usize> {
         self.names.iter().position(|held| held == name)
@@ -47,24 +56,37 @@ impl Air {
             })
             .collect();
         let per = self.shape.iter().product::<usize>();
-        (0..self.names.len())
-            .map(|channel| {
-                let mut total: Option<f32> = None;
-                for corner in 0..16 {
-                    let picks: [(usize, f32); 4] =
-                        std::array::from_fn(|axis| nodes[axis][corner >> (3 - axis) & 1]);
-                    let weight = picks[1..]
-                        .iter()
-                        .fold(picks[0].1, |product, pick| product * pick.1);
-                    let flat = ((picks[0].0 * self.shape[1] + picks[1].0) * self.shape[2]
-                        + picks[2].0)
-                        * self.shape[3]
-                        + picks[3].0;
-                    let term = weight * self.channels[channel * per + flat];
-                    total = Some(total.map_or(term, |sum| sum + term));
-                }
-                total.unwrap_or(0.0)
-            })
-            .collect()
+        let mut readings = vec![0.0; self.names.len()];
+        for corner in 0..16 {
+            let picks: [(usize, f32); 4] =
+                std::array::from_fn(|axis| nodes[axis][corner >> (3 - axis) & 1]);
+            let weight = picks[1..]
+                .iter()
+                .fold(picks[0].1, |product, pick| product * pick.1);
+            let flat = ((picks[0].0 * self.shape[1] + picks[1].0) * self.shape[2] + picks[2].0)
+                * self.shape[3]
+                + picks[3].0;
+            for (channel, reading) in readings.iter_mut().enumerate() {
+                *reading += weight * self.channels[channel * per + flat];
+            }
+        }
+        readings
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Air;
+
+    #[test]
+    fn spacing_must_be_positive_and_finite_on_each_axis() {
+        assert!(Air::validate_spacing([0.1, 1.0, 2.0, 3.0]).is_ok());
+        for axis in 0..4 {
+            for bad in [0.0, -1.0, f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+                let mut spacing = [1.0; 4];
+                spacing[axis] = bad;
+                assert!(Air::validate_spacing(spacing).is_err());
+            }
+        }
     }
 }

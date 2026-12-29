@@ -41,7 +41,11 @@ pub fn sky_visibility(
                 let cap = (radius_m * radius_m / (hyp * (hyp + distance))).max(1e-12);
                 for (depth, ray) in depths.iter_mut().zip(rays) {
                     let cosine = bearing[0] * ray[0] + bearing[1] * ray[1] + bearing[2] * ray[2];
-                    *depth += (-(1.0 - cosine).max(0.0) / cap).exp();
+                    let separation = (1.0 - cosine).max(0.0);
+                    // exp(-746) rounds to zero even with subnormal f64 values.
+                    if separation <= 746.0 * cap {
+                        *depth += (-separation / cap).exp();
+                    }
                 }
             }
             depths
@@ -131,6 +135,15 @@ pub fn autocorrelation_s(headings: &[[f64; 3]], drones: usize, step: f64) -> f64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distant_silhouettes_still_cover_aligned_rays() {
+        assert_eq!((-746.0_f64).exp(), 0.0);
+        let cloud = [[0.0; 3], [1_000.0, 0.0, 0.0]];
+        let rays = [[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]];
+        let visible = sky_visibility(&cloud, 3.0, 0.34, &rays);
+        assert!((visible - f64::midpoint(1.0, (-3.0_f64).exp())).abs() < f64::EPSILON);
+    }
 
     #[test]
     fn integrated_reads_the_last_lag_where_no_window_closes() {

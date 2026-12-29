@@ -21,7 +21,7 @@ jobs:
       matrix:
         include:
           - name  : 🎒 Kit · Lockfiles
-            tools : bun gh mr-boxington python rust uv
+            tools : bun cargo-deny gh mr-boxington python rust uv
           - name  : 🎒 Kit · Package
             tools : &package mr-boxington python ripgrep rust uv
           - name  : 🎒 Kit · Site

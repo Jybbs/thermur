@@ -5,6 +5,17 @@ use std::f32::consts::PI;
 
 use crate::key::{normal_at, split_array};
 
+/// Each drone draws three coordinates from a stream indexed by a u32.
+pub(crate) const MAX_DRONES: u32 = u32::MAX / 3;
+
+pub(crate) fn validate_count(drones: usize) -> Result<(), &'static str> {
+    if drones > MAX_DRONES as usize {
+        Err("Too many drones for three launch coordinates per drone")
+    } else {
+        Ok(())
+    }
+}
+
 /// Parameters of a flock launch, mirroring `Plan`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LaunchSpec {
@@ -99,4 +110,16 @@ pub(crate) fn launch(launch_key: [u32; 2], spec: LaunchSpec) -> (Vec<f32>, Vec<f
     }
 
     (positions, velocities)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_count;
+
+    #[test]
+    fn launch_coordinates_fit_the_draw_counter() {
+        let limit = (u32::MAX / 3) as usize;
+        assert!(validate_count(limit).is_ok());
+        assert!(validate_count(limit + 1).is_err());
+    }
 }

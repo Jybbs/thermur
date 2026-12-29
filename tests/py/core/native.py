@@ -1,11 +1,11 @@
 """
 Pins `thermur_core` against the JAX flight it takes the place of, meaning
-that one step from the same seed lands every array of the flock within
-1e-3 under every candidate of every slot, and that its sky visibility and
-autocorrelation time read what the Python statistics read.
+that the same seeds land every array of the flock within 1e-3 under every
+candidate of every slot, and that its sky visibility and autocorrelation
+time read what the Python statistics read.
 """
 
-from dataclasses    import fields
+from dataclasses    import fields, replace
 from emcee.autocorr import function_1d
 from numpy         import (
     asarray,
@@ -23,7 +23,7 @@ from numpy         import (
     where
 )
 from numpy.random  import default_rng
-from numpy.testing import assert_allclose
+from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import FixtureRequest, fixture, mark, param, raises
 from types         import SimpleNamespace
 from xarray        import Dataset
@@ -56,7 +56,7 @@ from thermur.controller.components import (
     White,
     Zig
 )
-from thermur.controller.schemas import Component, Composite, Flock, SKY_RAYS
+from thermur.controller.schemas import Component, Composite, Flock, Radio, SKY_RAYS
 from thermur.environment.air    import Air
 from thermur.metrics.flight     import Flight, integrated
 from thermur.metrics.schemas    import Plan
@@ -66,10 +66,10 @@ from thermur_core               import Flights, autocorrelation_s, sky_visibilit
 CANDIDATES = {
     "cohesion" : (Centered(), Centroid(), Elastic(), Fitted(), Projection()),
     "contact"  : (HardSphere(sphere_m=30.0, weight_m_s2=2.0),),
-    "coupling" : (Anisotropic(), Constant(), Metric(), Salient(), Weighted()),
+    "coupling" : (Anisotropic(), Constant(), Metric(), Salient(lag_s=0.04), Weighted()),
     "heading"  : (
         Consensus(),
-        Delayed(),
+        Delayed(lag_s=0.04),
         Overdamped(),
         InertialSpin(),
         Conserved(),
@@ -122,13 +122,12 @@ def air() -> Air:
 @fixture(scope="module")
 def plan() -> Plan:
     """
-    Builds the plan of one step of a flock of 40 drones over two seeds,
-    keeping that step as the flight's one frame.
+    Keeps four frames of a flock of 40 drones over two seeds.
     """
     return Plan(
         drones           = 40,
-        duration_s       = 0.02,
-        frame_every      = 1,
+        duration_s       = 0.40,
+        frame_every      = 5,
         seed             = 3,
         seeds            = 2,
         settled_s        = 0.0,
@@ -187,6 +186,16 @@ def swapped(candidate: Component, slot: str) -> Composite:
     )
 
 
+@fixture(params=["first", "history"], scope="module")
+def course(plan: Plan, request: FixtureRequest) -> Plan:
+    """
+    Checks both the first step and the evolution of the delayed state.
+    """
+    if request.param == "first":
+        return plan.changed(duration_s=plan.step_s, frame_every=1)
+    return plan
+
+
 @fixture(
     params = [
         param(
@@ -201,34 +210,46 @@ def swapped(candidate: Component, slot: str) -> Composite:
     ],
     scope = "module"
 )
-def stepped(air: Air, plan: Plan, request: FixtureRequest) -> tuple[dict, Flock]:
+def stepped(air: Air, course: Plan, request: FixtureRequest) -> tuple[dict, Flock]:
     """
-    Steps the plan's flocks once in compiled code and once in `jax`, under
-    the default composite with one candidate in its slot.
+    Delivers a packet every other step, so both the delayed velocity and the
+    velocity before it change within the flight.
 
     Returns:
         The compiled flight's arrays by name, each led by the turn lane,
         and the `jax` flight's frames.
     """
-    composite = swapped(*request.param)
+    candidate, slot = request.param
+    if course.steps > 1 and isinstance(candidate, InertialSpin):
+        # At starling scale the Euler step exceeds twice the spin decay time.
+        candidate = candidate.scaled(course.similarity)
+    composite = replace(
+        swapped(candidate, slot),
+        radio = Radio(delay_s=0.04, rate_hz=25.0)
+    )
     return (
-        Flights(air, composite, plan).flown(plan.frames),
-        Flight.reference(air, composite, plan).frames
+        Flights(air, composite, course).flown(course.frames),
+        Flight.reference(air, composite, course).frames
     )
 
 
 @mark.parametrize("name", [field.name for field in fields(Flock)])
-def test_one_step_lands_within_the_parity_tolerance(
+def test_every_frame_lands_within_the_parity_tolerance(
     name    : str,
     stepped : tuple[dict, Flock]
 ):
     """
     Asserts that the compiled flight, launched from the plan's seed and
-    stepped once, lands the array `name` of every seed's flock within 1e-3
-    of the `jax` flight.
+    stepped through every frame, lands the array `name` of every seed's
+    flock within 1e-3 of the `jax` flight.
     """
-    flown, expected = stepped
-    assert_allclose(flown[name][0], asarray(getattr(expected, name)), atol=1e-3, rtol=0)
+    assert_allclose(
+        stepped[0][name][0],
+        asarray(getattr(stepped[1], name)),
+        atol      = 1e-3,
+        equal_nan = False,
+        rtol      = 0
+    )
 
 
 def test_autocorrelation_reads_fortran_order_as_c_order():
@@ -244,23 +265,6 @@ def test_autocorrelation_reads_fortran_order_as_c_order():
         autocorrelation_s(fortran, 0.5),
         autocorrelation_s(headings, 0.5),
         rtol = 1e-12
-    )
-
-
-@mark.parametrize("clouds", [1, 3], ids=["one-cloud", "three-clouds"])
-def test_an_empty_cloud_sees_the_whole_sky(clouds: int):
-    """
-    Asserts that each cloud holding no drone reads a sky visibility of one,
-    one value per cloud.
-    """
-    assert_allclose(
-        sky_visibility(
-            empty((clouds, 0, 3)),
-            3.0,
-            0.34,
-            SKY_RAYS.astype(float64)
-        ),
-        ones(clouds)
     )
 
 
@@ -280,6 +284,23 @@ def test_autocorrelation_reads_what_emcee_reads():
     assert_allclose(autocorrelation_s(headings, 0.5), expected, rtol=1e-9)
 
 
+@mark.parametrize("clouds", [1, 3], ids=["one-cloud", "three-clouds"])
+def test_an_empty_cloud_sees_the_whole_sky(clouds: int):
+    """
+    Asserts that each cloud holding no drone reads a sky visibility of one,
+    one value per cloud.
+    """
+    assert_allclose(
+        sky_visibility(
+            empty((clouds, 0, 3)),
+            3.0,
+            0.34,
+            SKY_RAYS.astype(float64)
+        ),
+        ones(clouds)
+    )
+
+
 def test_flights_accepts_minimum_hold_period(air: Air, plan: Plan):
     """
     Asserts that `Flights` accepts the minimum valid `hold_periods` of one
@@ -288,6 +309,28 @@ def test_flights_accepts_minimum_hold_period(air: Air, plan: Plan):
     proxy = radio_proxy(Composite.from_settings(Settings()), 0.0, {"hold_periods": 1})
     flown = Flights(air, proxy, plan).flown(plan.frames)
     assert flown["positions"].shape == (1, plan.seeds, plan.frames, plan.drones, 3)
+
+
+def test_flights_rejects_zero_neighbors(air: Air, plan: Plan):
+    """
+    Exercises the native boundary without the plan's positive count check.
+    """
+    with raises(ValueError, match="Neighbor count"):
+        Flights(
+            air,
+            Composite.from_settings(Settings()),
+            plan.model_copy(update={"neighbors": 0})
+        )
+
+
+@mark.parametrize("spacing", [0.0, -1.0, float("inf"), float("nan")])
+def test_flights_rejects_invalid_grid_spacing(air: Air, plan: Plan, spacing: float):
+    """
+    Rejects an invalid grid before an interpolation divides by its spacing.
+    """
+    invalid = replace(air, spacing=(*air.spacing[:3], spacing))
+    with raises(ValueError, match="Air spacing"):
+        Flights(invalid, Composite.from_settings(Settings()), plan)
 
 
 def test_flights_validates_required_air_channels(air: Air, plan: Plan):
@@ -381,6 +424,30 @@ def test_sky_visibility_reads_the_beer_lambert_sky():
     )
 
 
+def test_turn_matches_the_reference_in_both_lanes(air: Air, plan: Plan):
+    """
+    Checks the initiating flank, its reference, and every kept state before
+    and after the onset of the turn, beside the unturned flock.
+    """
+    course    = plan.changed(turn_at_s=0.20, turn_deg=90.0)
+    composite = Composite.from_settings(Settings())
+    flown     = Flight.flown(air, composite, course)
+    expected  = Flight.reference(air, composite, course)
+    for flight in (flown, expected):
+        assert_array_equal(flight.turn.step, [10, 10])
+    for lane in ("frames", "unturned", "turn"):
+        actual = getattr(flown, lane)
+        target = getattr(expected, lane)
+        for field in fields(actual):
+            assert_allclose(
+                getattr(actual, field.name),
+                getattr(target, field.name),
+                atol      = 1e-3,
+                equal_nan = False,
+                rtol      = 0
+            )
+
+
 @mark.parametrize(
     ("lag_s", "radio_updates"),
     [
@@ -437,10 +504,11 @@ def test_flights_rejects_radio_history_over_the_allocation_limits(
     """
     assert plan.step_s == 0.02
     course = plan.changed(
-        duration_s = 2 * plan.step_s,
-        seeds      = 3,
-        turn_at_s  = plan.step_s,
-        turn_deg   = turn_deg
+        duration_s  = 2 * plan.step_s,
+        frame_every = 1,
+        seeds       = 3,
+        turn_at_s   = plan.step_s,
+        turn_deg    = turn_deg
     )
     # With 40 drones and 7 slots, each step holds 4,784 bytes per lane.
     # The two delays need 570 and 411 MiB per lane, respectively.

@@ -127,11 +127,12 @@ def test_the_scan_fails_before_auditing_on_an_entry_it_cannot_set_aside(
         param("", 0, id="empty"),
         param("{}", 0, id="missing-fields"),
         param('{"unchecked":null,"vulnerabilities":[]}', 0, id="malformed"),
+        param('{"unchecked":[null],"vulnerabilities":[]}', 0, id="malformed-item"),
         param('{"unchecked":[{"tool":"uv"}],"vulnerabilities":[]}', 0, id="unchecked"),
         param(
-            '{"unchecked":[{"tool":"rust","version":"1.100.1"}],"vulnerabilities":[]}',
+            '{"unchecked":[{"tool":"rust","version":"0.0.0"}],"vulnerabilities":[]}',
             0,
-            id = "unchecked-rust"
+            id = "wrong-rust-version"
         ),
         param('{"unchecked":[],"vulnerabilities":[]}', 1, id="unresolved"),
         param('{"unchecked":[],"vulnerabilities":[]}', 2, id="service")
@@ -153,6 +154,35 @@ def test_an_incomplete_tool_scan_fails(
     assert tool.commands == [
         "mise ls --project --json", "mise audit --no-global --json"
     ]
+
+
+@mark.parametrize(
+    ("extra", "status"),
+    [
+        param([], 0, id="pinned-rust"),
+        param([], 1, id="crate-advisory"),
+        param([{"tool": "uv"}], 0, id="rust-and-another-tool")
+    ]
+)
+def test_only_the_pinned_rust_can_be_unchecked_and_crates_must_pass(
+    extra     : list[dict],
+    listing   : str,
+    lock_copy : Path,
+    stand_in  : Callable[[str, str], StandIn],
+    status    : int
+):
+    """
+    Requires an advisory scan of the locked crates even when mise has no
+    advisory source for the pinned Rust toolchain.
+    """
+    pins     = pinned_releases((lock_copy / ".mise/config.toml").read_text())
+    rust     = {"tool": "rust", "version": pins["rust"]}
+    response = dumps({"unchecked": [rust, *extra], "vulnerabilities": []})
+    stand_in("mise", listing + f"echo {quote(response)}")
+    cargo = stand_in("cargo", f"exit {status}")
+
+    assert run_lock(lock_copy, "scan").returncode == (1 if extra else status)
+    assert cargo.commands == ([] if extra else ["cargo deny --locked check advisories"])
 
 
 @mark.parametrize(

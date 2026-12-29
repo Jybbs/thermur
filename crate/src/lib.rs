@@ -147,8 +147,9 @@ mod thermur_core {
         spacing_m: f32,
         reach_m: f32,
         heading: [f32; 3],
-    ) -> (Vec<f32>, Vec<f32>) {
-        launch::launch(
+    ) -> PyResult<(Vec<f32>, Vec<f32>)> {
+        launch::validate_count(drones as usize).map_err(PyValueError::new_err)?;
+        Ok(launch::launch(
             launch_key,
             LaunchSpec {
                 axes,
@@ -160,7 +161,7 @@ mod thermur_core {
                 scatter_deg: heading[1],
                 spacing_m,
             },
-        )
+        ))
     }
 }
 

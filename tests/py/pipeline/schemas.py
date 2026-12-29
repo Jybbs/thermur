@@ -184,14 +184,26 @@ def test_a_digest_follows_the_separate_flight_crate(
     reader = folder.parent / "reader"
     reader.mkdir()
     (reader / "steps.py").write_text("from thermur.metrics.flight import Flight\n")
-    source = tmp_path / "crate/src/flight.rs"
-    source.parent.mkdir(parents=True)
-    source.write_text("pub fn flown() {}\n")
+    inputs = {
+        tmp_path / name for name in (
+            "Cargo.lock", "Cargo.toml", ".cargo/config.toml",
+            "crate/Cargo.toml", "crate/pyproject.toml", "crate/src/flight.rs"
+        )
+    }
+    for source in inputs:
+        source.parent.mkdir(exist_ok=True, parents=True)
+        source.write_text("original")
     extension = tmp_path / f"thermur_core{EXTENSION_SUFFIXES[0]}"
     extension.write_bytes(b"core")
     monkeypatch.setattr("thermur.pipeline.schemas.files", lambda _: tmp_path)
 
-    assert {extension, source} <= Subpackage(folder=reader).reached
+    package = Subpackage(folder=reader)
+    assert inputs | {extension} <= package.reached
+    digests = {package.digest("lock")}
+    for source in sorted(inputs):
+        source.write_text("changed")
+        digests.add(package.digest("lock"))
+    assert len(digests) == len(inputs) + 1
 
 
 @mark.parametrize(

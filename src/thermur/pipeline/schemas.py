@@ -101,7 +101,7 @@ class Subpackage(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
           each module those modules import in turn
         - Each file other than a module under the folder of a subpackage
           holding one of the added modules
-        - The extension and the crate's Rust sources for imports of
+        - The extension, crate, and Cargo build inputs for imports of
           `thermur_core`
         """
         root    = self.folder.parent
@@ -186,7 +186,9 @@ class Subpackage(BaseModel, extra="forbid", frozen=True, use_attribute_docstring
                 path for path in files("thermur_core").iterdir()
                 if path.name.endswith(tuple(EXTENSION_SUFFIXES))
             )
-            paths.update((root.parent.parent / "crate/src").rglob("*.rs"))
+            workspace = root.parent.parent
+            for pattern in ("Cargo.toml", "Cargo.lock", ".cargo/**/*", "crate/**/*"):
+                paths.update(path for path in workspace.glob(pattern) if path.is_file())
         return paths
 
     @classmethod
