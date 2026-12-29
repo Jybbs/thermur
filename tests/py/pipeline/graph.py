@@ -365,6 +365,59 @@ def test_a_compressed_save_reads_back_bit_for_bit_and_smaller(
     assert path.stat().st_size < plain.stat().st_size / 2
 
 
+@mark.parametrize("tree", [False, True])
+def test_file_options_and_writer_overrides_replace_the_source_layout(
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path,
+    tree        : bool
+):
+    """
+    Asserts that a variable stored uncompressed can take a filter and a
+    chunked one can become contiguous, the writer's `encoding` setting the
+    level and leaving the shuffle its file options set, with every value
+    unchanged bit for bit.
+    """
+    source, target = tmp_path / "source.nc", tmp_path / "target.nc"
+    values         = Dataset(
+        {name: ("x", [1.0, -0.0, 3.0]) for name in ("a", "b", "c")}
+    )
+    values.to_netcdf(source, encoding={"b": {"zlib": True}}, engine="netcdf4")
+    base = {
+        "a" : {"compression": "zlib", "shuffle": False},
+        "b" : {"contiguous": True},
+        "c" : {"complevel": 6}
+    }
+    override = {"a": {"complevel": 7}}
+    writer   = NetcdfWriter(
+        encoding = {"/child": override} if tree else override,
+        path     = str(target)
+    )
+    options = writer.options | {"encoding": {"/child": base} if tree else base}
+    monkeypatch.setattr(NetcdfWriter, "options", options)
+    with open_dataset(source, engine="netcdf4") as data:
+        writer.save_data(DataTree.from_dict({"/child": data}) if tree else data)
+
+    with open_dataset(
+        target,
+        engine = "netcdf4",
+        group  = "child" if tree else None
+    ) as read:
+        assert {
+            name: tuple(
+                read[name].encoding[key]
+                for key in ("complevel", "contiguous", "shuffle", "zlib")
+            )
+            for name in read.data_vars
+        } == {
+            "a" : (7, False, False, True),
+            "b" : (0, True, False, False),
+            "c" : (6, False, True, True)
+        }
+        assert {name: read[name].values.tobytes() for name in read.data_vars} == {
+            name: values[name].values.tobytes() for name in values.data_vars
+        }
+
+
 @mark.parametrize(
     ("data", "reader", "encoding", "expected"),
     [
@@ -390,11 +443,39 @@ def test_a_compressed_save_reads_back_bit_for_bit_and_smaller(
             id = "mapping-override"
         ),
         param(
+            Dataset({"t": ("x", ones(3)), "z": ("x", ones(3))}),
+            NetcdfReader,
+            {"t": {"contiguous": True}},
+            {"t": (0, "float64", False, False), "z": (4, "float64", True, True)},
+            id = "contiguous-override"
+        ),
+        param(
             Dataset({"t": ("x", ones(3))}, coords={"x": [1.0, 2.0, 3.0]}),
             NetcdfReader,
             {"x": {"dtype": "float32"}},
             {"t": (4, "float64", True, True), "x": (0, "float32", False, False)},
             id = "coordinate-override"
+        ),
+        param(
+            Dataset(
+                {"t": ("x", ones(3))},
+                coords = {
+                    "x": Variable("x", [1.0, 2.0, 3.0], encoding={"contiguous": True})
+                }
+            ),
+            NetcdfReader,
+            {"x": {"zlib": True}},
+            {"t": (4, "float64", True, True), "x": (4, "float64", True, True)},
+            id = "coordinate-filter"
+        ),
+        param(
+            Dataset(
+                {"t": Variable("x", ones(3), encoding={"compression": "zlib"})}
+            ),
+            NetcdfReader,
+            {"t": {"zlib": False}},
+            {"t": (0, "float64", False, False)},
+            id = "disabled-override"
         ),
         param(
             DataTree.from_dict(
@@ -430,11 +511,11 @@ def test_the_saver_compresses_each_data_variable_beneath_the_caller_s_encoding(
     tmp_path : Path
 ):
     """
-    Asserts that the saver writes each data variable of a dataset or of each
-    group of a tree with zlib at level 4 behind a byte shuffle, an encoding
-    the caller sets on a variable taking its place key by key, and an
-    encoding set on a coordinate kept as set, so the coordinate reads back
-    as the `float32` it asks for and stays uncompressed.
+    Asserts that the saver writes each data variable of a dataset or of
+    each group of a tree with zlib at level 4 behind a byte shuffle, an
+    encoding the caller sets on a variable taking its place key by key, and
+    a coordinate staying uncompressed until the caller sets a filter on it,
+    even one its source stored contiguously.
     """
     path = str(tmp_path / "saved.nc")
     NetcdfWriter(encoding=encoding, path=path).save_data(data)

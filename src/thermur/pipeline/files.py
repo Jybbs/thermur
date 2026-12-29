@@ -9,30 +9,42 @@ from pathlib         import Path
 from tempfile        import TemporaryDirectory
 
 
-def compressed(encoding: Mapping[str, object]) -> dict[str, object]:
+def compressed(
+    encoding : Mapping[str, object],
+    override : Mapping[str, object] = frozendict(),
+    *,
+    default  : bool = True
+) -> dict[str, object]:
     """
-    Gives a variable's `encoding` zlib at level 4 behind a byte shuffle,
-    both lossless, where it turns on no compression filter of its own,
-    keeping every other key it holds, such as its `dtype`, `_FillValue`,
-    and `scale_factor`.
+    Lays the caller's `override` over a variable's own `encoding`, keeping
+    the variable's packing and any compression filter it turns on. Where
+    neither sets a filter, `default` gives the variable zlib at level 4 with
+    a byte shuffle.
 
-    A filter the encoding already turns on stays as set, whereas the
-    `contiguous` layout a file read without compression records goes, since
-    netCDF4 compresses only chunked variables.
+    An override naming any filter, even to turn it off, replaces the filter
+    the variable carries. A contiguous override drops the chunking and the
+    filters, which netCDF4 applies only to chunked variables, and any other
+    override drops the contiguous layout an uncompressed file records.
 
     Returns:
         The encoding `to_netcdf` reads for the variable.
     """
-    if any(
-        encoding.get(key)
-        for key in ("blosc", "bzip2", "compression", "szip", "zlib", "zstd")
-    ):
-        return dict(encoding)
-    return {key: value for key, value in encoding.items() if key != "contiguous"} | {
-        "complevel" : 4,
-        "shuffle"   : True,
-        "zlib"      : True
-    }
+    filters    = {"blosc", "bzip2", "compression", "szip", "zlib", "zstd"}
+    active     = any(encoding.get(key) for key in filters)
+    chosen     = not filters.isdisjoint(override)
+    contiguous = override.get("contiguous")
+    dropped    = {"contiguous"}
+    if contiguous or chosen or not active:
+        dropped |= filters
+    if contiguous or not active:
+        dropped |= {"complevel", "shuffle"}
+    if contiguous:
+        dropped |= {"chunksizes", "fletcher32"}
+
+    kept = {key: value for key, value in encoding.items() if key not in dropped}
+    if default and not (active or chosen or contiguous):
+        kept |= {"complevel": 4, "shuffle": True, "zlib": True}
+    return {**kept, **override}
 
 
 @contextmanager
