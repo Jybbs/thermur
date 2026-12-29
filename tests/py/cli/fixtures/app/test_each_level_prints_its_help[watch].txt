@@ -320,10 +320,12 @@ Serves the Lookout on flights the graph flies.
 │ --updraft.bound-m-s2 FLOAT    The push at full strength, in meters per       │
 │                               second squared, none at zero, or None for the  │
 │                               composite's plant's bound on a horizontal      │
-│                               acceleration.                                  │
+│                               acceleration, the default plant's outside a    │
+│                               composite.                                     │
 │ --updraft.descent-m-s FLOAT   The upward wind the push starts past, in       │
 │                               meters per second, or None for the fastest     │
-│                               descent the composite's plant's command holds. │
+│                               descent the composite's plant's command holds, │
+│                               the default plant's outside a composite.       │
 │ --updraft.ramp-m-s FLOAT      The upward wind past descent_m_s at which the  │
 │                               push reaches bound_m_s2, in meters per second. │
 │                               [default: 3.0]                                 │
