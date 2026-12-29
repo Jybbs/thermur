@@ -1,12 +1,23 @@
 //! The compiled core of Thermur's flight, and its Python binding.
 
+mod air;
+mod bindings;
 mod brownian;
+mod flight;
 mod key;
 mod launch;
+mod plant;
+mod radio;
+mod slots;
+mod statistics;
+mod vector;
 
 /// The module Python imports as `thermur_core`.
 #[pyo3::pymodule]
 mod thermur_core {
+    #[pymodule_export]
+    use crate::bindings::{Flights, autocorrelation_s, sky_visibility};
+
     use pyo3::exceptions::PyValueError;
     use pyo3::{PyResult, pyclass, pyfunction, pymethods};
 

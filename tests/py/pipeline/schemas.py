@@ -7,6 +7,7 @@ modules it imports.
 
 from common.declarations import PACKAGED
 from common.edits        import append
+from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib             import Path
 from platform            import platform
 from pydantic            import ValidationError
@@ -124,6 +125,40 @@ def test_a_digest_follows_the_package_imports_of_its_modules(
     assert (after != before) is changes
 
 
+@mark.parametrize(
+    ("path", "changes"),
+    [
+        param("compiled/lib.rs", True, id="rust-source"),
+        param(f"compiled/native{EXTENSION_SUFFIXES[0]}", True, id="extension"),
+        param("unimported/lib.rs", False, id="unimported-rust-source")
+    ]
+)
+def test_a_digest_follows_the_rust_source_of_a_compiled_module(
+    changes  : bool,
+    path     : str,
+    tmp_path : Path
+):
+    """
+    Asserts that a subpackage importing a compiled module digests apart once
+    that module's extension or the Rust source beside it changes, and holds
+    through an edit to Rust source in a subpackage it never imports.
+    """
+    package = tmp_path / "original/thermur"
+    for name in ("compiled", "reader", "unimported"):
+        (package / name).mkdir(parents=True)
+        (package / name / "lib.rs").write_text("pub fn doubled() {}\n")
+    (package / f"compiled/native{EXTENSION_SUFFIXES[0]}").write_bytes(b"\x7fELF")
+    (package / "reader/module.py").write_text("from thermur.compiled import native\n")
+    edited = package.parent.copy(tmp_path / "edited") / "thermur"
+    append(Checkout(root=edited), path, "\n")
+
+    before, after = (
+        Subpackage(folder=root / "reader").digest("lock") for root in (package, edited)
+    )
+
+    assert (after != before) is changes
+
+
 def test_a_digest_changes_with_the_lock_digest(tmp_path: Path):
     """
     Asserts that a subpackage whose files stay unchanged digests apart under
@@ -133,6 +168,30 @@ def test_a_digest_changes_with_the_lock_digest(tmp_path: Path):
     subpackage = Subpackage(folder=tmp_path)
 
     assert subpackage.digest("one") != subpackage.digest("two")
+
+
+def test_a_digest_follows_the_separate_flight_crate(
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path
+):
+    """
+    Asserts that importing the flight reaches the installed extension and
+    the Rust sources of its crate, even through a second Python module.
+    """
+    folder = tmp_path / "src/thermur/metrics"
+    folder.mkdir(parents=True)
+    (folder / "flight.py").write_text("from thermur_core import Flights\n")
+    reader = folder.parent / "reader"
+    reader.mkdir()
+    (reader / "steps.py").write_text("from thermur.metrics.flight import Flight\n")
+    source = tmp_path / "crate/src/flight.rs"
+    source.parent.mkdir(parents=True)
+    source.write_text("pub fn flown() {}\n")
+    extension = tmp_path / f"thermur_core{EXTENSION_SUFFIXES[0]}"
+    extension.write_bytes(b"core")
+    monkeypatch.setattr("thermur.pipeline.schemas.files", lambda _: tmp_path)
+
+    assert {extension, source} <= Subpackage(folder=reader).reached
 
 
 @mark.parametrize(

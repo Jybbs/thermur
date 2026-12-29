@@ -25,6 +25,7 @@ dependencies = [
     "pyyaml",
     "scipy",
     "semver",
+    "thermur-core",
     "xarray"
 ]
 
@@ -56,8 +57,6 @@ Homepage   = "https://thermur.fyi/"
 Repository = "https://github.com/Jybbs/thermur"
 
 [dependency-groups]
-core = ["thermur-core"]
-
 dev = [
     "apache-hamilton[experiments]",
     "filelock",
@@ -153,7 +152,6 @@ build-constraint-dependencies = [
     "trove-classifiers==2026.9.21.13"
 ]
 
-default-groups    = ["core", "dev"]
 exclude-newer     = "P3D"
 python-downloads  = "never"
 python-preference = "only-system"

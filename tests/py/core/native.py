@@ -1,0 +1,253 @@
+"""
+Pins `thermur_core` against the JAX flight it takes the place of, meaning
+that one step from the same seed lands every array of the flock within
+1e-3 under every candidate of every slot, and that its sky visibility and
+autocorrelation time read what the Python statistics read.
+"""
+
+from dataclasses    import fields
+from emcee.autocorr import function_1d
+from numpy         import (
+    asarray,
+    clip,
+    empty,
+    exp,
+    float64,
+    hypot,
+    linalg,
+    linspace,
+    meshgrid,
+    newaxis,
+    ones,
+    where
+)
+from numpy.random  import default_rng
+from numpy.testing import assert_allclose
+from pytest        import FixtureRequest, fixture, mark, param
+from xarray        import Dataset
+
+from thermur.controller.components import (
+    Anisotropic,
+    Centered,
+    Centroid,
+    Consensus,
+    Conserved,
+    Constant,
+    Cruise,
+    Delayed,
+    Elastic,
+    Fitted,
+    HardSphere,
+    Home,
+    InertialSpin,
+    Intrinsic,
+    Marginal,
+    Metric,
+    Nonmutual,
+    Overdamped,
+    Persistent,
+    Projection,
+    Quartic,
+    Salient,
+    Vectorial,
+    Weighted,
+    White,
+    Zig
+)
+from thermur.controller.schemas import Component, Composite, Flock, SKY_RAYS
+from thermur.environment.air    import Air
+from thermur.metrics.flight     import Flight, integrated
+from thermur.metrics.schemas    import Plan
+from thermur.pipeline.settings  import Settings
+from thermur_core               import Flights, autocorrelation_s, sky_visibility
+
+CANDIDATES = {
+    "cohesion" : (Centered(), Centroid(), Elastic(), Fitted(), Projection()),
+    "contact"  : (HardSphere(sphere_m=30.0, weight_m_s2=2.0),),
+    "coupling" : (Anisotropic(), Constant(), Metric(), Salient(), Weighted()),
+    "heading"  : (
+        Consensus(),
+        Delayed(),
+        Overdamped(),
+        InertialSpin(),
+        Conserved(),
+        Nonmutual(),
+        Quartic()
+    ),
+    "noise"    : (Intrinsic(), Persistent(), Vectorial(), White(), Zig(accel_m_s2=0.1)),
+    "roost"    : (Home(height_m=150.0, radius_m=40.0), Centroid()),
+    "speed"    : (Cruise(), Marginal(), Cruise(fixed=True))
+}
+"""
+Every candidate each slot takes, the zig's push lowered until the roost's
+turn starts zigs at the rim and the roost's disk narrowed until the launch
+sits past its free disk.
+"""
+
+
+@fixture(scope="module")
+def air() -> Air:
+    """
+    Builds air whose excess temperature and wind change along every axis
+    across the launch, so the lookup reads between the grid's points.
+    """
+    times, heights, rows, columns = meshgrid(
+        [0.0, 10.0],
+        linspace(0.0, 400.0, 5),
+        linspace(800.0, 1200.0, 6),
+        linspace(800.0, 1200.0, 7),
+        indexing = "ij"
+    )
+    axes = ("Time", "height", "south_north", "west_east")
+    return Air.from_dataset(
+        Dataset(
+            {
+                "excess" : (axes, (columns - 1000.0) / 10.0 + times),
+                "u"      : (axes, (rows - 1000.0) / 100.0),
+                "v"      : (axes, heights / 100.0 - times / 10.0),
+                "w"      : (axes, (columns - rows) / 400.0)
+            },
+            coords = {
+                "Time"        : [0.0, 10.0],
+                "height"      : linspace(0.0, 400.0, 5),
+                "south_north" : linspace(800.0, 1200.0, 6),
+                "west_east"   : linspace(800.0, 1200.0, 7)
+            }
+        )
+    )
+
+
+@fixture(scope="module")
+def plan() -> Plan:
+    """
+    Builds the plan of one step of a flock of 40 drones over two seeds,
+    keeping that step as the flight's one frame.
+    """
+    return Plan(
+        drones           = 40,
+        duration_s       = 0.02,
+        frame_every      = 1,
+        seed             = 3,
+        seeds            = 2,
+        settled_s        = 0.0,
+        turning_window_s = 0.01
+    )
+
+
+def swapped(candidate: Component, slot: str) -> Composite:
+    """
+    Builds the default composite with `candidate` in `slot`.
+    """
+    composite = Composite.from_settings(Settings())
+    return Composite(
+        **{
+            field.name: candidate if field.name == slot else getattr(
+                composite,
+                field.name
+            )
+            for field in fields(Composite)
+        }
+    )
+
+
+@fixture(
+    params = [
+        param(
+            (candidate, slot),
+            id    = f"{slot}-{type(candidate).__name__}-{index}",
+            marks = mark.xdist_group(
+                f"native-{slot}-{type(candidate).__name__}-{index}"
+            )
+        )
+        for slot, candidates in CANDIDATES.items()
+        for index, candidate in enumerate(candidates)
+    ],
+    scope = "module"
+)
+def stepped(air: Air, plan: Plan, request: FixtureRequest) -> tuple[dict, Flock]:
+    """
+    Steps the plan's flocks once in compiled code and once in `jax`, under
+    the default composite with one candidate in its slot.
+
+    Returns:
+        The compiled flight's arrays by name, each led by the turn lane,
+        and the `jax` flight's frames.
+    """
+    composite = swapped(*request.param)
+    return (
+        Flights(air, composite, plan).flown(plan.frames),
+        Flight.reference(air, composite, plan).frames
+    )
+
+
+@mark.parametrize("name", [field.name for field in fields(Flock)])
+def test_one_step_lands_within_the_parity_tolerance(
+    name    : str,
+    stepped : tuple[dict, Flock]
+):
+    """
+    Asserts that the compiled flight, launched from the plan's seed and
+    stepped once, lands the array `name` of every seed's flock within 1e-3
+    of the `jax` flight.
+    """
+    flown, expected = stepped
+    assert_allclose(flown[name][0], asarray(getattr(expected, name)), atol=1e-3, rtol=0)
+
+
+def test_autocorrelation_reads_what_emcee_reads():
+    """
+    Asserts that the compiled autocorrelation time of random headings
+    matches the one `function_1d` and `integrated` give in Python.
+    """
+    headings = default_rng(5).normal(size=(2, 60, 9, 3))
+    expected = [
+        integrated(
+            asarray([function_1d(series) for series in seed.reshape(60, -1).T]).mean(0),
+            0.5
+        )
+        for seed in headings - headings.mean(2, keepdims=True)
+    ]
+    assert_allclose(autocorrelation_s(headings, 0.5), expected, rtol=1e-9)
+
+
+@mark.parametrize("clouds", [1, 3], ids=["one-cloud", "three-clouds"])
+def test_an_empty_cloud_sees_the_whole_sky(clouds: int):
+    """
+    Asserts that each cloud holding no drone reads a sky visibility of one,
+    one value per cloud.
+    """
+    assert_allclose(
+        sky_visibility(
+            empty((clouds, 0, 3)),
+            3.0,
+            0.34,
+            SKY_RAYS.astype(float64)
+        ),
+        ones(clouds)
+    )
+
+
+def test_sky_visibility_reads_the_beer_lambert_sky():
+    """
+    Asserts that the compiled sky visibility of random clouds matches the
+    Beer-Lambert sky laid out by whole-array arithmetic over every pair of
+    drones and every ray.
+    """
+    clouds    = default_rng(7).normal(scale=3.0, size=(3, 50, 3))
+    rays      = SKY_RAYS.astype(float64)
+    offsets   = clouds[:, newaxis] - clouds[:, :, newaxis]
+    distances = linalg.norm(offsets, axis=-1)
+    others    = distances > 0
+    bearings  = offsets / where(others, distances, 1.0)[..., newaxis]
+    hyp       = hypot(distances, 0.34)
+    cap       = clip(0.34**2 / (hyp * (hyp + distances)), 1e-12, None)
+    depth     = where(
+        others[..., newaxis],
+        exp(-clip(1.0 - bearings @ rays.T, 0.0, None) / cap[..., newaxis]),
+        0.0
+    ).sum(2)
+    assert_allclose(
+        sky_visibility(clouds, 3.0, 0.34, rays),
+        exp(-3.0 * depth).mean((1, 2)),
+        rtol = 1e-12
+    )

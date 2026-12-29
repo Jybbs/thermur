@@ -1,12 +1,12 @@
 """
-Holds `Flight`, a `lax.scan` over diffrax's `Euler().step` flying one
-flock per seed, beside each statistic its frames give, which the `flight`,
-`frames`, `statistics`, and `sweep` steps and `thermur fly` read.
+Holds `Flight`, the frames the compiled core flies for each seed, beside
+each statistic its frames give, which the `flight`, `frames`, `statistics`,
+and `sweep` steps and `thermur fly` read.
 """
 
 from collections.abc import Callable, Iterable, Iterator
 from diffrax         import AbstractPath, ControlTerm, Euler, MultiTerm, ODETerm, VirtualBrownianTree
-from emcee.autocorr  import auto_window, function_1d
+from emcee.autocorr  import auto_window
 from equinox         import Module, field, filter_jit, tree_at
 from jax             import Array, lax, numpy as jnp, tree, vmap
 from jax.numpy       import cross, where
@@ -32,10 +32,10 @@ from numpy           import (
     fft,
     finfo,
     flatnonzero,
+    float64,
     full,
     gradient,
     histogram,
-    hypot,
     inf,
     interp,
     isfinite,
@@ -84,18 +84,19 @@ from thermur.controller.schemas    import (
 )
 from thermur.environment.air import Air
 from thermur.metrics.schemas import Plan
+from thermur_core            import Flights, autocorrelation_s, sky_visibility
+
+CLOUD_BLOCK = 128
+"""
+The most drones in one block of pair distances.
+"""
+
 
 CHUNK_S = 10.0
 """
 The seconds of flight each chunk of `Flight.flown` covers between two
 progress lines, a length chosen for output cadence, whose frames differ
 from a single pass only by float rounding.
-"""
-
-
-CLOUD_BLOCK = 128
-"""
-The most drones in one block of distances or optical depths.
 """
 
 
@@ -208,23 +209,13 @@ class Flight(Module):
         """
         Reads the integrated autocorrelation time of each drone's heading
         relative to the flock's as emcee's `integrated_time` does, averaging
-        `function_1d` over each component of each drone's heading as a
-        walker before `integrated` sums it, in seconds.
+        the autocorrelation of each component of each drone's heading as
+        a walker before summing it up to the window `integrated` reads, in
+        compiled code, in seconds.
         """
-        headings = asarray(self.settled.headings)
-        return asarray(
-            [
-                integrated(
-                    curve = asarray(
-                        [function_1d(series) for series in seed.reshape(
-                            len(seed),
-                            -1
-                        ).T]
-                    ).mean(0),
-                    step = self.plan.frame_s
-                )
-                for seed in headings - headings.mean(2, keepdims=True)
-            ]
+        return autocorrelation_s(
+            array(self.settled.headings, dtype=float64, order="C"),
+            self.plan.frame_s
         )
 
     @property
@@ -843,59 +834,26 @@ class Flight(Module):
     @classmethod
     def flown(cls, air: Air, composite: Composite, plan: Plan) -> Self:
         """
-        Flies one flock per seed under `vmap`, compiling once for the batch,
-        with each launch and each Brownian path deriving from `plan.seed`,
-        and under a plan setting a turn, each flock again in the same batch
-        with the initiating flank left unturned. The flight runs in chunks
-        of `plan.framed(CHUNK_S)` frames, printing the frames flown after
-        each.
+        Flies each seed in the compiled core, keeping the turn and control
+        lanes together and reporting progress after each chunk of frames.
         """
-        keys    = split(seeded(plan.seed), plan.seeds)
-        turning = array([True, False]) if plan.turn_deg else array([True])
-        # Neither `opened` nor `kept` reads these, so reset them in the static plan.
-        fixed = plan.model_copy(
-            update = {
-                name: Plan.model_fields[name].default
-                for name in (
-                    "airspeeds_m_s", "seed", "settled_s",
-                    "shape_every_s", "turning_deg_s", "turning_window_s"
-                )
-            }
-        )
-        state = launched_batch(
-            composite = composite,
-            keys      = keys,
-            plan      = fixed,
-            turning   = turning
-        )
+        flight = Flights(air, composite, plan)
         chunks = []
         first  = 0
         while first < plan.frames:
-            count         = min(plan.framed(CHUNK_S) or 1, plan.frames - first)
-            state, frames = flown_batch(
-                air       = air,
-                composite = composite,
-                count     = count,
-                first     = jnp.asarray(first),
-                keys      = keys,
-                plan      = fixed,
-                state     = state,
-                turning   = turning
-            )
-            chunks.append(tree.map(asarray, frames))
+            count = min(plan.framed(CHUNK_S) or 1, plan.frames - first)
+            chunks.append(Flock(**flight.flown(count)))
             first += count
             print(f"{first}/{plan.frames} frames flown", flush=True)
+
         lanes = tree.map(lambda *parts: concatenate(parts, axis=2), *chunks)
-        onset = state[-1]
+        onset = Turn(**flight.turns()) if plan.turn_deg else None
         return cls(
             composite = composite,
             frames    = tree.map(lambda leaf: leaf[0], lanes),
             plan      = plan,
-            unturned = tree.map(lambda leaf: leaf[1], lanes) if plan.turn_deg else None,
-            turn     = tree.map(
-                lambda leaf: asarray(leaf[0]),
-                onset
-            ) if plan.turn_deg and int(onset.step[0, 0]) >= 0 else None
+            turn      = onset if onset is not None and onset.step[0] >= 0 else None,
+            unturned  = tree.map(lambda leaf: leaf[1], lanes) if plan.turn_deg else None
         )
 
     def largest(self, frame: int, seed: int) -> Flock:
@@ -988,6 +946,64 @@ class Flight(Module):
                 reach_m = self.reach_m
             )
             self.progress(index, seed, "ranked", total)
+
+    @classmethod
+    def reference(cls, air: Air, composite: Composite, plan: Plan) -> Self:
+        """
+        Flies one flock per seed under JAX for parity comparisons, compiling
+        once for the batch, with each launch and each Brownian path deriving
+        from `plan.seed`, and under a plan setting a turn, each flock again
+        in the same batch with the initiating flank left unturned. The
+        flight runs in chunks of `plan.framed(CHUNK_S)` frames, printing the
+        frames flown after each.
+        """
+        keys    = split(seeded(plan.seed), plan.seeds)
+        turning = array([True, False]) if plan.turn_deg else array([True])
+        # Neither `opened` nor `kept` reads these, so reset them in the static plan.
+        fixed = plan.model_copy(
+            update = {
+                name: Plan.model_fields[name].default
+                for name in (
+                    "airspeeds_m_s", "seed", "settled_s",
+                    "shape_every_s", "turning_deg_s", "turning_window_s"
+                )
+            }
+        )
+        state = launched_batch(
+            composite = composite,
+            keys      = keys,
+            plan      = fixed,
+            turning   = turning
+        )
+        chunks = []
+        first  = 0
+        while first < plan.frames:
+            count         = min(plan.framed(CHUNK_S) or 1, plan.frames - first)
+            state, frames = flown_batch(
+                air       = air,
+                composite = composite,
+                count     = count,
+                first     = jnp.asarray(first),
+                keys      = keys,
+                plan      = fixed,
+                state     = state,
+                turning   = turning
+            )
+            chunks.append(tree.map(asarray, frames))
+            first += count
+            print(f"{first}/{plan.frames} frames flown", flush=True)
+        lanes = tree.map(lambda *parts: concatenate(parts, axis=2), *chunks)
+        onset = state[-1]
+        return cls(
+            composite = composite,
+            frames    = tree.map(lambda leaf: leaf[0], lanes),
+            plan      = plan,
+            unturned = tree.map(lambda leaf: leaf[1], lanes) if plan.turn_deg else None,
+            turn     = tree.map(
+                lambda leaf: asarray(leaf[0]),
+                onset
+            ) if plan.turn_deg and int(onset.step[0, 0]) >= 0 else None
+        )
 
     def settled_groups(self) -> Iterator[list[tuple[ndarray, ndarray]]]:
         """
@@ -1512,35 +1528,17 @@ def mean_sky_visibility(
     Computes the mean unoccluded sky fraction over the 64-direction
     Fibonacci sphere across every drone in `cloud`, evaluating Beer-Lambert
     radiative-transfer optical depth from every other drone at silhouette
-    radius `radius_m` and peak optical depth `opacity_scale`.
+    radius `radius_m` and peak optical depth `opacity_scale`, in compiled
+    code.
     """
-    if len(cloud) == 0:
-        return 1.0
-
-    visible = 0.0
-    for start in range(0, len(cloud), CLOUD_BLOCK):
-        observers = cloud[start:start + CLOUD_BLOCK]
-        depth     = zeros((len(observers), len(SKY_RAYS)))
-        for first in range(0, len(cloud), CLOUD_BLOCK):
-            offsets   = cloud[first:first + CLOUD_BLOCK] - observers[:, newaxis]
-            distances = linalg.norm(offsets, axis=-1)
-            others    = distances > 0
-            bearings  = divide(
-                offsets,
-                distances[..., newaxis],
-                out   = zeros(offsets.shape),
-                where = others[..., newaxis]
-            )
-            dots   = einsum("ijd,md->ijm", bearings, SKY_RAYS)
-            hyp    = hypot(distances, radius_m)
-            cap    = clip(radius_m**2 / (hyp * (hyp + distances)), 1e-12, None)
-            depth += np_where(
-                others[..., newaxis],
-                exp(-clip(1.0 - dots, 0.0, None) / cap[..., newaxis]),
-                0.0
-            ).sum(axis=1)
-        visible += exp(-opacity_scale * depth).sum()
-    return float(visible / (len(cloud) * len(SKY_RAYS)))
+    return float(
+        sky_visibility(
+            array(cloud, dtype=float64, order="C")[newaxis],
+            opacity_scale,
+            radius_m,
+            SKY_RAYS.astype(float64)
+        )[0]
+    )
 
 
 def moving(motion: ndarray) -> ndarray:

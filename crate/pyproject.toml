@@ -3,6 +3,7 @@ build-backend = "maturin"
 requires      = ["maturin==1.16.0"]
 
 [project]
+dependencies    = ["numpy"]
 description     = "The compiled core of Thermur's flight."
 license         = "MIT"
 name            = "thermur-core"

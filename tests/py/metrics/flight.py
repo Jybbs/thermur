@@ -532,7 +532,7 @@ def test_a_field_only_the_host_reads_compiles_nothing(
 
     monkeypatch.setattr(flights, "opened", launched)
     monkeypatch.setattr(flights, "kept", scanned)
-    Flight.flown(AIR, composite, plan)
+    Flight.reference(AIR, composite, plan)
     changed = plan.changed(
         airspeeds_m_s    = (6.0, 16.0),
         seed             = 1,
@@ -541,7 +541,7 @@ def test_a_field_only_the_host_reads_compiles_nothing(
         turning_deg_s    = 3.0,
         turning_window_s = 0.6
     )
-    assert Flight.flown(AIR, composite, changed).plan == changed
+    assert Flight.reference(AIR, composite, changed).plan == changed
     assert traces == ["launch", "scan"]
 
 
@@ -1280,7 +1280,7 @@ def test_an_off_frame_turn_keeps_the_ranked_flank_across_chunks(
     """
     Asserts that an off-frame turn commands the initiators each seed
     records, that both measurements read that mask and the last frame before
-    onset, and that a second batch of seeds reuses the compiled scan.
+    onset, and that neither seed batch enters the JAX scan.
     """
     plan = short(
         drones      = 13,
@@ -1308,9 +1308,9 @@ def test_an_off_frame_turn_keeps_the_ranked_flank_across_chunks(
     monkeypatch.setattr(flights, "opened", launched)
     monkeypatch.setattr(flights, "kept", scanned)
     flight = Flight.flown(AIR, composite, plan)
-    assert traces == ["launch", "scan"]
+    assert not traces
     repeat = Flight.flown(AIR, composite, plan.changed(seed=plan.seed + 1))
-    assert traces == ["launch", "scan"]
+    assert not traces
     assert not allclose(flight.frames.positions, repeat.frames.positions)
     assert_array_equal(flight.turn.step, [53, 53])
     changed = linalg.norm(
@@ -1492,7 +1492,7 @@ def test_each_seed_reads_the_same_metrics_alone_as_in_a_batch(
         lambda held, count=2:
             keys[seed : seed + 1] if count == 1 else split(held, count)
     )
-    alone = Flight.flown(AIR, composite, short(seeds=1, **turning))
+    alone = Flight.reference(AIR, composite, short(seeds=1, **turning))
     drawn = ["uniform_anisotropy", "uniform_cosine_sq"]
 
     assert_array_equal(alone.turn.initiators[0], batched.turn.initiators[seed])
@@ -1581,7 +1581,7 @@ def test_each_step_of_a_flight_reads_a_draw_of_its_own(composite: Composite):
     one draw.
     """
     forces = asarray(
-        Flight.flown(
+        Flight.reference(
             AIR,
             replace(composite, noise=Drawn()),
             short(frame_every=1)

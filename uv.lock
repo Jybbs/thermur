@@ -959,7 +959,6 @@ wheels = [
 name = "thermur"
 version = "0.2.0"
 source = { editable = "." }
-default-groups = ["core", "dev"]
 dependencies = [
     { name = "apache-hamilton" },
     { name = "bibtexparser" },
@@ -980,13 +979,11 @@ dependencies = [
     { name = "pyyaml" },
     { name = "scipy" },
     { name = "semver" },
+    { name = "thermur-core" },
     { name = "xarray" },
 ]
 
 [package.dev-dependencies]
-core = [
-    { name = "thermur-core" },
-]
 dev = [
     { name = "apache-hamilton", extra = ["experiments"] },
     { name = "filelock" },
@@ -1022,11 +1019,11 @@ requires-dist = [
     { name = "pyyaml" },
     { name = "scipy" },
     { name = "semver" },
+    { name = "thermur-core", directory = "crate" },
     { name = "xarray" },
 ]
 
 [package.metadata.requires-dev]
-core = [{ name = "thermur-core", directory = "crate" }]
 dev = [
     { name = "apache-hamilton", extras = ["experiments"] },
     { name = "filelock" },
@@ -1045,6 +1042,12 @@ dev = [
 name = "thermur-core"
 version = "0.0.0"
 source = { directory = "crate" }
+dependencies = [
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy" }]
 
 [[package]]
 name = "typing-extensions"

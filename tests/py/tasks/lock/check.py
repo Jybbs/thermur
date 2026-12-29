@@ -41,10 +41,16 @@ def pinning(copy: Path) -> dict[str, str]:
     return {name: (copy / name).read_text() for name in (CONFIG, LOCK)}
 
 
+@mark.parametrize(
+    ("tool", "source"),
+    [("uv", "uv"), ("mr-boxington", "github:jdx/mr-boxington")]
+)
 def test_a_current_lock_passes(
     lock_copy   : Path,
     monkeypatch : MonkeyPatch,
-    stand_in    : Callable[[str, str], StandIn]
+    source      : str,
+    stand_in    : Callable[[str, str], StandIn],
+    tool        : str
 ):
     """
     Asserts that the task exits `0` where `uv.lock` is current, `mise lock
@@ -53,7 +59,7 @@ def test_a_current_lock_passes(
     and `mise ls-remote` lists the version each pin names, while the task
     prints nothing and leaves `.mise/mise.lock` the file it found.
     """
-    (lock_copy / CONFIG).write_text('[tools]\nuv = "0.13.8"\n')
+    (lock_copy / CONFIG).write_text(f'[tools]\n{tool} = "0.13.8"\n')
     manifest = lock_copy / "pyproject.toml"
     manifest.write_text(sub(r'"P3D"', '"P5D"', manifest.read_text()))
     monkeypatch.setenv("MISE_LOCKED_SCOPES", "global")
@@ -62,7 +68,7 @@ def test_a_current_lock_passes(
     mise = stand_in(
         "mise",
         '[ "$1" = install ] && echo "$MISE_LOCKED_SCOPES" > scopes\n'
-        f'[ "$1" = ls ] && echo {PIN}\n'
+        f'[ "$1" = ls ] && echo {PIN.replace("uv", tool)}\n'
         '[ "$1" = ls-remote ] && printf "0.13.7\\n0.13.8\\n"\n'
         "exit 0"
     )
@@ -76,7 +82,7 @@ def test_a_current_lock_passes(
         [
             "mise lock --check --json", "mise install --dry-run --force --locked",
             "mise ls --project --json",
-            "mise ls-remote -q --minimum-release-age 432000s uv"
+            f"mise ls-remote -q --minimum-release-age 432000s {source}"
         ]
     )
 

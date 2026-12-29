@@ -37,7 +37,11 @@ unlisted=0
 for pin in $pins; do
   tool=${pin%@*}
   version=${pin##*@}
-  releases=$(mise ls-remote -q --minimum-release-age "${age}s" "$tool")
+  source=$tool
+  if [[ "$tool" == mr-boxington ]]; then
+    source=github:jdx/mr-boxington
+  fi
+  releases=$(mise ls-remote -q --minimum-release-age "${age}s" "$source")
   [[ -n "$releases" ]] || {
     echo "mise ls-remote lists no version of $tool older than the exclude-newer window," \
       "as when mise runs offline or the tool has no release that old" >&2

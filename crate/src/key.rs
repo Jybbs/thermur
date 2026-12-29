@@ -5,6 +5,8 @@
 
 use std::f32::consts::SQRT_2;
 
+pub(crate) type Key = [u32; 2];
+
 const PARITY: u32 = 0x1BD1_1BDA;
 const ROTATIONS: [u32; 8] = [13, 15, 26, 6, 17, 29, 16, 24];
 
