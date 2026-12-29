@@ -438,6 +438,11 @@ pub enum Coupling {
 }
 
 impl Coupling {
+    /// Reports whether the coupling reads the excess-temperature channel.
+    pub fn reads_excess(&self) -> bool {
+        matches!(self, Self::Metric { .. })
+    }
+
     /// Computes the rate for each neighbor of one drone.
     pub fn call(&self, observation: &Observation) -> Vec<f32> {
         match self {

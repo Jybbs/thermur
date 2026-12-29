@@ -46,6 +46,9 @@ jobs:
           - name  : 🦀 Rust
             task  : rs:check
             tools : *package
+          - name  : 🧪 Rust Tests
+            task  : rs:test
+            tools : *package
           - name   : 🕊️ Flight
             domain : flight
             task   : py:coverage

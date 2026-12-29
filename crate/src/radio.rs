@@ -117,10 +117,40 @@ impl Radio {
         uniform_at(fold_in(fold_in(stepped, index(receiver)), index(sender)), 0)
     }
 
+    /// Validates the link's timing and capacity and returns its history length.
+    pub fn history_len(&self, lag: i64, step_s: f64) -> Result<usize, &'static str> {
+        if !step_s.is_finite()
+            || step_s <= 0.0
+            || !self.delay_s.is_finite()
+            || self.delay_s < 0.0
+            || !self.rate_hz.is_finite()
+            || self.rate_hz <= 0.0
+            || self.hold_periods < 0
+            || self.slots == 0
+            || lag < 0
+        {
+            return Err("Invalid radio timing, hold period, or table capacity");
+        }
+        let delay = self.delay_steps(step_s);
+        if delay < 0 {
+            return Err("Radio delay must be nonnegative");
+        }
+        delay
+            .checked_add(lag)
+            .and_then(|total| total.checked_add(1))
+            .and_then(|total| usize::try_from(total).ok())
+            .filter(|&kept| kept > 0)
+            .ok_or("Radio history length must be positive")
+    }
+
     /// Builds what every drone heard at launch and the broadcasts kept.
-    pub fn opened(&self, flock: &Swarm, lag: i64, step_s: f64) -> (Inbox, Vec<Swarm>) {
-        let kept = usize::try_from(self.delay_steps(step_s) + lag + 1)
-            .expect("nonnegative radio delay and lag");
+    pub fn opened(
+        &self,
+        flock: &Swarm,
+        lag: i64,
+        step_s: f64,
+    ) -> Result<(Inbox, Vec<Swarm>), &'static str> {
+        let kept = self.history_len(lag, step_s)?;
         let drones = flock.len();
         let (found, heard) = gridded(&flock.positions, self.range_m, self.slots);
         let senders: Vec<usize> = (0..drones * self.slots)
@@ -149,7 +179,7 @@ impl Radio {
             spins: pick(&flock.spins),
             velocities: pick(&flock.velocities),
         };
-        (inbox, vec![flock.clone(); kept])
+        Ok((inbox, vec![flock.clone(); kept]))
     }
 
     /// Keeps `flock`'s broadcast and each table's senders at `step`, then
@@ -162,12 +192,16 @@ impl Radio {
         sent: &mut [Swarm],
         step: u32,
         step_s: f64,
-    ) {
+    ) -> Result<(), &'static str> {
+        if sent.is_empty() || inbox.lists.len() != sent.len() {
+            return Err("Radio history must be nonempty");
+        }
         let stepped = fold_in(key, step);
         let step = i64::from(step);
-        let kept = i64::try_from(sent.len()).expect("history length fits in i64");
-        let at =
-            |moment: i64| usize::try_from(moment.rem_euclid(kept)).expect("index within history");
+        let kept = i64::try_from(sent.len()).map_err(|_| "Radio history length exceeds i64")?;
+        let at = |moment: i64| {
+            usize::try_from(moment.rem_euclid(kept)).expect("index within nonempty history")
+        };
         sent[at(step)] = flock.clone();
         inbox.lists[at(step)] = inbox.senders.clone();
         if step.rem_euclid(self.period_steps(step_s)) == 0 {
@@ -188,6 +222,7 @@ impl Radio {
                 self.hold_periods * self.period_steps(step_s),
             );
         }
+        Ok(())
     }
 
     /// Delivers the packet falling at `step` to each receiver from each
@@ -410,12 +445,52 @@ mod tests {
             spins: vec![[0.0; 3]; 2],
             ..Swarm::default()
         };
-        let (mut inbox, mut sent) = radio.opened(&flock, 1, 1.0);
+        let (mut inbox, mut sent) = radio
+            .opened(&flock, 1, 1.0)
+            .expect("valid radio settings open history");
         for step in 0_u16..8 {
             flock.velocities[1] = [f32::from(step); 3];
-            radio.heard(&flock, &mut inbox, [0; 2], &mut sent, u32::from(step), 1.0);
+            radio
+                .heard(&flock, &mut inbox, [0; 2], &mut sent, u32::from(step), 1.0)
+                .expect("nonempty radio history hears packets");
             assert_eq!(inbox.velocities[0], [f32::from(step.saturating_sub(2)); 3]);
             assert_eq!(inbox.delayed[0], [f32::from(step.saturating_sub(3)); 3]);
         }
+    }
+
+    #[test]
+    fn opened_and_heard_reject_invalid_timing_and_empty_history() {
+        let flock = Swarm {
+            positions: vec![[0.0; 3], [1.0; 3]],
+            velocities: vec![[0.0; 3]; 2],
+            forces: vec![[0.0; 3]; 2],
+            spins: vec![[0.0; 3]; 2],
+            ..Swarm::default()
+        };
+        let negative_delay = Radio {
+            delay_s: -1.0,
+            hold_periods: 1,
+            loss: 0.0,
+            range_m: 10.0,
+            rate_hz: 1.0,
+            slots: 1,
+        };
+        assert!(negative_delay.opened(&flock, 0, 1.0).is_err());
+
+        let valid = Radio {
+            delay_s: 0.0,
+            ..negative_delay
+        };
+        assert!(valid.opened(&flock, -1, 1.0).is_err());
+        assert!(valid.opened(&flock, 0, 0.0).is_err());
+
+        let (mut inbox, _) = valid
+            .opened(&flock, 0, 1.0)
+            .expect("zero delay and lag still keep one broadcast");
+        assert!(
+            valid
+                .heard(&flock, &mut inbox, [0; 2], &mut [], 0, 1.0)
+                .is_err()
+        );
     }
 }

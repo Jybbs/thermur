@@ -1,6 +1,7 @@
 //! Exposes the flight and its statistics through `thermur_core`.
 
 use crate::{radio, statistics};
+use num_traits::AsPrimitive;
 use numpy::{
     IntoPyArray, PyArray1, PyArrayDyn, PyArrayMethods, PyReadonlyArrayDyn, PyUntypedArrayMethods,
 };
@@ -32,6 +33,21 @@ fn rows(array: &Bound<PyAny>) -> PyResult<Vec<V3>> {
     let held = numpy.call_method1("ascontiguousarray", (array, "float32"))?;
     let read: PyReadonlyArrayDyn<f32> = held.extract()?;
     let (rows, remainder) = read.as_slice()?.as_chunks::<3>();
+    if !remainder.is_empty() {
+        return Err(PyValueError::new_err("Expected rows of three numbers"));
+    }
+    Ok(rows.to_vec())
+}
+
+/// Lays out a double-precision array as rows of three in standard order.
+fn triples(array: &Bound<PyArrayDyn<f64>>) -> PyResult<Vec<[f64; 3]>> {
+    let read = array.try_readonly()?;
+    let view = read.as_array();
+    let standard = view.as_standard_layout();
+    let slice = standard
+        .as_slice()
+        .ok_or_else(|| PyValueError::new_err("Expected standard-layout rows of three numbers"))?;
+    let (rows, remainder) = slice.as_chunks::<3>();
     if !remainder.is_empty() {
         return Err(PyValueError::new_err("Expected rows of three numbers"));
     }
@@ -361,6 +377,7 @@ impl Flights {
     ) -> PyResult<Self> {
         let course = course(plan)?;
         let controller = controller(composite)?;
+        let air = air(air_record)?;
         if course.drones == 0
             || course.drones > (u32::MAX / 3) as usize
             || course.seeds == 0
@@ -370,6 +387,30 @@ impl Flights {
             return Err(PyValueError::new_err(
                 "Invalid flock, seed count, frame interval, or radio capacity",
             ));
+        }
+        if !course.step_s.is_finite()
+            || course.step_s <= 0.0
+            || !controller.lag_s.is_finite()
+            || controller.lag_s < 0.0
+        {
+            return Err(PyValueError::new_err(
+                "Invalid integrator step or controller lag",
+            ));
+        }
+        let lag: i64 = (controller.lag_s / course.step_s).round_ties_even().as_();
+        controller
+            .radio
+            .history_len(lag, course.step_s)
+            .map_err(PyValueError::new_err)?;
+        for name in ["u", "v", "w"] {
+            if air.channel(name).is_none() {
+                return Err(PyValueError::new_err(format!(
+                    "Air is missing the `{name}` channel"
+                )));
+            }
+        }
+        if controller.composite.coupling.reads_excess() && air.channel("excess").is_none() {
+            return Err(PyValueError::new_err("Air is missing the `excess` channel"));
         }
         let keys = seed_keys(&course);
         let turning: &[bool] = if course.turn_deg == 0.0 {
@@ -386,7 +427,7 @@ impl Flights {
             .collect::<Result<Vec<_>, _>>()
             .map_err(PyValueError::new_err)?;
         Ok(Self {
-            air: air(air_record)?,
+            air,
             controller,
             course,
             frame: 0,
@@ -517,13 +558,8 @@ pub(crate) fn sky_visibility<'py>(
     }
     let drones = shape[shape.len() - 2];
     let count: usize = shape[..shape.len() - 2].iter().product();
-    let points = clouds
-        .try_readonly()?
-        .as_slice()?
-        .as_chunks::<3>()
-        .0
-        .to_vec();
-    let directions = rays.try_readonly()?.as_slice()?.as_chunks::<3>().0.to_vec();
+    let points = triples(clouds)?;
+    let directions = triples(rays)?;
     let visible: Vec<f64> = py.detach(|| {
         (0..count)
             .map(|index| {
@@ -551,12 +587,7 @@ pub(crate) fn autocorrelation_s<'py>(
         ));
     }
     let (seeds, per, drones) = (shape[0], shape[1] * shape[2], shape[2]);
-    let rows = headings
-        .try_readonly()?
-        .as_slice()?
-        .as_chunks::<3>()
-        .0
-        .to_vec();
+    let rows = triples(headings)?;
     let times: Vec<f64> = py.detach(|| {
         (0..seeds)
             .map(|seed| {

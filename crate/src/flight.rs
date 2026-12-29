@@ -98,11 +98,18 @@ pub fn sensed(
     cruise: f32,
     flock: &Swarm,
     inbox: &Inbox,
+    reads_excess: bool,
     t: f32,
-) -> Vec<Observation> {
+) -> Result<Vec<Observation>, &'static str> {
     let slots = inbox.senders.len() / flock.len().max(1);
-    let channels = ["excess", "u", "v", "w"].map(|name| air.channel(name));
-    (0..flock.len())
+    let u = air.channel("u").ok_or("Air is missing the `u` channel")?;
+    let v = air.channel("v").ok_or("Air is missing the `v` channel")?;
+    let w = air.channel("w").ok_or("Air is missing the `w` channel")?;
+    let excess = air.channel("excess");
+    if reads_excess && excess.is_none() {
+        return Err("Air is missing the `excess` channel");
+    }
+    Ok((0..flock.len())
         .map(|drone| {
             let own = flock.positions[drone];
             let row = drone * slots;
@@ -145,13 +152,12 @@ pub fn sensed(
                 .fold(ZERO, |sum, slot| add(sum, unit(apart[slot])));
             let divisor: f32 = heard_count.max(1).as_();
             let readings = air.sampled(own, t);
-            let read = |place: Option<usize>| place.map_or(0.0, |at| readings[at]);
             Observation {
                 centrality: norm(bearing_sum) / divisor,
                 cruise,
                 delayed: told(&inbox.delayed, flock.commands[drone]),
                 distances: offsets.iter().map(|&offset| norm(offset)).collect(),
-                excess: read(channels[0]),
+                excess: excess.map_or(0.0, |at| readings[at]),
                 force: flock.forces[drone],
                 forces: told(&inbox.forces, flock.forces[drone]),
                 heard_distances: heard_offsets.iter().map(|&offset| norm(offset)).collect(),
@@ -163,10 +169,10 @@ pub fn sensed(
                 spins: told(&inbox.spins, flock.spins[drone]),
                 velocity: flock.commands[drone],
                 weights: vec![0.0; count],
-                wind: [read(channels[1]), read(channels[2]), read(channels[3])],
+                wind: [readings[u], readings[v], readings[w]],
             }
         })
-        .collect()
+        .collect())
 }
 
 /// Moves one flock through one step, as `stepped` does, reading the
@@ -191,8 +197,9 @@ impl Lane {
             course.cruise_m_s,
             flock,
             &self.inbox,
+            composite.coupling.reads_excess(),
             t,
-        );
+        )?;
         let t1 = index.mul_add(step_s, step_s);
         let dt = t1 - t;
         let [commands, forces] = &mut self.path;
@@ -264,10 +271,17 @@ impl Lane {
         key: Key,
         turning: bool,
     ) -> Result<Self, &'static str> {
+        if !course.step_s.is_finite()
+            || course.step_s <= 0.0
+            || !controller.lag_s.is_finite()
+            || controller.lag_s < 0.0
+        {
+            return Err("Invalid integrator step or controller lag");
+        }
         let [launch_key, path_key, radio_key, noise_key] = flight_keys(key);
         let flock = launched(course, launch_key);
         let lag = (controller.lag_s / course.step_s).round_ties_even().as_();
-        let (inbox, sent) = controller.radio.opened(&flock, lag, course.step_s);
+        let (inbox, sent) = controller.radio.opened(&flock, lag, course.step_s)?;
         let [commands, forces, ..] = split_array::<5>(path_key);
         let tree = |key| {
             BrownianTree::new(
@@ -316,7 +330,7 @@ impl Lane {
             &mut self.sent,
             step,
             course.step_s,
-        );
+        )?;
         let mut moved = self.stepped(air, controller, course, step)?;
         if course.turn_deg != 0.0 {
             self.turned(course, &mut moved, i64::from(step));

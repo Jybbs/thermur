@@ -23,8 +23,10 @@ from numpy         import (
     diag,
     diff,
     exp,
+    float64,
     full,
     histogram,
+    hypot,
     isfinite,
     isnan,
     linalg,
@@ -32,6 +34,7 @@ from numpy         import (
     log,
     meshgrid,
     ndarray,
+    newaxis,
     ones,
     pi,
     sin,
@@ -56,15 +59,17 @@ from thermur.controller.components import (
     Constant,
     Delayed,
     HardSphere,
+    Home,
     InertialSpin,
     Marginal,
     Overdamped,
     Persistent,
     Projection,
     Quartic,
-    White
+    White,
+    Zig
 )
-from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
+from thermur.controller.schemas import Composite, Flock, Inbox, Radio, SKY_RAYS, across
 from thermur.environment.plant  import Plant
 from thermur.environment.wrf    import WrfOutput
 from thermur.metrics            import flight as flights
@@ -1289,28 +1294,35 @@ def test_an_off_frame_turn_keeps_the_ranked_flank_across_chunks(
         turn_ramp_s = 0.0
     )
     monkeypatch.setattr(flights, "CHUNK_S", 0.5)
-    traces = []
+    native = flights.Flights
+    chunks = []
 
-    def launched(*args: object) -> State:
+    class Recorded:
         """
-        Counts traces at launch.
+        Delegates to compiled `Flights` while recording each flown chunk
+        size.
         """
-        traces.append("launch")
-        return opened(*args)
 
-    def scanned(**kwargs: object) -> tuple[State, Flock]:
-        """
-        Counts traces of the scan across all equal-sized chunks.
-        """
-        traces.append("scan")
-        return kept(**kwargs)
+        def __init__(self, *args: object):
+            self.inner = native(*args)
+            chunks.append([])
 
-    monkeypatch.setattr(flights, "opened", launched)
-    monkeypatch.setattr(flights, "kept", scanned)
+        def flown(self, count: int) -> dict:
+            chunks[-1].append(count)
+            return self.inner.flown(count)
+
+        def turns(self) -> dict:
+            return self.inner.turns()
+
+    def reject(*_args: object, **_kwargs: object):
+        raise AssertionError("Flight.flown must not enter JAX batch functions")
+
+    monkeypatch.setattr(flights, "Flights", Recorded)
+    monkeypatch.setattr(flights, "launched_batch", reject)
+    monkeypatch.setattr(flights, "flown_batch", reject)
     flight = Flight.flown(AIR, composite, plan)
-    assert not traces
     repeat = Flight.flown(AIR, composite, plan.changed(seed=plan.seed + 1))
-    assert not traces
+    assert chunks == [[5, 5, 5, 5], [5, 5, 5, 5]]
     assert not allclose(flight.frames.positions, repeat.frames.positions)
     assert_array_equal(flight.turn.step, [53, 53])
     changed = linalg.norm(
@@ -1630,29 +1642,6 @@ def test_flat_and_collapsed_flocks_keep_their_extent():
         assert isnan(zero) and isnan(curve).all()
 
 
-@mark.parametrize(
-    "angles",
-    [
-        param([0.0, 1.0], id="too-few-frames"),
-        param([0.0, 0.0, 0.0], id="no-turn"),
-        param([1.0, 1.0, 1.0], id="no-angular-speed")
-    ]
-)
-def test_a_turn_without_three_measurable_radii_reads_nan(angles: list[float]):
-    """
-    Asserts that a short record, too little rotation, or a turn below the
-    rate floor leaves the variation in turning radii unreadable.
-    """
-    assert isnan(
-        turning_radius_cv(
-            initiators = zeros(3, dtype=bool),
-            plan       = short(turn_deg=60.0),
-            rotation   = exp(1j * asarray(angles)[:, None]) * ones(3),
-            velocities = ones((len(angles) - 1, 3, 3))
-        )
-    )
-
-
 def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
     """
     Asserts that `giant_fraction` reads the share of drones in the largest
@@ -1675,6 +1664,29 @@ def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
     assert_allclose(scaled, tight, rtol=1e-5)
     assert mean_sky_visibility(zeros((0, 3))) == 1.0
     assert isfinite(mean_sky_visibility(array([[0.0, 0.0, 0.0], [1e5, 0.0, 0.0]])))
+
+
+@mark.parametrize(
+    "angles",
+    [
+        param([0.0, 1.0], id="too-few-frames"),
+        param([0.0, 0.0, 0.0], id="no-turn"),
+        param([1.0, 1.0, 1.0], id="no-angular-speed")
+    ]
+)
+def test_a_turn_without_three_measurable_radii_reads_nan(angles: list[float]):
+    """
+    Asserts that a short record, too little rotation, or a turn below the
+    rate floor leaves the variation in turning radii unreadable.
+    """
+    assert isnan(
+        turning_radius_cv(
+            initiators = zeros(3, dtype=bool),
+            plan       = short(turn_deg=60.0),
+            rotation   = exp(1j * asarray(angles)[:, None]) * ones(3),
+            velocities = ones((len(angles) - 1, 3, 3))
+        )
+    )
 
 
 def test_headings_fluctuating_afresh_each_frame_relax_within_one_frame():
@@ -1742,6 +1754,69 @@ def test_long_flights_report_each_completed_batch_and_remainder(
 
     list(flight.ranked_frames([group] * 2, (False,), 0))
     assert capsys.readouterr().out == ""
+
+
+def test_native_zig_matches_reference_across_chunks(
+    composite   : Composite,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that multi-step native `Zig` matches the JAX reference across
+    a chunk boundary while neighbor-triggered zigs fire on multiple steps,
+    confirming the compiled flight draws a fresh RNG key at every step.
+    """
+    zig = Zig(
+        accel_m_s2 = 1.0,
+        branching  = 3.0,
+        cue_s      = 0.12,
+        reaction_s = 0.0
+    )
+    radio  = Radio(delay_s=0.02, loss=0.0, rate_hz=50.0)
+    zigged = replace(
+        composite,
+        noise = zig,
+        radio = radio,
+        roost = Home(height_m=150.0, radius_m=55.0)
+    )
+    plan = short(
+        drones           = 40,
+        duration_s       = 0.30,
+        frame_every      = 1,
+        seed             = 7,
+        seeds            = 2,
+        settled_s        = 0.0,
+        turning_window_s = 0.10
+    )
+    monkeypatch.setattr(flights, "CHUNK_S", 0.10)
+
+    native   = Flight.flown(AIR, zigged, plan)
+    expected = Flight.reference(AIR, zigged, plan)
+    copied   = abs(
+        asarray(native.frames.forces)[..., 0]
+        - (zig.refractory_s + zig.zig_s + zig.cue_s - radio.delay_s)
+    ) < 1e-4
+
+    assert copied[:, :5].any()
+    assert copied[:, 5:].any()
+    assert copied.any(axis=(0, 2)).sum() >= 3
+    assert_allclose(
+        asarray(native.frames.forces),
+        asarray(expected.frames.forces),
+        atol = 1e-4,
+        rtol = 0
+    )
+    assert_allclose(
+        asarray(native.frames.positions),
+        asarray(expected.frames.positions),
+        atol = 1e-3,
+        rtol = 0
+    )
+    assert_allclose(
+        asarray(native.frames.velocities),
+        asarray(expected.frames.velocities),
+        atol = 1e-3,
+        rtol = 0
+    )
 
 
 def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
@@ -2357,14 +2432,28 @@ def test_visibility_sums_each_silhouette_across_partial_blocks(
     monkeypatch: MonkeyPatch
 ):
     """
-    Asserts that visibility summed in blocks matches the whole cloud's
-    where the last block of observers and silhouettes is partial, with a
-    coincident pair included.
+    Asserts that `mean_sky_visibility` matches an independent Beer-Lambert
+    calculation on a cloud containing a coincident pair, including when
+    `CLOUD_BLOCK` splits the cloud into partial blocks.
     """
-    cloud    = default_rng(2).normal(size=(13, 3))
-    cloud[0] = cloud[-1]
-    expected = mean_sky_visibility(cloud)
+    cloud      = default_rng(2).normal(size=(13, 3))
+    cloud[0]   = cloud[-1]
+    projection = Projection()
+    rays       = SKY_RAYS.astype(float64)
+    offsets    = cloud[newaxis] - cloud[:, newaxis]
+    distances  = linalg.norm(offsets, axis=-1)
+    others     = distances > 0
+    bearings   = offsets / where(others, distances, 1.0)[..., newaxis]
+    hyp        = hypot(distances, projection.radius_m)
+    cap        = clip(projection.radius_m**2 / (hyp * (hyp + distances)), 1e-12, None)
+    depth      = where(
+        others[..., newaxis],
+        exp(-clip(1.0 - bearings @ rays.T, 0.0, None) / cap[..., newaxis]),
+        0.0
+    ).sum(1)
+    expected = float(exp(-projection.opacity_scale * depth).mean())
     assert 0 < expected < 1
+    assert_allclose(mean_sky_visibility(cloud), expected, rtol=1e-12)
     monkeypatch.setattr(flights, "CLOUD_BLOCK", 4)
     assert_allclose(mean_sky_visibility(cloud), expected, rtol=1e-12)
 

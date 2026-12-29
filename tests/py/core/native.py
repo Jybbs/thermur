@@ -9,6 +9,7 @@ from dataclasses    import fields
 from emcee.autocorr import function_1d
 from numpy         import (
     asarray,
+    asfortranarray,
     clip,
     empty,
     exp,
@@ -23,7 +24,8 @@ from numpy         import (
 )
 from numpy.random  import default_rng
 from numpy.testing import assert_allclose
-from pytest        import FixtureRequest, fixture, mark, param
+from pytest        import FixtureRequest, fixture, mark, param, raises
+from types         import SimpleNamespace
 from xarray        import Dataset
 
 from thermur.controller.components import (
@@ -194,20 +196,20 @@ def test_one_step_lands_within_the_parity_tolerance(
     assert_allclose(flown[name][0], asarray(getattr(expected, name)), atol=1e-3, rtol=0)
 
 
-def test_autocorrelation_reads_what_emcee_reads():
+def test_autocorrelation_reads_fortran_order_as_c_order():
     """
-    Asserts that the compiled autocorrelation time of random headings
-    matches the one `function_1d` and `integrated` give in Python.
+    Asserts that `autocorrelation_s` reads a Fortran-ordered heading array
+    the same way as its C-ordered copy rather than misreading its storage.
     """
     headings = default_rng(5).normal(size=(2, 60, 9, 3))
-    expected = [
-        integrated(
-            asarray([function_1d(series) for series in seed.reshape(60, -1).T]).mean(0),
-            0.5
-        )
-        for seed in headings - headings.mean(2, keepdims=True)
-    ]
-    assert_allclose(autocorrelation_s(headings, 0.5), expected, rtol=1e-9)
+    fortran  = asfortranarray(headings)
+    assert fortran.flags.f_contiguous
+    assert not fortran.flags.c_contiguous
+    assert_allclose(
+        autocorrelation_s(fortran, 0.5),
+        autocorrelation_s(headings, 0.5),
+        rtol = 1e-12
+    )
 
 
 @mark.parametrize("clouds", [1, 3], ids=["one-cloud", "three-clouds"])
@@ -224,6 +226,87 @@ def test_an_empty_cloud_sees_the_whole_sky(clouds: int):
             SKY_RAYS.astype(float64)
         ),
         ones(clouds)
+    )
+
+
+def test_autocorrelation_reads_what_emcee_reads():
+    """
+    Asserts that the compiled autocorrelation time of random headings
+    matches the one `function_1d` and `integrated` give in Python.
+    """
+    headings = default_rng(5).normal(size=(2, 60, 9, 3))
+    expected = [
+        integrated(
+            asarray([function_1d(series) for series in seed.reshape(60, -1).T]).mean(0),
+            0.5
+        )
+        for seed in headings - headings.mean(2, keepdims=True)
+    ]
+    assert_allclose(autocorrelation_s(headings, 0.5), expected, rtol=1e-9)
+
+
+def test_flights_validates_required_air_channels(air: Air, plan: Plan):
+    """
+    Asserts that `Flights` rejects air missing any wind component under
+    any coupling, rejects air missing `excess` under `Metric` coupling, and
+    accepts air without `excess` under a coupling that does not read it.
+    """
+    def without(name: str) -> Air:
+        keep = [index for index, channel in enumerate(air.names) if channel != name]
+        return Air(
+            channels = air.channels[asarray(keep)],
+            names    = tuple(air.names[index] for index in keep),
+            origin   = air.origin,
+            spacing  = air.spacing
+        )
+
+    constant = swapped(Constant(), "coupling")
+    metric   = swapped(Metric(), "coupling")
+    for name in ("u", "v", "w"):
+        with raises(ValueError, match=name):
+            Flights(without(name), constant, plan)
+
+    without_excess = without("excess")
+    with raises(ValueError, match="excess"):
+        Flights(without_excess, metric, plan)
+
+    flown = Flights(without_excess, constant, plan).flown(plan.frames)
+    assert flown["positions"].shape == (1, plan.seeds, plan.frames, plan.drones, 3)
+
+
+def test_sky_visibility_reads_fortran_order_as_c_order():
+    """
+    Asserts that `sky_visibility` reads Fortran-ordered `clouds` and `rays`
+    arrays the same way as their C-ordered copies, including empty clouds.
+    """
+    clouds         = default_rng(7).normal(scale=3.0, size=(3, 50, 3))
+    rays           = SKY_RAYS.astype(float64)
+    fortran_clouds = asfortranarray(clouds)
+    fortran_rays   = asfortranarray(rays)
+    assert fortran_clouds.flags.f_contiguous
+    assert not fortran_clouds.flags.c_contiguous
+    assert fortran_rays.flags.f_contiguous
+    assert not fortran_rays.flags.c_contiguous
+
+    expected = sky_visibility(clouds, 3.0, 0.34, rays)
+    assert_allclose(
+        sky_visibility(fortran_clouds, 3.0, 0.34, rays),
+        expected,
+        rtol = 1e-12
+    )
+    assert_allclose(
+        sky_visibility(clouds, 3.0, 0.34, fortran_rays),
+        expected,
+        rtol = 1e-12
+    )
+    assert_allclose(
+        sky_visibility(fortran_clouds, 3.0, 0.34, fortran_rays),
+        expected,
+        rtol = 1e-12
+    )
+    assert_allclose(
+        sky_visibility(asfortranarray(empty((3, 0, 3))), 3.0, 0.34, fortran_rays),
+        ones(3)
     )
 
 
@@ -251,3 +334,53 @@ def test_sky_visibility_reads_the_beer_lambert_sky():
         exp(-3.0 * depth).mean((1, 2)),
         rtol = 1e-12
     )
+
+
+@mark.parametrize(
+    ("lag_s", "radio_updates"),
+    [
+        param(0.0, {"delay_s": -0.02}, id="delay-minus-one-lag-zero"),
+        param(-0.02, {"delay_s": 0.0}, id="negative-lag"),
+        param(0.0, {"rate_hz": 0.0}, id="zero-rate"),
+        param(0.0, {"hold_periods": -1}, id="negative-hold"),
+        param(0.0, {"slots": 0}, id="zero-slots")
+    ]
+)
+def test_flights_rejects_invalid_radio_timing(
+    air           : Air,
+    lag_s         : float,
+    plan          : Plan,
+    radio_updates : dict[str, float | int]
+):
+    """
+    Asserts that `Flights` raises `ValueError` at the FFI boundary on
+    negative delay or lag, non-positive packet rate, negative hold, or zero
+    table slots rather than panicking on empty radio history.
+    """
+    composite = Composite.from_settings(Settings())
+    radio     = SimpleNamespace(
+        **
+            {
+                "delay_s"      : composite.radio.delay_s,
+                "hold_periods" : composite.radio.hold_periods,
+                "loss"         : composite.radio.loss,
+                "range_m"      : composite.radio.range_m,
+                "rate_hz"      : composite.radio.rate_hz,
+                "slots"        : composite.radio.slots
+            }
+            | radio_updates
+    )
+    proxy = SimpleNamespace(
+        cohesion = composite.cohesion,
+        contact  = composite.contact,
+        coupling = composite.coupling,
+        heading  = composite.heading,
+        lag_s    = lag_s,
+        noise    = composite.noise,
+        plant    = composite.plant,
+        radio    = radio,
+        roost    = composite.roost,
+        speed    = composite.speed
+    )
+    with raises(ValueError):
+        Flights(air, proxy, plan)
