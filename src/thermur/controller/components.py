@@ -1780,8 +1780,8 @@ def branched(branching: float, firing: Array) -> Array:
     """
     Sums the hazards of the firing neighbors over one firing. Each has
     chance `branching` over the table size, capped at certainty. With
-    no firing neighbor the chance is zero even in a table of one, where
-    multiplying an infinite hazard by zero would lose the drone's own cue.
+    no firing neighbor the chance is zero even where `branching` reaches
+    the table size, since an infinite hazard times zero is undefined.
     """
     count = firing.sum()
     return -count * log1p(-where(count > 0, minimum(branching / firing.size, 1.0), 0.0))

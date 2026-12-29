@@ -2,7 +2,7 @@
 
 A flock can reach cooler air simply because it started farther from a fire. To ask what a fire changes, *Thermur* launches the same drones three times from the same positions, with the same headings, wind, and random draws.
 
-Under the defaults, the [escape rule](../methods/rules.md) turns each firing drone horizontally down the plane fitted to the alertness its heard neighbors report, at an angular rate equal to its alertness times $`\pi`$ radians per `firing_s`, holding its course when already heading straight downhill. The `fire` path therefore separates from the `thermal` path wherever a firing drone reads an alertness gradient that does not point straight ahead.
+Under the defaults, the [escape rule](../methods/rules.md) turns each firing drone horizontally down the plane fitted to the alertness its heard neighbors report, at an angular rate equal to its alertness times $`\pi`$ radians per `firing_s`, holding its course when already heading straight downhill. The `fire` path therefore separates from the `thermal` path wherever a firing drone reads a slope in alertness and is not already heading straight down it.
 
 ## Three Paths Through One Field
 
