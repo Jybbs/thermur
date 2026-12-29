@@ -564,9 +564,13 @@ class NetcdfWriter(NetcdfFile, DataSaver):
             copy, overrides = data.copy(), {"/": self.encoding}
             options         = {"/": options}
             groups          = {"/": copy}
-            unlimited_map   = (
-                {"/": unlimited_dims} if unlimited_dims is not None else {}
-            )
+            unlimited_map   = {
+                "/": (
+                    copy.encoding.get("unlimited_dims")
+                    if unlimited_dims is None
+                    else unlimited_dims
+                )
+            }
         if missing := (options.keys() | overrides.keys()) - groups.keys():
             raise ValueError(f"No group in the data at {sorted(missing)}")
 
@@ -577,9 +581,7 @@ class NetcdfWriter(NetcdfFile, DataSaver):
             if missing := (base.keys() | encoding.keys()) - group.variables.keys():
                 raise ValueError(f"No variable in {path} named {sorted(missing)}")
             raw_unlimited = unlimited_map.get(path)
-            if raw_unlimited is None:
-                raw_unlimited = group.encoding.get("unlimited_dims")
-            unlimited = (
+            unlimited     = (
                 {raw_unlimited}
                 if isinstance(raw_unlimited, str)
                 else set(raw_unlimited or ())

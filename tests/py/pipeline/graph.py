@@ -842,6 +842,49 @@ def test_explicit_chunksizes_survive_slicing_while_stale_source_chunks_drop(
         } == expected_bytes
 
 
+@mark.parametrize("tree", [False, True])
+def test_oversized_source_chunks_on_an_unlimited_dim_drop_on_trees_alone(
+    tmp_path : Path,
+    tree     : bool
+):
+    """
+    Asserts that an oversized source chunk on a length-4 unlimited dimension
+    stays intact when saving a dataset with a `complevel` override, whereas
+    saving the same group inside a tree drops the oversized source chunk
+    because xarray writes the tree group's dimension as fixed.
+    """
+    source, target = tmp_path / "source.nc", tmp_path / "target.nc"
+    values         = Dataset({"t": ("x", [1.0, -0.0, 3.0, 4.0])})
+    values.to_netcdf(
+        source,
+        encoding       = {"t": {"zlib": True, "chunksizes": (6,)}},
+        engine         = "netcdf4",
+        unlimited_dims = ["x"]
+    )
+    override = {"t": {"complevel": 7}}
+
+    with open_dataset(source, engine="netcdf4") as opened:
+        assert opened.encoding["unlimited_dims"] == {"x"}
+        assert opened["t"].encoding["chunksizes"] == (6,)
+        NetcdfWriter(
+            encoding = {"/child": override} if tree else override,
+            path     = str(target)
+        ).save_data(DataTree.from_dict({"/child": opened}) if tree else opened)
+
+    with open_dataset(
+        target,
+        engine = "netcdf4",
+        group  = "child" if tree else None
+    ) as read:
+        assert read["t"].encoding["complevel"] == 7
+        assert read["t"].encoding["zlib"] is True
+        assert read["t"].encoding["chunksizes"] == ((4,) if tree else (6,))
+        assert read.encoding.get("unlimited_dims", set()) == (
+            set() if tree else {"x"}
+        )
+        assert read["t"].values.tobytes() == values["t"].values.tobytes()
+
+
 def test_a_call_naming_no_step_is_refused(graphed: Callable[..., Graph]):
     """
     Asserts that a call naming no step raises a `ValueError` saying so.
