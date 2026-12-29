@@ -99,22 +99,19 @@ class Alarm(IntEnum):
 class Flock(Module):
     """
     The state of every drone. The shape of `strains` is `(..., n_drones)`,
-    that of `alarms` is `(..., n_drones, 4)`, and all other arrays have
-    shape `(..., n_drones, 3)`. The leading axes can hold a flight's frames
-    or a batch of seeds.
+    and all other arrays have shape `(..., n_drones, 3)`. The leading axes
+    can hold a flight's frames or a batch of seeds.
     """
 
     alarms: Array
     """
     The state the escape slot holds on each drone, all zero under a slot
-    holding none, in four columns:
+    holding none, in three columns:
 
     - Its `Alarm`
     - Its alertness
     - The seconds left in its state, which under an alarm at rest or
-      building counts down to a copied firing
-    - The side its zig pushes toward, one to the left of the heading and
-      minus one to the right
+      building counts down to a firing a neighbor set off
     """
 
     commands: Array
@@ -647,7 +644,7 @@ class Observation(Module):
     alarms: Array
     """
     Each neighbor's escape state as its radio last heard it, `(n_neighbors,
-    4)`, in the order of its rank.
+    3)`, in the order of its rank.
     """
 
     centrality: Array
@@ -912,21 +909,14 @@ class Escape(Component):
         """
         return zeros_like(observation.velocity)
 
-    def excited(
-        self,
-        delay_s     : float,
-        draws       : Array,
-        observation : Observation,
-        step_s      : float
-    ) -> Array:
+    def excited(self, draw: Array, observation: Observation, step_s: float) -> Array:
         """
         Computes the escape state one drone holds after one step of
         `step_s`, leaving it as it stands for a slot whose state no step
         updates.
 
         Args:
-            delay_s: The age of a radio broadcast as it arrives, in seconds.
-            draws: Two numbers drawn uniformly between zero and one.
+            draw: A number drawn uniformly between zero and one.
             observation: What the drone senses at the step's start.
             step_s: The step of the integrator, in seconds.
         """
@@ -1105,9 +1095,8 @@ class Composite(Module):
 
     escape: Escape
     """
-    The excitable states a drone moves through near the fire, and the zig a
-    firing drone runs toward the side the alertness its neighbors report
-    falls to, where the slot's push is above 0.
+    The excitable states a drone moves through near the fire, and the turn a
+    firing drone takes down the alertness its neighbors report.
     """
 
     heading: Heading
@@ -1259,23 +1248,15 @@ class Composite(Module):
         the step, each drone reading one uniform draw from `key`, the
         roost's acceleration on it, and the radio's `delay_s`. The escape's
         state steps from what each drone sensed at the step's start, reading
-        two uniform draws from a key `fold_in` derives from `key`.
+        one uniform draw from a key `fold_in` derives from `key`.
         """
         return tree_at(
             lambda held: (held.strains, held.alarms, held.forces),
             flock,
             (
                 vmap(partial(self.roost.strained, step_s=step_s))(observation),
-                vmap(
-                    partial(
-                        self.escape.excited,
-                        delay_s = self.radio.delay_s,
-                        step_s  = step_s
-                    )
-                )(
-                    draws = uniform(
-                        fold_in(key, 1), (*flock.alarms.shape[:-1], 2)
-                    ),
+                vmap(partial(self.escape.excited, step_s=step_s))(
+                    draw        = uniform(fold_in(key, 1), flock.alarms.shape[:-1]),
                     observation = observation
                 ),
                 vmap(

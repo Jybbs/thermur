@@ -6,7 +6,7 @@ the one contact, the roost, the speeds, the one escape, and the one thermal
 response.
 """
 
-from equinox import Module, tree_at
+from equinox import tree_at
 from jax     import Array, grad, hessian
 from jax.numpy  import (
     arctan2,
@@ -36,7 +36,7 @@ from jax.numpy  import (
     zeros,
     zeros_like
 )
-from math     import inf
+from math     import inf, pi
 from pydantic import Field
 from typing   import Annotated, ClassVar, Self
 
@@ -370,57 +370,7 @@ class Elastic(Component):
 
 
 @documented
-class Zigzag(Module):
-    """
-    The zig of a starling agitation wave, a push to one side across the
-    heading and back that leaves the heading where it was, with the measured
-    reaction after which a starling starts it.
-    """
-
-    accel_m_s2: NonNegative = 12.5
-    """
-    The push across the heading, in meters per second squared, at a
-    starling's scale, by default the model's zig force of 1 newton over its
-    bird's mass of 80 grams.
-    """
-
-    back_s: Positive = 0.30
-    """
-    The time the drone pushes back toward its first heading, in seconds,
-    at a starling's scale.
-    """
-
-    reaction_s: NonNegative = 0.076
-    """
-    The time between a cue and the start of the zig, in seconds, at a
-    starling's scale, by default the reaction time of a starling.
-    """
-
-    side_s: Positive = 0.25
-    """
-    The time the drone pushes to its side, in seconds, at a starling's
-    scale.
-    """
-
-    @property
-    def zig_s(self) -> float:
-        """
-        Adds the time the drone pushes to its side to the time it pushes
-        back, in seconds.
-        """
-        return self.side_s + self.back_s
-
-    def push(self, outbound: Array, side: Array) -> Array:
-        """
-        Signs `accel_m_s2` for a push across the heading, toward `side`
-        while `outbound` holds and away from it otherwise, positive to the
-        left.
-        """
-        return side * self.accel_m_s2 * where(outbound, 1.0, -1.0)
-
-
-@documented
-class Excitable(Escape, Zigzag):
+class Excitable(Escape):
     """
     The excitable medium of a stadium's Mexican wave run on the neighbor
     graph, each drone moving through the `Alarm` states as the cells of a
@@ -432,37 +382,23 @@ class Excitable(Escape, Zigzag):
     sigma)` of the starling model with `sigma` the square root of `alarm_m`,
     air holding no front reading as no stimulus, and the drone is alarmed
     while its alertness holds at or above `exp(-1)`. A resting or alarmed
-    drone starts a countdown at the end of the step in which it first hears
-    a neighbor firing. The countdown lasts `reaction_s` less the radio's
-    delay, at least one step. The drone fires at the end of the first step
-    that exhausts the countdown. An alarmed drone hearing none also fires
-    on its own at its alertness over `firing_s + refractory_s`, only while
-    the stimulus stands above the alertness it held a step before, which
-    lags the stimulus by `relaxation_s`, so only a drone whose reading rises
-    along its own path fires unprompted. A drone fires for `firing_s`, after
-    which it rests from firing for `refractory_s`, the states its neighbors
-    hear.
+    drone starts a countdown of `reaction_s`, at least one step, at the end
+    of the step in which it first hears a neighbor firing, so each link of
+    the wave takes the radio's delay before the drone hears and the reaction
+    after. The drone fires at the end of the first step that exhausts the
+    countdown. An alarmed drone hearing none also fires on its own at its
+    alertness over `firing_s + refractory_s`, only while the stimulus stands
+    above the alertness it held a step before, which lags the stimulus by
+    `relaxation_s`, so only a drone whose reading rises along its own path
+    fires unprompted. A drone fires for `firing_s`, after which it rests
+    from firing for `refractory_s`, the states its neighbors hear.
 
-    A firing drone runs the zig of a starling agitation wave, pushing
-    toward the side of its heading on which the direction down the alertness
-    plane lies and then back, so it steps away from the fire and keeps its
-    heading. A drone firing on its own takes the side from the plane its
-    heard neighbors' alertness fits against their offsets, and a drone set
-    off by others takes the side most of its firing neighbors hold. The side
-    is zero, and the drone holds its course, where no plane fits, the slope
-    lies along the heading, or the firing neighbors split evenly.
-
-    The zig is off by default, `accel_m_s2` being 0, so the states pass from
-    drone to drone while no command changes.
-    """
-
-    accel_m_s2: NonNegative = 0.0
-    """
-    The push of a firing drone across its heading, in meters per second
-    squared, at a starling's scale. It is 0 by default, which turns the zig
-    off, because the zig has not lowered the heat a drone takes. The
-    starling model's zig force of 1 newton over its bird's mass of 80 grams
-    is 12.5.
+    A firing drone turns toward the horizontal direction down the
+    plane fitted to the alertness its heard neighbors report against
+    their offsets. Its turn rate is its alertness times half a turn per
+    `firing_s`. It holds its course where fewer than three neighbors are
+    heard or their offsets span no plane, and turns to its left where the
+    direction lies straight behind it.
     """
 
     alarm_m: Positive = 50.0
@@ -477,6 +413,12 @@ class Excitable(Escape, Zigzag):
     The time a drone fires, in seconds, at a starling's scale, by default
     half the time a starling agitation wave lasts per pulse, 3.5 s across
     2.88 pulses.
+    """
+
+    reaction_s: NonNegative = 0.076
+    """
+    The time between hearing a firing neighbor and firing, in seconds, at a
+    starling's scale, by default the reaction time of a starling.
     """
 
     refractory_s: Positive = 3.5 / 2.88 / 2
@@ -495,40 +437,42 @@ class Excitable(Escape, Zigzag):
 
     def __call__(self, observation: Observation) -> Array:
         """
-        Runs a firing drone's zig toward the side its state holds, pushing
-        for `side_s` and back for `back_s` of its firing.
+        Turns a firing drone toward lower alertness in the horizontal plane.
+        On an axial slope, ignore rounding in the projection and turn left
+        if the descent lies directly behind the drone.
         """
-        held    = observation.alarm
-        spent_s = self.firing_s - held[2]
-        return where(
-            (held[0] == Alarm.FIRING) & (spent_s < self.zig_s),
-            self.push(spent_s < self.side_s, held[3]),
+        heading = observation.velocity
+        slope   = downhill(observation)
+        normal  = left(heading)
+        aside   = slope @ normal
+        side    = where(
+            abs(aside) > finfo(slope.dtype).resolution * linalg.norm(slope),
+            sign(aside),
+            where(slope @ heading < 0, 1.0, 0.0)
+        )
+        rate = where(
+            observation.alarm[0] == Alarm.FIRING,
+            observation.alarm[1] * pi / self.firing_s,
             0.0
-        ) * left(observation.velocity)
+        )
+        return rate * linalg.norm(heading[:2]) * side * normal
 
-    def excited(
-        self,
-        delay_s     : float,
-        draws       : Array,
-        observation : Observation,
-        step_s      : float
-    ) -> Array:
+    def excited(self, draw: Array, observation: Observation, step_s: float) -> Array:
         """
         Steps one drone's escape state by `step_s`, relaxing its alertness
         toward the stimulus and moving it through the `Alarm` states:
 
         - A resting or alarmed drone that first hears a neighbor firing
-          takes the majority's side and waits `reaction_s` less the radio's
-          `delay_s`, at least one step, then fires
-        - One hearing no firing neighbor fires where the first of `draws`
-          falls below the chance its own alertness sets within the step
+          waits `reaction_s`, at least one step, then fires
+        - One hearing no firing neighbor fires where `draw` falls below the
+          chance its own alertness sets within the step
         - A firing drone counts its time down, then moves on to
           `refractory_s`
         - A refractory drone counts its time down, then returns to the
           alarm its alertness sets
         """
-        alarm, alertness, left_s, side = observation.alarm
-        stimulus = exp(
+        alarm, alertness, left_s = observation.alarm
+        stimulus                 = exp(
             -sqrt(observation.air.get("front", inf) / self.alarm_m)
         )
         alert   = stimulus + (alertness - stimulus) * exp(-step_s / self.relaxation_s)
@@ -544,58 +488,39 @@ class Excitable(Escape, Zigzag):
         ready   = alarm <= Alarm.ALARMED
         waiting = ready & (left_s > 0)
         fresh   = ready & ~waiting
-        fired   = waiting & ended
-        slope   = downhill(observation)
-        aside   = slope @ left(observation.velocity)
-        lean    = where(
-            abs(aside) > finfo(slope.dtype).resolution * linalg.norm(slope),
-            sign(aside),
-            0.0
-        )
         return select(
             [
-                fired | fresh & ~firing.any() & (draws[0] < -expm1(-own * step_s)),
+                waiting & ended
+                | fresh & ~firing.any() & (draw < -expm1(-own * step_s)),
                 fresh & firing.any(),
                 waiting,
                 (alarm == Alarm.FIRING) & ended,
                 (alarm >= Alarm.FIRING) & ~ended
             ],
             [
-                asarray([Alarm.FIRING, alert, self.firing_s, where(fired, side, lean)]),
-                asarray(
-                    [
-                        alarmed, alert,
-                        maximum(self.reaction_s - delay_s, step_s),
-                        sign(where(firing, observation.alarms[:, 3], 0.0).sum())
-                    ]
-                ),
-                asarray([alarmed, alert, counted, side]),
-                asarray([Alarm.REFRACTORY, alert, self.refractory_s, 0.0]),
-                asarray([alarm, alert, counted, side])
+                asarray([Alarm.FIRING, alert, self.firing_s]),
+                asarray([alarmed, alert, maximum(self.reaction_s, step_s)]),
+                asarray([alarmed, alert, counted]),
+                asarray([Alarm.REFRACTORY, alert, self.refractory_s]),
+                asarray([alarm, alert, counted])
             ],
-            asarray([alarmed, alert, 0.0, 0.0])
+            asarray([alarmed, alert, 0.0])
         )
 
     def scaled(self, factor: float) -> Self:
         """
-        Multiplies the times by `factor` and divides the push by it, as a
-        flock magnified by `factor` at the same speed takes, leaving the
-        distance to the front and the relaxation of the alertness, which are
-        the fire's and a drone's own at any spacing.
+        Multiplies the times by `factor`, as a flock magnified by `factor`
+        at the same speed takes, so the turn's rate divides by it, leaving
+        the distance to the front and the relaxation of the alertness, which
+        are the fire's and a drone's own at any spacing.
         """
         return tree_at(
-            lambda escape: (
-                escape.accel_m_s2, escape.back_s, escape.firing_s,
-                escape.reaction_s, escape.refractory_s, escape.side_s
-            ),
+            lambda escape: (escape.firing_s, escape.reaction_s, escape.refractory_s),
             self,
             (
-                self.accel_m_s2 / factor,
-                self.back_s * factor,
                 self.firing_s * factor,
                 self.reaction_s * factor,
-                self.refractory_s * factor,
-                self.side_s * factor
+                self.refractory_s * factor
             )
         )
 
@@ -1691,7 +1616,7 @@ class White(Noise):
 
 
 @documented
-class Zig(White, Zigzag):
+class Zig(White):
     """
     The white noise on the command beside the zig of a starling flock
     model's waves of agitation, a push to one side across the heading and
@@ -1703,6 +1628,19 @@ class Zig(White, Zigzag):
     The noise state holds the countdown to the end of the refractory time
     after the zig in seconds, the side it pushes toward, one to the left of
     the heading and minus one to the right, and zero.
+    """
+
+    accel_m_s2: NonNegative = 12.5
+    """
+    The push across the heading, in meters per second squared, at a
+    starling's scale, by default the model's zig force of 1 newton over its
+    bird's mass of 80 grams.
+    """
+
+    back_s: Positive = 0.30
+    """
+    The time the drone pushes back toward its first heading, in seconds,
+    at a starling's scale.
     """
 
     branching: NonNegative = 1.0
@@ -1717,10 +1655,22 @@ class Zig(White, Zigzag):
     starling's scale.
     """
 
+    reaction_s: NonNegative = 0.076
+    """
+    The time between a cue and the start of the zig, in seconds, at a
+    starling's scale, by default the reaction time of a starling.
+    """
+
     refractory_s: NonNegative = 1.0
     """
     The time after a zig during which the drone starts none, in seconds, at
     a starling's scale.
+    """
+
+    side_s: Positive = 0.25
+    """
+    The time the drone pushes to its side, in seconds, at a starling's
+    scale.
     """
 
     def __call__(self, observation: Observation) -> Array:
@@ -1733,9 +1683,21 @@ class Zig(White, Zigzag):
         countdown, side, _ = observation.force
         return where(
             self.zigging(countdown),
-            self.push(self.refractory_s + self.back_s < countdown, side),
+            side * self.accel_m_s2 * where(
+                self.refractory_s + self.back_s < countdown,
+                1.0,
+                -1.0
+            ),
             0.0
         ) * left(observation.velocity)
+
+    @property
+    def zig_s(self) -> float:
+        """
+        Adds the time the drone pushes to its side to the time it pushes
+        back, in seconds.
+        """
+        return self.side_s + self.back_s
 
     def excited(
         self,
