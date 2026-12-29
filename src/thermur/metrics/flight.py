@@ -1422,6 +1422,7 @@ def kept(
         )
         moved = stepped(
             air       = channeled,
+            channeled = True,
             composite = composite,
             flock     = flock,
             inbox     = heard,
@@ -1848,7 +1849,9 @@ def stepped(
     key       : Array,
     path      : AbstractPath | Callable[[Array, Array], Flock],
     plan      : Plan,
-    t         : Array
+    t         : Array,
+    *,
+    channeled : bool = False
 ) -> Flock:
     """
     Moves one flock through one step of the composite, sensing once from
@@ -1873,12 +1876,15 @@ def stepped(
               of the step's two ends returning them.
         plan: The plan the flock flies to.
         t: The time, in seconds since the flight started.
+        channeled: Whether `air` already holds the channels
+                   `Composite.channeled` adds, prepared once before scanning
+                   in `kept`.
 
     Returns:
         The flock at `t + plan.step_s`.
     """
     sensed = Observation.sensed(
-        air    = air,
+        air    = air if channeled else composite.channeled(air),
         count  = plan.neighbors,
         cruise = plan.cruise_m_s,
         flock  = flock,

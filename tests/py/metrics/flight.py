@@ -66,6 +66,7 @@ from thermur.controller.components import (
     White
 )
 from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
+from thermur.environment.air    import Air
 from thermur.environment.plant  import Plant
 from thermur.environment.wrf    import WrfOutput
 from thermur.metrics            import flight as flights
@@ -1822,6 +1823,46 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
     expected = launch.positions + plan.step_s * launch.velocities
     assert_allclose(moved.positions, expected.at[0, 2].set(0.0), rtol=1e-5)
     assert_allclose(composite.plant.held(moved.commands), moved.commands)
+
+
+@mark.parametrize(
+    "air",
+    [
+        param(still_air(wind=(3.0, 4.0, 3.0)), id="unprepared-air"),
+        param(still_air(wind=(3.0, 4.0, 3.0)).lifted(1.0), id="stale-lift")
+    ]
+)
+def test_one_step_prepares_the_lift_channel_for_updraft_at_the_descent_bound(air: Air):
+    """
+    Asserts that calling `stepped` directly prepares the `lift` channel
+    matching the composite's descent bound before sampling, so air holding
+    the 3 m/s bound at every grid point applies no upwind push even where
+    interpolating `w` rounds upward past the bound.
+    """
+    flock = flock_of(
+        [[0.0, 100.0, 300.0], [10.0, 100.0, 300.0]],
+        [[10.0, 0.0, 0.0], [10.0, 0.0, 0.0]]
+    )
+    composite = replace(
+        STILL,
+        updraft = Upwind(bound_m_s2=5.0, descent_m_s=3.0, ramp_m_s=1e-9)
+    )
+    still = zeros(flock.velocities.shape)
+
+    assert float(air.sampled(flock.positions, 0.0)["w"][0]) > 3.0
+
+    moved = stepped(
+        air       = air,
+        composite = composite,
+        flock     = flock,
+        inbox     = Inbox.from_broadcast(flock, composite.radio, flock),
+        key       = key(0),
+        path      = lambda *_: flock_of(still, still),
+        plan      = Plan(drones=2, neighbors=1),
+        t         = array(0.0)
+    )
+
+    assert_array_equal(moved.commands, flock.commands)
 
 
 def test_orbital_roost_turns_a_radial_flock_without_bisecting():

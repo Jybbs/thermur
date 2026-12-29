@@ -10,6 +10,7 @@ from common.declarations import PACKAGED
 from common.drones       import flock_of, short, small
 from dataclasses         import replace
 from equinox             import tree_at
+from math                import nan
 from numpy               import (
     arange,
     asarray,
@@ -251,6 +252,53 @@ def test_a_fire_response_lowers_the_heat_only_beyond_the_standard_error(
     Asserts that `lowers_heat` holds only where the fire path's mean 90th
     percentile dose across seeds falls below the no-fire path's by more than
     the standard error of the two means across seeds.
+    """
+    scores = Dataset(
+        {"dose_p90_k_s": (("air", "seed"), [fire, quiet])},
+        coords = {"air": ["fire", "quiet"]}
+    )
+
+    assert FireHead().lowers_heat(scores) is lowers
+
+
+@mark.parametrize(
+    ("fire", "quiet", "lowers"),
+    [
+        param(
+            [300.0, 300.0, nan, nan],
+            [300.0, 300.0, 400.0, 400.0],
+            False,
+            id = "lost-hot-seeds"
+        ),
+        param(
+            [280.0, 300.0, 500.0, 500.0],
+            [340.0, 360.0, nan, nan],
+            True,
+            id = "new-hot-seeds"
+        ),
+        param(
+            [280.0, 300.0, nan, nan],
+            [nan, nan, 340.0, 360.0],
+            False,
+            id = "no-pairs"
+        ),
+        param(
+            [280.0, nan, nan, nan],
+            [340.0, 360.0, nan, nan],
+            False,
+            id = "one-pair"
+        )
+    ]
+)
+def test_lowers_heat_uses_only_seeds_measured_on_both_paths(
+    fire   : list[float],
+    lowers : bool,
+    quiet  : list[float]
+):
+    """
+    Asserts that a seed flown wholly outside the grid on either path
+    contributes no dose to either mean or its error, and that fewer than two
+    shared seeds never report lower heat.
     """
     scores = Dataset(
         {"dose_p90_k_s": (("air", "seed"), [fire, quiet])},

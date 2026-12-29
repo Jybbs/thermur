@@ -6,7 +6,7 @@ each drone flew through, which the `fire_head` step reads.
 
 from dataclasses import replace
 from jax         import jit, vmap
-from numpy       import asarray, broadcast_to, concatenate, ndarray, sqrt, stack
+from numpy       import asarray, broadcast_to, concatenate, isfinite, ndarray, sqrt, stack
 from pydantic    import BaseModel
 from xarray      import DataArray, Dataset, concat
 
@@ -139,8 +139,16 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         Checks whether the fire path's mean 90th percentile dose across
         seeds falls below the no-fire path's by more than the standard error
         of the two means across seeds.
+
+        Needs at least two seeds on which both paths measured the dose, and
+        only those seeds enter the two means and their errors.
         """
-        summary = summarized(scores["dose_p90_k_s"])
+        dose   = scores["dose_p90_k_s"].sel(air=["fire", "quiet"])
+        paired = isfinite(dose).all("air")
+        if int(paired.sum("seed")) < 2:
+            return False
+
+        summary = summarized(dose.where(paired))
         mean    = summary["mean"]
         error   = summary["error"]
         margin  = sqrt(error.sel(air="fire") ** 2 + error.sel(air="quiet") ** 2)
