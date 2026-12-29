@@ -562,11 +562,26 @@ class NetcdfWriter(NetcdfFile, DataSaver):
             if missing := (base.keys() | encoding.keys()) - group.variables.keys():
                 raise ValueError(f"No variable in {path} named {sorted(missing)}")
             for name, variable in group.variables.items():
-                variable.encoding = compressed(
+                is_data    = name in group.data_vars
+                base_layer = base.get(name, {})
+                layered    = compressed(
                     variable.encoding,
-                    {**base.get(name, {}), **encoding.get(name, {})},
-                    default = name in group.data_vars
+                    base_layer,
+                    default = is_data
                 )
+                if override := encoding.get(name):
+                    disabled = any(
+                        base_layer.get(key) is False
+                        for key in (
+                            "blosc", "bzip2", "compression", "szip", "zlib", "zstd"
+                        )
+                    )
+                    layered = compressed(
+                        layered,
+                        override,
+                        default = is_data and not disabled
+                    )
+                variable.encoding = layered
         return copy
 
     def save_data(self, data: Dataset | DataTree) -> dict[str, str]:
