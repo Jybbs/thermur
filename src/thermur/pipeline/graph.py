@@ -561,27 +561,33 @@ class NetcdfWriter(NetcdfFile, DataSaver):
             encoding = overrides.get(path, {})
             if missing := (base.keys() | encoding.keys()) - group.variables.keys():
                 raise ValueError(f"No variable in {path} named {sorted(missing)}")
+            filters = {"blosc", "bzip2", "compression", "szip", "zlib", "zstd"}
             for name, variable in group.variables.items():
-                is_data    = name in group.data_vars
-                base_layer = base.get(name, {})
-                layered    = compressed(
-                    variable.encoding,
-                    base_layer,
-                    default = is_data
-                )
+                merged = dict(base.get(name, {}))
                 if override := encoding.get(name):
-                    disabled = any(
-                        base_layer.get(key) is False
-                        for key in (
-                            "blosc", "bzip2", "compression", "szip", "zlib", "zstd"
-                        )
-                    )
-                    layered = compressed(
-                        layered,
-                        override,
-                        default = is_data and not disabled
-                    )
-                variable.encoding = layered
+                    if override.get("contiguous"):
+                        dropped = filters | {
+                            "chunksizes", "complevel", "fletcher32", "shuffle"
+                        }
+                    elif not filters.isdisjoint(override):
+                        dropped = filters | {"contiguous"}
+                    elif override.get("chunksizes") or override.get("fletcher32"):
+                        dropped = {"contiguous"}
+                    else:
+                        dropped = set()
+                    merged = {
+                        **{
+                            key: value
+                            for key, value in merged.items()
+                            if key not in dropped
+                        },
+                        **override
+                    }
+                variable.encoding = compressed(
+                    variable.encoding,
+                    merged,
+                    default = name in group.data_vars
+                )
         return copy
 
     def save_data(self, data: Dataset | DataTree) -> dict[str, str]:

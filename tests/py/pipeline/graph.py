@@ -379,7 +379,7 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
     """
     source, target = tmp_path / "source.nc", tmp_path / "target.nc"
     values         = Dataset(
-        {name: ("x", [1.0, -0.0, 3.0]) for name in ("a", "b", "c", "d", "e")}
+        {name: ("x", [1.0, -0.0, 3.0]) for name in ("a", "b", "c", "d", "e", "f", "g")}
     )
     values.to_netcdf(source, encoding={"b": {"zlib": True}}, engine="netcdf4")
     base = {
@@ -387,12 +387,16 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
         "b" : {"contiguous": True},
         "c" : {"complevel": 6},
         "d" : {"chunksizes": (2,)},
-        "e" : {"compression": "zlib"}
+        "e" : {"compression": "zlib"},
+        "f" : {"compression": None},
+        "g" : {"contiguous": True}
     }
     override = {
         "a" : {"complevel": 7},
         "d" : {"contiguous": True},
-        "e" : {"zlib": False}
+        "e" : {"zlib": False},
+        "f" : {"dtype": "float32"},
+        "g" : {"dtype": "float32"}
     }
     writer = NetcdfWriter(
         encoding = {"/child": override} if tree else override,
@@ -419,10 +423,14 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
             "b" : (0, True, False, False),
             "c" : (6, False, True, True),
             "d" : (0, True, False, False),
-            "e" : (0, True, False, False)
+            "e" : (0, True, False, False),
+            "f" : (0, True, False, False),
+            "g" : (0, True, False, False)
         }
+        assert (str(read["f"].dtype), str(read["g"].dtype)) == ("float32", "float32")
         assert {name: read[name].values.tobytes() for name in read.data_vars} == {
-            name: values[name].values.tobytes() for name in values.data_vars
+            name: values[name].values.astype(read[name].dtype).tobytes()
+            for name in values.data_vars
         }
 
 
