@@ -116,12 +116,13 @@ Serves the Lookout on flights the graph flies.
 │                               lowest the launch's center takes, which        │
 │                               clearance_sd raises for a deeper cloud.        │
 │                               [default: (1000.0, 1000.0, 150.0)]             │
-│ --plan.clearance-sd FLOAT     The vertical standard deviations of the launch │
-│                               cloud its center sits at least above the       │
-│                               ground, by default 4, past which a Gaussian    │
-│                               draw falls for 0.003% of drones, so about one  │
-│                               flock of 2,000 in 16 sets a drone on the       │
-│                               ground. [default: 4.0]                         │
+│ --plan.clearance-sd FLOAT     The vertical standard deviations of the        │
+│                               Gaussian reference cloud the launch's center   │
+│                               sits at least above the ground, by default 4,  │
+│                               which clears the uniform launch's lowest drone │
+│                               at every flock size, its vertical semi-axis    │
+│                               reaching at most 2.65 of those deviations.     │
+│                               [default: 4.0]                                 │
 │ --plan.course-deg FLOAT       The launch heading in degrees counterclockwise │
 │                               from east, by default west. [default: 180.0]   │
 │ --plan.cruise-m-s FLOAT       The speed each drone launches and cruises at,  │
@@ -158,8 +159,22 @@ Serves the Lookout on flights the graph flies.
 │                               second between the measurements a study of the │
 │                               starling model averages a flock's shape over.  │
 │                               [default: 1.0]                                 │
-│ --plan.spacing-m FLOAT        The launch cloud's cube root of the volume per │
-│                               drone, in meters. [default: 15.0]              │
+│ --plan.spacing-m FLOAT        The cube root of the volume per drone of the   │
+│                               Gaussian reference cloud, whose ellipsoid at   │
+│                               one standard deviation holds it, in meters,    │
+│                               which the starling scale and the launch's      │
+│                               height read and the uniform launch's spacing   │
+│                               scales in proportion to. [default: 15.0]       │
+│ --plan.spacings INT FLOAT...  The uniform launch's spacing at each flock     │
+│   --plan.empty-spacings       size as a multiple of spacing_m, running       │
+│                               linearly in the logarithm of the size between  │
+│                               points and holding flat below the first and    │
+│                               past the last, by default 32.7 m at 30 drones, │
+│                               39.7 m at 100 and 200, and 23.3 m at 1,000,    │
+│                               the last the spacing at the center of the      │
+│                               reference cloud. [default: ((30, 2.18), (100,  │
+│                               2.646666666666667), (200, 2.646666666666667),  │
+│                               (1000, 1.5533333333333335))]                   │
 │ --plan.starling-m FLOAT       The nearest-neighbor distance of the starling  │
 │                               flock the controller's values are taken at, in │
 │                               meters, by default that of the starling        │
@@ -187,6 +202,10 @@ Serves the Lookout on flights the graph flies.
 │   FLOAT                       or a drone's heading is read for a turn, in    │
 │                               seconds, longer than a step's noise on either. │
 │                               [default: 5.0]                                 │
+│ --plan.uniform                Whether each drone launches uniformly inside   │
+│   --plan.no-uniform           the ellipsoid at the flock size's spacing      │
+│                               rather than from the Gaussian reference cloud. │
+│                               [default: True]                                │
 │ --plant.climb-m-s FLOAT       The fastest climb a command holds, in meters   │
 │                               per second, PX4's MPC_Z_VEL_MAX_UP. [default:  │
 │                               3.0]                                           │
