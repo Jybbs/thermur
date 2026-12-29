@@ -947,8 +947,7 @@ def test_actions_reads_each_action_its_latest_release_moves(
             "v9.9.9",
             [
                 Path(".github/workflows/ci.yml"),
-                Path(".github/workflows/pages.yml"),
-                Path(".github/workflows/site.yml")
+                Path(".github/workflows/pages.yml")
             ]
         )
     ]

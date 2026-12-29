@@ -44,7 +44,7 @@ def test_each_suite_runs_cold_and_restores_on_a_separate_runner(
             task, mode
         ) for task in ("py:test", "site:test") for mode in ("cold", "restore")
     }
-    setup, cold, package, site = verification["steps"]
+    setup, cold, package, site, _ = verification["steps"]
     assert setup["uses"] == "$/.github/actions/provision"
     assert setup["with"] == {
         "jax"    : "${{ matrix.task == 'py:test' }}",
@@ -142,5 +142,6 @@ def test_offline_verification_requires_a_read_of_a_restored_compilation(
 
     assert result.returncode == status
     assert tool.commands == [
-        "mise x -- uv sync --locked --offline", "mise run --force py:test"
+        "mise x -- uv sync --locked --offline",
+        f"mise run --force --report-file {lock_copy / 'report.json'} py:test"
     ]
