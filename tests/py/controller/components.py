@@ -1209,6 +1209,31 @@ def test_home_orbits_coherently_outside_its_inner_free_disk(
     )
 
 
+def test_an_excitable_escape_holds_course_without_horizontal_speed_or_neighbors():
+    """
+    Asserts that a firing drone climbing vertically with no horizontal
+    speed, or hearing no neighbors, returns a finite zero turn.
+    """
+    vertical = turning(
+        heard    = [0.5, 0.5, 0.3, 0.7],
+        offsets  = PLANE,
+        velocity = (0.0, 0.0, 3.0)
+    )
+    unheard = EXCITABLE(
+        viewed(
+            PLANE,
+            alarm  = array((2.0, 1.0, 0.1)),
+            alarms = array([[0.0, level, 0.0] for level in (0.5, 0.5, 0.3, 0.7)]),
+            filled = array([False] * len(PLANE))
+        )
+    )
+
+    assert isfinite(vertical).all()
+    assert isfinite(unheard).all()
+    assert_allclose(vertical, 0.0)
+    assert_allclose(unheard, 0.0)
+
+
 def test_an_excitable_escape_keeps_its_heading_on_a_flat_plane():
     """
     Asserts that seven equal reports on an asymmetric set of neighbors give
@@ -1240,26 +1265,6 @@ def test_an_inertial_spin_carries_its_spin_along_the_turn_a_force_makes():
 
     assert_allclose(turned, [0.0, 2.0, 1.0], atol=1e-6)
     assert_allclose(spun, [-0.02, 0.0, -0.05], atol=1e-6)
-
-
-def test_an_inertial_spin_holds_at_the_spin_its_pull_sets():
-    """
-    Asserts that a drone spinning at the torque of its pull, `v x pull /
-    |v|^2`, keeps that spin at a friction of one and turns its velocity as
-    the overdamped heading does.
-    """
-    neighbors = array([[10.0, 3.0, 1.0]])
-    pull      = Overdamped()(viewed([[10.0, 0.0, 0.0]], neighbors=neighbors))
-    view      = viewed(
-        [[10.0, 0.0, 0.0]],
-        neighbors = neighbors,
-        spin      = array([0.0, -pull[2], pull[1]]) / 10.0
-    )
-
-    turned, spun = InertialSpin(friction=1.0, inertia_s=4.0).steered(zeros(3), view)
-
-    assert_allclose(spun, 0.0, atol=1e-6)
-    assert_allclose(turned, across(pull, view.velocity), atol=1e-6)
 
 
 @mark.parametrize(
@@ -1300,16 +1305,24 @@ def test_home_pulls_a_drone_back_to_its_band_and_damps_its_climb(
     )
 
 
-def test_an_inertial_spin_relaxes_its_spin_at_the_friction_over_the_inertia():
+def test_an_inertial_spin_holds_at_the_spin_its_pull_sets():
     """
-    Asserts that a spin with no pull and no force decays at `friction /
-    inertia_s` and turns the velocity at that spin.
+    Asserts that a drone spinning at the torque of its pull, `v x pull /
+    |v|^2`, keeps that spin at a friction of one and turns its velocity as
+    the overdamped heading does.
     """
-    view         = viewed([[10.0, 0.0, 0.0]], spin=array([0.0, 0.0, 0.2]))
-    turned, spun = InertialSpin(friction=0.5, inertia_s=2.0).steered(zeros(3), view)
+    neighbors = array([[10.0, 3.0, 1.0]])
+    pull      = Overdamped()(viewed([[10.0, 0.0, 0.0]], neighbors=neighbors))
+    view      = viewed(
+        [[10.0, 0.0, 0.0]],
+        neighbors = neighbors,
+        spin      = array([0.0, -pull[2], pull[1]]) / 10.0
+    )
 
-    assert_allclose(spun, [0.0, 0.0, -0.05], atol=1e-6)
-    assert_allclose(turned, [0.0, 2.0, 0.0], atol=1e-6)
+    turned, spun = InertialSpin(friction=1.0, inertia_s=4.0).steered(zeros(3), view)
+
+    assert_allclose(spun, 0.0, atol=1e-6)
+    assert_allclose(turned, across(pull, view.velocity), atol=1e-6)
 
 
 @mark.parametrize(
@@ -1340,6 +1353,18 @@ def test_home_without_a_band_pulls_by_the_full_height_away(
     )
 
 
+def test_an_inertial_spin_relaxes_its_spin_at_the_friction_over_the_inertia():
+    """
+    Asserts that a spin with no pull and no force decays at `friction /
+    inertia_s` and turns the velocity at that spin.
+    """
+    view         = viewed([[10.0, 0.0, 0.0]], spin=array([0.0, 0.0, 0.2]))
+    turned, spun = InertialSpin(friction=0.5, inertia_s=2.0).steered(zeros(3), view)
+
+    assert_allclose(spun, [0.0, 0.0, -0.05], atol=1e-6)
+    assert_allclose(turned, [0.0, 2.0, 0.0], atol=1e-6)
+
+
 def test_an_inertial_spin_turns_the_velocity_by_the_other_slots_directly():
     """
     Asserts that the other slots' force turns a drone holding no spin and no
@@ -1350,34 +1375,6 @@ def test_an_inertial_spin_turns_the_velocity_by_the_other_slots_directly():
 
     assert_allclose(turned, [0.0, 0.5, -0.2], atol=1e-6)
     assert_allclose(spun, 0.0, atol=1e-6)
-
-
-def test_home_banks_both_sides_of_a_radial_approach_in_one_direction():
-    """
-    Asserts that two drones approaching the western rim slightly north
-    and slightly south of the exact radial axis both bank southward
-    (counterclockwise) with matching sign rather than flipping across the
-    axis and bisecting the flock.
-    """
-    home  = Home()
-    north = home(
-        viewed(
-            [[1.0, 0.0, 0.0]],
-            velocity = (-10.0, 0.0, 0.0),
-            position = array([200.0, 1015.0, 150.0])
-        )
-    )
-    south = home(
-        viewed(
-            [[1.0, 0.0, 0.0]],
-            velocity = (-10.0, 0.0, 0.0),
-            position = array([200.0, 985.0, 150.0])
-        )
-    )
-
-    assert float(north[1]) < -0.5
-    assert float(south[1]) < -0.5
-    assert_allclose(north[1], south[1], rtol=0.05)
 
 
 @mark.parametrize(
@@ -1579,6 +1576,34 @@ Four neighbors a meter from the drone to each side, spanning a plane.
 """
 
 
+def test_home_banks_both_sides_of_a_radial_approach_in_one_direction():
+    """
+    Asserts that two drones approaching the western rim slightly north
+    and slightly south of the exact radial axis both bank southward
+    (counterclockwise) with matching sign rather than flipping across the
+    axis and bisecting the flock.
+    """
+    home  = Home()
+    north = home(
+        viewed(
+            [[1.0, 0.0, 0.0]],
+            velocity = (-10.0, 0.0, 0.0),
+            position = array([200.0, 1015.0, 150.0])
+        )
+    )
+    south = home(
+        viewed(
+            [[1.0, 0.0, 0.0]],
+            velocity = (-10.0, 0.0, 0.0),
+            position = array([200.0, 985.0, 150.0])
+        )
+    )
+
+    assert float(north[1]) < -0.5
+    assert float(south[1]) < -0.5
+    assert_allclose(north[1], south[1], rtol=0.05)
+
+
 def test_home_defaults_to_the_launch_s_center():
     """
     Asserts that the roost's disk sits by default on the launch's center,
@@ -1589,46 +1614,6 @@ def test_home_defaults_to_the_launch_s_center():
 
     assert home.center_m == Plan().center_m[:2]
     assert home.height_m is None
-
-
-def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
-    """
-    Asserts that a drone the roost alone moves, lifted 30 m above the top
-    of the roost's band at the drone scale, settles back to within a meter
-    of it in ten minutes without ever falling below it, the pull setting the
-    rate of the command and the velocity following the command through the
-    plant's lag, as a flight steps them.
-    """
-    plant = Plant()
-    roost = Composite.from_settings(Settings()).roost
-    top   = roost.height_m + roost.band_m / 2
-    alone = viewed([[1.0, 0.0, 0.0]])
-
-    def step(state: Array, *_: None) -> tuple[Array, Array]:
-        """
-        Advances the height, the commanded climb, and the climb by a tenth
-        of a second under the roost's vertical pull.
-        """
-        height, command, climb = state
-        pull = roost.vertical(
-            tree_at(
-                lambda seen: (seen.position, seen.velocity),
-                alone,
-                (array([1000.0, 1000.0, height]), array([10.0, 0.0, climb]))
-            )
-        )
-        rate = plant.tracked(array([10.0, 0.0, command]), array([10.0, 0.0, climb]))
-        return (
-            array([height + climb * 0.1, command + pull * 0.1, climb + rate[2] * 0.1]),
-            height
-        )
-
-    _, heights = lax.scan(
-        step, array([top + 30.0, 0.0, 0.0]), length=6000
-    )
-
-    assert heights.min() >= top - 1e-3
-    assert_allclose(heights[-1], top, atol=1.0)
 
 
 @mark.parametrize(
@@ -1736,6 +1721,46 @@ def test_an_excitable_escape_holds_course_where_the_neighbors_span_no_plane(
     whose offsets lie on one point or one line, holds its course.
     """
     assert_allclose(turning([0.9, 0.7, 0.5, 0.3][:len(offsets)], offsets), 0.0)
+
+
+def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
+    """
+    Asserts that a drone the roost alone moves, lifted 30 m above the top
+    of the roost's band at the drone scale, settles back to within a meter
+    of it in ten minutes without ever falling below it, the pull setting the
+    rate of the command and the velocity following the command through the
+    plant's lag, as a flight steps them.
+    """
+    plant = Plant()
+    roost = Composite.from_settings(Settings()).roost
+    top   = roost.height_m + roost.band_m / 2
+    alone = viewed([[1.0, 0.0, 0.0]])
+
+    def step(state: Array, *_: None) -> tuple[Array, Array]:
+        """
+        Advances the height, the commanded climb, and the climb by a tenth
+        of a second under the roost's vertical pull.
+        """
+        height, command, climb = state
+        pull = roost.vertical(
+            tree_at(
+                lambda seen: (seen.position, seen.velocity),
+                alone,
+                (array([1000.0, 1000.0, height]), array([10.0, 0.0, climb]))
+            )
+        )
+        rate = plant.tracked(array([10.0, 0.0, command]), array([10.0, 0.0, climb]))
+        return (
+            array([height + climb * 0.1, command + pull * 0.1, climb + rate[2] * 0.1]),
+            height
+        )
+
+    _, heights = lax.scan(
+        step, array([top + 30.0, 0.0, 0.0]), length=6000
+    )
+
+    assert heights.min() >= top - 1e-3
+    assert_allclose(heights[-1], top, atol=1.0)
 
 
 def test_inertial_spin_and_quartic_defaults_match_the_three_dimensional_dispersion():

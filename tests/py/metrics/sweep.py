@@ -4,11 +4,9 @@ fixed-speed control, the run length its pilot flight sets, and the slope of
 each statistic against the size.
 """
 
-from common.drones import short, small, still_air
-from dataclasses   import replace
-from equinox       import tree_at
-from jax           import tree
-from numpy         import array, array_equal, isnan, nan, ndarray
+from common.drones import short, small
+from dataclasses   import fields, replace
+from numpy         import array, array_equal, full, isnan, nan, ndarray, zeros
 from numpy.testing import assert_allclose, assert_array_equal
 from pathlib       import Path
 from pytest        import MonkeyPatch, mark, param, raises
@@ -234,30 +232,72 @@ def test_a_fire_sweep_refuses_to_hold_the_last_snapshot_past_the_front():
 
 
 @mark.slow
-def test_a_fire_flight_under_the_default_settings_flies_as_one_with_no_escape():
+def test_a_fire_flight_under_the_default_settings_turns_down_the_alertness_plane():
     """
-    Asserts that under the default settings a flock whose drones fire flies,
-    seed by seed, the same commands, forces, positions, spins, strains, and
-    velocities as a flock holding no escape, whereas a push above 0 sets the
-    two apart.
+    Asserts that under the default settings a flock flying beside a front
+    gradient fires and turns down the fitted alertness plane, turning faster
+    under a shorter `firing_s`, whereas a flock holding no escape flies
+    straight with no alarms.
     """
-    plan      = short(drones=100, duration_s=4.0)
+    plan      = short(drones=100, duration_s=6.0)
     composite = Composite.from_settings(Settings(plan=plan))
-    air       = still_air(excess=5.0, front_m=0.0, temperature_k=318.15)
-    zigging   = replace(composite, escape=replace(composite.escape, accel_m_s2=1.0))
+    assert {field.name for field in fields(composite.escape)} == {
+        "alarm_m", "firing_s", "reaction_s", "refractory_s", "relaxation_s"
+    }
 
-    default, without, pushed = (
+    air = Air.from_dataset(
+        Dataset(
+            {
+                "excess"      : (
+                    ("Time", "height", "south_north", "west_east"),
+                    full((2, 2, 2, 2), 5.0)
+                ),
+                "front"       : ("south_north", [0.0, 40.0]),
+                "temperature" : ("west_east", [318.15, 318.15]),
+                "u"           : (
+                    ("Time", "height", "south_north", "west_east"),
+                    zeros((2, 2, 2, 2))
+                ),
+                "v"           : (
+                    ("Time", "height", "south_north", "west_east"),
+                    zeros((2, 2, 2, 2))
+                ),
+                "w"           : (
+                    ("Time", "height", "south_north", "west_east"),
+                    zeros((2, 2, 2, 2))
+                )
+            },
+            coords = {
+                "Time"        : [0.0, 100.0],
+                "height"      : [0.0, 1000.0],
+                "south_north" : [900.0, 1100.0],
+                "west_east"   : [0.0, 4000.0]
+            }
+        )
+    )
+    faster = replace(
+        composite,
+        escape = replace(
+            composite.escape,
+            firing_s = composite.escape.firing_s / 2
+        )
+    )
+
+    default, without, turned = (
         Flight.flown(air, model, plan).frames
-        for model in (composite, replace(composite, escape=Escape()), zigging)
+        for model in (composite, replace(composite, escape=Escape()), faster)
     )
 
     assert (default.alarms[..., 0] == Alarm.FIRING).any()
     assert (default.strains > 0).any()
-    assert not array_equal(default.velocities, pushed.velocities)
-    tree.map(
-        assert_array_equal,
-        tree_at(lambda frames: frames.alarms, default, without.alarms),
-        without
+    assert (without.alarms == 0).all()
+    assert not array_equal(default.velocities, without.velocities)
+    assert abs(float(without.velocities[:, -1, :, 1].mean())) < 0.5
+    assert float(default.velocities[:, -1, :, 1].mean()) > (
+        float(without.velocities[:, -1, :, 1].mean())
+    )
+    assert float(turned.velocities[:, -1, :, 1].mean()) > (
+        float(default.velocities[:, -1, :, 1].mean())
     )
 
 
