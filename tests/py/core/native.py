@@ -26,7 +26,6 @@ from numpy         import (
 from numpy.random  import default_rng
 from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import FixtureRequest, fixture, mark, param, raises
-from types         import SimpleNamespace
 from xarray        import Dataset
 
 from thermur.controller.components import (
@@ -133,41 +132,6 @@ def plan() -> Plan:
         seeds            = 2,
         settled_s        = 0.0,
         turning_window_s = 0.01
-    )
-
-
-def radio_proxy(
-    composite     : Composite,
-    lag_s         : float,
-    radio_updates : dict[str, float | int]
-) -> SimpleNamespace:
-    """
-    Builds a composite stand-in carrying `lag_s` and `radio_updates` past
-    Python's schema checks so the native boundary validates them directly.
-    """
-    radio = SimpleNamespace(
-        **
-            {
-                "delay_s"      : composite.radio.delay_s,
-                "hold_periods" : composite.radio.hold_periods,
-                "loss"         : composite.radio.loss,
-                "range_m"      : composite.radio.range_m,
-                "rate_hz"      : composite.radio.rate_hz,
-                "slots"        : composite.radio.slots
-            }
-            | radio_updates
-    )
-    return SimpleNamespace(
-        cohesion = composite.cohesion,
-        contact  = composite.contact,
-        coupling = composite.coupling,
-        heading  = composite.heading,
-        lag_s    = lag_s,
-        noise    = composite.noise,
-        plant    = composite.plant,
-        radio    = radio,
-        roost    = composite.roost,
-        speed    = composite.speed
     )
 
 
@@ -316,9 +280,27 @@ def test_flights_accepts_minimum_hold_period(air: Air, plan: Plan):
     Asserts that `Flights` accepts the minimum valid `hold_periods` of one
     and flies the plan cleanly.
     """
-    proxy = radio_proxy(Composite.from_settings(Settings()), 0.0, {"hold_periods": 1})
-    flown = Flights(air, proxy, plan).flown(plan.frames)
+    composite = replace(
+        Composite.from_settings(Settings()),
+        radio = Radio(hold_periods=1)
+    )
+    flown = Flights(air, composite, plan).flown(plan.frames)
     assert flown["positions"].shape == (1, plan.seeds, plan.frames, plan.drones, 3)
+
+
+def test_flights_rejects_negative_controller_lag(air: Air, plan: Plan):
+    """
+    Sets both lags below zero so their maximum reaches the native boundary.
+    """
+    composite = replace(
+        Composite.from_settings(Settings()),
+        coupling = Salient(lag_s=-0.02),
+        heading  = Delayed(lag_s=-0.02),
+        radio    = Radio(delay_s=0.0)
+    )
+    with raises(ValueError) as error:
+        Flights(air, composite, plan)
+    assert str(error.value) == "Invalid integrator step or controller lag"
 
 
 def test_flights_rejects_zero_neighbors(air: Air, plan: Plan):
@@ -459,34 +441,60 @@ def test_turn_matches_the_reference_in_both_lanes(air: Air, plan: Plan):
 
 
 @mark.parametrize(
-    ("lag_s", "radio_updates"),
+    ("radio", "message"),
     [
-        param(0.0, {"delay_s": -0.02}, id="delay-minus-one-lag-zero"),
-        param(0.0, {"delay_s": float(2**54)}, id="oversized-delay"),
-        param(-0.02, {"delay_s": 0.0}, id="negative-lag"),
-        param(0.0, {"rate_hz": 0.0}, id="zero-rate"),
-        param(0.0, {"hold_periods": -1}, id="negative-hold"),
-        param(0.0, {"hold_periods": 0}, id="zero-hold"),
-        param(0.0, {"hold_periods": 2**62, "rate_hz": 25.0}, id="hold-overflow"),
-        param(0.0, {"slots": 0}, id="zero-slots")
+        param(
+            Radio(delay_s=-0.02),
+            "Invalid radio timing, hold period, or table capacity",
+            id = "delay-minus-one-lag-zero"
+        ),
+        param(
+            Radio(delay_s=float(2**54)),
+            "Radio history exceeds allocation capacity",
+            id = "oversized-delay"
+        ),
+        param(
+            Radio(rate_hz=0.0),
+            "Invalid radio timing, hold period, or table capacity",
+            id = "zero-rate"
+        ),
+        param(
+            Radio(hold_periods=-1),
+            "Invalid radio timing, hold period, or table capacity",
+            id = "negative-hold"
+        ),
+        param(
+            Radio(hold_periods=0),
+            "Invalid radio timing, hold period, or table capacity",
+            id = "zero-hold"
+        ),
+        param(
+            Radio(hold_periods=2**62, rate_hz=25.0),
+            "Radio hold duration overflows i64",
+            id = "hold-overflow"
+        ),
+        param(
+            Radio(slots=0),
+            "Neighbor count must be positive and fit the radio table",
+            id = "zero-slots"
+        )
     ]
 )
 def test_flights_rejects_invalid_radio_timing(
-    air           : Air,
-    lag_s         : float,
-    plan          : Plan,
-    radio_updates : dict[str, float | int]
+    air     : Air,
+    message : str,
+    plan    : Plan,
+    radio   : Radio
 ):
     """
-    Asserts that `Flights` raises `ValueError` at the FFI boundary on
-    negative delay or lag, oversized delay allocation, non-positive packet
-    rate, non-positive or overflowing hold duration, or zero table slots
-    rather than panicking or exhausting memory.
+    Checks the exact error for each invalid delay, packet rate, hold
+    duration, and table capacity.
     """
     assert plan.step_s == 0.02
-    proxy = radio_proxy(Composite.from_settings(Settings()), lag_s, radio_updates)
-    with raises(ValueError):
-        Flights(air, proxy, plan)
+    composite = replace(Composite.from_settings(Settings()), radio=radio)
+    with raises(ValueError) as error:
+        Flights(air, composite, plan)
+    assert str(error.value) == message
 
 
 @mark.parametrize(
@@ -522,10 +530,10 @@ def test_flights_rejects_radio_history_over_the_allocation_limits(
     )
     # With 40 drones and 7 slots, each step holds 4,784 bytes per lane.
     # The two delays need 570 and 411 MiB per lane, respectively.
-    proxy = radio_proxy(
-        composite     = Composite.from_settings(Settings()),
-        lag_s         = 0.0,
-        radio_updates = {"delay_s": delay_s, "slots": 7}
+    composite = replace(
+        Composite.from_settings(Settings()),
+        radio = Radio(delay_s=delay_s, slots=7)
     )
-    with raises(ValueError, match=message):
-        Flights(air, proxy, course)
+    with raises(ValueError) as error:
+        Flights(air, composite, course)
+    assert str(error.value) == message

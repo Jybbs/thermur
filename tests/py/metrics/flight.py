@@ -2397,10 +2397,15 @@ def test_projection_holds_marginal_opacity_and_border_density_across_sizes(drone
     assert 4.02 <= float(flown.group_aspect_ratios.mean(0)[2]) <= 6.94
 
 
-def test_turn_spin_lasts_through_the_final_ramp_step(composite: Composite):
+@mark.parametrize(("ramp_s", "steps"), [(0.29, 2), (0.3, 3), (0.9, 9)])
+def test_turn_spin_lasts_through_the_final_ramp_step(
+    composite : Composite,
+    ramp_s    : float,
+    steps     : int
+):
     """
-    Asserts that the initiating flank still spins at nine tenths of a second
-    and stops one step later in both flights.
+    Checks that the initiating flank spins through the last full step of the
+    ramp and stops one step later in both flights.
     """
     plan = short(
         frame_every = 1,
@@ -2408,12 +2413,13 @@ def test_turn_spin_lasts_through_the_final_ramp_step(composite: Composite):
         starling_m  = short().nearest_m,
         step_s      = 0.1,
         turn_deg    = 90.0,
-        turn_ramp_s = 0.9
+        turn_ramp_s = ramp_s
     )
     assert plan.similarity == 1
+    last = round(plan.turn_at_s / plan.step_s) + steps - 1
     for fly in (Flight.reference, Flight.flown):
         flight = fly(AIR, composite, plan)
-        spins  = flight.frames.spins[0, -2:, :, 2][:, flight.turn.initiators[0]]
+        spins  = flight.frames.spins[0, last:last+2, :, 2][:, flight.turn.initiators[0]]
         assert spins.shape[1] > 0
         assert_allclose(spins[0], plan.turn_rad / plan.turn_ramp_s)
         assert_array_equal(spins[1], 0)

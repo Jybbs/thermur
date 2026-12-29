@@ -201,7 +201,19 @@ def test_brownian_tree_keeps_the_last_step_of_a_60_s_flight():
     and multiplying by its rounded reciprocal normalize differently.
     """
     got, want = flight_draws(60.0, 0)
+    # The final command increments from diffrax.VirtualBrownianTree.evaluate.
+    endpoint = [
+        [0.0644228682, -0.136001602, 0.00306432252],
+        [-0.0419783555, 0.198129058, 0.100901343],
+        [0.250836015, -0.0957208276, 0.116531998],
+        [-0.0000337093952, -0.0680887625, 0.0475875065],
+        [0.162139416, 0.146896422, -0.211540774],
+        [0.0538917705, -0.122369453, -0.0360810608],
+        [-0.103430122, -0.0886413977, 0.0149115594],
+        [0.195295155, 0.110800475, -0.00562254246]
+    ]
 
+    assert_allclose(got[-1], endpoint, atol=1e-5, rtol=0)
     assert_allclose(got, want, atol=0, rtol=0)
 
 

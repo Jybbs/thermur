@@ -410,9 +410,10 @@ impl Lane {
             ]),
             course.cruise_m_s,
         );
+        // A step ending exactly on the ramp can round one float above it.
+        let ramping = ramp_s > 0.0 && elapsed <= ramp_s.next_up();
         for drone in 0..moved.len() {
             let active = step >= turn_step && self.turning && self.turn.initiators[drone];
-            let ramping = active && ramp_s > 0.0 && elapsed <= ramp_s;
             if active {
                 moved.commands[drone] = desired;
                 moved.spins[drone] = if ramping { [0.0, 0.0, omega] } else { ZERO };

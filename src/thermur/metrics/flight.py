@@ -1360,6 +1360,8 @@ def kept(
     ramp_s    = plan.turn_ramp_s * plan.similarity
     turn_rad  = plan.turn_rad
     omega_z   = turn_rad / ramp_s if ramp_s > 0 else 0.0
+    # A step ending exactly on the ramp can round one float above it.
+    ramp_end_s = nextafter(ramp_s, inf) if ramp_s > 0 else 0.0
 
     def advance(state: State, step: int) -> State:
         """
@@ -1423,17 +1425,14 @@ def kept(
                     ]
                 )
             )
-            active  = (step >= turn_step) & turning & turn.initiators
-            ramping = active & (elapsed <= ramp_s) if ramp_s > 0 else zeros_like(
-                active
-            )
+            active = (step >= turn_step) & turning & turn.initiators
             turned = replace(
                 moved,
                 commands = where(active[:, None], desired, moved.commands).astype(
                     "float32"
                 ),
                 spins = where(
-                    ramping[:, None],
+                    active[:, None] & (elapsed <= ramp_end_s),
                     array([0.0, 0.0, omega_z], dtype="float32"),
                     where(active[:, None], 0.0, moved.spins)
                 )
