@@ -29,16 +29,16 @@ from importlib         import import_module
 from jax               import Array, numpy
 from json              import loads
 from netCDF4           import default_fillvals
-from numpy             import append, arange, float32, int32, int64, linspace, nan, ones, zeros
+from numpy             import append, arange, asarray, float32, int32, int64, linspace, nan, ones, zeros
 from pathlib           import Path
 from pickle            import dumps
 from pydantic          import BaseModel, HttpUrl, create_model
-from pytest            import Config, FixtureRequest, MonkeyPatch, fixture, mark, param, raises
+from pytest            import Config, FixtureRequest, MonkeyPatch, fixture, mark, param, raises, warns
 from sqlite3           import OperationalError, connect
 from threading         import Thread
 from unittest.mock     import Mock
 from uuid              import UUID
-from xarray            import DataArray, DataTree, Dataset, Variable, load_dataset, open_dataset
+from xarray            import DataArray, DataTree, Dataset, SerializationWarning, Variable, load_dataset, open_dataset
 from xarray.core.utils import Frozen
 from xarray.testing    import assert_identical
 
@@ -979,6 +979,141 @@ def test_repacking_checks_the_inherited_integer_marker(
     assert packing.items() <= read.t.encoding.items()
 
 
+@mark.parametrize("fill", [None, -999])
+@mark.parametrize("packing", [{"scale_factor": 4.0}, {"add_offset": 0.5}])
+def test_repacking_refuses_to_round_values_in_inherited_integer_storage(
+    fill       : int | None,
+    packing    : dict[str, float],
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that changing the scale or offset cannot silently round values
+    that the source stored exactly.
+    """
+    source = tmp_path / "source.nc"
+    table  = Dataset({"t": ("x", asarray([1, 3], dtype="int16"))})
+    table.t.attrs["scale_factor"]  = 1.0
+    table.t.encoding["_FillValue"] = fill
+    table.to_netcdf(source, engine="netcdf4")
+
+    with (
+        open_dataset(source, engine="netcdf4") as opened,
+        raises(ValueError, match="Repacking 't' as int16")
+    ):
+        save_group(opened, encoding={"t": packing})
+
+    assert not (tmp_path / "saved.nc").exists()
+
+
+@mark.parametrize(
+    ("scale", "offset", "packing"),
+    [
+        param(1.0, 2.0**50, {"scale_factor": 2.0}, id="large-offset"),
+        param(0.1, 0.0, {"scale_factor": 0.01}, id="last-digit"),
+        param(
+            0.1,
+            273.15,
+            {"add_offset": 0.0, "scale_factor": 0.01},
+            id = "decimal-offset"
+        )
+    ]
+)
+def test_repacking_refuses_even_small_changes_to_decoded_values(
+    offset     : float,
+    packing    : dict[str, float],
+    save_group : Callable[..., Dataset],
+    scale      : float,
+    tmp_path   : Path
+):
+    """
+    Asserts that neither a large offset nor a finer scale permits a change
+    in a decoded value.
+    """
+    source = tmp_path / "source.nc"
+    table  = Dataset({"t": ("x", arange(-3000, 3000, dtype="int32"))})
+    table.t.attrs.update(add_offset=offset, scale_factor=scale)
+    table.to_netcdf(source, engine="netcdf4")
+
+    with (
+        open_dataset(source, engine="netcdf4") as opened,
+        raises(ValueError, match="Repacking 't' as int32")
+    ):
+        save_group(opened, encoding={"t": packing})
+
+    assert not (tmp_path / "saved.nc").exists()
+
+
+@mark.parametrize("fill", [None, -9999])
+@mark.parametrize(
+    ("offset", "packing"),
+    [
+        param(0.0, {"scale_factor": 0.01}, id="finer-scale"),
+        param(273.0, {"add_offset": 0.0, "scale_factor": 0.01}, id="moved-offset")
+    ]
+)
+def test_repacking_accepts_the_rounding_of_floating_point_arithmetic(
+    fill       : int | None,
+    offset     : float,
+    packing    : dict[str, float],
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that rounding during packing is safe when the decoded values are
+    identical to those in the source.
+    """
+    source = tmp_path / "source.nc"
+    table  = Dataset({"t": ("x", arange(-3000, 3000, 10, dtype="int32"))})
+    table.t.attrs.update(add_offset=offset, scale_factor=0.1)
+    table.t.encoding["_FillValue"] = fill
+    table.to_netcdf(source, engine="netcdf4")
+
+    with open_dataset(source, engine="netcdf4") as opened:
+        read = save_group(opened, encoding={"t": packing})
+        assert_identical(opened, read)
+
+    assert read.t.encoding["dtype"] == int32
+    assert packing.items() <= read.t.encoding.items()
+
+
+@mark.parametrize("kind", ["datetime64[ns]", "timedelta64[ns]"])
+def test_int64_time_storage_preserves_missing_times_without_a_marker(
+    kind       : str,
+    save_group : Callable[..., Dataset]
+):
+    """
+    Asserts that the native integer sentinel preserves NaT for both dates
+    and durations.
+    """
+    table = Dataset({"t": ("x", asarray([0, 1, "NaT"], dtype=kind))})
+    read  = save_group(table, encoding={"t": {"dtype": "int64"}})
+
+    assert_identical(read, table)
+    assert read.t.encoding["dtype"] == int64
+    assert {"_FillValue", "missing_value"}.isdisjoint(read.t.encoding)
+
+
+@mark.parametrize("kind", ["datetime64[ns]", "timedelta64[ns]"])
+@mark.parametrize("packing", [{"scale_factor": 2.0}, {"add_offset": 1.0}])
+def test_packed_int64_time_storage_refuses_missing_times_without_a_marker(
+    kind       : str,
+    packing    : dict[str, float],
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that a scale or offset, which would read NaT back as a valid
+    time, saves nothing until the caller sets a marker.
+    """
+    table = Dataset({"t": ("x", asarray([0, 1, "NaT"], dtype=kind))})
+
+    with raises(ValueError, match="'t' have no marker as int64"):
+        save_group(table, encoding={"t": {"dtype": "int64"} | packing})
+
+    assert not (tmp_path / "saved.nc").exists()
+
+
 @mark.parametrize("marker", ["_FillValue", "missing_value"])
 @mark.parametrize(
     ("fill", "value"),
@@ -1195,6 +1330,14 @@ def test_a_child_can_encode_its_own_copy_of_an_inherited_coordinate(
             id = "rounds-apart"
         ),
         param([1, 3], 1, "int32", [1, 3], False, id="equals-valid"),
+        param(
+            [2**53 + 1, 5],
+            2**53,
+            "int64",
+            [2**53 + 1, 5],
+            False,
+            id = "promoted-on-read"
+        ),
         param(
             [2**53 + 1, 5],
             2**53,
@@ -1786,6 +1929,30 @@ def test_cache_connections_require_wal_and_wait_for_writers(tmp_path: Path):
             assert connection.execute("PRAGMA busy_timeout").fetchone() == (30000,)
     with raises(OperationalError, match="WAL"):
         connect(":memory:", factory=CacheConnection)
+
+
+def test_compression_preserves_entries_masked_by_either_source_marker(
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that a file with two distinct missing values reads back with
+    both entries missing under a single fill value.
+    """
+    source = tmp_path / "source.nc"
+    table  = Dataset({"t": ("x", [1, -1, -2, 3])})
+    table.t.attrs.update(_FillValue=-1, missing_value=-2)
+    table.to_netcdf(source, engine="netcdf4")
+    with warns(SerializationWarning, match="multiple fill values"):
+        opened = load_dataset(source, engine="netcdf4")
+
+    read = save_group(opened, encoding={"t": {"complevel": 7}})
+
+    assert_identical(read, Dataset({"t": ("x", [1.0, nan, nan, 3.0])}))
+    assert read.t.encoding["complevel"] == 7
+    assert read.t.encoding["_FillValue"] == -1
+    assert "missing_value" not in read.t.encoding
+    assert opened.t.encoding["missing_value"] == -2
 
 
 def test_each_recorded_run_saves_its_tables_again(graphed: Callable[..., Graph]):

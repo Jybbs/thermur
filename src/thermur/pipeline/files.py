@@ -10,9 +10,10 @@ from numpy           import asarray, dtype, isnan
 from pathlib         import Path
 from tempfile        import TemporaryDirectory
 from xarray          import DataTree, Dataset, Variable
-from xarray.backends.common import ensure_dtype_not_object
-from xarray.coding.strings  import CharacterArrayCoder, EncodedStringCoder
-from xarray.conventions     import CF_RELATED_DATA, encode_cf_variable
+from xarray.backends.common     import ensure_dtype_not_object
+from xarray.coding.strings      import CharacterArrayCoder, EncodedStringCoder
+from xarray.conventions         import CF_RELATED_DATA, decode_cf_variable, encode_cf_variable
+from xarray.core.duck_array_ops import array_equiv
 
 FILTERS = frozenset({"blosc", "bzip2", "compression", "szip", "zlib", "zstd"})
 """
@@ -61,7 +62,8 @@ def compatible_markers(
 ) -> bool:
     """
     Checks that each marker fits the storage type and marks only missing
-    entries after xarray packs and rounds the values.
+    entries after decoding, when integer promotion can make distinct stored
+    values equal.
     """
     try:
         values = asarray(list(markers.values())).astype(
@@ -72,10 +74,8 @@ def compatible_markers(
         return False
     if isnan(values).all():
         return True
-    candidate          = variable.copy(deep=False)
-    candidate.encoding = encoding | markers
-    stored             = encode_cf_variable(candidate, name=name)
-    return variable.isnull().equals(stored == stored.attrs[next(iter(markers))])
+    decoded = decoded_storage(encoding | markers, name, variable)
+    return variable.isnull().equals(decoded.isnull())
 
 
 def compressed(
@@ -130,6 +130,20 @@ def compressed(
     return merged_encoding(kept, override)
 
 
+def decoded_storage(
+    encoding : dict[str, object],
+    name     : Hashable,
+    variable : Variable
+) -> Variable:
+    """
+    Applies the same packing, masking, and scaling as a write and read
+    through xarray, leaving the source encoding intact.
+    """
+    candidate          = variable.copy(deep=False)
+    candidate.encoding = encoding
+    return decode_cf_variable(name, encode_cf_variable(candidate, name=name))
+
+
 def dimension_names(names: Iterable[Hashable] | None) -> tuple[Hashable, ...]:
     """
     Materializes the dimensions once for chunk validation and writing. A
@@ -148,8 +162,10 @@ def inherited_markers(
 ) -> dict[str, object]:
     """
     Keeps markers that distinguish missing entries after packing. For
-    complete floating point data packed as integers, xarray still expects a
-    marker, so check the NetCDF default before replacing a collision.
+    complete floating point data packed as integers, xarray still expects
+    a marker, so check the NetCDF default before replacing a collision.
+    Times stored as int64 need no marker unless a scale or offset alters the
+    integer that stands for a missing time.
 
     Raises:
         ValueError: Integer storage needs an explicit missing value.
@@ -165,12 +181,20 @@ def inherited_markers(
     ):
         return markers
     if target.kind in "iu":
+        if (
+            target == "int64"
+            and variable.dtype.kind in "Mm"
+            and {"add_offset", "scale_factor"}.isdisjoint(encoding)
+        ):
+            return {}
         if variable.isnull().any():
             raise ValueError(
                 f"The missing entries of {name!r} have no marker as {target}. "
                 "Set an explicit _FillValue or missing_value."
             )
-        if markers and variable.dtype.kind == "f":
+        if variable.dtype.kind == "f" and (
+            markers or target == variable.encoding.get("dtype")
+        ):
             fallback = {"_FillValue": default_fillvals[target.str[1:]]}
             if not compatible_markers(
                 encoding = encoding,
@@ -296,12 +320,13 @@ def source_encoding(
 ) -> dict[str, object]:
     """
     Keeps source settings compatible with the destination. A new storage
-    type, scale, or offset can turn a valid number into a missing value if
-    it rounds to the source marker. Compare the mask after xarray's packing
-    and conversion before reusing that marker.
+    type, scale, or offset can turn a valid number into a missing value
+    if it rounds to the source marker. Where two source markers identify
+    missing entries, write both sets of entries with the file's fill value.
 
     Raises:
-        ValueError: Integer storage would lose a missing entry.
+        ValueError: Integer storage would lose a missing entry or a change
+                    in packing would alter a value.
     """
     source = variable.encoding.copy()
     if "compression_opts" in source:
@@ -310,6 +335,12 @@ def source_encoding(
             case "szip", (coding, pixels):
                 source["szip"] = {"coding": coding, "pixels_per_block": pixels}
             case "lzf" | int(), _: del source["compression"]
+    if (
+        source.get("_FillValue")        is not None
+        and source.get("missing_value") is not None
+        and not array_equiv(source["_FillValue"], source["missing_value"])
+    ):
+        del source["missing_value"]
     if (
         not {"add_offset", "dtype", "scale_factor"}.isdisjoint(override)
         and {"_FillValue", "missing_value"}.isdisjoint(override)
@@ -326,6 +357,20 @@ def source_encoding(
                 variable = variable
             )
         )
+
+    if (
+        "dtype"     not in override
+        and "dtype"     in source
+        and any(
+            override[key] != source.get(key)
+            for key in {"add_offset", "scale_factor"}.intersection(override)
+        )
+        and (target := dtype(source["dtype"])).kind in "iu"
+        and not variable.equals(
+            decoded_storage(merged_encoding(source, override), name, variable)
+        )
+    ):
+        raise ValueError(f"Repacking {name!r} as {target} would change its values.")
 
     if (chunks := source.get("chunksizes")) is not None:
         stored = variable

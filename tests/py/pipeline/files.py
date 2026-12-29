@@ -1,17 +1,18 @@
 """
-Pins how `staged` publishes a completed file, and the encoding `compressed`
-gives a variable beneath the caller's own.
+Pins how `staged` publishes a completed file, the encoding `compressed`
+gives a variable beneath the caller's own, and the missing values
+`source_encoding` keeps.
 """
 
 from collections.abc import Mapping
-from numpy           import arange
+from numpy           import arange, nan
 from os              import umask
 from pathlib         import Path
 from pytest          import mark, param
-from xarray          import Dataset, load_dataset
+from xarray          import Dataset, Variable, load_dataset
 from xarray.testing  import assert_identical
 
-from thermur.pipeline.files import compressed, staged
+from thermur.pipeline.files import compressed, source_encoding, staged
 
 
 @mark.parametrize(
@@ -198,6 +199,36 @@ def test_a_variable_without_the_default_takes_only_the_caller_s_filter(
         override,
         default = False
     ) == expected
+
+
+@mark.parametrize(
+    ("fill", "missing", "kept"),
+    [
+        param(-1, -1, True, id="equal-numbers"),
+        param(-1, -2, False, id="different-numbers"),
+        param(-1, [-1, -2], False, id="several-numbers"),
+        param(nan, nan, True, id="equal-nan"),
+        param(b"a", b"a", True, id="equal-text"),
+        param(b"a", b"b", False, id="different-text")
+    ]
+)
+def test_a_source_missing_value_stays_only_where_it_equals_the_fill(
+    fill    : object,
+    kept    : bool,
+    missing : object
+):
+    """
+    Asserts that two source markers stay together only where they are equal,
+    whether they hold numbers or text, and that the variable keeps its own
+    encoding.
+    """
+    markers  = {"_FillValue": fill, "missing_value": missing}
+    variable = Variable("x", arange(3), encoding=markers)
+
+    encoding = source_encoding("t", {"complevel": 7}, frozenset(), variable)
+
+    assert encoding.keys() == ({*markers} if kept else {"_FillValue"})
+    assert variable.encoding == markers
 
 
 def test_a_published_file_takes_the_mode_a_direct_write_gives(tmp_path: Path):
