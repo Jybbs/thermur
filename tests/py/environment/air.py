@@ -397,7 +397,7 @@ def test_air_refuses_construction_lacking_its_names_or_its_grid(
 ):
     """
     Asserts that air built with no names, or with neither its points nor
-    each first point, spacing, and last point, is refused.
+    each first point and spacing, is refused.
     """
     with raises(TypeError, match="Air takes its names, and its points"):
         Air(numpy.zeros((1, 1, 1, 1, 1), dtype="float32"), **given)

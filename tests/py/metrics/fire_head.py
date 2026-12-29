@@ -102,6 +102,38 @@ def held(composite: Composite, heights: dict[int, float] | None = None) -> Fligh
     )
 
 
+def test_a_cooler_fire_flight_across_seeds_sets_lowers_heat(
+    composite   : Composite,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that `flown` sets `lowers_heat` where the fire path flies
+    lower in cooler air than the no-fire path across two seeds, placing its
+    mean 90th percentile dose more than a standard error below the no-fire
+    path's.
+    """
+    fire  = banded(excess=[0.0, 2.0, 4.0], temperature=300.0, w=0.0)
+    quiet = banded(excess=0.0, temperature=300.0, w=0.0)
+
+    def at_heights(air: Air, housing: Composite, *_: object) -> Flight:
+        flight = held(housing)
+        return tree_at(
+            lambda kept: kept.frames.positions,
+            flight,
+            flight.frames.positions.at[:, :, :, 2].set(
+                asarray((25.0, 50.0) if air is fire else (75.0, 100.0))[:, None, None]
+            )
+        )
+
+    monkeypatch.setattr(Flight, "flown", at_heights)
+
+    scores = FireHead(center_m=(10.0, 20.0)).flown(fire, composite, short(), quiet)
+
+    assert_allclose(scores.dose_p90_k_s.sel(air="fire"), [2.0, 4.0], rtol=1e-6)
+    assert_allclose(scores.dose_p90_k_s.sel(air="quiet"), [6.0, 8.0], rtol=1e-6)
+    assert bool(scores.lowers_heat) is True
+
+
 def test_a_drone_on_an_edge_of_the_air_is_inside_the_data(composite: Composite):
     """
     Asserts that a drone on the grid's first point along every axis and one
@@ -708,6 +740,32 @@ def test_a_seed_wholly_outside_the_air_is_missing_from_the_means(composite: Comp
     assert_allclose(scores.dose_spread_k_s, 4.0, rtol=1e-6)
 
 
+def test_a_split_flock_scores_its_largest_group_and_polarization_separately(
+    composite: Composite
+):
+    """
+    Asserts that nine drones clustered within `reach_m` flying east and
+    three strays placed farther than `reach_m` apart flying west score a
+    largest-group share of 0.75 and a polarization of 0.5, distinct from
+    each other and from one.
+    """
+    flight = held(composite)
+    split  = tree_at(
+        lambda kept: (kept.frames.positions, kept.frames.velocities),
+        flight,
+        (
+            flight.frames.positions.at[:, :, 9:, 1].set(1000.0 + 200.0 * arange(1, 4)),
+            flight.frames.velocities.at[:, :, 9:, 0].set(-10.0)
+        )
+    )
+
+    scores = FireHead().scored(banded(excess=2.0, temperature=330.0, w=4.0), split)
+
+    assert_allclose(scores.outside_share, 0.0)
+    assert_allclose(scores.largest_share, 0.75)
+    assert_allclose(scores.polarization, 0.5)
+
+
 def test_each_frame_reads_the_air_at_its_own_time(composite: Composite):
     """
     Asserts that each frame reads the air at the time it was kept, in air
@@ -761,21 +819,23 @@ def test_air_is_warm_and_rising_only_past_each_bound(
 
 def test_the_dose_sums_each_drones_excess_over_its_flight(composite: Composite):
     """
-    Asserts that two drones flying 25 m higher in air whose excess rises
-    with height read 3 K against the others' 2 K, taking doses of 6 and 4 K
-    s, a mean heat over every drone's time, a 90th percentile dose between
-    the two within a seed, and a median, 90th percentile, and largest dose
-    over both seeds' drones.
+    Asserts that drones flying 50 m and 25 m higher in air whose excess
+    rises with height read 4 K and 3 K against the others' 2 K, taking
+    doses of 8, 6, and 4 K s, a mean heat over every drone's time, a 90th
+    percentile dose between the lower doses within a seed, and distinct
+    median, 90th percentile, and largest doses over both seeds' drones.
     """
     air = banded(excess=[0.0, 2.0, 4.0], temperature=300.0, w=0.0)
 
-    scores = FireHead().scored(air, held(composite, {0: 75.0, 1: 75.0}))
+    scores = FireHead().scored(air, held(composite, {0: 100.0, 1: 75.0}))
 
-    assert_allclose(scores.dose_k_s.isel(drone=slice(0, 2)), 6.0, rtol=1e-6)
+    assert_allclose(scores.dose_k_s.isel(drone=0), 8.0, rtol=1e-6)
+    assert_allclose(scores.dose_k_s.isel(drone=1), 6.0, rtol=1e-6)
     assert_allclose(scores.dose_k_s.isel(drone=slice(2, None)), 4.0, rtol=1e-6)
     assert_allclose(scores.dose_p90_k_s, 5.8, rtol=1e-6)
-    assert_allclose(scores.dose_spread_k_s, [4.0, 6.0, 6.0], rtol=1e-6)
-    assert_allclose(scores.heat_k, (10 * 2 + 2 * 3) / DRONES, rtol=1e-6)
+    assert_allclose(scores.dose_spread_k_s.coords["quantile"], [0.5, 0.9, 1.0])
+    assert_allclose(scores.dose_spread_k_s, [4.0, 6.0, 8.0], rtol=1e-6)
+    assert_allclose(scores.heat_k, (10 * 2 + 3 + 4) / DRONES, rtol=1e-6)
 
 
 def test_the_fire_and_the_air_with_no_fire_are_flown_over_the_same_seeds():
