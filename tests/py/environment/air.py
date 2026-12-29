@@ -151,6 +151,27 @@ def test_rates_stay_zero_when_motion_cancels_the_warming():
     assert_array_equal(rates["excess"], [0.0, 0.0, 1.0])
 
 
+def test_rates_stay_zero_when_motion_cancels_warming_on_a_non_unit_grid():
+    """
+    Asserts that motion west and north cancels warming of 1/64 K/s exactly,
+    even when the grid velocities round in single precision.
+    """
+    field = linear(
+        Time        = [0.0, 15.0],
+        height      = [20.0, 40.0],
+        south_north = [20.0, 60.0],
+        west_east   = [20.0, 60.0]
+    )
+
+    rates = filter_jit(Air.from_dataset(Dataset({"excess": field / 64})).rates)(
+        numpy.array([[-10.0, 13.0, 0.0]]),
+        numpy.array([[40.0, 40.0, 30.0]]),
+        7.5
+    )
+
+    assert_array_equal(rates["excess"], [0.0])
+
+
 def test_sampling_counts_time_from_the_first_snapshot():
     """
     Asserts that a drone reads the snapshot at its time since the grid's

@@ -124,7 +124,8 @@ class Air(Module):
 
         Taking differences at the corners before interpolating the slopes
         keeps uniform air at zero rate and avoids rounding the two faces
-        separately when motion cancels a change over time.
+        separately when motion cancels a change over time. A residual within
+        the precision of the summed magnitudes reads as zero.
         """
         points          = stack(self.indices(positions, t), axis=-1)
         dtype           = result_type(points, ground, self.channels)
@@ -163,9 +164,12 @@ class Air(Module):
 
                 return values
 
-            return stack(
+            parts = stack(
                 [direction[axis] * slope(axis) for axis in range(len(self.axes))]
-            ).sum(0)
+            )
+            total = parts.sum(0)
+            noise = finfo(dtype).resolution * abs(parts).sum(0)
+            return where(abs(total) > noise, total, 0.0)
 
         return dict(zip(self.names, vmap(along)(motion, points).T, strict=True))
 
