@@ -10,6 +10,7 @@
 #MISE   "Cargo.lock",
 #MISE   "Cargo.toml",
 #MISE   "crate/Cargo.toml",
+#MISE   "crate/pyproject.toml",
 #MISE   "docs/bun.lock",
 #MISE   "docs/bunfig.toml",
 #MISE   "docs/kit/package.json",

@@ -53,42 +53,68 @@ fn triples(array: &Bound<PyArrayDyn<f64>>) -> PyResult<Vec<[f64; 3]>> {
     Ok(rows.to_vec())
 }
 
-/// Names the class of a slot's component.
-///
-/// Compiled dispatch matches only the built-in component classes by exact type
-/// name; custom Python subclasses are rejected with `PyValueError` and run on
-/// the Python reference path.
-fn kind(slot: &Bound<PyAny>) -> PyResult<String> {
-    Ok(slot.get_type().name()?.to_string())
+/// Identifies the exact built-in component class from
+/// `thermur.controller.components` by Python type object identity
+/// (`type(slot) is BuiltinClass`), returning `None` for any custom Python
+/// class or subclass, even one sharing a built-in class's name. Callers
+/// needing custom Python subclasses must explicitly select `Flight.reference`.
+fn builtin_kind(
+    slot: &Bound<PyAny>,
+    components: &Bound<PyModule>,
+    candidates: &[&'static str],
+) -> PyResult<Option<&'static str>> {
+    let slot_type = slot.get_type();
+    for &name in candidates {
+        if slot_type.is(components.getattr(name)?) {
+            return Ok(Some(name));
+        }
+    }
+    Ok(None)
+}
+
+/// Formats the module and qualified name of `slot`'s Python class for error
+/// messages.
+fn class_label(slot: &Bound<PyAny>) -> PyResult<String> {
+    let kind = slot.get_type();
+    Ok(format!("{}.{}", kind.module()?, kind.qualname()?))
 }
 
 /// Reads a slot adding an acceleration.
-fn force(slot: &Bound<PyAny>) -> PyResult<Force> {
-    Ok(match kind(slot)?.as_str() {
-        "Centered" => Force::Centered {
+fn force(slot: &Bound<PyAny>, components: &Bound<PyModule>) -> PyResult<Force> {
+    const BUILTINS: [&str; 7] = [
+        "Centered",
+        "Centroid",
+        "Elastic",
+        "Fitted",
+        "HardSphere",
+        "Home",
+        "Projection",
+    ];
+    Ok(match builtin_kind(slot, components, &BUILTINS)? {
+        Some("Centered") => Force::Centered {
             blind_deg: single(slot, "blind_deg")?,
             sphere_m: single(slot, "sphere_m")?,
             weight_m_s2: single(slot, "weight_m_s2")?,
         },
-        "Centroid" => Force::Centroid {
+        Some("Centroid") => Force::Centroid {
             stiffness_per_s2: single(slot, "stiffness_per_s2")?,
         },
-        "Elastic" => Force::Elastic {
+        Some("Elastic") => Force::Elastic {
             rest_m: single(slot, "rest_m")?,
             stiffness_per_s2: single(slot, "stiffness_per_s2")?,
         },
-        "Fitted" => Force::Fitted {
+        Some("Fitted") => Force::Fitted {
             bearing: single(slot, "bearing")?,
             range_m: single(slot, "range_m")?,
             rest_m: single(slot, "rest_m")?,
             stiffness_per_s2: single(slot, "stiffness_per_s2")?,
         },
-        "HardSphere" => Force::HardSphere {
+        Some("HardSphere") => Force::HardSphere {
             sphere_m: single(slot, "sphere_m")?,
             spread_m: single(slot, "spread_m")?,
             weight_m_s2: single(slot, "weight_m_s2")?,
         },
-        "Home" => {
+        Some("Home") => {
             let center = slot.getattr("center_m")?.extract()?;
             let height: Option<f32> = slot.getattr("height_m")?.extract()?;
             Force::Home(Home {
@@ -102,7 +128,7 @@ fn force(slot: &Bound<PyAny>) -> PyResult<Force> {
                 stiffness_per_s2: single(slot, "stiffness_per_s2")?,
             })
         }
-        "Projection" => {
+        Some("Projection") => {
             let schemas = slot.py().import("thermur.controller.schemas")?;
             let neighbors: Vec<Vec<usize>> = schemas
                 .getattr("SKY_NEIGHBORS")?
@@ -123,7 +149,8 @@ fn force(slot: &Bound<PyAny>) -> PyResult<Force> {
                 target_visibility: single(slot, "target_visibility")?,
             })
         }
-        other => {
+        _ => {
+            let other = class_label(slot)?;
             return Err(PyValueError::new_err(format!(
                 "No compiled slot adds the force of `{other}`"
             )));
@@ -132,9 +159,16 @@ fn force(slot: &Bound<PyAny>) -> PyResult<Force> {
 }
 
 /// Reads the coupling slot.
-fn coupling(slot: &Bound<PyAny>) -> PyResult<Coupling> {
+fn coupling(slot: &Bound<PyAny>, components: &Bound<PyModule>) -> PyResult<Coupling> {
+    const BUILTINS: [&str; 5] = ["Anisotropic", "Constant", "Metric", "Salient", "Weighted"];
+    let Some(matched) = builtin_kind(slot, components, &BUILTINS)? else {
+        let other = class_label(slot)?;
+        return Err(PyValueError::new_err(format!(
+            "No compiled coupling matches `{other}`"
+        )));
+    };
     let rate = single(slot, "coupling_per_s")?;
-    Ok(match kind(slot)?.as_str() {
+    Ok(match matched {
         "Anisotropic" => Coupling::Anisotropic {
             across: single(slot, "across")?,
             coupling_per_s: rate,
@@ -156,39 +190,44 @@ fn coupling(slot: &Bound<PyAny>) -> PyResult<Coupling> {
             coupling_per_s: rate,
             range_m: single(slot, "range_m")?,
         },
-        other => {
-            return Err(PyValueError::new_err(format!(
-                "No compiled coupling matches `{other}`"
-            )));
-        }
+        _ => unreachable!("matched only from BUILTINS"),
     })
 }
 
 /// Reads the heading slot.
-fn heading(slot: &Bound<PyAny>) -> PyResult<Heading> {
+fn heading(slot: &Bound<PyAny>, components: &Bound<PyModule>) -> PyResult<Heading> {
+    const BUILTINS: [&str; 7] = [
+        "Consensus",
+        "Delayed",
+        "Overdamped",
+        "InertialSpin",
+        "Conserved",
+        "Nonmutual",
+        "Quartic",
+    ];
     let spin =
         || -> PyResult<(f32, f32)> { Ok((single(slot, "friction")?, single(slot, "inertia_s")?)) };
-    Ok(match kind(slot)?.as_str() {
-        "Consensus" => Heading::Consensus {
+    Ok(match builtin_kind(slot, components, &BUILTINS)? {
+        Some("Consensus") => Heading::Consensus {
             centering: single(slot, "centering")?,
         },
-        "Delayed" => Heading::Delayed,
-        "Overdamped" => Heading::Overdamped,
-        "InertialSpin" => {
+        Some("Delayed") => Heading::Delayed,
+        Some("Overdamped") => Heading::Overdamped,
+        Some("InertialSpin") => {
             let (friction, inertia_s) = spin()?;
             Heading::InertialSpin {
                 friction,
                 inertia_s,
             }
         }
-        "Conserved" => {
+        Some("Conserved") => {
             let (friction, inertia_s) = spin()?;
             Heading::Conserved {
                 friction,
                 inertia_s,
             }
         }
-        "Nonmutual" => {
+        Some("Nonmutual") => {
             let (friction, inertia_s) = spin()?;
             Heading::Nonmutual {
                 asymmetry: single(slot, "asymmetry")?,
@@ -196,7 +235,7 @@ fn heading(slot: &Bound<PyAny>) -> PyResult<Heading> {
                 inertia_s,
             }
         }
-        "Quartic" => {
+        Some("Quartic") => {
             let (friction, inertia_s) = spin()?;
             Heading::Quartic {
                 friction,
@@ -204,7 +243,8 @@ fn heading(slot: &Bound<PyAny>) -> PyResult<Heading> {
                 quartic: single(slot, "quartic")?,
             }
         }
-        other => {
+        _ => {
+            let other = class_label(slot)?;
             return Err(PyValueError::new_err(format!(
                 "No compiled heading matches `{other}`"
             )));
@@ -212,26 +252,27 @@ fn heading(slot: &Bound<PyAny>) -> PyResult<Heading> {
     })
 }
 
-/// Reads the noise slot, rejecting custom Python subclasses not compiled into
-/// `thermur_core`.
-fn noise(slot: &Bound<PyAny>) -> PyResult<Noise> {
-    Ok(match kind(slot)?.as_str() {
-        "Intrinsic" => Noise::Intrinsic {
+/// Reads the noise slot, matching only exact built-in classes from
+/// `thermur.controller.components` and rejecting custom Python subclasses.
+fn noise(slot: &Bound<PyAny>, components: &Bound<PyModule>) -> PyResult<Noise> {
+    const BUILTINS: [&str; 5] = ["Intrinsic", "Persistent", "Vectorial", "White", "Zig"];
+    Ok(match builtin_kind(slot, components, &BUILTINS)? {
+        Some("Intrinsic") => Noise::Intrinsic {
             copying_per_s: single(slot, "copying_per_s")?,
             spontaneous: single(slot, "spontaneous")?,
         },
-        "Persistent" => Noise::Persistent {
+        Some("Persistent") => Noise::Persistent {
             persistence_s: single(slot, "persistence_s")?,
             strength_m_s2: single(slot, "strength_m_s2")?,
         },
-        "Vectorial" => Noise::Vectorial {
+        Some("Vectorial") => Noise::Vectorial {
             amplitude: single(slot, "amplitude")?,
             floor: single(slot, "floor")?,
         },
-        "White" => Noise::White {
+        Some("White") => Noise::White {
             amplitude: single(slot, "amplitude")?,
         },
-        "Zig" => Noise::Zig(Zig {
+        Some("Zig") => Noise::Zig(Zig {
             accel_m_s2: single(slot, "accel_m_s2")?,
             amplitude: single(slot, "amplitude")?,
             back_s: single(slot, "back_s")?,
@@ -241,7 +282,8 @@ fn noise(slot: &Bound<PyAny>) -> PyResult<Noise> {
             refractory_s: single(slot, "refractory_s")?,
             side_s: single(slot, "side_s")?,
         }),
-        other => {
+        _ => {
+            let other = class_label(slot)?;
             return Err(PyValueError::new_err(format!(
                 "No compiled noise matches `{other}`"
             )));
@@ -250,9 +292,16 @@ fn noise(slot: &Bound<PyAny>) -> PyResult<Noise> {
 }
 
 /// Reads the speed slot.
-fn speed(slot: &Bound<PyAny>) -> PyResult<Speed> {
+fn speed(slot: &Bound<PyAny>, components: &Bound<PyModule>) -> PyResult<Speed> {
+    const BUILTINS: [&str; 2] = ["Cruise", "Marginal"];
+    let Some(matched) = builtin_kind(slot, components, &BUILTINS)? else {
+        let other = class_label(slot)?;
+        return Err(PyValueError::new_err(format!(
+            "No compiled speed matches `{other}`"
+        )));
+    };
     let fixed: bool = slot.getattr("fixed")?.extract()?;
-    Ok(match kind(slot)?.as_str() {
+    Ok(match matched {
         "Cruise" => Speed::Cruise {
             cruise_m_s: single(slot, "cruise_m_s")?,
             fixed,
@@ -263,25 +312,22 @@ fn speed(slot: &Bound<PyAny>) -> PyResult<Speed> {
             confinement_per_s: single(slot, "confinement_per_s")?,
             fixed,
         },
-        other => {
-            return Err(PyValueError::new_err(format!(
-                "No compiled speed matches `{other}`"
-            )));
-        }
+        _ => unreachable!("matched only from BUILTINS"),
     })
 }
 
 /// Reads the composite, its link, and its lag off a `Composite`.
 fn controller(composite: &Bound<PyAny>) -> PyResult<Controller> {
+    let components = composite.py().import("thermur.controller.components")?;
     let plant = composite.getattr("plant")?;
     let radio = composite.getattr("radio")?;
     Ok(Controller {
         composite: Composite {
-            cohesion: force(&composite.getattr("cohesion")?)?,
-            contact: force(&composite.getattr("contact")?)?,
-            coupling: coupling(&composite.getattr("coupling")?)?,
-            heading: heading(&composite.getattr("heading")?)?,
-            noise: noise(&composite.getattr("noise")?)?,
+            cohesion: force(&composite.getattr("cohesion")?, &components)?,
+            contact: force(&composite.getattr("contact")?, &components)?,
+            coupling: coupling(&composite.getattr("coupling")?, &components)?,
+            heading: heading(&composite.getattr("heading")?, &components)?,
+            noise: noise(&composite.getattr("noise")?, &components)?,
             plant: Plant {
                 climb_m_s: single(&plant, "climb_m_s")?,
                 climbing_m_s2: single(&plant, "climbing_m_s2")?,
@@ -291,8 +337,8 @@ fn controller(composite: &Bound<PyAny>) -> PyResult<Controller> {
                 level_m_s: single(&plant, "level_m_s")?,
                 level_m_s2: single(&plant, "level_m_s2")?,
             },
-            roost: force(&composite.getattr("roost")?)?,
-            speed: speed(&composite.getattr("speed")?)?,
+            roost: force(&composite.getattr("roost")?, &components)?,
+            speed: speed(&composite.getattr("speed")?, &components)?,
         },
         lag_s: number(composite, "lag_s")?,
         radio: Radio {
@@ -361,6 +407,26 @@ fn air(record: &Bound<PyAny>) -> PyResult<Air> {
 /// flight, preventing multi-lane oversized timings from exhausting memory.
 const MAX_TOTAL_HISTORY_BYTES: usize = 2 * 1024 * 1024 * 1024;
 
+/// Computes the aggregate radio history bytes across all seed and turn lanes,
+/// rejecting lane counts that overflow or aggregate allocations past
+/// `MAX_TOTAL_HISTORY_BYTES`.
+fn total_history_bytes(
+    radio: &Radio,
+    drones: usize,
+    kept: usize,
+    seeds: u32,
+    turning: bool,
+) -> Result<usize, &'static str> {
+    let per_lane = radio.history_bytes(drones, kept)?;
+    let lane_count = usize::from(if turning { 2_u8 } else { 1_u8 })
+        .checked_mul(seeds as usize)
+        .ok_or("Flight lane count overflows capacity")?;
+    lane_count
+        .checked_mul(per_lane)
+        .filter(|&total| total <= MAX_TOTAL_HISTORY_BYTES)
+        .ok_or("Radio history across lanes exceeds allocation capacity")
+}
+
 /// The flocks of one flight, one per seed and turn lane, flown together a
 /// chunk of frames at a time.
 #[pyclass(module = "thermur_core")]
@@ -411,21 +477,14 @@ impl Flights {
             .radio
             .history_len(course.drones, lag, course.step_s)
             .map_err(PyValueError::new_err)?;
-        let per_lane = controller
-            .radio
-            .history_bytes(course.drones, kept)
-            .map_err(PyValueError::new_err)?;
-        let lane_count = usize::from(if course.turn_deg == 0.0 { 1_u8 } else { 2_u8 })
-            .checked_mul(course.seeds as usize)
-            .ok_or_else(|| PyValueError::new_err("Flight lane count overflows capacity"))?;
-        if lane_count
-            .checked_mul(per_lane)
-            .is_none_or(|total| total > MAX_TOTAL_HISTORY_BYTES)
-        {
-            return Err(PyValueError::new_err(
-                "Radio history across lanes exceeds allocation capacity",
-            ));
-        }
+        let _ = total_history_bytes(
+            &controller.radio,
+            course.drones,
+            kept,
+            course.seeds,
+            course.turn_deg != 0.0,
+        )
+        .map_err(PyValueError::new_err)?;
         for name in ["u", "v", "w"] {
             if air.channel(name).is_none() {
                 return Err(PyValueError::new_err(format!(
@@ -620,4 +679,72 @@ pub(crate) fn autocorrelation_s<'py>(
             .collect()
     });
     Ok(PyArray1::from_vec(py, times))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_TOTAL_HISTORY_BYTES, total_history_bytes};
+    use crate::radio::{MAX_HISTORY_BYTES, Radio};
+
+    #[test]
+    fn total_history_bytes_enforces_aggregate_cap_and_turn_doubling() {
+        let radio = Radio {
+            delay_s: 0.0,
+            hold_periods: 1,
+            loss: 0.0,
+            range_m: 10.0,
+            rate_hz: 1.0,
+            slots: 4,
+        };
+        let drones = 4;
+        let per_step = radio
+            .history_bytes(drones, 1)
+            .expect("one history step fits inside the per-lane cap");
+
+        // Six lanes (3 seeds with turn-lane doubling) hit MAX_TOTAL_HISTORY_BYTES
+        // well before any single lane reaches MAX_HISTORY_BYTES.
+        let six_lane_step = 6 * per_step;
+        let max_kept_six = MAX_TOTAL_HISTORY_BYTES / six_lane_step;
+        let below_lane = max_kept_six * per_step;
+        let above_lane = (max_kept_six + 1) * per_step;
+        assert!(below_lane <= MAX_HISTORY_BYTES);
+        assert!(above_lane <= MAX_HISTORY_BYTES);
+        assert!(6 * below_lane <= MAX_TOTAL_HISTORY_BYTES);
+        assert!(6 * above_lane > MAX_TOTAL_HISTORY_BYTES);
+
+        assert_eq!(
+            total_history_bytes(&radio, drones, max_kept_six, 3, true),
+            Ok(6 * below_lane)
+        );
+        assert_eq!(
+            total_history_bytes(&radio, drones, max_kept_six + 1, 3, true),
+            Err("Radio history across lanes exceeds allocation capacity")
+        );
+        // Without turn-lane doubling, 3 lanes stay well below 2 GiB.
+        assert_eq!(
+            total_history_bytes(&radio, drones, max_kept_six + 1, 3, false),
+            Ok(3 * above_lane)
+        );
+
+        // At the per-lane cap, 4 lanes fit inside 2 GiB (4 seeds unturned or 2
+        // seeds turning), while 5 lanes or 3 turning seeds exceed 2 GiB.
+        let max_kept_lane = MAX_HISTORY_BYTES / per_step;
+        let per_lane = max_kept_lane * per_step;
+        assert_eq!(
+            total_history_bytes(&radio, drones, max_kept_lane, 4, false),
+            Ok(4 * per_lane)
+        );
+        assert_eq!(
+            total_history_bytes(&radio, drones, max_kept_lane, 2, true),
+            Ok(4 * per_lane)
+        );
+        assert_eq!(
+            total_history_bytes(&radio, drones, max_kept_lane, 5, false),
+            Err("Radio history across lanes exceeds allocation capacity")
+        );
+        assert_eq!(
+            total_history_bytes(&radio, drones, max_kept_lane, 3, true),
+            Err("Radio history across lanes exceeds allocation capacity")
+        );
+    }
 }

@@ -836,9 +836,8 @@ class Flight(Module):
         """
         Flies each seed in the compiled core, keeping the turn and control
         lanes together and reporting progress after each chunk of frames.
-        Dispatches only on the built-in component classes matched by name in
-        `thermur_core`; custom Python subclasses raise `ValueError` and run
-        through `Flight.reference`.
+        Only the built-in component classes are supported. Subclasses raise
+        `ValueError`. Use `Flight.reference` to fly them.
         """
         flight = Flights(air, composite, plan)
         chunks = []

@@ -410,3 +410,44 @@ def test_flights_rejects_invalid_radio_timing(
     proxy = radio_proxy(Composite.from_settings(Settings()), lag_s, radio_updates)
     with raises(ValueError):
         Flights(air, proxy, plan)
+
+
+@mark.parametrize(
+    ("delay_s", "turn_deg", "message"),
+    [
+        param(2500.0, 0.0, "Radio history exceeds allocation capacity", id="lane"),
+        param(
+            1800.0,
+            60.0,
+            "Radio history across lanes exceeds allocation capacity",
+            id = "turn-and-control"
+        )
+    ]
+)
+def test_flights_rejects_radio_history_over_the_allocation_limits(
+    air      : Air,
+    delay_s  : float,
+    message  : str,
+    plan     : Plan,
+    turn_deg : float
+):
+    """
+    Asserts that `Flights` rejects a history larger than 512 MiB in one lane
+    or 2 GiB across the turn and control lanes of three seeds.
+    """
+    assert plan.step_s == 0.02
+    course = plan.changed(
+        duration_s = 2 * plan.step_s,
+        seeds      = 3,
+        turn_at_s  = plan.step_s,
+        turn_deg   = turn_deg
+    )
+    # With 40 drones and 7 slots, each step holds 4,784 bytes per lane.
+    # The two delays need 570 and 411 MiB per lane, respectively.
+    proxy = radio_proxy(
+        composite     = Composite.from_settings(Settings()),
+        lag_s         = 0.0,
+        radio_updates = {"delay_s": delay_s, "slots": 7}
+    )
+    with raises(ValueError, match=message):
+        Flights(air, proxy, course)

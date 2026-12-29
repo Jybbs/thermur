@@ -1642,18 +1642,26 @@ def test_flat_and_collapsed_flocks_keep_their_extent():
         assert isnan(zero) and isnan(curve).all()
 
 
-def test_flown_rejects_custom_noise_subclasses(composite: Composite):
+@mark.parametrize(
+    "noise",
+    [
+        param(Drawn(), id="distinct-name"),
+        param(type(White.__name__, (Drawn,), {})(), id="built-in-name")
+    ]
+)
+def test_flown_rejects_custom_noise_subclasses(composite: Composite, noise: Drawn):
     """
-    Asserts that `Flight.flown` rejects custom Python noise subclasses
-    such as `Drawn` cleanly with `ValueError`, leaving them to
-    `Flight.reference`.
+    Asserts that only the reference flight accepts custom noise, even when
+    the subclass shares the name of a built-in slot.
     """
-    with raises(ValueError, match="Drawn"):
-        Flight.flown(
-            AIR,
-            replace(composite, noise=Drawn()),
-            short(frame_every=1)
-        )
+    custom = replace(composite, noise=noise)
+    plan   = short(frame_every=1)
+    with raises(ValueError, match=type(noise).__name__):
+        Flight.flown(AIR, custom, plan)
+
+    forces = asarray(Flight.reference(AIR, custom, plan).frames.forces)
+    assert (forces[..., 0] > 0).any()
+    assert_array_equal(forces[..., 1:], 0)
 
 
 def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
