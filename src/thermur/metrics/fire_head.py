@@ -120,13 +120,14 @@ class FireHead(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         the no-fire path's by more than the standard error of the two means,
         each read across the seeds both paths score a dose in, so a seed
         missing from one path counts toward neither mean. Two paths sharing
-        no such seed lower nothing. Both means use the same seed count, so
-        the variances can be added before taking the square root. This keeps
-        rounding of the individual errors from breaking a tie.
+        fewer than two such seeds lower nothing. Both means use the same
+        seed count, so the variances can be added before taking the square
+        root. This keeps rounding of the individual errors from breaking
+        a tie.
         """
         doses = scores["dose_p90_k_s"].sel(air=["fire", "quiet"]).dropna("seed")
         seeds = doses.sizes["seed"]
-        if not seeds:
+        if seeds < 2:
             return False
 
         mean   = doses.mean("seed")

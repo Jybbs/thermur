@@ -1697,16 +1697,16 @@ def test_a_turn_without_three_measurable_radii_reads_nan(angles: list[float]):
 
 def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
     """
-    Asserts that `giant_fraction` reads the share of drones in the largest
-    connected component under `reach_m`, and `mean_sky_visibility` is
-    scale-invariant, approaches one for widely separated drones, and falls
-    as the flock tightens.
+    Asserts that `giant_fraction` reads the share of drones in the
+    largest connected component under `reach_m`, once per seed, and
+    `mean_sky_visibility` is scale-invariant, approaches one for widely
+    separated drones, and falls as the flock tightens.
     """
     cluster = stack([10.0 * arange(9), zeros(9), zeros(9)], -1)
     stray   = stack([10.0 * arange(3), full(3, 200.0), zeros(3)], -1)
     flight  = laid(concat([cluster, stray]), [10.0, 0.0, 0.0])
 
-    assert_allclose(flight.giant_fraction, 0.75)
+    assert_allclose(flight.giant_fraction, [0.75, 0.75])
 
     lattice = gridded(*[linspace(0.0, 4.0, 4)] * 3)
     tight   = mean_sky_visibility(lattice, opacity_scale=3.0, radius_m=0.32)
@@ -2154,18 +2154,6 @@ def test_the_initiating_flank_banks_inward_and_reaches_the_flock(composite: Comp
     assert isfinite(speed).all()
     assert (speed >= 0).all()
     assert isfinite(reach).all()
-
-
-def test_the_largest_group_holds_its_share_of_the_flock_at_the_flight_s_end():
-    """
-    Asserts that a flock of eight drones, six in a string 10 m apart and two
-    drones 500 m off, reads a share of 6 in 8 as its largest group, once for
-    each seed.
-    """
-    string = stack([10.0 * arange(6), zeros(6), zeros(6)], -1)
-    spots  = concat([string, [[500.0, 0.0, 0.0], [510.0, 0.0, 0.0]]])
-
-    assert_allclose(laid(spots, [10.0, 0.0, 0.0]).giant_fraction, [0.75, 0.75])
 
 
 def test_the_largest_group_reads_its_own_shape_apart_from_a_stray_pair():

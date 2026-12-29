@@ -377,6 +377,18 @@ def test_a_flight_wholly_outside_the_air_scores_no_reading(composite: Composite)
             id = "hotter-on-shared-seeds"
         ),
         param(
+            [10.0],
+            [500.0],
+            False,
+            id = "one-seed"
+        ),
+        param(
+            [10.0, 11.0, nan],
+            [500.0, nan, 600.0],
+            False,
+            id = "one-shared-seed"
+        ),
+        param(
             [10.0, 11.0, nan, nan],
             [nan, nan, 90.0, 100.0],
             False,
@@ -394,7 +406,7 @@ def test_a_fire_response_lowers_the_heat_only_beyond_the_standard_error(
     percentile dose falls below the no-fire path's by more than the standard
     error of the two means, each read across the seeds both paths score a
     dose in, so a seed missing from one path counts toward neither mean and
-    two paths sharing no seed lower nothing.
+    two paths sharing fewer than two seeds lower nothing.
     """
     scores = Dataset(
         {"dose_p90_k_s": (("air", "seed"), [fire, quiet])},
