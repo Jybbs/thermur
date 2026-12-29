@@ -315,11 +315,24 @@ fn speed(slot: &Bound<PyAny>, components: &Bound<PyModule>) -> PyResult<Speed> {
     })
 }
 
+/// Checks the exact class before replacing its methods with compiled behavior.
+fn require_builtin(slot: &Bound<PyAny>, module: &str, name: &str) -> PyResult<()> {
+    if !slot.get_type().is(slot.py().import(module)?.getattr(name)?) {
+        let other = class_label(slot)?;
+        return Err(PyValueError::new_err(format!(
+            "No compiled {name} matches `{other}`"
+        )));
+    }
+    Ok(())
+}
+
 /// Reads the composite, its link, and its lag off a `Composite`.
 fn controller(composite: &Bound<PyAny>) -> PyResult<Controller> {
     let components = composite.py().import("thermur.controller.components")?;
     let plant = composite.getattr("plant")?;
     let radio = composite.getattr("radio")?;
+    require_builtin(&plant, "thermur.environment.plant", "Plant")?;
+    require_builtin(&radio, "thermur.controller.schemas", "Radio")?;
     Ok(Controller {
         composite: Composite {
             cohesion: force(&composite.getattr("cohesion")?, &components)?,

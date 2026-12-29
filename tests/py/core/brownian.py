@@ -3,6 +3,7 @@ Pins Brownian increments across ten seeds and 6,000 steps, at shifted
 origins, and on the boundaries of tree subdivisions.
 """
 
+from hashlib       import sha256
 from itertools     import pairwise
 from numpy         import asarray, float32, ndarray
 from numpy.testing import assert_allclose
@@ -84,6 +85,16 @@ def test_brownian_tree_refuses_a_time_outside_its_interval(
         BrownianTree((0, 1), 1, 10.0, 11.0, 0.25).increment(start, end)
 
 
+@mark.parametrize("size", [2**64 - 1, 2**32, 2**31, 2**22])
+def test_brownian_tree_refuses_oversized_draws_or_paths(size: int):
+    """
+    Asserts that both the draw counter and the storage across all levels
+    must fit before the first draw.
+    """
+    with raises((ValueError, OverflowError), match="size|capacity|overflow"):
+        BrownianTree((0, 1), size, 0.0, 1.0, 2.0**-31)
+
+
 def test_brownian_tree_cached_descent_matches_fresh_tree():
     """
     Asserts that reusing a `BrownianTree` across consecutive steps produces
@@ -111,6 +122,17 @@ def test_brownian_tree_checks_the_endpoint_in_the_path_precision():
     tree = BrownianTree((0, 1), 2, 0.0, 0.3, 0.025)
 
     assert tree.step_increments(0.1, 2, 1) == tree.increment(0.2, 3 * 0.1)
+
+
+def test_brownian_tree_checks_the_step_range_even_for_an_empty_shape():
+    """
+    Asserts that every step must be in range even with no output elements.
+    """
+    tree = BrownianTree((0, 1), 0, 0.0, 1.0, 0.25)
+
+    assert tree.step_increments(0.25, 3, 1) == []
+    with raises(ValueError, match="outside of its range"):
+        tree.step_increments(0.25, 3, 2)
 
 
 @mark.parametrize("size", [0, 2])
@@ -142,17 +164,6 @@ def test_brownian_tree_accepts_the_endpoint_a_far_origin_rounds(size: int):
     )
     with raises(ValueError, match="outside of its range"):
         tree.step_increments(0.02, 4, 2)
-
-
-def test_brownian_tree_checks_the_step_range_even_for_an_empty_shape():
-    """
-    Asserts that every step must be in range even with no output elements.
-    """
-    tree = BrownianTree((0, 1), 0, 0.0, 1.0, 0.25)
-
-    assert tree.step_increments(0.25, 3, 1) == []
-    with raises(ValueError, match="outside of its range"):
-        tree.step_increments(0.25, 3, 2)
 
 
 def test_brownian_tree_flies_to_its_t1_and_no_further():
@@ -211,8 +222,14 @@ def test_brownian_tree_preserves_all_6000_steps_across_ten_seeds():
     Checks every step of the default flight, including those where `t +
     step_s` differs from the next `t` in float32.
     """
-    for index in range(10):
+    digests = (
+        "7cc95a6ccf6a9abb", "751355cca346c09b", "f7826e4935cf40d1", "58718181b17b2bea",
+        "c6bb8ae1fa0ca573", "6a57ab9b6064c278", "140c35b1086f0f77",
+        "5fcb6faa9a46dab7", "3065726ee64f8883", "562c3c335d312e4b"
+    )
+    for index, digest in enumerate(digests):
         got, want = flight_draws(120.0, index)
+        assert sha256(got.astype("<f4").tobytes()).hexdigest()[:16] == digest
         assert_allclose(got, want, atol=0, rtol=0)
 
 
@@ -223,6 +240,18 @@ def test_brownian_tree_refuses_a_flight_from_a_shifted_origin():
     """
     with raises(ValueError, match="t0 of zero"):
         BrownianTree((0, 1), 2, 10.0, 11.0, 0.25).flight_increments(0.25, 0, 1)
+
+
+def test_brownian_tree_refuses_oversized_batches():
+    """
+    Asserts that the product of the step count and draw width must fit, even
+    when every step lies inside the interval.
+    """
+    tree = BrownianTree((0, 1), 16, 0.0, 1.0, 0.25)
+    for draw in (tree.step_increments, tree.flight_increments):
+        with raises(ValueError, match="batch exceeds allocation capacity"):
+            draw(2.0**-32, 0, 2**32 - 1)
+        assert len(draw(0.25, 0, 1)) == 16
 
 
 @mark.parametrize("t0", [10.0, 1000.0])

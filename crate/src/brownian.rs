@@ -36,6 +36,20 @@ pub(crate) struct BrownianTree {
 /// equaling the `u32::MAX` that marks a node holding no path.
 const DEEPEST: u32 = 31;
 
+/// Limit the cached float buffers of one tree to 512 MiB. A batch also
+/// becomes a list of boxed Python floats, so limit it to 32 million values.
+const MAX_TREE_BYTES: usize = 512 * 1024 * 1024;
+const MAX_OUTPUT: usize = 32 * 1024 * 1024;
+
+fn buffer(size: usize) -> Result<Vec<f32>, &'static str> {
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(size)
+        .map_err(|_| "Cannot allocate Brownian values")?;
+    values.resize(size, 0.0);
+    Ok(values)
+}
+
 fn pow2_neg(level: u32) -> f32 {
     f32::from_bits((127_u32 - level) << 23)
 }
@@ -66,16 +80,24 @@ impl BrownianTree {
         let depth = (0..=DEEPEST)
             .find(|&level| pow2_neg(level) <= scaled_tol)
             .ok_or("tol must be positive and at least 2^-31 of the interval")?;
+        u32::try_from(size).map_err(|_| "Brownian draw size exceeds u32")?;
+        // Two arrays per node, plus draw, leaf, low, and last_w.
+        let buffers = 2 * (depth as usize + 1) + 4;
+        size.checked_mul(buffers)
+            .and_then(|values| values.checked_mul(size_of::<f32>()))
+            .filter(|&bytes| bytes <= MAX_TREE_BYTES)
+            .ok_or("Brownian tree exceeds allocation capacity")?;
         let [state_key, init_key] = split_array::<2>(leaf_key);
-        let mut nodes: Vec<Node> = (0..=depth)
-            .map(|_| Node {
+        let mut nodes = Vec::with_capacity(depth as usize + 1);
+        for _ in 0..=depth {
+            nodes.push(Node {
                 path: u32::MAX,
                 s: 0.0_f32,
                 key: [0, 0],
-                w_s: vec![0.0_f32; size],
-                w_su: vec![0.0_f32; size],
-            })
-            .collect();
+                w_s: buffer(size)?,
+                w_su: buffer(size)?,
+            });
+        }
         nodes[0].path = 0;
         nodes[0].key = state_key;
         fill_normals(init_key, &mut nodes[0].w_su);
@@ -88,12 +110,12 @@ impl BrownianTree {
             scale: path_span.sqrt(),
             size,
             nodes,
-            draw: vec![0.0_f32; size],
-            leaf: vec![0.0_f32; size],
+            draw: buffer(size)?,
+            leaf: buffer(size)?,
             leaf_path: u32::MAX,
-            low: vec![0.0_f32; size],
+            low: buffer(size)?,
             last_r_bits: None,
-            last_w: vec![0.0_f32; size],
+            last_w: buffer(size)?,
         })
     }
 
@@ -191,7 +213,7 @@ impl BrownianTree {
     pub(crate) fn increment(&mut self, start: f64, end: f64) -> Result<Vec<f32>, &'static str> {
         let (start, end) = (self.normalized(start), self.normalized(end));
         Self::check_normalized(start, end)?;
-        let mut out = vec![0.0_f32; self.size];
+        let mut out = buffer(self.size)?;
         self.increment_normalized(start, end, &mut out);
         Ok(out)
     }
@@ -218,7 +240,12 @@ impl BrownianTree {
             return Ok(Vec::new());
         }
 
-        let mut out = vec![0.0_f32; count as usize * self.size];
+        let length = self
+            .size
+            .checked_mul(count as usize)
+            .filter(|&values| values <= MAX_OUTPUT)
+            .ok_or("Brownian batch exceeds allocation capacity")?;
+        let mut out = buffer(length)?;
         for (step, row) in (first..=last).zip(out.chunks_exact_mut(self.size)) {
             let (start, end) = times(self, step);
             self.increment_normalized(start, end, row);
@@ -270,6 +297,18 @@ impl BrownianTree {
 #[cfg(test)]
 mod tests {
     use super::BrownianTree;
+
+    #[test]
+    fn oversized_trees_and_batches_fail_before_drawing() {
+        for size in [usize::MAX, u32::MAX as usize, 1 << 22] {
+            assert!(BrownianTree::new([0, 1], size, 0.0, 1.0, 2.0_f64.powi(-31)).is_err());
+        }
+        let mut tree = BrownianTree::new([0, 1], 2, 0.0, 1.0, 0.25).expect("valid tree");
+        let step = 2.0_f64.powi(-32);
+        assert!(tree.step_increments(step, 0, u32::MAX).is_err());
+        assert!(tree.flight_increments(step, 0, u32::MAX).is_err());
+        assert!(tree.last_r_bits.is_none());
+    }
 
     #[test]
     fn new_rejects_an_empty_interval_and_an_unreachable_tol() {

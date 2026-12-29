@@ -26,6 +26,8 @@ mod thermur_core {
     use crate::launch::{self, LaunchSpec};
 
     /// Cached-descent virtual Brownian tree for one leaf of a flight's path.
+    /// The cached arrays may occupy at most 512 MiB, and each batch may
+    /// return at most 2^25 floats. Larger requests raise `ValueError`.
     #[pyclass(name = "BrownianTree")]
     struct PyBrownianTree {
         inner: InnerTree,

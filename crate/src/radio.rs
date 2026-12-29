@@ -5,6 +5,7 @@
 use crate::key::{Key, fold_in, uniform_at};
 use crate::vector::{V3, norm, sub};
 use num_traits::AsPrimitive;
+use std::collections::HashMap;
 
 /// The state of every drone, each array one row per drone.
 #[derive(Clone, Default)]
@@ -497,8 +498,7 @@ pub fn closest(count: usize, distances: &[f32]) -> (Vec<usize>, Vec<bool>) {
 
 /// Finds the sorted unique values of `values` and the first place each
 /// sits, padding to the row's length with `fill` and the place of the
-/// smallest value, as `jnp.unique(..., size=..., fill_value=...,
-/// return_index=True)` does.
+/// smallest value.
 fn unique(values: &[usize], fill: usize) -> (Vec<usize>, Vec<usize>) {
     let mut order: Vec<usize> = (0..values.len()).collect();
     order.sort_by_key(|&at| (values[at], at));
@@ -557,14 +557,39 @@ pub fn zorder(positions: &[V3]) -> Vec<usize> {
 /// drone.
 pub fn gridded(positions: &[V3], range_m: f32, slots: usize) -> (Vec<usize>, Vec<bool>) {
     let drones = positions.len();
+    let cell = |position: V3| {
+        position.map(|coordinate| {
+            let index: i32 = (coordinate / range_m).floor().as_();
+            i64::from(index)
+        })
+    };
+    let mut grid = HashMap::<_, Vec<usize>>::new();
+    for (sender, &position) in positions.iter().enumerate() {
+        grid.entry(cell(position)).or_default().push(sender);
+    }
     let mut found = Vec::with_capacity(drones * slots);
     let mut heard = Vec::with_capacity(drones * slots);
-    for taker in 0..drones {
-        let mut near: Vec<(f32, usize)> = (0..drones)
-            .filter(|&sender| sender != taker)
-            .map(|sender| (norm(sub(positions[taker], positions[sender])), sender))
-            .filter(|&(apart, _)| apart <= range_m)
-            .collect();
+    let mut near = Vec::new();
+    for (taker, &position) in positions.iter().enumerate() {
+        near.clear();
+        let [x, y, z] = cell(position);
+        for i in x - 1..=x + 1 {
+            for j in y - 1..=y + 1 {
+                for k in z - 1..=z + 1 {
+                    let Some(senders) = grid.get(&[i, j, k]) else {
+                        continue;
+                    };
+                    for &sender in senders {
+                        if sender != taker {
+                            let apart = norm(sub(position, positions[sender]));
+                            if apart <= range_m {
+                                near.push((apart, sender));
+                            }
+                        }
+                    }
+                }
+            }
+        }
         near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         for rank in 0..slots {
             if let Some(&(_, sender)) = near.get(rank) {
@@ -581,7 +606,26 @@ pub fn gridded(positions: &[V3], range_m: f32, slots: usize) -> (Vec<usize>, Vec
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_HISTORY_BYTES, Radio, Swarm};
+    use super::{MAX_HISTORY_BYTES, Radio, Swarm, gridded};
+
+    #[test]
+    fn grid_ranks_across_corners_and_breaks_distance_ties_by_sender() {
+        let positions = [
+            [0.0; 3],
+            [1.0, 0.0, 0.0],
+            [-1.0, 0.0, 0.0],
+            [-0.25; 3],
+            [0.0; 3],
+            [0.75; 3],
+            [10.0; 3],
+        ];
+        let (senders, heard) = gridded(&positions, 1.0, 5);
+        assert_eq!(&senders[..5], &[4, 3, 1, 2, 0]);
+        assert_eq!(&heard[..5], &[true, true, true, true, false]);
+        assert_eq!(&senders[30..], &[6; 5]);
+        assert_eq!(&heard[30..], &[false; 5]);
+        assert_eq!(&gridded(&positions, 1.0, 3).0[..3], &[4, 3, 1]);
+    }
 
     #[test]
     fn delayed_velocity_includes_the_lag_after_the_history_wraps() {

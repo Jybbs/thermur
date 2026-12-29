@@ -2,7 +2,7 @@
 Pins that `lock:sync`, running the real `uv` against a stand-in registry,
 leaves out of `uv.lock` a release newer than the window `[tool.uv]`
 declares, fails before locking on a window written other than as whole days,
-and passes Bun the window in whole seconds.
+and passes Cargo and Bun the window in whole seconds.
 """
 
 from collections.abc  import Callable
@@ -95,23 +95,30 @@ def test_the_sync_leaves_a_release_newer_than_the_window_out_of_uv_lock(
     assert 'name = "aged"\nversion = "1.0.0"' in (lock_copy / "uv.lock").read_text()
 
 
-def test_the_sync_passes_bun_the_window_in_whole_seconds(
+def test_the_sync_passes_cargo_and_bun_the_window_in_whole_seconds(
     lock_copy : Path,
     stand_in  : Callable[[str, str], StandIn]
 ):
     """
     Asserts that `lock:sync`, under an `exclude-newer` window of `P5D` in
-    place of the committed one, passes Bun a minimum release age of `432000`
-    seconds.
+    place of the committed one, updates Cargo dependencies and passes both
+    Cargo and Bun a minimum release age of `432000` seconds.
     """
     write_window(lock_copy, "P5D")
     programs = {
-        program: stand_in(program, "exit 0") for program in ("bun", "mise", "uv")
+        program: stand_in(program, "exit 0") for program in (
+            "bun", "cargo", "mise", "uv"
+        )
     }
 
     result = run_lock(lock_copy, "sync")
 
     assert result.returncode == 0, result.stderr
+    assert programs["cargo"].commands == [
+        "cargo update --config " + quote(
+            'registry.global-min-publish-age="432000 seconds"'
+        )
+    ]
     assert programs["bun"].commands == [
         "bun install --no-orphans --cwd docs --lockfile-only "
             "--minimum-release-age=432000"

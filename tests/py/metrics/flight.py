@@ -1651,6 +1651,27 @@ def test_flown_rejects_custom_noise_subclasses(composite: Composite, noise: Draw
     assert_array_equal(forces[..., 1:], 0)
 
 
+@mark.parametrize(
+    ("field", "component"),
+    [
+        param("plant", type("Plant", (Plant,), {})(), id="plant"),
+        param("radio", type("Radio", (Radio,), {})(), id="radio")
+    ]
+)
+def test_flown_rejects_subclasses_named_after_the_plant_or_radio(
+    component : Plant | Radio,
+    composite : Composite,
+    field     : str
+):
+    """
+    Asserts that a subclass cannot enter the compiled flight under its
+    parent's name, even when it has all the same fields.
+    """
+    custom = replace(composite, **{field: component})
+    with raises(ValueError, match=type(component).__name__):
+        Flight.flown(AIR, custom, short())
+
+
 def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
     """
     Asserts that `giant_fraction` reads the share of drones in the largest
@@ -1675,6 +1696,25 @@ def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
     assert isfinite(mean_sky_visibility(array([[0.0, 0.0, 0.0], [1e5, 0.0, 0.0]])))
 
 
+def test_headings_fluctuating_afresh_each_frame_relax_within_one_frame():
+    """
+    Asserts that 48 drones whose headings fluctuate about the course afresh
+    at each frame, with no memory of the last, read an autocorrelation time
+    of one frame.
+    """
+    plan   = short(drones=48, duration_s=40.0)
+    flight = laid(
+        positions  = stack([10.0 * arange(48), zeros(48), zeros(48)], -1),
+        velocities = [10.0, 0.0, 0.0] + default_rng(0).normal(
+            size = (plan.frames, 48, 3)
+        ),
+        drones     = 48,
+        duration_s = 40.0
+    )
+
+    assert_allclose(flight.autocorrelation_s, plan.frame_s, rtol=0.1)
+
+
 @mark.parametrize(
     "angles",
     [
@@ -1696,25 +1736,6 @@ def test_a_turn_without_three_measurable_radii_reads_nan(angles: list[float]):
             velocities = ones((len(angles) - 1, 3, 3))
         )
     )
-
-
-def test_headings_fluctuating_afresh_each_frame_relax_within_one_frame():
-    """
-    Asserts that 48 drones whose headings fluctuate about the course afresh
-    at each frame, with no memory of the last, read an autocorrelation time
-    of one frame.
-    """
-    plan   = short(drones=48, duration_s=40.0)
-    flight = laid(
-        positions  = stack([10.0 * arange(48), zeros(48), zeros(48)], -1),
-        velocities = [10.0, 0.0, 0.0] + default_rng(0).normal(
-            size = (plan.frames, 48, 3)
-        ),
-        drones     = 48,
-        duration_s = 40.0
-    )
-
-    assert_allclose(flight.autocorrelation_s, plan.frame_s, rtol=0.1)
 
 
 def test_lines_of_three_drones_read_their_first_g_r_peak_over_shell_volume():
@@ -1896,25 +1917,6 @@ def test_orbital_roost_turns_a_radial_flock_without_bisecting():
     assert float(headings[:, -1, :, 0].mean()) > 0.0
 
 
-@mark.parametrize(
-    ("curve", "expected"),
-    [
-        param([1.0, 0.5, -0.1, 0.3], 2, id="crossing"),
-        param([1.0, 0.0], 1, id="zero"),
-        param([1.0, 0.5], 2, id="none")
-    ]
-)
-def test_the_first_zero_is_the_first_value_at_or_below_zero(
-    curve    : list[float],
-    expected : int
-):
-    """
-    Asserts that `first_zero` finds the first value at or below zero, or the
-    curve's length where none is.
-    """
-    assert first_zero(array(curve)) == expected
-
-
 def test_rearrangement_uses_each_seed_s_first_frame_across_batches(
     monkeypatch: MonkeyPatch
 ):
@@ -1952,6 +1954,25 @@ def test_rearrangement_uses_each_seed_s_first_frame_across_batches(
     assert_array_equal(flight.rearrangement_s, expected)
     assert sum(shape[0] for shape in calls) == plan.seeds * settled.shape[1]
     assert all(len(shape) == 3 and shape[0] <= 2 for shape in calls)
+
+
+@mark.parametrize(
+    ("curve", "expected"),
+    [
+        param([1.0, 0.5, -0.1, 0.3], 2, id="crossing"),
+        param([1.0, 0.0], 1, id="zero"),
+        param([1.0, 0.5], 2, id="none")
+    ]
+)
+def test_the_first_zero_is_the_first_value_at_or_below_zero(
+    curve    : list[float],
+    expected : int
+):
+    """
+    Asserts that `first_zero` finds the first value at or below zero, or the
+    curve's length where none is.
+    """
+    assert first_zero(array(curve)) == expected
 
 
 def test_response_uses_the_last_populated_shell():
@@ -1994,6 +2015,28 @@ def test_speeds_rising_along_a_rod_cross_zero_at_its_finite_size_point():
     assert curve[0] > 0 > curve[-1]
     assert_allclose(extent, linalg.norm([1000.0, 1.0, 1.0]))
     assert_allclose(zero, 1000.0 / (1 + 3**0.5), rtol=0.03)
+
+
+def test_stragglers_past_the_shape_s_reach_leave_the_border_density_alone():
+    """
+    Asserts that a jittered lattice reads the same border density, each
+    drone's from its nearest-neighbor distance, with five drones 8.7 m apart
+    along its diagonal from (20, 20, 20), which no tetrahedron narrower than
+    the reach holds, as without them.
+    """
+    lattice = gridded(*[linspace(0.0, 4.0, 5)] * 3) + default_rng(0).uniform(
+        -0.01,
+        0.01,
+        (125, 3)
+    )
+    strays = concat([lattice, 20.0 + 5.0 * arange(5.0)[:, None] * ones(3)])
+
+    assert_allclose(
+        *(
+            ratio_on_border(cloud, 1.5, KDTree(cloud).query(cloud, 2)[0][:, 1])
+            for cloud in (strays, lattice)
+        )
+    )
 
 
 @mark.parametrize(
@@ -2089,28 +2132,6 @@ def test_quartic_soliton_propagates_an_inward_flank_turn_at_starling_scale():
     assert float(spontaneous.spectral_peak_hz.mean()) <= 0.35
     assert float(q_reach.mean()) > float(overdamped[1].mean())
     assert float(q_speed.mean()) > float(overdamped[0].mean())
-
-
-def test_stragglers_past_the_shape_s_reach_leave_the_border_density_alone():
-    """
-    Asserts that a jittered lattice reads the same border density, each
-    drone's from its nearest-neighbor distance, with five drones 8.7 m apart
-    along its diagonal from (20, 20, 20), which no tetrahedron narrower than
-    the reach holds, as without them.
-    """
-    lattice = gridded(*[linspace(0.0, 4.0, 5)] * 3) + default_rng(0).uniform(
-        -0.01,
-        0.01,
-        (125, 3)
-    )
-    strays = concat([lattice, 20.0 + 5.0 * arange(5.0)[:, None] * ones(3)])
-
-    assert_allclose(
-        *(
-            ratio_on_border(cloud, 1.5, KDTree(cloud).query(cloud, 2)[0][:, 1])
-            for cloud in (strays, lattice)
-        )
-    )
 
 
 def test_stragglers_past_the_shape_s_reach_leave_the_crossing_speed_alone():
@@ -2329,6 +2350,28 @@ def test_the_statistics_table_holds_each_statistic_by_seed(flight: Flight):
     assert ((table.sky_visibility > 0) & (table.sky_visibility <= 1)).all()
 
 
+def test_the_still_statistics_hold_each_statistic_by_seed(flight: Flight):
+    """
+    Asserts that the still-air statistics hold one value per seed of each
+    statistic set beside a norm, the speed correlation by the share of the
+    extent at each bin's center, the largest radio group within the flock,
+    and the neighbors' anisotropy and cosine by rank on the flock and on its
+    uniform null.
+    """
+    table = flight.still_statistics
+
+    assert set(table.data_vars) == {
+        "aspect_ratio", "autocorrelation_s", "border_density", "connected",
+        "extent_m", "group_speed_m_s", "middle_aspect_ratio", "neighbor_anisotropy",
+        "neighbor_cosine_sq", "polarization", "rearrangement_s",
+        "spacing_m", "speed_correlation", "speed_correlation_ratio",
+        "uniform_anisotropy", "uniform_cosine_sq", "wave_speed_m_s"
+    }
+    assert dict(table.sizes) == {"rank": 7, "seed": 2, "share": 32}
+    assert_allclose(table.share[[0, -1]], (1 / 64, 1 - 1 / 64))
+    assert ((table.connected > 0) & (table.connected <= 1)).all()
+
+
 @mark.slow
 @mark.parametrize("drones", [100, 200, 400])
 def test_projection_holds_marginal_opacity_and_border_density_across_sizes(drones: int):
@@ -2354,26 +2397,26 @@ def test_projection_holds_marginal_opacity_and_border_density_across_sizes(drone
     assert 4.02 <= float(flown.group_aspect_ratios.mean(0)[2]) <= 6.94
 
 
-def test_the_still_statistics_hold_each_statistic_by_seed(flight: Flight):
+def test_turn_spin_lasts_through_the_final_ramp_step(composite: Composite):
     """
-    Asserts that the still-air statistics hold one value per seed of each
-    statistic set beside a norm, the speed correlation by the share of the
-    extent at each bin's center, the largest radio group within the flock,
-    and the neighbors' anisotropy and cosine by rank on the flock and on its
-    uniform null.
+    Asserts that the initiating flank still spins at nine tenths of a second
+    and stops one step later in both flights.
     """
-    table = flight.still_statistics
-
-    assert set(table.data_vars) == {
-        "aspect_ratio", "autocorrelation_s", "border_density", "connected",
-        "extent_m", "group_speed_m_s", "middle_aspect_ratio", "neighbor_anisotropy",
-        "neighbor_cosine_sq", "polarization", "rearrangement_s",
-        "spacing_m", "speed_correlation", "speed_correlation_ratio",
-        "uniform_anisotropy", "uniform_cosine_sq", "wave_speed_m_s"
-    }
-    assert dict(table.sizes) == {"rank": 7, "seed": 2, "share": 32}
-    assert_allclose(table.share[[0, -1]], (1 / 64, 1 - 1 / 64))
-    assert ((table.connected > 0) & (table.connected <= 1)).all()
+    plan = short(
+        frame_every = 1,
+        seeds       = 1,
+        starling_m  = short().nearest_m,
+        step_s      = 0.1,
+        turn_deg    = 90.0,
+        turn_ramp_s = 0.9
+    )
+    assert plan.similarity == 1
+    for fly in (Flight.reference, Flight.flown):
+        flight = fly(AIR, composite, plan)
+        spins  = flight.frames.spins[0, -2:, :, 2][:, flight.turn.initiators[0]]
+        assert spins.shape[1] > 0
+        assert_allclose(spins[0], plan.turn_rad / plan.turn_ramp_s)
+        assert_array_equal(spins[1], 0)
 
 
 def test_two_clusters_past_the_radio_s_range_read_half_the_flock_connected():

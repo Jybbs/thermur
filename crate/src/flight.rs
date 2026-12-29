@@ -391,19 +391,16 @@ impl Lane {
             };
         }
         let reference = self.turn.reference;
-        let turn_age: f32 = (step - turn_step + 1).as_();
-        let step_s: f32 = course.step_s.as_();
-        let elapsed = turn_age * step_s;
-        let duration: f32 = ramp_s.as_();
-        let angle: f32 = turn_rad.as_();
+        let turn_age: f64 = (step - turn_step + 1).as_();
+        let elapsed = turn_age * course.step_s;
         let progress = if ramp_s > 0.0 {
-            (elapsed / duration).clamp(0.0, 1.0)
+            (elapsed / ramp_s).clamp(0.0, 1.0)
         } else if step >= turn_step {
             1.0
         } else {
             0.0
         };
-        let yaw = progress * angle;
+        let yaw: f32 = (progress * turn_rad).as_();
         let (sine, cosine) = yaw.sin_cos();
         let desired = scale(
             unit([
@@ -415,7 +412,7 @@ impl Lane {
         );
         for drone in 0..moved.len() {
             let active = step >= turn_step && self.turning && self.turn.initiators[drone];
-            let ramping = active && ramp_s > 0.0 && elapsed <= duration;
+            let ramping = active && ramp_s > 0.0 && elapsed <= ramp_s;
             if active {
                 moved.commands[drone] = desired;
                 moved.spins[drone] = if ramping { [0.0, 0.0, omega] } else { ZERO };
