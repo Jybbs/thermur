@@ -7,8 +7,8 @@ and `Air.still` builds the air of a flight through neither fire nor wind.
 
 from equinox           import Module, field
 from functools         import partial
-from jax               import Array, vmap
-from jax.numpy         import asarray, full_like, zeros
+from jax               import Array, jvp, vmap
+from jax.numpy         import asarray, ceil, clip, floor, full_like, ix_, ones_like, stack, where, zeros
 from jax.scipy.ndimage import map_coordinates
 from jax.typing        import ArrayLike
 from numpy             import allclose, diff, finfo
@@ -87,6 +87,72 @@ class Air(Module):
             )
         )
 
+    def indices(self, positions: Array, t: ArrayLike) -> tuple[Array, ...]:
+        """
+        Maps each drone's position and time since the first snapshot to
+        fractional grid indices, in the order of `axes`.
+        """
+        x, y, z = positions.T
+        return tuple(
+            (point - start) / step
+            for point, start, step in zip(
+                (full_like(x, t), z, y, x),
+                (0.0, *self.origin[1:]),
+                self.spacing,
+                strict = True
+            )
+        )
+
+    def rates(self, ground: Array, positions: Array, t: ArrayLike) -> dict[str, Array]:
+        """
+        Differentiates each interpolated reading along the drone's ground
+        velocity and through time. At a grid plane the slope comes from the
+        cell the drone enters, with the edge value held outside.
+
+        Interpolating differences between adjacent corners keeps the rate
+        exactly zero in uniform air, where differentiating the sum of the
+        weighted readings can round a zero rate up to a positive one.
+        """
+        east, north, up = ground.T
+        motion          = stack((ones_like(up), up, north, east), axis=-1) / asarray(
+            self.spacing
+        )
+
+        def along(direction: Array, point: Array) -> Array:
+            """
+            Reads the corners of one cell and differentiates the linear
+            interpolation along each of its axes in turn.
+            """
+            lower = where(direction < 0, ceil(point) - 1, floor(point))
+            ends  = clip(
+                lower.astype("int32")[:, None] + asarray([0, 1]),
+                0,
+                asarray(self.channels.shape[1:])[:, None] - 1
+            )
+            corners = self.channels[:, *ix_(*ends)]
+
+            def interpolated(fractions: Array) -> Array:
+                """
+                Interpolates each pair of faces down to one reading per
+                channel.
+                """
+                values = corners
+                for fraction in fractions:
+                    low, high = values[:, 0], values[:, 1]
+                    values    = low + fraction * (high - low)
+
+                return values
+
+            return jvp(interpolated, (point - lower,), (direction,))[1]
+
+        return dict(
+            zip(
+                self.names,
+                vmap(along)(motion, stack(self.indices(positions, t), axis=-1)).T,
+                strict = True
+            )
+        )
+
     def sampled(self, positions: Array, t: ArrayLike) -> dict[str, Array]:
         """
         Reads every channel at each drone's position at the time `t` after
@@ -104,16 +170,7 @@ class Air(Module):
             Each channel's reading at each drone, `(n_drones,)`, by the
             channel's name.
         """
-        x, y, z = positions.T
-        indices = [
-            (point - start) / step
-            for point, start, step in zip(
-                (full_like(x, t), z, y, x),
-                (0.0, *self.origin[1:]),
-                self.spacing,
-                strict = True
-            )
-        ]
+        indices  = self.indices(positions, t)
         readings = vmap(
             partial(map_coordinates, coordinates=indices, mode="nearest", order=1)
         )(

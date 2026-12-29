@@ -67,6 +67,7 @@ from thermur.controller.schemas import (
     zorder
 )
 from thermur.environment.air   import Air
+from thermur.environment.plant import Plant
 from thermur.pipeline.settings import Settings
 
 EASTWARD = flock_of(zeros((8, 3)), array([10.0, 0.0, 0.0]) * ones((8, 3)))
@@ -281,6 +282,30 @@ def test_a_lone_drone_hears_no_sender_and_senses_only_itself():
         Observation.sensed(still_air(), 7, 10.0, flock, inbox, 0.0).offsets,
         0.0
     )
+
+
+def test_a_neighbor_at_the_drone_s_position_counts_but_an_empty_rank_does_not():
+    """
+    Asserts that a neighbor heard at zero distance sets the side of the
+    turn, even when the command filling two empty ranks points away.
+    """
+    flock = flock_of(
+        zeros((2, 3)),
+        array([[10.0, 0.0, 0.0], [0.0, -10.0, 0.0]]),
+        array([[0.0, 10.0, 0.0]] * 2)
+    )
+    sensed = Observation.sensed(
+        still_air(excess=6.0),
+        3,
+        10.0,
+        flock,
+        Inbox.from_broadcast(flock, UNBOUNDED, flock),
+        0.0
+    )
+    rising = replace(sensed, rates={"excess": ones(2)})
+
+    assert_array_equal(sensed.heard[0], [True, False, False])
+    assert_allclose(vmap(Rising(bound_m_s2=5.0))(rising)[0], [0.0, -5.0, 0.0])
 
 
 def test_a_noise_holding_no_state_leaves_it_as_it_stands():
@@ -621,16 +646,6 @@ def test_exciting_the_flock_counts_down_and_starts_a_zig_at_the_rim():
     )
 
 
-def test_from_settings_keeps_a_roost_height_the_settings_set():
-    """
-    Asserts that a roost height set in the settings holds in the composite,
-    where the launch's height fills only one left unset.
-    """
-    built = Composite.from_settings(Settings(roost=Home(height_m=300.0)))
-
-    assert built.roost.height_m == 300.0
-
-
 @mark.parametrize(("drones", "height_m"), [(1000, 150.0), (2000, 187.0)])
 def test_from_settings_centers_the_roost_band_at_the_launch_height(
     drones   : int,
@@ -647,6 +662,16 @@ def test_from_settings_centers_the_roost_band_at_the_launch_height(
 
     assert built.roost.height_m == plan.height_m
     assert_allclose(built.roost.height_m, height_m, atol=1.0)
+
+
+def test_from_settings_keeps_a_roost_height_the_settings_set():
+    """
+    Asserts that a roost height set in the settings holds in the composite,
+    where the launch's height fills only one left unset.
+    """
+    built = Composite.from_settings(Settings(roost=Home(height_m=300.0)))
+
+    assert built.roost.height_m == 300.0
 
 
 def test_from_settings_reads_each_slot_by_name_scaled_to_the_launch():
@@ -680,21 +705,6 @@ def test_nearest_leaves_a_drone_out_of_its_own_row_at_a_shared_position(
     for own, row in enumerate(nearest(3, zeros((4, 3)))):
         with subtests.test(own=own):
             assert sorted(row) == sorted({0, 1, 2, 3} - {own})
-
-
-def test_nearest_orders_neighbors_by_distance_over_a_batch():
-    """
-    Asserts that a batch of flocks keeps its leading axis, with each drone's
-    row running from its nearest neighbor outward.
-    """
-    line = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [7.0, 0.0, 0.0]])
-
-    rows = nearest(2, array([line, line[::-1]]))
-
-    assert rows.shape == (2, 4, 2)
-    assert rows[0, 0].tolist() == [1, 2]
-    assert rows[1, 0].tolist() == [1, 2]
-    assert rows[0, 3].tolist() == [2, 1]
 
 
 @mark.parametrize("rate", [0.0, 1.0, 2.0])
@@ -757,6 +767,21 @@ def test_unit_divides_by_length_and_holds_a_zero_vector(
     assert_allclose(unit(array(vectors)), expected)
 
 
+def test_nearest_orders_neighbors_by_distance_over_a_batch():
+    """
+    Asserts that a batch of flocks keeps its leading axis, with each drone's
+    row running from its nearest neighbor outward.
+    """
+    line = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [7.0, 0.0, 0.0]])
+
+    rows = nearest(2, array([line, line[::-1]]))
+
+    assert rows.shape == (2, 4, 2)
+    assert rows[0, 0].tolist() == [1, 2]
+    assert rows[1, 0].tolist() == [1, 2]
+    assert rows[0, 3].tolist() == [2, 1]
+
+
 def test_sensing_holds_each_neighbor_s_heard_state_by_rank():
     """
     Asserts that an observation ranks the neighbors by the distance the
@@ -815,32 +840,6 @@ def test_sensing_holds_each_neighbor_s_heard_state_by_rank():
     assert_allclose(sensed.cruise, [10.0, 10.0, 10.0])
 
 
-def test_sensing_ranks_neighbors_by_the_positions_the_drone_heard():
-    """
-    Asserts that a drone ranks its neighbors by where it heard each one
-    rather than where each one now flies, so a neighbor heard nearer ranks
-    first and keeps the distance the drone heard.
-    """
-    positions = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
-    flock     = flock_of(positions, ones((3, 3)))
-    sent      = flock_of(
-        array([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [2.0, 0.0, 0.0]]),
-        ones((3, 3))
-    )
-
-    sensed = Observation.sensed(
-        still_air(),
-        2,
-        10.0,
-        flock,
-        Inbox.from_broadcast(flock, UNBOUNDED, sent),
-        0.0
-    )
-
-    assert_allclose(sensed.offsets[0], [[2.0, 0.0, 0.0], [4.0, 0.0, 0.0]])
-    assert_allclose(sensed.distances[0], [2.0, 4.0])
-
-
 @mark.parametrize(
     ("slot", "idle"),
     [
@@ -872,28 +871,30 @@ def test_the_composite_adds_each_slot_holding_the_flock_to_its_sum(
     )
 
 
-def test_sensing_reads_a_neighbor_out_of_range_as_one_on_the_drone():
+def test_sensing_ranks_neighbors_by_the_positions_the_drone_heard():
     """
-    Asserts that a rank no sender heard within the range fills reads as a
-    neighbor at the drone's own position flying its command, so the drone
-    alone in range adds nothing to a sum over its neighbors.
+    Asserts that a drone ranks its neighbors by where it heard each one
+    rather than where each one now flies, so a neighbor heard nearer ranks
+    first and keeps the distance the drone heard.
     """
-    positions = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [100.0, 0.0, 0.0]])
-    flock     = flock_of(positions, ones((3, 3)), 2 * ones((3, 3)))
+    positions = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
+    flock     = flock_of(positions, ones((3, 3)))
+    sent      = flock_of(
+        array([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [2.0, 0.0, 0.0]]),
+        ones((3, 3))
+    )
 
     sensed = Observation.sensed(
         still_air(),
         2,
         10.0,
         flock,
-        Inbox.from_broadcast(flock, Radio(range_m=10.0), flock),
+        Inbox.from_broadcast(flock, UNBOUNDED, sent),
         0.0
     )
 
-    assert_allclose(sensed.offsets[0], [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
-    assert_allclose(sensed.offsets[2], 0.0)
-    assert_allclose(sensed.neighbors[0], [[1.0, 1.0, 1.0], [2.0, 2.0, 2.0]])
-    assert_allclose(sensed.delayed[2], 2.0)
+    assert_allclose(sensed.offsets[0], [[2.0, 0.0, 0.0], [4.0, 0.0, 0.0]])
+    assert_allclose(sensed.distances[0], [2.0, 4.0])
 
 
 @mark.parametrize(
@@ -911,12 +912,14 @@ def test_sensing_reads_each_channel_s_rate_along_the_drone_s_path(
     """
     Asserts that each drone reads the rate at which the excess changes along
     its path, the excess's rise over time beside its slope along the drone's
-    velocity plus the wind, through air warming by 0.01 K/s and by 0.001 K/m
-    eastward, and that a channel holding one value reads no rate.
+    velocity plus the wind, through air warming by 0.01 K/s and by 0.001
+    K/m eastward, and that a channel holding one value reads no rate. The
+    command points north while the drone still flies east.
     """
     flock = flock_of(
         full((8, 3), array([1000.0, 1000.0, 100.0])),
-        array([10.0, 0.0, 0.0]) * ones((8, 3))
+        array([10.0, 0.0, 0.0]) * ones((8, 3)),
+        array([0.0, 10.0, 0.0]) * ones((8, 3))
     )
     times = array([0.0, 100.0])
     easts = array([0.0, 4000.0])
@@ -959,6 +962,35 @@ def test_sensing_reads_each_channel_s_rate_along_the_drone_s_path(
 
     assert_allclose(sensed.rates["excess"], expected, rtol=1e-4)
     assert_allclose(sensed.rates["u"], 0.0, atol=1e-7)
+    assert_allclose(
+        vmap(Rising(bound_m_s2=5.0))(sensed),
+        [[0.0, 0.94 * (10.0 + wind) * expected / 3.5, 0.0]] * 8,
+        rtol = 1e-5
+    )
+
+
+def test_sensing_reads_a_neighbor_out_of_range_as_one_on_the_drone():
+    """
+    Asserts that a rank no sender heard within the range fills reads as a
+    neighbor at the drone's own position flying its command, so the drone
+    alone in range adds nothing to a sum over its neighbors.
+    """
+    positions = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [100.0, 0.0, 0.0]])
+    flock     = flock_of(positions, ones((3, 3)), 2 * ones((3, 3)))
+
+    sensed = Observation.sensed(
+        still_air(),
+        2,
+        10.0,
+        flock,
+        Inbox.from_broadcast(flock, Radio(range_m=10.0), flock),
+        0.0
+    )
+
+    assert_allclose(sensed.offsets[0], [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    assert_allclose(sensed.offsets[2], 0.0)
+    assert_allclose(sensed.neighbors[0], [[1.0, 1.0, 1.0], [2.0, 2.0, 2.0]])
+    assert_allclose(sensed.delayed[2], 2.0)
 
 
 def test_sensing_reads_centrality_over_every_held_sender():
@@ -1003,6 +1035,23 @@ def test_summing_a_neighbor_on_the_drone_stays_finite():
     zero, so a slot reading it stays finite.
     """
     assert_allclose(viewed([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]).bearings[0], 0.0)
+
+
+def test_the_composite_caps_the_turn_across_the_ground_course_in_wind():
+    """
+    Asserts that a drone commanding east but moving north over the ground
+    turns east at its plant's horizontal limit while above the onset.
+    """
+    view = viewed(
+        [[20.0, 0.0, 0.0]] * 7,
+        air = {"excess": array(6.0)}
+        | dict(zip("uvw", array([-10.0, 10.0, 0.0]), strict=True)),
+        rising = 0.5
+    )
+    base = composite(plant=Plant(level_m_s2=2.0))
+    turn = replace(base, heat=Rising(bound_m_s2=5.0))
+
+    assert_allclose(turn(view)[0] - base(view)[0], [2.0, 0.0, 0.0], atol=1e-6)
 
 
 def test_the_composite_carries_the_heat_turn_across_the_command():
@@ -1215,36 +1264,6 @@ def test_the_radio_hears_at_launch_only_the_drones_within_its_range():
     )
 
 
-@mark.parametrize(
-    ("drones", "slots"),
-    [
-        param(20, 16, id="twenty"),
-        param(200, 16, id="two-hundred"),
-        param(200, 8, id="a-table-of-eight"),
-        param(10, 24, id="a-table-past-the-flock")
-    ]
-)
-def test_the_radio_opens_on_a_table_of_the_nearest_senders_whatever_the_flock_s_size(
-    drones : int,
-    slots  : int
-):
-    """
-    Asserts that each drone's table holds the radio's `slots` senders, the
-    nearest drones to it at launch, at any flock size and table size.
-    """
-    positions = uniform(key(drones), (drones, 3)) * 30.0
-    radio     = replace(UNBOUNDED, slots=slots)
-    inbox, _  = radio.opened(flock_of(positions, ones((drones, 3))), 0, 0.1)
-    held      = min(slots, drones - 1)
-
-    assert inbox.senders.shape == inbox.heard.shape == (drones, slots)
-    assert inbox.heard.sum(1).tolist() == [held] * drones
-    assert_array_equal(
-        sort(where(inbox.heard, inbox.senders, drones), axis=1)[:, :held],
-        sort(nearest(held, positions), axis=1)
-    )
-
-
 def test_the_radio_loses_its_share_of_the_packets_between_two_drones():
     """
     Asserts that each drone hears each other drone's packet with the chance
@@ -1275,6 +1294,36 @@ def test_the_radio_loses_its_share_of_the_packets_between_two_drones():
     assert_allclose(inbox.positions[0, 0], 0.0)
 
 
+@mark.parametrize(
+    ("drones", "slots"),
+    [
+        param(20, 16, id="twenty"),
+        param(200, 16, id="two-hundred"),
+        param(200, 8, id="a-table-of-eight"),
+        param(10, 24, id="a-table-past-the-flock")
+    ]
+)
+def test_the_radio_opens_on_a_table_of_the_nearest_senders_whatever_the_flock_s_size(
+    drones : int,
+    slots  : int
+):
+    """
+    Asserts that each drone's table holds the radio's `slots` senders, the
+    nearest drones to it at launch, at any flock size and table size.
+    """
+    positions = uniform(key(drones), (drones, 3)) * 30.0
+    radio     = replace(UNBOUNDED, slots=slots)
+    inbox, _  = radio.opened(flock_of(positions, ones((drones, 3))), 0, 0.1)
+    held      = min(slots, drones - 1)
+
+    assert inbox.senders.shape == inbox.heard.shape == (drones, slots)
+    assert inbox.heard.sum(1).tolist() == [held] * drones
+    assert_array_equal(
+        sort(where(inbox.heard, inbox.senders, drones), axis=1)[:, :held],
+        sort(nearest(held, positions), axis=1)
+    )
+
+
 def test_the_radio_s_range_acts_on_the_distance_as_each_packet_is_sent():
     """
     Asserts that a packet sent from past the range never arrives, leaving
@@ -1297,6 +1346,27 @@ def test_the_radio_s_range_acts_on_the_distance_as_each_packet_is_sent():
     inbox, sent = radio.heard(far, inbox, key(0), 0, sent, 2, 0.1)
     assert_allclose(inbox.positions[0, 0], [5.0, 0.0, 0.0])
     assert holds(inbox, 0, 1)
+
+
+def test_uniform_hot_air_never_turns_a_drone_between_grid_points():
+    """
+    Asserts that a constant reading above the onset stays flat as drones fly
+    between snapshots and grid points, where even a roundoff error giving a
+    positive rate would trigger the full turn.
+    """
+    positions = array([[850.0, 721.0, 356.0], [2200.0, 1200.0, 120.0]])
+    flock     = flock_of(positions, array([[4.0, 7.0, 0.0]] * 2))
+    sensed    = Observation.sensed(
+        still_air(excess=6.0),
+        1,
+        10.0,
+        flock,
+        Inbox.from_broadcast(flock, UNBOUNDED, flock),
+        21.0
+    )
+
+    assert_array_equal(sensed.rates["excess"], 0.0)
+    assert_array_equal(vmap(Rising(bound_m_s2=5.0))(sensed), 0.0)
 
 
 @mark.parametrize(

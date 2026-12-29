@@ -8,7 +8,7 @@ flight.
 from jax.numpy import array, asarray, full, linalg, ones, zeros
 from xarray    import Dataset
 
-from thermur.controller.schemas  import Flock, Observation, unit
+from thermur.controller.schemas  import Flock, Observation, gathered, unit
 from thermur.environment.air     import Air
 from thermur.environment.schemas import Crop, Grid, ParametricThreat
 from thermur.metrics.schemas     import Plan
@@ -102,6 +102,7 @@ def still_air(
 
 def viewed(
     offsets  : list[list[float]],
+    air      : dict[str, object] | None = None,
     excess   : float = 0.0,
     rising   : float = 0.0,
     velocity : tuple[float, float, float] = (10.0, 0.0, 0.0),
@@ -117,9 +118,14 @@ def viewed(
     spots     = array(offsets)
     own       = array(velocity)
     distances = linalg.norm(spots, axis=-1)
+    readings  = (
+        air
+        if air is not None
+        else {"excess": asarray(excess)} | dict.fromkeys("uvw", asarray(0.0))
+    )
     return Observation(
         **{
-            "air": {"excess": asarray(excess)} | dict.fromkeys("uvw", asarray(0.0)),
+            "air"             : readings,
             "centrality"      : linalg.norm(unit(spots).sum(0))
             / max(int((distances > 0).sum()), 1),
             "cruise"          : linalg.norm(own),
@@ -127,6 +133,8 @@ def viewed(
             "distances"       : distances,
             "force"           : zeros(3),
             "forces"          : zeros((len(offsets), 3)),
+            "ground"          : own + gathered(readings),
+            "heard"           : distances > 0,
             "heard_distances" : distances,
             "heard_offsets"   : spots,
             "neighbors"       : own * ones((len(offsets), 3)),

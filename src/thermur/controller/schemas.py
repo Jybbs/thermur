@@ -10,15 +10,7 @@ from dataclasses import fields
 from equinox     import Module, field, filter_jit, tree_at
 from functools   import partial
 from itertools   import product
-from jax import (
-    Array,
-    ShapeDtypeStruct,
-    lax,
-    linearize,
-    pure_callback,
-    tree,
-    vmap
-)
+from jax         import Array, ShapeDtypeStruct, lax, pure_callback, tree, vmap
 from jax.numpy import (
     broadcast_to,
     concatenate,
@@ -69,7 +61,7 @@ from scipy.spatial import KDTree
 from typing        import Annotated, ClassVar, Self
 
 from thermur.environment.air     import Air
-from thermur.environment.plant   import Plant
+from thermur.environment.plant   import Plant, capped
 from thermur.environment.schemas import Count, NonNegative, Positive, documented
 from thermur.pipeline.settings   import Settings
 
@@ -621,6 +613,18 @@ class Observation(Module):
     3)`, in the order of its rank.
     """
 
+    ground: Array
+    """
+    The drone's velocity over the ground, in meters per second, including
+    the wind and the lag between the command and the velocity.
+    """
+
+    heard: Array
+    """
+    Whether each neighbor rank holds a sender the drone heard, even when
+    that sender broadcast from the drone's own position.
+    """
+
     heard_distances: Array
     """
     The distance to each sender the drone's radio holds, `(n_slots,)`, in
@@ -771,13 +775,10 @@ class Observation(Module):
             """
             return where(found, held[rows, slots], own[:, newaxis])
 
-        offsets          = told(inbox.positions, positions) - positions[:, newaxis]
-        heard_offsets    = where(inbox.heard[..., newaxis], apart, 0.0)
-        readings, moving = linearize(
-            air.sampled,
-            positions,
-            full((), t, positions.dtype)
-        )
+        offsets       = told(inbox.positions, positions) - positions[:, newaxis]
+        heard_offsets = where(inbox.heard[..., newaxis], apart, 0.0)
+        readings      = air.sampled(positions, t)
+        ground        = flock.velocities + gathered(readings)
         return cls(
             air        = readings,
             centrality = linalg.norm(
@@ -789,19 +790,18 @@ class Observation(Module):
             distances       = linalg.norm(offsets, axis=-1),
             force           = flock.forces,
             forces          = told(inbox.forces, flock.forces),
+            ground          = ground,
+            heard           = filled,
             heard_distances = linalg.norm(heard_offsets, axis=-1),
             heard_offsets   = heard_offsets,
             neighbors       = told(inbox.velocities, flock.commands),
             offsets         = offsets,
             position        = positions,
-            rates           = moving(
-                flock.velocities + gathered(readings),
-                full((), 1.0, positions.dtype)
-            ),
-            spin     = flock.spins,
-            spins    = told(inbox.spins, flock.spins),
-            velocity = flock.commands,
-            weights  = zeros_like(indices, dtype="float32")
+            rates           = air.rates(ground, positions, t),
+            spin            = flock.spins,
+            spins           = told(inbox.spins, flock.spins),
+            velocity        = flock.commands,
+            weights         = zeros_like(indices, dtype="float32")
         )
 
 
@@ -1021,10 +1021,10 @@ class Composite(Module):
 
     def __call__(self, observation: Observation) -> tuple[Array, Array]:
         """
-        Turns the cohesion, the contact, the heat, the noise, and the roost
-        through the heading, which reads the weights the coupling sets, then
-        adds the speed slot's acceleration, or keeps only the part across
-        the drone's command where the speed slot holds the speed fixed.
+        Turns the cohesion, the contact, the noise, and the roost through
+        the heading, then adds the heat turn across the ground course and
+        the speed slot's acceleration. A fixed speed keeps only the part
+        across the drone's command.
 
         Returns:
             The rate of the drone's command, in meters per second squared,
@@ -1039,10 +1039,15 @@ class Composite(Module):
         turned, spun = self.heading.steered(
             self.cohesion(observation)
             + self.contact(observation)
-            + self.heat(observation)
             + self.noise(observation)
             + self.roost(observation),
             weighted
+        )
+        turned = turned + capped(
+            high    = 0.0,
+            level   = self.plant.level_m_s2,
+            low     = 0.0,
+            vectors = self.heat(observation)
         )
         return (
             across(turned, observation.velocity) if self.speed.fixed
@@ -1107,7 +1112,7 @@ class Composite(Module):
         return Flock(
             commands   = commands,
             forces     = vmap(self.noise.relaxation)(observation),
-            positions  = flock.velocities + observation.wind,
+            positions  = observation.ground,
             spins      = spun,
             velocities = self.plant.tracked(flock.commands, flock.velocities)
         )

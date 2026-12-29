@@ -20,7 +20,6 @@ from jax.numpy  import (
     expm1,
     finfo,
     full,
-    inf,
     linalg,
     log1p,
     maximum,
@@ -1198,25 +1197,15 @@ class Rising(Component):
         side while its reading of the excess rises, by `turn` times its
         ground speed over its time to reach `onset_k`, at most `bound_m_s2`.
         """
-        ground   = observation.velocity + observation.wind
         rate     = observation.rates["excess"]
         short    = self.onset_k - observation.air["excess"]
-        strength = minimum(
-            where(
-                short > 0,
-                self.turn * linalg.norm(ground[:2]) * rate
-                / maximum(short, finfo(short).tiny),
-                inf
-            ),
-            self.bound_m_s2
-        )
-        heard = observation.distances > 0
-        aside = left(ground)
-        return where(rate > 0, strength, 0.0) * where(
-            where(heard[:, None], unit(observation.neighbors), 0.0).sum(0) @ aside >= 0,
-            1.0,
-            -1.0
-        ) * aside
+        speed    = linalg.norm(observation.ground[:2])
+        turn     = self.turn * speed * rate / where(short > 0, short, 1.0)
+        strength = where(short > 0, minimum(turn, self.bound_m_s2), self.bound_m_s2)
+        aside    = left(observation.ground)
+        headings = where(observation.heard[:, None], unit(observation.neighbors), 0.0)
+        side     = where(headings.sum(0) @ aside >= 0, aside, -aside)
+        return where(rate > 0, strength, 0.0) * side
 
 
 @documented

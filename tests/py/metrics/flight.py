@@ -62,6 +62,7 @@ from thermur.controller.components import (
     Persistent,
     Projection,
     Quartic,
+    Rising,
     White
 )
 from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
@@ -103,6 +104,7 @@ STILL = Composite(
     contact  = HardSphere(weight_m_s2=0.0),
     coupling = Constant(coupling_per_s=0.0),
     heading  = Overdamped(),
+    heat     = Rising(),
     noise    = White(),
     plant    = Plant(),
     radio    = Radio(delay_s=0.0, loss=0.0),
@@ -119,6 +121,7 @@ PUSHED = Composite(
     contact  = HardSphere(sphere_m=5.0, weight_m_s2=250.0),
     coupling = Constant(coupling_per_s=0.0),
     heading  = InertialSpin(friction=1.0, inertia_s=0.02),
+    heat     = Rising(),
     noise    = White(amplitude=0.0),
     plant    = Plant(),
     radio    = Radio(delay_s=0.0, loss=0.0),
@@ -1969,6 +1972,7 @@ def test_quartic_soliton_propagates_an_inward_flank_turn_at_starling_scale():
         contact  = HardSphere(),
         coupling = Constant(),
         heading  = Quartic(),
+        heat     = Rising(),
         noise    = White(amplitude=1.6),
         plant    = Plant(
             climb_m_s       = 10.0,
