@@ -14,7 +14,7 @@ The default cohesion reads one quantity past the seven, the drone's centrality, 
 
 ## The Flight
 
-A flight integrates each drone's command and spin under the sum of the slots, and its velocity and position under the plant and the wind below, through the Euler-Maruyama scheme, one step of diffrax's Euler solver at a time, its noise the Brownian increment a virtual Brownian tree draws, which carries the $`\sqrt{\Delta t}`$ scaling of a stochastic differential equation[^higham2001]. Every draw derives from one seed, and several seeds fly together as one batch. The flock launches in a thin horizontal cloud, its axes in the proportion 5.6 to 2.8 to 1 measured on starling flocks, its thin axis vertical[^ballerini2008b]. After each step a drone keeps as its speed the part of its new command along its old one, since a turn taken in one explicit step otherwise adds speed in proportion to the square of the step, and under a heading rule carrying a spin its command turns once more by the change in its spin across the step, which keeps a spin with no friction from gaining energy step by step.
+A flight integrates each drone's command and spin under the sum of the slots, and its velocity and position under the plant and the wind below, through the Euler-Maruyama scheme, one step at a time in the Rust core, its noise the Brownian increment a virtual Brownian tree draws, which carries the $`\sqrt{\Delta t}`$ scaling of a stochastic differential equation[^higham2001]. Every draw derives from one seed, and several seeds fly together as one batch. The flock launches in a thin horizontal cloud, its axes in the proportion 5.6 to 2.8 to 1 measured on starling flocks, its thin axis vertical[^ballerini2008b]. After each step a drone keeps as its speed the part of its new command along its old one, since a turn taken in one explicit step otherwise adds speed in proportion to the square of the step, and under a heading rule carrying a spin its command turns once more by the change in its spin across the step, which keeps a spin with no friction from gaining energy step by step.
 
 The table is written from the record each flight reads, set under `[tool.thermur.plan]` or through a `--plan.` flag of `thermur fly`, and `mise render` rewrites it.
 
@@ -36,7 +36,7 @@ The table is written from the record each flight reads, set under `[tool.thermur
 | `resolution_s` | `0.005` | above 0 | The time resolution of the Brownian path, in seconds, which a flight at a smaller `step_s` replays unchanged |
 | `scatter_deg` | `10.0` | at least 0 and below 90 | The spread of the launch headings about the course, in degrees |
 | `seed` | `0` |  | The value every draw of a flight derives from |
-| `seeds` | `4` | at least 1 | The number of launches flown together under `vmap` |
+| `seeds` | `4` | at least 1 | The number of launches flown together in parallel |
 | `settled_s` | `20.0` | at least 0 | The start of the flight a statistic leaves out, in seconds |
 | `shape_every_s` | `1.0` | above 0 | The time between the frames a flight's shape is averaged over, in seconds, by default the second between the measurements a study of the starling model averages a flock's shape over |
 | `spacing_m` | `15.0` | above 0 | The launch cloud's cube root of the volume per drone, in meters |

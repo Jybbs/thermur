@@ -5,8 +5,8 @@ a parcel of air holding one wind, a short plan, and the settings of a small
 flight.
 """
 
-from jax.numpy import array, asarray, full, linalg, ones, zeros
-from xarray    import Dataset
+from numpy  import array, asarray, full, linalg, ones, zeros
+from xarray import Dataset
 
 from thermur.controller.schemas  import Flock, Observation, unit
 from thermur.environment.air     import Air

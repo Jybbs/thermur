@@ -57,8 +57,8 @@ pub fn sky_visibility(
     visible / samples(cloud.len() * rays.len())
 }
 
-/// Computes the normalized autocorrelation of `series` at every lag, as
-/// emcee's `function_1d` does through its zero-padded transform.
+/// Sums the products of centered samples at every lag and divides by the
+/// zero-lag sum.
 fn autocorrelated(series: &[f64]) -> Vec<f64> {
     let mean = series.iter().sum::<f64>() / samples(series.len());
     let centered: Vec<f64> = series.iter().map(|value| value - mean).collect();
@@ -79,8 +79,8 @@ fn autocorrelated(series: &[f64]) -> Vec<f64> {
 }
 
 /// Reads the integrated time of a normalized autocorrelation `curve` taken
-/// every `step`, as `integrated` does through emcee's `auto_window` at a
-/// window of five.
+/// every `step`, closing the window at the first lag at least five times
+/// the running estimate.
 pub fn integrated(curve: &[f64], step: f64) -> f64 {
     let mut total = 0.0;
     let times: Vec<f64> = curve

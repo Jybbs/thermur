@@ -5,19 +5,17 @@ the first drone's turn, one step moving a flock along its old velocities,
 the replay ranking composites, and the helpers each statistic reads.
 """
 
-from common.drones  import flock_of, short, still_air
-from dataclasses    import replace
-from emcee.autocorr import function_1d, integrated_time
-from jax            import Array, jit
-from jax.numpy      import array
-from jax.random     import key, split
+from common.drones import flock_of, short, still_air
+from dataclasses   import replace
 from numpy         import (
     allclose,
     arange,
+    array,
     asarray,
     broadcast_to,
     clip,
     concat,
+    correlate,
     cos,
     deg2rad,
     diag,
@@ -75,7 +73,6 @@ from thermur.environment.wrf    import WrfOutput
 from thermur.metrics            import flight as flights
 from thermur.metrics.flight     import (
     Flight,
-    State,
     Turn,
     alpha_shape,
     alpha_simplices,
@@ -101,6 +98,7 @@ from thermur.metrics.flight     import (
 )
 from thermur.metrics.schemas   import Plan
 from thermur.pipeline.settings import Settings
+from thermur_core              import seed as key, split
 
 AIR   = still_air()
 STILL = Composite(
@@ -192,7 +190,7 @@ class Drawn(White):
     White noise holding as its force the uniform draw each step reads.
     """
 
-    def excited(self, draw: Array, **_: object) -> Array:
+    def excited(self, draw: ndarray, **_: object) -> ndarray:
         """
         Holds `draw` east as the force.
         """
@@ -233,7 +231,7 @@ def laid(
     )
 
 
-def pushed(flock: Flock) -> Array:
+def pushed(flock: Flock) -> ndarray:
     """
     Steps a flock laid out by hand once under `PUSHED` through still air,
     from where it stands and under no Brownian increment, reading each
@@ -477,19 +475,26 @@ def test_a_cloud_on_its_axes_reads_its_longest_axis_over_its_thinnest():
     assert_allclose(flight.group_speed_m_s, 10.0)
 
 
-def test_a_curve_integrates_over_the_window_emcee_takes():
+def test_a_curve_integrates_until_the_first_lag_five_times_its_time():
     """
     Asserts that a curve falling from one to a half and then to zero reads
     one plus twice the half, two steps, a curve holding at one, whose window
     never closes, reads its last lag, and a series of 4,096 values each half
-    the last plus noise reads from its own autocorrelation the time emcee's
-    `integrated_time` reads from the series.
+    the last plus noise closes the window at the first qualifying lag.
     """
     series = lfilter([1.0], [1.0, -0.5], default_rng(0).normal(size=4096))
 
     assert_allclose(integrated(asarray([1.0, 0.5, *zeros(20)]), 0.1), 0.2)
     assert_allclose(integrated(ones(4), 0.1), 0.7)
-    assert_allclose(integrated(function_1d(series), 1.0), integrated_time(series)[0])
+    centered = series - series.mean()
+    sums     = correlate(centered, centered, mode="full")[len(series)-1:]
+    curve    = sums / sums[0]
+    time     = 1.0
+    for lag, value in enumerate(curve[1:], start=1):
+        time += 2 * value
+        if lag >= 5 * time:
+            break
+    assert_allclose(integrated(curve, 1.0), time)
 
 
 def test_a_drone_points_at_each_neighbor_by_rank():
@@ -509,47 +514,6 @@ def test_a_drone_points_at_each_neighbor_by_rank():
     assert_allclose(linalg.norm(found, axis=-1), 1.0)
 
 
-def test_a_field_only_the_host_reads_compiles_nothing(
-    composite   : Composite,
-    monkeypatch : MonkeyPatch
-):
-    """
-    Asserts that changing the seed and every field only a statistic or a
-    setting reads flies on the compiled launch and scan, and that the flight
-    keeps the changed plan.
-    """
-    plan   = short(drones=43)
-    traces = []
-
-    def launched(*args: object) -> State:
-        """
-        Counts traces at launch.
-        """
-        traces.append("launch")
-        return opened(*args)
-
-    def scanned(**kwargs: object) -> tuple[State, Flock]:
-        """
-        Counts traces of the scan.
-        """
-        traces.append("scan")
-        return kept(**kwargs)
-
-    monkeypatch.setattr(flights, "opened", launched)
-    monkeypatch.setattr(flights, "kept", scanned)
-    Flight.reference(AIR, composite, plan)
-    changed = plan.changed(
-        airspeeds_m_s    = (6.0, 16.0),
-        seed             = 1,
-        settled_s        = 0.6,
-        shape_every_s    = 0.7,
-        turning_deg_s    = 3.0,
-        turning_window_s = 0.6
-    )
-    assert Flight.reference(AIR, composite, changed).plan == changed
-    assert traces == ["launch", "scan"]
-
-
 def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
     """
     Asserts that noise strong enough to carry a command past the plant's
@@ -567,6 +531,24 @@ def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
     assert (commands[..., 2] <= plant.climb_m_s + 1e-4).all()
     assert (commands[..., 2] >= -plant.descent_m_s - 1e-4).all()
     assert allclose(abs(commands[..., 2]).max(), plant.climb_m_s)
+
+
+def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
+    composite   : Composite,
+    flight      : Flight,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a flight resumed across chunks of six frames, the last
+    shorter, holds the frames a flight in one chunk holds.
+    """
+    plan = short()
+    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
+
+    chunked = Flight.flown(AIR, composite, plan)
+
+    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
+    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
 
 
 @mark.parametrize("speed_m_s", [10.0, 20.0, 40.0])
@@ -597,22 +579,26 @@ def test_a_turn_spreading_from_the_center_reads_a_speed_in_proportion(speed_m_s:
     )
 
 
-def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
-    composite   : Composite,
-    flight      : Flight,
-    monkeypatch : MonkeyPatch
-):
+def test_a_flight_keeps_the_plan_its_statistics_read(composite: Composite):
     """
-    Asserts that a flight resumed across chunks of six frames, the last
-    shorter, holds the frames a flight in one chunk holds.
+    Asserts that changing the seed changes the flight and that the settings
+    only the statistics read stay on the plan.
     """
-    plan = short()
-    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
-
-    chunked = Flight.flown(AIR, composite, plan)
-
-    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
-    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
+    plan    = short(drones=43)
+    changed = plan.changed(
+        airspeeds_m_s    = (6.0, 16.0),
+        seed             = 1,
+        settled_s        = 0.6,
+        shape_every_s    = 0.7,
+        turning_deg_s    = 3.0,
+        turning_window_s = 0.6
+    )
+    flight = Flight.flown(AIR, composite, changed)
+    assert flight.plan == changed
+    assert not allclose(
+        flight.frames.positions,
+        Flight.flown(AIR, composite, plan).frames.positions
+    )
 
 
 def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
@@ -942,7 +928,9 @@ def test_a_push_across_the_command_keeps_each_drone_s_speed():
     the 10 m/s they commanded, the speed being the stepped command's part
     along the heading rather than its length of `sqrt(10^2 + 5^2)`.
     """
-    commands = pushed(flock_of(SPOTS.at[1, 1].set(SPOTS[0, 1] + 3.0), EAST))
+    positions       = SPOTS.copy()
+    positions[1, 1] = SPOTS[0, 1] + 3.0
+    commands        = pushed(flock_of(positions, EAST))
 
     assert_allclose(linalg.norm(commands[:2], axis=-1), 10.0, rtol=1e-5)
     assert abs(commands[1, 1]) > 1.0
@@ -1285,7 +1273,7 @@ def test_an_off_frame_turn_keeps_the_ranked_flank_across_chunks(
     """
     Asserts that an off-frame turn commands the initiators each seed
     records, that both measurements read that mask and the last frame before
-    onset, and that neither seed batch enters the JAX scan.
+    onset, and that both batches fly in compiled code.
     """
     plan = short(
         drones      = 13,
@@ -1315,11 +1303,10 @@ def test_an_off_frame_turn_keeps_the_ranked_flank_across_chunks(
             return self.inner.turns()
 
     def reject(*_args: object, **_kwargs: object):
-        raise AssertionError("Flight.flown must not enter JAX batch functions")
+        raise AssertionError("Flight.flown entered the reference flight")
 
     monkeypatch.setattr(flights, "Flights", Recorded)
-    monkeypatch.setattr(flights, "launched_batch", reject)
-    monkeypatch.setattr(flights, "flown_batch", reject)
+    monkeypatch.setattr(Flight, "reference", reject)
     flight = Flight.flown(AIR, composite, plan)
     repeat = Flight.flown(AIR, composite, plan.changed(seed=plan.seed + 1))
     assert chunks == [[5, 5, 5, 5], [5, 5, 5, 5]]
@@ -1456,13 +1443,13 @@ def test_each_seed_of_the_batch_flies_as_it_does_alone(
     flight    : Flight
 ):
     """
-    Asserts that the frames `vmap` gives each seed match the frames one
-    flight of that seed's key gives with no batch.
+    Asserts that the frames of each seed match the frames one flight of that
+    seed's key gives with no batch.
     """
     plan = short()
 
     seed     = split(key(plan.seed), plan.seeds)[1]
-    _, alone = jit(kept, static_argnames=("count", "plan"))(
+    _, alone = kept(
         air       = AIR,
         composite = composite,
         count     = plan.frames,
@@ -1783,7 +1770,7 @@ def test_native_zig_matches_reference_across_chunks(
     monkeypatch : MonkeyPatch
 ):
     """
-    Asserts that multi-step native `Zig` matches the JAX reference across
+    Asserts that multi-step native `Zig` matches the NumPy reference across
     a chunk boundary while neighbor-triggered zigs fire on multiple steps,
     confirming the compiled flight draws a fresh RNG key at every step.
     """
@@ -1851,11 +1838,8 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
     """
     plan   = short()
     launch = plan.launched(key(plan.seed))
-    launch = replace(
-        launch,
-        positions  = launch.positions.at[0, 2].set(plan.step_s / 2),
-        velocities = launch.velocities.at[0, 2].set(-1.0)
-    )
+    launch.positions[0, 2]  = plan.step_s / 2
+    launch.velocities[0, 2] = -1.0
     still = zeros(launch.velocities.shape)
 
     moved = stepped(
@@ -1869,8 +1853,9 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
         t         = array(0.0)
     )
 
-    expected = launch.positions + plan.step_s * launch.velocities
-    assert_allclose(moved.positions, expected.at[0, 2].set(0.0), rtol=1e-5)
+    expected       = launch.positions + plan.step_s * launch.velocities
+    expected[0, 2] = 0.0
+    assert_allclose(moved.positions, expected, rtol=1e-5)
     assert_allclose(composite.plant.held(moved.commands), moved.commands)
 
 

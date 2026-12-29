@@ -5,11 +5,9 @@ them, meaning the headings, the couplings, the noises, the cohesions, the
 one contact, the roost, and the speeds.
 """
 
-from equinox import tree_at
-from jax     import Array, grad, hessian
-from jax.numpy  import (
+from dataclasses import replace
+from numpy import (
     arctan2,
-    array,
     asarray,
     clip,
     concat,
@@ -20,9 +18,11 @@ from jax.numpy  import (
     expm1,
     finfo,
     full,
+    hypot,
     linalg,
     log1p,
     maximum,
+    ndarray,
     select,
     sqrt,
     square,
@@ -68,7 +68,7 @@ class Anisotropic(Component):
     reciprocal seconds.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Weights each neighbor by the squared sine of its bearing off the
         drone's velocity.
@@ -80,11 +80,7 @@ class Anisotropic(Component):
         Divides the rate by `factor`, leaving the dimensionless lateral
         share `across` as it stands.
         """
-        return tree_at(
-            lambda coupling: coupling.coupling_per_s,
-            self,
-            self.coupling_per_s / factor
-        )
+        return replace(self, coupling_per_s=self.coupling_per_s / factor)
 
 
 @documented
@@ -116,7 +112,7 @@ class Centered(Component):
     of 1 newton over its bird's mass of 80 grams.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Multiplies the drone's centrality, the weight, and the sum of the
         bearings of the neighbors it sees past the hard sphere over the
@@ -139,10 +135,10 @@ class Centered(Component):
         Multiplies the hard sphere by `factor` and divides the pull by it,
         as a flock magnified by `factor` at the same speed takes.
         """
-        return tree_at(
-            lambda centered: (centered.sphere_m, centered.weight_m_s2),
+        return replace(
             self,
-            (self.sphere_m * factor, self.weight_m_s2 / factor)
+            sphere_m    = self.sphere_m * factor,
+            weight_m_s2 = self.weight_m_s2 / factor
         )
 
 
@@ -159,7 +155,7 @@ class Centroid(Component):
     square seconds.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Multiplies the mean offset of the neighbors by the stiffness.
         """
@@ -170,11 +166,7 @@ class Centroid(Component):
         Divides the stiffness by the square of `factor`, as a flock
         magnified by `factor` at the same speed takes.
         """
-        return tree_at(
-            lambda centroid: centroid.stiffness_per_s2,
-            self,
-            self.stiffness_per_s2 / factor**2
-        )
+        return replace(self, stiffness_per_s2=self.stiffness_per_s2 / factor**2)
 
 
 @documented
@@ -203,7 +195,7 @@ class Consensus(Heading):
     Lets the pull change the drone's speed beside the speed slot.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Sums the weighted differences in velocity with each neighbor beside
         the relaxation toward their mean.
@@ -229,7 +221,7 @@ class Constant(Component):
     flocks' relaxation times.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Gives each neighbor the same weight.
         """
@@ -240,11 +232,7 @@ class Constant(Component):
         Divides the rate by `factor`, since a flock magnified by `factor` at
         the same speed takes `factor` times as long over each length.
         """
-        return tree_at(
-            lambda coupling: coupling.coupling_per_s,
-            self,
-            self.coupling_per_s / factor
-        )
+        return replace(self, coupling_per_s=self.coupling_per_s / factor)
 
 
 @documented
@@ -269,7 +257,7 @@ class Cruise(Speed):
     1 second.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Divides the drone's shortfall from `cruise_m_s` by `relaxation_s`,
         directed along its velocity.
@@ -286,13 +274,9 @@ class Cruise(Speed):
         by `factor` at the same speed takes `factor` times as long over
         each length.
         """
-        return tree_at(
-            lambda cruise: cruise.relaxation_s,
-            self,
-            self.relaxation_s * factor
-        )
+        return replace(self, relaxation_s=self.relaxation_s * factor)
 
-    def stiffness(self, cruise: float, speed: float) -> Array:
+    def stiffness(self, cruise: float, speed: float) -> ndarray:
         """
         Gives the rate at which the relaxation restores a speed displaced
         from `cruise_m_s`, in reciprocal seconds, the same at every speed.
@@ -312,7 +296,7 @@ class Delayed(Heading):
     The age of the neighbor states the slot reads, in seconds.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Sums the weighted differences between each neighbor's delayed
         velocity and the drone's own.
@@ -337,7 +321,7 @@ class Elastic(Component):
     The acceleration per meter of stretch, in reciprocal square seconds.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Sums each neighbor's pull along its bearing, a push once it sits
         inside the rest length.
@@ -351,10 +335,10 @@ class Elastic(Component):
         by its square, as a flock magnified by `factor` at the same speed
         takes.
         """
-        return tree_at(
-            lambda elastic: (elastic.rest_m, elastic.stiffness_per_s2),
+        return replace(
             self,
-            (self.rest_m * factor, self.stiffness_per_s2 / factor**2)
+            rest_m           = self.rest_m * factor,
+            stiffness_per_s2 = self.stiffness_per_s2 / factor**2
         )
 
 
@@ -387,7 +371,7 @@ class Fitted(Component):
     The acceleration per meter past `rest_m`, in reciprocal square seconds.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Sums each neighbor's attraction along its bearing.
         """
@@ -405,14 +389,11 @@ class Fitted(Component):
         Multiplies the lengths by `factor` and divides the stiffness by its
         square, leaving the dimensionless bearing share as it stands.
         """
-        return tree_at(
-            lambda fitted: (fitted.range_m, fitted.rest_m, fitted.stiffness_per_s2),
+        return replace(
             self,
-            (
-                self.range_m * factor,
-                self.rest_m * factor,
-                self.stiffness_per_s2 / factor**2
-            )
+            range_m          = self.range_m * factor,
+            rest_m           = self.rest_m * factor,
+            stiffness_per_s2 = self.stiffness_per_s2 / factor**2
         )
 
 
@@ -450,7 +431,7 @@ class HardSphere(Component):
     over its bird's mass of 80 grams.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Averages over the heard neighbors the push against each bearing,
         `exp(-(d - sphere_m)**2 / (2 * spread_m**2))` past the hard sphere
@@ -469,10 +450,11 @@ class HardSphere(Component):
         Multiplies the lengths by `factor` and divides the push by it, as a
         flock magnified by `factor` at the same speed takes.
         """
-        return tree_at(
-            lambda hard: (hard.spread_m, hard.sphere_m, hard.weight_m_s2),
+        return replace(
             self,
-            (self.spread_m * factor, self.sphere_m * factor, self.weight_m_s2 / factor)
+            sphere_m    = self.sphere_m * factor,
+            spread_m    = self.spread_m * factor,
+            weight_m_s2 = self.weight_m_s2 / factor
         )
 
 
@@ -545,7 +527,7 @@ class Home(Component):
     the height away, although its table of parameters lists it in newtons.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Pulls the drone along the vertical by `vertical`, leaves it free
         horizontally inside `free_share` of its turning radius, and outside
@@ -561,7 +543,7 @@ class Home(Component):
         turning     = maximum(self.turning_m(linalg.norm(ground)), 0.0)
         free        = self.free_share * turning
         span        = maximum(turning - free, finfo(radius).tiny)
-        strength    = self.bound_m_s2 * square(clip((radius - free) / span, 0.0, 1.0))
+        strength    = self.bound_m_s2 * square(clip(radius - free, 0.0, span) / span)
         radial      = unit(outward)
         tangent     = asarray([-radial[1], radial[0]])
         heading     = unit(ground)
@@ -581,13 +563,13 @@ class Home(Component):
         and leaves the disk and the orbital return at a drone flock's own
         values.
         """
-        return tree_at(
-            lambda home: (home.band_m, home.stiffness_per_s2),
+        return replace(
             self,
-            (self.band_m * factor, self.stiffness_per_s2 / factor**2)
+            band_m           = self.band_m * factor,
+            stiffness_per_s2 = self.stiffness_per_s2 / factor**2
         )
 
-    def turning_m(self, speed_m_s: float | Array) -> float | Array:
+    def turning_m(self, speed_m_s: float | ndarray) -> float | ndarray:
         """
         Computes the radius a drone at `speed_m_s` holds inside the disk
         through its turn, `radius_m` less twice the speed squared over
@@ -595,7 +577,7 @@ class Home(Component):
         """
         return self.radius_m - 2 * speed_m_s**2 / self.bound_m_s2
 
-    def vertical(self, observation: Observation) -> Array:
+    def vertical(self, observation: Observation) -> ndarray:
         """
         Pulls the drone toward the band by `stiffness_per_s2` times its
         height outside it and against its climb over the ground by twice the
@@ -633,7 +615,7 @@ class Intrinsic(Noise):
     second.
     """
 
-    def amplitudes(self, observation: Observation) -> tuple[Array, Array]:
+    def amplitudes(self, observation: Observation) -> tuple[ndarray, ndarray]:
         """
         Adds the variance per axis of a copy at `copying_per_s` to the
         spontaneous variance, leaving the force undriven.
@@ -649,10 +631,10 @@ class Intrinsic(Noise):
         Divides the copying rate by `factor` and the spontaneous amplitude
         by its square root, keeping both variance terms on one scale.
         """
-        return tree_at(
-            lambda intrinsic: (intrinsic.copying_per_s, intrinsic.spontaneous),
+        return replace(
             self,
-            (self.copying_per_s / factor, self.spontaneous / factor**0.5)
+            copying_per_s = self.copying_per_s / factor,
+            spontaneous   = self.spontaneous / factor**0.5
         )
 
 
@@ -677,7 +659,7 @@ class Marginal(Speed):
     scale.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Sums the weighted differences between each neighbor's speed and the
         drone's own along its velocity, beside the force of the potential.
@@ -686,19 +668,18 @@ class Marginal(Speed):
         imitation = observation.weights @ (
             linalg.norm(observation.neighbors, axis=-1) - linalg.norm(velocity)
         )
-        return imitation * unit(velocity) - grad(self.potential, argnums=1)(
-            observation.cruise,
-            velocity
-        )
+        deviation = velocity @ velocity - observation.cruise**2
+        gradient  = 8 * self.confinement_per_s * deviation**3 / observation.cruise**6
+        return imitation * unit(velocity) - gradient * velocity
 
-    def kicked(self, increment: Array, observation: Observation) -> Array:
+    def kicked(self, increment: ndarray, observation: Observation) -> ndarray:
         """
         Scales the part of a unit Brownian increment along the drone's
         command by `amplitude`.
         """
         return self.amplitude * along(increment, observation.velocity)
 
-    def potential(self, cruise: Array, velocity: Array) -> Array:
+    def potential(self, cruise: ndarray, velocity: ndarray) -> ndarray:
         """
         Computes the confining potential at `velocity` about the speed
         `cruise`, in square meters per cubic second.
@@ -713,22 +694,25 @@ class Marginal(Speed):
         and the confinement strength by `factor`, holding the speed spread
         invariant under magnification.
         """
-        return tree_at(
-            lambda marginal: (marginal.amplitude, marginal.confinement_per_s),
+        return replace(
             self,
-            (self.amplitude / factor**0.5, self.confinement_per_s / factor)
+            amplitude         = self.amplitude / factor**0.5,
+            confinement_per_s = self.confinement_per_s / factor
         )
 
-    def stiffness(self, cruise: float, speed: float) -> Array:
+    def stiffness(self, cruise: float, speed: float) -> ndarray:
         """
         Computes the curvature of the potential along the velocity at
         `speed`, in reciprocal seconds, the rate at which the force restores
         a speed displaced from it.
         """
-        return hessian(self.potential, argnums=1)(
-            cruise,
-            array([speed, 0.0, 0.0])
-        )[0, 0]
+        return (
+            8
+            * self.confinement_per_s
+            * (speed**2 - cruise**2)**2
+            * (7 * speed**2 - cruise**2)
+            / cruise**6
+        )
 
 
 @documented
@@ -756,7 +740,7 @@ class Metric(Component):
     meters.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Weights each neighbor by the rate, dropping those past `range_m`
         once the excess reaches the onset.
@@ -773,10 +757,10 @@ class Metric(Component):
         Divides the rate by `factor` and multiplies the metric range by it,
         leaving the thermal onset in kelvin as it stands.
         """
-        return tree_at(
-            lambda metric: (metric.coupling_per_s, metric.range_m),
+        return replace(
             self,
-            (self.coupling_per_s / factor, self.range_m * factor)
+            coupling_per_s = self.coupling_per_s / factor,
+            range_m        = self.range_m * factor
         )
 
 
@@ -787,7 +771,7 @@ class Overdamped(Heading):
     which a drone's heading relaxes toward its neighbors' with no spin.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Sums the weighted differences between each neighbor's velocity and
         the drone's own.
@@ -822,14 +806,18 @@ class InertialSpin(Overdamped):
     and 6 is the three-dimensional coordination factor `2d`.
     """
 
-    def damping(self, observation: Observation) -> Array:
+    def damping(self, observation: Observation) -> ndarray:
         """
         Computes what the friction takes from the drone's spin, `friction`
         times the spin itself, in radians per second.
         """
         return self.friction * observation.spin
 
-    def kicked(self, increment: Array, observation: Observation) -> tuple[Array, Array]:
+    def kicked(
+        self,
+        increment   : ndarray,
+        observation : Observation
+    ) -> tuple[ndarray, ndarray]:
         """
         Passes the torque of a Brownian increment of the command across
         it to the spin, scaled by the square root of `friction` over
@@ -858,13 +846,13 @@ class InertialSpin(Overdamped):
         at the same speed takes, leaving the friction, a ratio of rates, as
         it stands.
         """
-        return tree_at(
-            lambda spin: spin.inertia_s,
-            self,
-            self.inertia_s * factor
-        )
+        return replace(self, inertia_s=self.inertia_s * factor)
 
-    def steered(self, force: Array, observation: Observation) -> tuple[Array, Array]:
+    def steered(
+        self,
+        force       : ndarray,
+        observation : Observation
+    ) -> tuple[ndarray, ndarray]:
         """
         Turns the command at the drone's spin and at the rate `force` turns
         it, which carries the spin with the command, and relaxes the spin
@@ -914,7 +902,7 @@ class Conserved(InertialSpin):
     over 30, 100, and 200 drones came nearest 0.96, since none held it at 0.96.
     """
 
-    def damping(self, observation: Observation) -> Array:
+    def damping(self, observation: Observation) -> ndarray:
         """
         Computes `friction` times the mean difference between the drone's
         spin and each neighbor's, a rank no sender fills reading the drone's
@@ -938,7 +926,7 @@ class Nonmutual(InertialSpin):
     to zero at one.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Sums the differences in velocity with each neighbor, weighted by the
         coupling and by the neighbor's bearing.
@@ -966,13 +954,13 @@ class Persistent(Noise):
     The root-mean-square force per axis, in meters per second squared.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Adds the force the drone holds to its acceleration.
         """
         return observation.force
 
-    def amplitudes(self, observation: Observation) -> tuple[Array, Array]:
+    def amplitudes(self, observation: Observation) -> tuple[ndarray, ndarray]:
         """
         Drives the force alone, at `strength_m_s2 * sqrt(2 /
         persistence_s)`.
@@ -980,7 +968,7 @@ class Persistent(Noise):
         force = self.strength_m_s2 * sqrt(2 / self.persistence_s)
         return zeros_like(force), force
 
-    def relaxation(self, observation: Observation) -> Array:
+    def relaxation(self, observation: Observation) -> ndarray:
         """
         Decays the force over `persistence_s`.
         """
@@ -992,10 +980,10 @@ class Persistent(Noise):
         strength by it, as a flock magnified by `factor` at the same speed
         takes.
         """
-        return tree_at(
-            lambda persistent: (persistent.persistence_s, persistent.strength_m_s2),
+        return replace(
             self,
-            (self.persistence_s * factor, self.strength_m_s2 / factor)
+            persistence_s = self.persistence_s * factor,
+            strength_m_s2 = self.strength_m_s2 / factor
         )
 
 
@@ -1041,7 +1029,7 @@ class Projection(Component):
     `Observation`, holding global flock visibility near marginal opacity.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Computes radiative-transfer transmittance over the 64-direction
         Fibonacci sphere from the held senders in `observation`,
@@ -1052,52 +1040,47 @@ class Projection(Component):
         rays  = asarray(SKY_RAYS)
         heard = observation.heard_distances > 0
 
-        def sky_from(shift: Array) -> Array:
-            """
-            Evaluates mean sky visibility for a virtual displacement
-            `shift`.
-            """
-            safe      = where(heard[:, None], observation.heard_offsets - shift, 1.0)
-            distances = where(heard, linalg.norm(safe, axis=-1), 0.0)
-            bearings  = where(
-                heard[:, None],
-                safe / maximum(distances, finfo(distances).tiny)[:, None],
-                0.0
-            )
-            return exp(
-                -optical_depth(
-                    bearings      = bearings,
-                    distances     = distances,
-                    opacity_scale = self.opacity_scale,
-                    radius_m      = self.radius_m,
-                    rays          = rays
-                )
-            ).mean()
-
-        transmittance = exp(
-            -optical_depth(
-                bearings      = observation.heard_bearings,
-                distances     = observation.heard_distances,
-                opacity_scale = self.opacity_scale,
-                radius_m      = self.radius_m,
-                rays          = rays
-            )
+        depth = optical_depth(
+            bearings      = observation.heard_bearings,
+            distances     = observation.heard_distances,
+            opacity_scale = self.opacity_scale,
+            radius_m      = self.radius_m,
+            rays          = rays
         )
-        opacity  = 1.0 - transmittance
-        contrast = maximum(
+        # Round once at the ray precision before subtracting nearly equal opacities.
+        transmittance = exp(-depth.astype(float)).astype(depth.dtype)
+        opacity       = 1.0 - transmittance
+        contrast      = maximum(
             sqrt(
                 square(opacity[:, None] - opacity[asarray(SKY_NEIGHBORS)]).mean(1)
                 + 1e-12
             ) - 1e-6,
             0.0
         )
-        edge = (contrast[:, None] * rays).sum(0) / maximum(contrast.sum(), 1e-6)
+        edge      = (contrast[:, None] * rays).sum(0) / maximum(contrast.sum(), 1e-6)
+        distances = observation.heard_distances[heard, None]
+        bearings  = observation.heard_bearings[heard]
+        hyp       = hypot(distances, self.radius_m)
+        cap       = maximum(self.radius_m**2 / (hyp * (hyp + distances)), 1e-12)
+        cosine    = (bearings[:, None] * rays).sum(-1)
+        gap       = maximum(1 - cosine, 0.0)
+        # Differentiate both the bearing and the angular radius as the drone moves.
+        tangent = rays - cosine[..., None] * bearings[:, None]
+        slope   = where(cap > 1e-12, -self.radius_m**2 / hyp**3, 0.0)
+        change  = (
+            where((gap > 0)[..., None], tangent, 0.0) / distances[..., None]
+            + (gap * slope / cap)[..., None] * bearings[:, None]
+        )
+        gradient = (
+            (self.opacity_scale * exp(-gap / cap) * transmittance / cap)[..., None]
+            * change
+        ).sum(0).mean(0)
         return (
             self.edge_m_s2 * edge
             - self.homeostasis_m_s2
                 * (transmittance.mean() - self.target_visibility)
                 * self.radius_m
-                * grad(sky_from)(zeros_like(observation.position))
+                * gradient
         )
 
     def scaled(self, factor: float) -> Self:
@@ -1106,16 +1089,11 @@ class Projection(Component):
         both steering weights by `factor`, leaving dimensionless opacity and
         target visibility unchanged.
         """
-        return tree_at(
-            lambda projection: (
-                projection.edge_m_s2, projection.homeostasis_m_s2, projection.radius_m
-            ),
+        return replace(
             self,
-            (
-                self.edge_m_s2 / factor,
-                self.homeostasis_m_s2 / factor,
-                self.radius_m * factor
-            )
+            edge_m_s2        = self.edge_m_s2 / factor,
+            homeostasis_m_s2 = self.homeostasis_m_s2 / factor,
+            radius_m         = self.radius_m * factor
         )
 
 
@@ -1142,7 +1120,7 @@ class Quartic(InertialSpin):
     in velocity equal to the cruise speed.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Sums the differences in velocity with each neighbor, each weighted
         by the coupling and grown by the quartic term.
@@ -1187,7 +1165,7 @@ class Salient(Component):
     delayed heading.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Shares the constant coupling's sum of rates among the neighbors in
         proportion to their salience.
@@ -1200,7 +1178,7 @@ class Salient(Component):
             1 / saliences.size
         )
 
-    def saliences(self, observation: Observation) -> Array:
+    def saliences(self, observation: Observation) -> ndarray:
         """
         Computes each neighbor's salience, in radians per second.
         """
@@ -1222,11 +1200,7 @@ class Salient(Component):
         """
         Divides the rate by `factor`, as the constant coupling's is.
         """
-        return tree_at(
-            lambda coupling: coupling.coupling_per_s,
-            self,
-            self.coupling_per_s / factor
-        )
+        return replace(self, coupling_per_s=self.coupling_per_s / factor)
 
 
 @documented
@@ -1248,7 +1222,7 @@ class Vectorial(Noise):
     of the mean of a neighbor count of random headings.
     """
 
-    def amplitudes(self, observation: Observation) -> tuple[Array, Array]:
+    def amplitudes(self, observation: Observation) -> tuple[ndarray, ndarray]:
         """
         Divides the amplitude by the length of the mean neighbor heading,
         leaving the force undriven.
@@ -1262,11 +1236,7 @@ class Vectorial(Noise):
         Divides the amplitude by the square root of `factor`, leaving the
         dimensionless order floor as it stands.
         """
-        return tree_at(
-            lambda vectorial: vectorial.amplitude,
-            self,
-            self.amplitude / factor**0.5
-        )
+        return replace(self, amplitude=self.amplitude / factor**0.5)
 
 
 @documented
@@ -1287,7 +1257,7 @@ class Weighted(Component):
     The distance over which the rate falls by a factor of e, in meters.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Weights each neighbor by the decay of the rate over its distance.
         """
@@ -1298,10 +1268,10 @@ class Weighted(Component):
         Divides the rate by `factor` and multiplies the decay range by it,
         as a flock magnified by `factor` at the same speed takes.
         """
-        return tree_at(
-            lambda weighted: (weighted.coupling_per_s, weighted.range_m),
+        return replace(
             self,
-            (self.coupling_per_s / factor, self.range_m * factor)
+            coupling_per_s = self.coupling_per_s / factor,
+            range_m        = self.range_m * factor
         )
 
 
@@ -1321,7 +1291,7 @@ class White(Noise):
     and of the coupling over the temperature inferred from starling flocks.
     """
 
-    def amplitudes(self, observation: Observation) -> tuple[Array, Array]:
+    def amplitudes(self, observation: Observation) -> tuple[ndarray, ndarray]:
         """
         Drives every command at one amplitude, leaving the force undriven.
         """
@@ -1334,11 +1304,7 @@ class White(Noise):
         flock's alignment against its noise as the coupling's rate falls
         by `factor`.
         """
-        return tree_at(
-            lambda white: white.amplitude,
-            self,
-            self.amplitude / sqrt(factor)
-        )
+        return replace(self, amplitude=self.amplitude / sqrt(factor))
 
 
 @documented
@@ -1399,7 +1365,7 @@ class Zig(White):
     scale.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Pushes the drone across its heading by `accel_m_s2` toward its
         side for `side_s` and away from it for `back_s`, once the countdown
@@ -1428,11 +1394,11 @@ class Zig(White):
     def excited(
         self,
         delay_s     : float,
-        draw        : Array,
+        draw        : ndarray,
         observation : Observation,
         step_s      : float,
-        turn        : Array
-    ) -> Array:
+        turn        : ndarray
+    ) -> ndarray:
         """
         Starts a resting drone's zig away from the rim once the roost's
         horizontal turn reaches `accel_m_s2`, after `reaction_s`, or else
@@ -1446,14 +1412,15 @@ class Zig(White):
         zigging            = (observation.distances > 0) & self.zigging(
             observation.forces[:, 0]
         )
-        hazard  = -log1p(-self.branching / observation.distances.size) / self.zig_s
+        share = self.branching / observation.distances.size
+        if share == 1:
+            chance = float(zigging.any())
+        else:
+            chance = -expm1(log1p(-share) * zigging.sum() * step_s / self.zig_s)
         resting = countdown <= 0
         walled  = resting & (linalg.norm(turn[:2]) >= self.accel_m_s2)
-        copied  = resting & ~walled & (
-            draw < -expm1(-hazard * zigging.sum() * step_s)
-        )
         return select(
-            [walled, copied],
+            [walled, resting & ~walled & (draw < chance)],
             [
                 asarray(
                     [
@@ -1471,7 +1438,7 @@ class Zig(White):
                 )
             ],
             asarray([maximum(countdown - step_s, 0.0), side, 0.0])
-        )
+        ).astype(observation.force.dtype)
 
     def scaled(self, factor: float) -> Self:
         """
@@ -1479,23 +1446,17 @@ class Zig(White):
         white noise's amplitude by its square root, as a flock magnified by
         `factor` at the same speed takes.
         """
-        return tree_at(
-            lambda zig: (
-                zig.accel_m_s2, zig.back_s, zig.cue_s,
-                zig.reaction_s, zig.refractory_s, zig.side_s
-            ),
+        return replace(
             super().scaled(factor),
-            (
-                self.accel_m_s2 / factor,
-                self.back_s * factor,
-                self.cue_s * factor,
-                self.reaction_s * factor,
-                self.refractory_s * factor,
-                self.side_s * factor
-            )
+            accel_m_s2   = self.accel_m_s2 / factor,
+            back_s       = self.back_s * factor,
+            cue_s        = self.cue_s * factor,
+            reaction_s   = self.reaction_s * factor,
+            refractory_s = self.refractory_s * factor,
+            side_s       = self.side_s * factor
         )
 
-    def zigging(self, countdown: Array) -> Array:
+    def zigging(self, countdown: ndarray) -> ndarray:
         """
         Tells whether a drone holding `countdown` is pushing to its side or
         back, the countdown having passed the wait and not yet reached the
@@ -1506,7 +1467,7 @@ class Zig(White):
         )
 
 
-def left(velocity: Array) -> Array:
+def left(velocity: ndarray) -> ndarray:
     """
     Turns the horizontal part of `velocity` a quarter turn to the left and
     divides it by its length.

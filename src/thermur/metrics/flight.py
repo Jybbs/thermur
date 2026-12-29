@@ -5,12 +5,8 @@ and `sweep` steps and `thermur fly` read.
 """
 
 from collections.abc import Callable, Iterable, Iterator
-from diffrax         import AbstractPath, ControlTerm, Euler, MultiTerm, ODETerm, VirtualBrownianTree
-from emcee.autocorr  import auto_window
-from equinox         import Module, field, filter_jit, tree_at
-from jax             import Array, lax, numpy as jnp, tree, vmap
-from jax.numpy       import cross, where
-from jax.random      import fold_in, key as seeded, split
+from dataclasses     import fields, replace
+from math            import cos, sin
 from numpy           import (
     angle,
     arange,
@@ -23,7 +19,7 @@ from numpy           import (
     bincount,
     clip,
     concatenate,
-    cross as np_cross,
+    cross,
     cumsum,
     diff,
     divide,
@@ -32,6 +28,7 @@ from numpy           import (
     fft,
     finfo,
     flatnonzero,
+    float32,
     float64,
     full,
     gradient,
@@ -58,8 +55,9 @@ from numpy           import (
     sqrt,
     stack,
     take_along_axis,
-    where as np_where,
-    zeros
+    where,
+    zeros,
+    zeros_like
 )
 from numpy.random           import Generator, SeedSequence, default_rng
 from scipy.ndimage          import uniform_filter1d
@@ -82,9 +80,11 @@ from thermur.controller.schemas    import (
     nearest,
     unit
 )
-from thermur.environment.air import Air
-from thermur.metrics.schemas import Plan
-from thermur_core            import Flights, autocorrelation_s, sky_visibility
+from thermur.environment.air     import Air
+from thermur.environment.schemas import Record
+from thermur.metrics.schemas     import Plan
+from thermur_core                import BrownianTree, Flights, autocorrelation_s, fold_in, seed as seeded
+from thermur_core                import sky_visibility, split
 
 CLOUD_BLOCK = 128
 """
@@ -97,13 +97,6 @@ CHUNK_S = 10.0
 The seconds of flight each chunk of `Flight.flown` covers between two
 progress lines, a length chosen for output cadence, whose frames differ
 from a single pass only by float rounding.
-"""
-
-
-EULER = Euler()
-"""
-The stateless solver shared across flights. Loading Diffrax registers
-new JAX tracing options, so load it before tracing the first batch.
 """
 
 
@@ -125,18 +118,18 @@ interval in frames between reports on long rank and speed measurements.
 type State = tuple[Flock, Inbox, Flock, Turn]
 
 
-class Turn(Module):
+class Turn(Record):
     """
     The initiating drones and their flock at the step that starts the turn.
     """
 
-    initiators : Array
-    positions  : Array
-    reference  : Array
-    step       : Array
+    initiators : ndarray
+    positions  : ndarray
+    reference  : ndarray
+    step       : ndarray
 
 
-class Flight(Module):
+class Flight(Record):
     """
     The kept frames of one flock per seed, `(n_seeds, n_frames, n_drones,
     3)`, beside the composite and the plan that flew them, and under a plan
@@ -156,7 +149,7 @@ class Flight(Module):
     The flock at each kept frame.
     """
 
-    plan: Plan = field(static=True)
+    plan: Plan
     """
     The plan the flight flew to.
     """
@@ -208,10 +201,9 @@ class Flight(Module):
     def autocorrelation_s(self) -> ndarray:
         """
         Reads the integrated autocorrelation time of each drone's heading
-        relative to the flock's as emcee's `integrated_time` does, averaging
-        the autocorrelation of each component of each drone's heading as
-        a walker before summing it up to the window `integrated` reads, in
-        compiled code, in seconds.
+        relative to the flock's, averaging the autocorrelation of each
+        component of each drone's heading as a walker before summing it up
+        to the window `integrated` reads, in compiled code, in seconds.
         """
         return autocorrelation_s(
             array(self.settled.headings, dtype=float64, order="C"),
@@ -379,7 +371,7 @@ class Flight(Module):
         """
         Keeps the last ten frames, which the neighbor statistics read.
         """
-        return tree.map(lambda array: array[:, -10:], self.frames)
+        return self.frames[:, -10:]
 
     @property
     def middle_aspect_ratio(self) -> ndarray:
@@ -502,8 +494,7 @@ class Flight(Module):
         """
         Leaves out the frames before `settled_s`.
         """
-        first = self.plan.framed(self.plan.settled_s)
-        return tree.map(lambda array: array[:, first:], self.frames)
+        return self.frames[:, self.plan.framed(self.plan.settled_s):]
 
     @property
     def shares(self) -> ndarray:
@@ -795,7 +786,7 @@ class Flight(Module):
 
         return tuple(stack(reads, axis=1))
 
-    def drifts(self, air: Air, composite: Composite) -> Array:
+    def drifts(self, air: Air, composite: Composite) -> ndarray:
         """
         Replays each frame but the last through `composite` at the frame's
         own time, every drone hearing the frame each other drone sent
@@ -815,10 +806,7 @@ class Flight(Module):
             Reads the frames at `indices`, the first frame standing for any
             before it.
             """
-            return tree.map(
-                lambda leaf: asarray(leaf)[:, clip(indices, 0, None)],
-                self.frames
-            )
+            return self.frames[:, clip(indices, 0, None)]
 
         return replayed(
             air       = air,
@@ -848,14 +836,17 @@ class Flight(Module):
             first += count
             print(f"{first}/{plan.frames} frames flown", flush=True)
 
-        lanes = tree.map(lambda *parts: concatenate(parts, axis=2), *chunks)
+        lanes = chunks[0].combined(
+            lambda *parts: concatenate(parts, axis=2),
+            *chunks[1:]
+        )
         onset = Turn(**flight.turns()) if plan.turn_deg else None
         return cls(
             composite = composite,
-            frames    = tree.map(lambda leaf: leaf[0], lanes),
+            frames    = lanes[0],
             plan      = plan,
             turn      = onset if onset is not None and onset.step[0] >= 0 else None,
-            unturned  = tree.map(lambda leaf: leaf[1], lanes) if plan.turn_deg else None
+            unturned  = lanes[1] if plan.turn_deg else None
         )
 
     def largest(self, frame: int, seed: int) -> Flock:
@@ -863,10 +854,7 @@ class Flight(Module):
         Keeps the largest group one seed's frame splits into.
         """
         labels = grouped(asarray(self.frames.positions)[seed, frame], self.reach_m)
-        return tree.map(
-            lambda frames: frames[seed, frame, labels == bincount(labels).argmax()],
-            self.frames
-        )
+        return self.frames[seed, frame, labels == bincount(labels).argmax()]
 
     def likelihoods(self, air: Air, composites: dict[str, Composite]) -> Dataset:
         """
@@ -952,59 +940,47 @@ class Flight(Module):
     @classmethod
     def reference(cls, air: Air, composite: Composite, plan: Plan) -> Self:
         """
-        Flies one flock per seed under JAX for parity comparisons, compiling
-        once for the batch, with each launch and each Brownian path deriving
-        from `plan.seed`, and under a plan setting a turn, each flock again
-        in the same batch with the initiating flank left unturned. The
-        flight runs in chunks of `plan.framed(CHUNK_S)` frames, printing the
-        frames flown after each.
+        Flies each seed separately for custom components and comparisons
+        with the compiled flight, using the same random path in both lanes.
         """
-        keys    = split(seeded(plan.seed), plan.seeds)
-        turning = array([True, False]) if plan.turn_deg else array([True])
-        # Neither `opened` nor `kept` reads these, so reset them in the static plan.
-        fixed = plan.model_copy(
-            update = {
-                name: Plan.model_fields[name].default
-                for name in (
-                    "airspeeds_m_s", "seed", "settled_s",
-                    "shape_every_s", "turning_deg_s", "turning_window_s"
+        keys = split(seeded(plan.seed), plan.seeds)
+
+        def lane(turning: bool) -> tuple[Flock, Turn]:
+            """
+            Collects each seed's frames and turn onset in launch order.
+            """
+            results = [
+                kept(
+                    air       = air,
+                    composite = composite,
+                    count     = plan.frames,
+                    first     = 0,
+                    key       = key,
+                    plan      = plan,
+                    state     = opened(composite, key, plan),
+                    turning   = turning
                 )
-            }
-        )
-        state = launched_batch(
-            composite = composite,
-            keys      = keys,
-            plan      = fixed,
-            turning   = turning
-        )
-        chunks = []
-        first  = 0
-        while first < plan.frames:
-            count         = min(plan.framed(CHUNK_S) or 1, plan.frames - first)
-            state, frames = flown_batch(
-                air       = air,
-                composite = composite,
-                count     = count,
-                first     = jnp.asarray(first),
-                keys      = keys,
-                plan      = fixed,
-                state     = state,
-                turning   = turning
+                for key in keys
+            ]
+            frames = [flock for _, flock in results]
+            turns  = [state[-1] for state, _ in results]
+            return (
+                frames[0].combined(lambda *parts: stack(parts), *frames[1:]),
+                Turn(
+                    **{
+                        field.name: stack([getattr(turn, field.name) for turn in turns])
+                        for field in fields(Turn)
+                    }
+                )
             )
-            chunks.append(tree.map(asarray, frames))
-            first += count
-            print(f"{first}/{plan.frames} frames flown", flush=True)
-        lanes = tree.map(lambda *parts: concatenate(parts, axis=2), *chunks)
-        onset = state[-1]
+
+        frames, onset = lane(True)
         return cls(
             composite = composite,
-            frames    = tree.map(lambda leaf: leaf[0], lanes),
+            frames    = frames,
             plan      = plan,
-            unturned = tree.map(lambda leaf: leaf[1], lanes) if plan.turn_deg else None,
-            turn     = tree.map(
-                lambda leaf: asarray(leaf[0]),
-                onset
-            ) if plan.turn_deg and int(onset.step[0, 0]) >= 0 else None
+            unturned  = lane(False)[0] if plan.turn_deg else None,
+            turn      = onset if plan.turn_deg and onset.step[0] >= 0 else None
         )
 
     def settled_groups(self) -> Iterator[list[tuple[ndarray, ndarray]]]:
@@ -1135,7 +1111,7 @@ def clearance(points: ndarray, triangles: ndarray) -> ndarray:
     lengths = einsum("ijk,ijk->ij", edges, edges)
     along   = clip(einsum("ijk,ijk->ij", edges, offsets) / lengths, 0, 1)
     nearest_edge = linalg.norm(offsets - along[..., newaxis] * edges, axis=-1).min(1)
-    return np_where(over, abs(einsum("ij,ij->i", offsets[:, 0], normal)), nearest_edge)
+    return where(over, abs(einsum("ij,ij->i", offsets[:, 0], normal)), nearest_edge)
 
 
 def correlated(
@@ -1297,47 +1273,17 @@ def first_zero(curve: ndarray) -> int:
     return crossed[0] if crossed.size else curve.size
 
 
-def flank_initiators(headings: Array, plan: Plan, positions: Array) -> Array:
+def flank_initiators(headings: ndarray, plan: Plan, positions: ndarray) -> ndarray:
     """
     Selects the boolean mask of the `plan.turn_initiators` drones on the
     outer flank that banks inward through `plan.turn_deg`, relative to the
     flock's mean heading.
     """
-    side   = 1.0 if plan.turn_deg >= 0 else -1.0
-    flank  = side * unit(cross(jnp.array([0.0, 0.0, 1.0]), unit(headings.mean(0))))
-    picked = jnp.argsort(positions @ flank)[:plan.turn_initiators]
-    return jnp.zeros(len(positions), dtype=bool).at[picked].set(True)
-
-
-@filter_jit
-def flown_batch(
-    air       : Air,
-    composite : Composite,
-    count     : int,
-    first     : Array,
-    keys      : Array,
-    plan      : Plan,
-    state     : State,
-    turning   : Array
-) -> tuple[State, Flock]:
-    """
-    Flies one chunk across seeds and turn controls. All share the same step,
-    so the turn selection stays under a scalar conditional.
-    """
-    seeds = vmap(
-        lambda key, turn, held: kept(
-            air       = air,
-            composite = composite,
-            count     = count,
-            first     = first,
-            key       = key,
-            plan      = plan,
-            state     = held,
-            turning   = turn
-        ),
-        in_axes = (0, None, 0)
-    )
-    return vmap(seeds, in_axes=(None, 0, 0))(keys, turning, state)
+    side  = 1.0 if plan.turn_deg >= 0 else -1.0
+    flank = side * unit(cross(array([0.0, 0.0, 1.0]), unit(headings.mean(0))))
+    mask  = zeros(len(positions), dtype=bool)
+    mask[argsort(positions @ flank, kind="stable")[:plan.turn_initiators]] = True
+    return mask
 
 
 def grouped(cloud: ndarray, hop_m: float) -> ndarray:
@@ -1354,32 +1300,31 @@ def grouped(cloud: ndarray, hop_m: float) -> ndarray:
 def integrated(curve: ndarray, step: float) -> float:
     """
     Reads the integrated time of a normalized autocorrelation `curve`
-    sampled every `step` as emcee's `integrated_time` does, one plus twice
-    the sum over the first lags, up to the first lag at least five times
-    that time, past which the noise dominates the sum. `auto_window` reads
-    the first lag where no lag closes the window, so such a curve sums to
-    its last lag.
+    sampled every `step`, one plus twice the sum over the first lags, up
+    to the first lag at least five times that time, past which the noise
+    dominates the sum. Where no lag closes the window, the sum includes the
+    last lag.
     """
-    times = 2 * cumsum(curve) - 1
-    return times[auto_window(times, 5) or -1] * step
+    times  = 2 * cumsum(curve) - 1
+    closed = flatnonzero(arange(len(times)) >= 5 * times)
+    return times[closed[0] if closed.size else -1] * step
 
 
 def kept(
     air       : Air,
     composite : Composite,
     count     : int,
-    first     : Array | int,
-    key       : Array,
+    first     : int,
+    key       : list[int],
     plan      : Plan,
     state     : State,
-    turning   : Array | bool = True
+    turning   : bool = True
 ) -> tuple[State, Flock]:
     """
     Flies one flock from `state` through `count` frames from frame `first`,
-    an outer `lax.scan` keeping every `frame_every`-th step of an inner
-    one, each inner step hearing over the radio, moving the flock through
-    `stepped`, and then banking the initiating flank inward where `turning`
-    holds.
+    keeping every `frame_every`-th step, each step hearing over the radio
+    and moving the flock through `stepped`, and then banking the initiating
+    flank inward where `turning` holds.
 
     Args:
         air: The channels each drone reads.
@@ -1399,13 +1344,16 @@ def kept(
         The state after the last frame, and the flock at each frame flown.
     """
     _, path_key, radio_key, noise_key = split(key, 4)
-    path = VirtualBrownianTree(
-        0.0,
-        plan.duration_s + plan.step_s,
-        key   = path_key,
-        shape = state[0].shapes,
-        tol   = plan.resolution_s
-    )
+    paths = [
+        BrownianTree(
+            leaf,
+            plan.drones * 3,
+            0.0,
+            plan.duration_s + plan.step_s,
+            plan.resolution_s
+        )
+        for leaf in split(path_key, 5)[:2]
+    ]
     radio     = composite.radio
     lag       = round(composite.lag_s / plan.step_s)
     turn_step = round(plan.turn_at_s / plan.step_s)
@@ -1413,7 +1361,7 @@ def kept(
     turn_rad  = plan.turn_rad
     omega_z   = turn_rad / ramp_s if ramp_s > 0 else 0.0
 
-    def advance(state: State, step: Array) -> tuple[State, None]:
+    def advance(state: State, step: int) -> State:
         """
         Advances the flock, what each drone heard, the broadcasts the radio
         keeps, and the turn state by one step.
@@ -1428,20 +1376,27 @@ def kept(
             step,
             plan.step_s
         )
+        commands, forces = [
+            asarray(
+                path.flight_increments(plan.step_s, step, 1),
+                dtype = "float32"
+            ).reshape(-1, 3)
+            for path in paths
+        ]
+        still = zeros_like(commands)
         moved = stepped(
             air       = air,
             composite = composite,
             flock     = flock,
             inbox     = heard,
             key       = fold_in(noise_key, step),
-            path      = path,
+            path      = lambda *_: Flock(commands, forces, still, still, still),
             plan      = plan,
-            t         = step * plan.step_s
+            t         = float32(step) * float32(plan.step_s)
         )
         if plan.turn_deg:
-            turn = lax.cond(
-                step == turn_step,
-                lambda: Turn(
+            if step == turn_step:
+                turn = Turn(
                     initiators = flank_initiators(
                         headings  = flock.headings,
                         plan      = plan,
@@ -1450,19 +1405,17 @@ def kept(
                     positions = flock.positions,
                     reference = unit(flock.headings.mean(0)),
                     step      = step
-                ),
-                lambda: turn
-            )
+                )
             reference = turn.reference
             elapsed   = (step - turn_step + 1) * plan.step_s
             progress  = (
-                jnp.clip(elapsed / ramp_s, 0.0, 1.0)
+                clip(elapsed / ramp_s, 0.0, 1.0)
                 if ramp_s > 0 else where(step >= turn_step, 1.0, 0.0)
             )
             yaw     = progress * turn_rad
-            ca, sa  = jnp.cos(yaw), jnp.sin(yaw)
+            ca, sa  = cos(yaw), sin(yaw)
             desired = plan.cruise_m_s * unit(
-                jnp.array(
+                array(
                     [
                         ca * reference[0] - sa * reference[1],
                         sa * reference[0] + ca * reference[1],
@@ -1471,54 +1424,30 @@ def kept(
                 )
             )
             active  = (step >= turn_step) & turning & turn.initiators
-            ramping = active & (elapsed <= ramp_s) if ramp_s > 0 else jnp.zeros_like(
+            ramping = active & (elapsed <= ramp_s) if ramp_s > 0 else zeros_like(
                 active
             )
-            turned = tree_at(
-                lambda held: (held.commands, held.spins),
+            turned = replace(
                 moved,
-                (
-                    where(active[:, None], desired, moved.commands),
-                    where(
-                        ramping[:, None],
-                        jnp.array([0.0, 0.0, omega_z]),
-                        where(active[:, None], jnp.zeros(3), moved.spins)
-                    )
+                commands = where(active[:, None], desired, moved.commands).astype(
+                    "float32"
+                ),
+                spins = where(
+                    ramping[:, None],
+                    array([0.0, 0.0, omega_z], dtype="float32"),
+                    where(active[:, None], 0.0, moved.spins)
                 )
             )
         else:
             turned = moved
-        return (turned, heard, sent, turn), None
+        return turned, heard, sent, turn
 
-    def frame(state: State, start: Array, /) -> tuple[State, Flock]:
-        """
-        Advances the flock through `frame_every` steps, keeping the last.
-        """
-        ahead = lax.scan(advance, state, start + lax.iota("int32", plan.frame_every))[0]
-        return ahead, ahead[0]
-
-    return lax.scan(
-        frame,
-        state,
-        plan.frame_every * (first + lax.iota("int32", count))
-    )
-
-
-@filter_jit
-def launched_batch(
-    composite : Composite,
-    keys      : Array,
-    plan      : Plan,
-    turning   : Array
-) -> State:
-    """
-    Launches each seed once and shares its initial state across turn
-    controls.
-    """
-    return tree.map(
-        lambda leaf: jnp.broadcast_to(leaf, (len(turning), *leaf.shape)),
-        vmap(lambda key: opened(composite, key, plan))(keys)
-    )
+    frames = []
+    for frame in range(first, first + count):
+        for offset in range(plan.frame_every):
+            state = advance(state, frame * plan.frame_every + offset)
+        frames.append(state[0])
+    return state, frames[0].combined(lambda *parts: stack(parts), *frames[1:])
 
 
 def mean_sky_visibility(
@@ -1550,9 +1479,9 @@ def moving(motion: ndarray) -> ndarray:
     taking the east axis as the reference where the motion is near vertical.
     """
     reference = array([0.0, 0.0, 1.0] if abs(motion[2]) < 0.99 else [1.0, 0.0, 0.0])
-    sideways  = np_cross(reference, motion)
+    sideways  = cross(reference, motion)
     sideways /= linalg.norm(sideways)
-    return stack([motion, sideways, np_cross(motion, sideways)])
+    return stack([motion, sideways, cross(motion, sideways)])
 
 
 def nearer(distances: ndarray, points: ndarray, surface: ndarray) -> ndarray:
@@ -1594,7 +1523,7 @@ def nearer(distances: ndarray, points: ndarray, surface: ndarray) -> ndarray:
     return distances < boundary[:, newaxis]
 
 
-def opened(composite: Composite, key: Array, plan: Plan) -> State:
+def opened(composite: Composite, key: list[int], plan: Plan) -> State:
     """
     Launches one flock and opens what each drone heard, the broadcasts
     the radio keeps, and the empty turn state, from the key `kept` flies
@@ -1609,10 +1538,10 @@ def opened(composite: Composite, key: Array, plan: Plan) -> State:
             plan.step_s
         ),
         Turn(
-            initiators = jnp.zeros(plan.drones, dtype=bool),
+            initiators = zeros(plan.drones, dtype=bool),
             positions  = launch.positions,
-            reference  = jnp.array([1.0, 0.0, 0.0], dtype=launch.velocities.dtype),
-            step       = jnp.int32(-1)
+            reference  = array([1.0, 0.0, 0.0], dtype=launch.velocities.dtype),
+            step       = -1
         )
     )
 
@@ -1739,7 +1668,6 @@ def ratio_on_border(cloud: ndarray, reach_m: float, spacings: ndarray) -> float:
     )
 
 
-@filter_jit
 def replayed(
     *,
     air       : Air,
@@ -1750,11 +1678,11 @@ def replayed(
     neighbors : int,
     sent      : Flock,
     times     : ndarray
-) -> Array:
+) -> ndarray:
     """
-    Replays a batch of seeds and frames through one compiled drift.
+    Replays a batch of seeds and frames through the supplied components.
     """
-    def drift(earlier: Flock, flock: Flock, sent: Flock, t: Array) -> Array:
+    def drift(earlier: Flock, flock: Flock, sent: Flock, t: float) -> ndarray:
         """
         Computes the drift across each command of one flock at `t`.
         """
@@ -1766,9 +1694,24 @@ def replayed(
             inbox  = Inbox.from_broadcast(earlier, composite.radio, sent),
             t      = t
         )
-        return across(vmap(composite)(sensed)[0], flock.commands)
+        return across(stack([composite(view)[0] for view in sensed]), flock.commands)
 
-    return vmap(vmap(drift), in_axes=(0, 0, 0, None))(earlier, current, sent, times)
+    return stack(
+        [
+            stack(
+                [
+                    drift(
+                        earlier[row, frame],
+                        current[row, frame],
+                        sent[row, frame],
+                        time
+                    )
+                    for frame, time in enumerate(times)
+                ]
+            )
+            for row in range(len(current.commands))
+        ]
+    )
 
 
 def response(
@@ -1832,16 +1775,16 @@ def stepped(
     composite : Composite,
     flock     : Flock,
     inbox     : Inbox,
-    key       : Array,
-    path      : AbstractPath | Callable[[Array, Array], Flock],
+    key       : list[int],
+    path      : Callable[[float, float], Flock],
     plan      : Plan,
-    t         : Array
+    t         : float
 ) -> Flock:
     """
     Moves one flock through one step of the composite, sensing once from
-    what each drone heard, advancing through one `Euler().step` over the
-    drift and the Brownian increments `path` gives between `t` and `t +
-    plan.step_s`, then applying the discrete updates:
+    what each drone heard, taking one Euler-Maruyama step over the drift and
+    the Brownian increments between `t` and `t + plan.step_s`, then applying
+    the discrete updates
 
     - The turn of each command at the change in spin the step reaches
     - The speed, the cruise speed where the speed slot holds it and
@@ -1856,8 +1799,7 @@ def stepped(
         flock: The flock at `t`.
         inbox: What each drone heard of every other by `t`.
         key: The key the noise slot's draws at this step derive from.
-        path: The Brownian path the increments are read from, or a function
-              of the step's two ends returning them.
+        path: The function giving the increments between two times.
         plan: The plan the flock flies to.
         t: The time, in seconds since the flight started.
 
@@ -1872,21 +1814,30 @@ def stepped(
         inbox  = inbox,
         t      = t
     )
-    terms = MultiTerm(ODETerm(composite.drift), ControlTerm(composite.diffusion, path))
-    moved, *_ = EULER.step(terms, t, t + plan.step_s, flock, sensed, None, False)
-    turned    = tree_at(
-        lambda held: held.commands,
+    end   = t + plan.step_s
+    moved = flock.combined(
+        lambda value, rate, kick: (value + ((end - t) * rate + kick)).astype(
+            value.dtype
+        ),
+        composite.drift(t, flock, sensed),
+        composite.diffusion(path(t, end), sensed)
+    )
+    turned = replace(
         moved,
-        moved.commands
-        + plan.step_s * cross(moved.spins - flock.spins, flock.commands)
+        commands = moved.commands + plan.step_s * cross(
+            moved.spins - flock.spins,
+            flock.commands
+        )
     ).cruising(
         plan.cruise_m_s if composite.speed.fixed
         else (moved.commands * unit(flock.commands)).sum(-1, keepdims=True)
     )
-    held = tree_at(
-        lambda kept_flock: (kept_flock.commands, kept_flock.positions),
+    positions       = moved.positions.copy()
+    positions[:, 2] = maximum(positions[:, 2], 0.0)
+    held            = replace(
         turned,
-        (composite.plant.held(turned.commands), turned.positions.at[:, 2].max(0.0))
+        commands  = composite.plant.held(turned.commands),
+        positions = positions
     )
     return composite.excited(held, key, sensed, plan.step_s)
 

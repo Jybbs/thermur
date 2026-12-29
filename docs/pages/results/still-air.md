@@ -26,7 +26,7 @@ The table is written from `norms.toml`, and `mise render` rewrites it.
 
 ## The Sweep
 
-`Sweep` flies each size with its seeds batched together, first over a short pilot flight and then over a run whose length the pilot sets. A run spans ten of the slower of two relaxation times past its first 20 s, the heading's autocorrelation time and the time over which each drone's seven neighbors rearrange, the alignment and network relaxation times a starling flock shows[^mora2016]. Each time is read through [emcee's integrated autocorrelation time](https://emcee.readthedocs.io/en/stable/user/autocorr/), one plus twice the sum of the autocorrelation over the first lags, up to the first lag at least five times that time, which leaves the noise past that window out of the sum. The heading's time reads `integrated_time` over every component of every drone's heading relative to the flock's, and the rearrangement time takes the same window over the share of each drone's neighbors still among them, which is already an autocorrelation. Every size then flies again with each drone held at its cruise speed, which leaves no speed to fluctuate, so its speed correlation is the negative control a measured correlation is read against[^cavagna2010]. The table is written from `Sweep`, and `mise render` rewrites it.
+`Sweep` flies each size with its seeds batched together, first over a short pilot flight and then over a run whose length the pilot sets. A run spans ten of the slower of two relaxation times past its first 20 s, the heading's autocorrelation time and the time over which each drone's seven neighbors rearrange, the alignment and network relaxation times a starling flock shows[^mora2016]. Each time is read through the integrated autocorrelation time, one plus twice the sum of the autocorrelation over the first lags, up to the first lag at least five times that time, which leaves the noise past that window out of the sum. The Rust core averages the autocorrelations of all components of each drone's heading relative to the flock's before summing over lags, and the rearrangement time takes the same window over the share of each drone's neighbors still among them, which is already an autocorrelation. Every size then flies again with each drone held at its cruise speed, which leaves no speed to fluctuate, so its speed correlation is the negative control a measured correlation is read against[^cavagna2010]. The table is written from `Sweep`, and `mise render` rewrites it.
 
 <!-- sweep -->
 
@@ -35,7 +35,7 @@ The table is written from `norms.toml`, and `mise render` rewrites it.
 | `longest_s` | `600.0` | above 0 | The longest run past the settling a size flies, in seconds, which holds the sweep's wall time and the frames a size keeps in memory bounded |
 | `pilot_s` | `120.0` | above 0 | The length of the pilot flight each size's relaxation times are read from, and the shortest run past the settling a size flies, in seconds |
 | `pilot_seeds` | `2` | at least 1 | The launches each size's pilot flight flies |
-| `seeds` | `10` | at least 1 | The launches each size flies together under `vmap` |
+| `seeds` | `10` | at least 1 | The launches each size flies together in parallel |
 | `sizes` | `[10, 30, 100, 300, 1000, 3000]` |  | The flock sizes, about evenly spaced on a logarithmic axis |
 | `spans` | `10.0` | above 0 | The relaxation times a run spans past the settling |
 

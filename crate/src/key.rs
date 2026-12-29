@@ -1,7 +1,7 @@
 //! The Threefry-2x32 counter-based generator of Salmon et al., "Parallel
 //! random numbers: as easy as 1, 2, 3", <https://doi.org/10.1145/2063384.2063405>,
-//! at the 20 rounds JAX's default keys run, together with the key derivations
-//! and uniform and normal draws `thermur` reads from it.
+//! with 20 rounds, together with the key derivations and uniform and
+//! normal draws `thermur` reads from it.
 
 use std::f32::consts::SQRT_2;
 
@@ -32,20 +32,19 @@ pub(crate) fn threefry(key: [u32; 2], counter: [u32; 2]) -> [u32; 2] {
     [low, high]
 }
 
-/// Builds a key from an integer seed, matching `jax.random.key` at JAX's
-/// default 32-bit integers, which keep only the low 32 bits of the seed.
+/// Builds a key from the low 32 bits of an integer seed.
 #[must_use]
 pub(crate) const fn seed(value: i64) -> [u32; 2] {
     [0, (value.cast_unsigned() & 0xFFFF_FFFF) as u32]
 }
 
-/// Folds `data` into `key`, matching `jax.random.fold_in`.
+/// Derives a key from `key` and the counter `[0, data]`.
 #[must_use]
 pub(crate) fn fold_in(key: [u32; 2], data: u32) -> [u32; 2] {
     threefry(key, [0, data])
 }
 
-/// Splits `key` into `N` subkeys, matching partitionable `jax.random.split`.
+/// Splits `key` into `N` subkeys in counter order.
 #[must_use]
 pub(crate) fn split_array<const N: usize>(key: [u32; 2]) -> [[u32; 2]; N] {
     let mut out = [[0_u32; 2]; N];
@@ -55,7 +54,7 @@ pub(crate) fn split_array<const N: usize>(key: [u32; 2]) -> [[u32; 2]; N] {
     out
 }
 
-/// Splits `key` into `count` subkeys, matching partitionable `jax.random.split`.
+/// Splits `key` into `count` subkeys in counter order.
 #[must_use]
 pub(crate) fn split(key: [u32; 2], count: u32) -> Vec<[u32; 2]> {
     (0..count).map(|index| fold_in(key, index)).collect()
@@ -67,7 +66,7 @@ pub(crate) fn flight_keys(key: [u32; 2]) -> [[u32; 2]; 4] {
     split_array::<4>(key)
 }
 
-/// Draws element `index` of `jax.random.uniform(key, ..., dtype=float32)` on `[0, 1)`.
+/// Draws the uniform value at `index` on `[0, 1)` from the high 23 bits.
 #[must_use]
 pub(crate) fn uniform_at(key: [u32; 2], index: u32) -> f32 {
     let [a, b] = threefry(key, [0, index]);
@@ -144,7 +143,7 @@ fn xla_log1p(x: f32) -> f32 {
     exp.mul_add(f32::from_bits(0x3F31_8000), lo + quad)
 }
 
-/// Evaluates XLA's single-precision inverse error function (`lax.erf_inv`).
+/// Evaluates XLA's single-precision inverse error function.
 #[must_use]
 pub(crate) fn erf_inv(x: f32) -> f32 {
     if x.abs().to_bits() == 1.0_f32.to_bits() {
@@ -187,7 +186,7 @@ pub(crate) fn erf_inv(x: f32) -> f32 {
     p * x
 }
 
-/// Draws element `index` of `jax.random.normal(key, ..., dtype=float32)`.
+/// Draws the standard normal value at `index` in single precision.
 #[must_use]
 pub(crate) fn normal_at(key: [u32; 2], index: u32) -> f32 {
     let low = f32::from_bits((-1.0_f32).to_bits() - 1);
@@ -260,7 +259,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn xla_log1p_matches_jax_cpu_bits() {
+    fn xla_log1p_keeps_the_reference_bits() {
         let cases = [
             (-0.447_552_83_f32, 0xBF17_E8E5_u32),
             (-0.143_611_55_f32, 0xBE1E_C080),
@@ -316,7 +315,7 @@ mod tests {
     }
 
     #[test]
-    fn normal_matches_jax_cpu_bits() {
+    fn normal_keeps_the_reference_bits() {
         let key = seed(0);
         let expected = [0x3FCF_B2BD_u32, 0x4001_9DF0, 0xBEDE_0017, 0xBDA1_0222];
         for (i, want) in expected.iter().enumerate() {

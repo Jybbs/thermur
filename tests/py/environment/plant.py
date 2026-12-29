@@ -3,7 +3,7 @@ Pins `Plant`, meaning the lag from a drone's command to its velocity and the
 speed and acceleration bounds holding each part of it.
 """
 
-from jax.numpy     import array
+from numpy         import array
 from numpy.testing import assert_allclose
 from pytest        import mark, param
 

@@ -2,13 +2,12 @@
 Holds the records the fire data is read through, meaning `Crop`, `Deposit`,
 `Grid`, `License`, `ParametricThreat`, `Ranges`, and `Sample`, beside the
 constants WRF and the wrf-python diagnostics share, the bounds a record's
-field takes, and `documented`, which gives each field of an `equinox.Module`
-its docstring.
+field takes, `Record`, the frozen dataclass base for numerical records, and
+`documented`, which gives each field of a `Record` its docstring.
 """
 
 from ast                import AnnAssign, Constant, Expr, parse
-from dataclasses        import fields
-from equinox            import Module
+from dataclasses        import dataclass, fields
 from hashlib            import file_digest
 from importlib.metadata import version
 from inspect            import cleandoc, getsource
@@ -720,7 +719,19 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         return target
 
 
-def documented[Kind: type[Module]](kind: Kind) -> Kind:
+@dataclass(frozen=True)
+class Record:
+    """
+    A frozen dataclass whose subclasses become frozen dataclasses in turn,
+    holding component parameters or numerical arrays without mutable state.
+    """
+
+    def __init_subclass__(cls, **kwargs: object):
+        super().__init_subclass__(**kwargs)
+        dataclass(frozen=True)(cls)
+
+
+def documented[Kind: type[Record]](kind: Kind) -> Kind:
     """
     Sets the `doc` of each field `kind` declares to the docstring beneath
     it, which cyclopts renders as the field's flag help and Pydantic as

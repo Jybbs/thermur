@@ -14,7 +14,6 @@ Pins the records the fire data is read through:
 from common.declarations import PACKAGED
 from contextlib          import AbstractContextManager, nullcontext
 from dataclasses         import fields
-from equinox             import Module
 from hashlib             import sha256
 from importlib.metadata  import version
 from numpy               import nan
@@ -22,12 +21,11 @@ from numpy.testing       import assert_allclose
 from pathlib             import Path
 from pydantic            import ValidationError
 from pytest              import MonkeyPatch, mark, param, raises
-from tempfile            import TemporaryDirectory
-from unittest.mock       import Mock
 from urllib.error        import URLError
 from urllib.request      import Request, urlopen
 from xarray              import Dataset
 
+from thermur.environment.schemas import Record
 from thermur.environment.schemas import (
     BASE_K,
     Crop,
@@ -113,12 +111,22 @@ def test_a_fetch_downloads_into_a_temporary_file_beside_its_target(
     in the folder the file lands in, so the move into place stays on one
     filesystem.
     """
-    spy = Mock(wraps=TemporaryDirectory)
-    monkeypatch.setattr("thermur.pipeline.files.TemporaryDirectory", spy)
+    moved    = []
+    original = Path.replace
 
-    served(b"CDF", tmp_path / "bucket").fetch(tmp_path / "clone")
+    def recorded(source: Path, target: Path) -> Path:
+        """
+        Records the source path before moving the download into place.
+        """
+        moved.append(source)
+        return original(source, target)
 
-    spy.assert_called_once_with(dir=tmp_path / "clone/data/samples")
+    monkeypatch.setattr(Path, "replace", recorded)
+    fetched = served(b"CDF", tmp_path / "bucket").fetch(tmp_path / "clone")
+
+    source, = moved
+    assert source.parent.parent == fetched.parent
+    assert source.name == fetched.name
 
 
 def test_a_fetch_moves_a_file_matching_its_digest_into_place(tmp_path: Path):
@@ -688,7 +696,7 @@ def test_documented_sets_each_field_s_doc_to_its_docstring_unindented():
     """
 
     @documented
-    class Spring(Module):
+    class Spring(Record):
         """
         A stand-in record.
         """

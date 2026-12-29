@@ -1,20 +1,13 @@
 """
-Pins `thermur_core.BrownianTree` against `diffrax.VirtualBrownianTree`
-across 10 seeds and 6,000 steps, within the rounding by which `jax` draws a
-normal differently from one array shape to another, and pins cached descent
-to fresh per-step evaluation bit for bit.
+Pins Brownian increments across ten seeds and 6,000 steps, at shifted
+origins, and on the boundaries of tree subdivisions.
 """
 
-from diffrax       import VirtualBrownianTree
 from itertools     import pairwise
-from jax           import ShapeDtypeStruct, jit, lax
-from jax.numpy     import arange, float32, int32
-from jax.random    import key as jax_key, split as jax_split
-from numpy         import asarray, float32 as np_f32, ndarray
+from numpy         import asarray, float32, ndarray
 from numpy.testing import assert_allclose
 from pytest        import mark, param, raises
 
-from thermur.controller.schemas import Flock
 from thermur_core               import BrownianTree, flight_keys, seed, split
 
 
@@ -25,8 +18,7 @@ def flight_draws(duration_s: float, index: int) -> tuple[ndarray, ndarray]:
     on a tree one step longer than the flight, as the flight builds it.
 
     Returns:
-        The increments `BrownianTree.flight_increments` gives and the ones
-        the compiled `diffrax.VirtualBrownianTree.evaluate` gives, each
+        The full path and the path split at its last step, each
         `(steps, 8, 3)` float32.
     """
     drones = 8
@@ -34,38 +26,21 @@ def flight_draws(duration_s: float, index: int) -> tuple[ndarray, ndarray]:
     steps  = round(duration_s / step_s)
     tol    = 0.005
     t1     = duration_s + step_s
-    leaf   = ShapeDtypeStruct((drones, 3), float32)
-    vbt    = VirtualBrownianTree(
-        0.0,
-        t1,
-        key   = jax_split(jax_split(jax_key(0), 10)[index], 4)[1],
-        shape = Flock(
-            commands   = leaf,
-            forces     = leaf,
-            positions  = leaf,
-            spins      = leaf,
-            velocities = leaf
+    key    = split(flight_keys(split(seed(0), 10)[index])[1], 5)[0]
+    whole  = BrownianTree(key, drones * 3, 0.0, t1, tol)
+    parts  = BrownianTree(key, drones * 3, 0.0, t1, tol)
+    return (
+        asarray(whole.flight_increments(step_s, 0, steps), dtype=float32).reshape(
+            steps,
+            drones,
+            3
         ),
-        tol = tol
+        asarray(
+            parts.flight_increments(step_s, 0, steps - 1)
+            + parts.flight_increments(step_s, steps - 1, 1),
+            dtype = float32
+        ).reshape(steps, drones, 3)
     )
-    evaluate = jit(
-        lambda idx: lax.map(
-            lambda i: vbt.evaluate(i * step_s, i * step_s + step_s).commands,
-            idx
-        )
-    )
-    got = asarray(
-        BrownianTree(
-            split(flight_keys(split(seed(0), 10)[index])[1], 5)[0],
-            drones * 3,
-            0.0,
-            t1,
-            tol
-        ).flight_increments(step_s, 0, steps),
-        dtype = np_f32
-    ).reshape(steps, drones, 3)
-
-    return got, asarray(evaluate(arange(steps, dtype=int32)))
 
 
 @mark.parametrize(
@@ -103,7 +78,7 @@ def test_brownian_tree_refuses_a_time_outside_its_interval(
 ):
     """
     Asserts that `BrownianTree.increment` raises for a time outside the
-    tree's `[t0, t1]`, as `diffrax.VirtualBrownianTree.evaluate` does.
+    tree's `[t0, t1]`.
     """
     with raises(ValueError, match="outside of its range"):
         BrownianTree((0, 1), 1, 10.0, 11.0, 0.25).increment(start, end)
@@ -123,8 +98,8 @@ def test_brownian_tree_cached_descent_matches_fresh_tree():
 
     cached = BrownianTree(leaf_key, size, 0.0, t1, tol)
     for step in (0, 1, 2, 3, 5, 6, 7, 14, 15, 16, 127, 128, 5999):
-        t0    = float(np_f32(step) * np_f32(step_s))
-        t_end = float(np_f32(t0) + np_f32(step_s))
+        t0    = float(float32(step) * float32(step_s))
+        t_end = float(float32(t0) + float32(step_s))
         fresh = BrownianTree(leaf_key, size, 0.0, t1, tol)
         assert cached.increment(t0, t_end) == fresh.increment(t0, t_end)
 
@@ -182,9 +157,8 @@ def test_brownian_tree_checks_the_step_range_even_for_an_empty_shape():
 
 def test_brownian_tree_flies_to_its_t1_and_no_further():
     """
-    Asserts that `BrownianTree.flight_increments` gives the step
-    ending at `t1` and raises for the step after it, as the compiled
-    `diffrax.VirtualBrownianTree.evaluate` does.
+    Asserts that `BrownianTree.flight_increments` gives the step ending at
+    `t1` and raises for the step after it.
     """
     tree = BrownianTree((0, 1), 2, 0.0, 1.0, 0.25)
 
@@ -198,7 +172,7 @@ def test_brownian_tree_float32_quarter_steps_sum_to_their_half():
     Asserts that two quarter steps rounded to float32 sum to the one step of
     twice their length, so both read the same value at the midpoint.
     """
-    step_s = float(np_f32(0.2275))
+    step_s = float(float32(0.2275))
     tree   = BrownianTree((0, 1), 2, 10.0, 10.91, 0.025)
 
     assert_allclose(
@@ -209,43 +183,37 @@ def test_brownian_tree_float32_quarter_steps_sum_to_their_half():
     )
 
 
-def test_brownian_tree_matches_diffrax_across_10_seeds_and_6000_steps():
+def test_brownian_tree_keeps_the_last_step_of_a_60_s_flight():
     """
-    Asserts that `BrownianTree.flight_increments` matches the compiled
-    `diffrax.VirtualBrownianTree.evaluate` within 1e-5 on all 6,000 steps
-    of the default 120 s flight across 10 seeds, including every step where
-    `t + step_s` differs from the next `t` in float32.
-    """
-    for index in range(10):
-        got, want = flight_draws(120.0, index)
-
-        # 1e-5 holds the 2.6e-6 by which a `jax` normal's shape moves a step.
-        assert_allclose(got, want, atol=1e-5, rtol=0)
-
-
-def test_brownian_tree_matches_diffrax_at_the_endpoint_of_a_far_origin():
-    """
-    Asserts that the last step of a tree starting at 1e8 matches
-    `diffrax.VirtualBrownianTree.evaluate` over the same absolute times.
-    """
-    t0   = 1e8
-    vbt  = VirtualBrownianTree(t0, t0 + 0.1, 0.005, shape=(2,), key=jax_key(1))
-    tree = BrownianTree(split(seed(1), 1)[0], 2, t0, t0 + 0.1, 0.005)
-    want = asarray(vbt.evaluate(t0 + 4 * 0.02, t0 + 5 * 0.02))
-
-    assert_allclose(tree.step_increments(0.02, 4, 1), want, atol=1e-5, rtol=0)
-
-
-def test_brownian_tree_matches_diffrax_to_the_last_step_of_a_60_s_flight():
-    """
-    Asserts that `BrownianTree.flight_increments` matches the compiled
-    `diffrax.VirtualBrownianTree.evaluate` within 1e-5 on all 3,000 steps of
+    Asserts that the last step can be read separately after 2,999 steps of
     a 60 s flight, whose last step ends at a time that dividing by the span
     and multiplying by its rounded reciprocal normalize differently.
     """
     got, want = flight_draws(60.0, 0)
 
-    assert_allclose(got, want, atol=1e-5, rtol=0)
+    assert_allclose(got, want, atol=0, rtol=0)
+
+
+def test_brownian_tree_matches_the_reference_at_the_endpoint_of_a_far_origin():
+    """
+    Asserts that the last step of a tree starting at 1e8 matches the
+    reference increment over the same absolute times.
+    """
+    t0   = 1e8
+    tree = BrownianTree(split(seed(1), 1)[0], 2, t0, t0 + 0.1, 0.005)
+    want = [0.037354507, 0.035015315]
+
+    assert_allclose(tree.step_increments(0.02, 4, 1), want, atol=1e-5, rtol=0)
+
+
+def test_brownian_tree_preserves_all_6000_steps_across_ten_seeds():
+    """
+    Checks every step of the default flight, including those where `t +
+    step_s` differs from the next `t` in float32.
+    """
+    for index in range(10):
+        got, want = flight_draws(120.0, index)
+        assert_allclose(got, want, atol=0, rtol=0)
 
 
 def test_brownian_tree_refuses_a_flight_from_a_shifted_origin():
@@ -258,32 +226,32 @@ def test_brownian_tree_refuses_a_flight_from_a_shifted_origin():
 
 
 @mark.parametrize("t0", [10.0, 1000.0])
-def test_brownian_tree_matches_diffrax_at_a_shifted_depth_boundary(t0: float):
+def test_brownian_tree_matches_the_reference_at_a_shifted_depth_boundary(t0: float):
     """
     Asserts that shifting the interval preserves the draws when the
     tolerance is one quarter of the span.
     """
-    t1     = t0 + 0.1
     step_s = 1 / 32
-    start  = t0 + step_s
-    end    = t0 + 2 * step_s
-    vbt    = VirtualBrownianTree(t0, t1, 0.025, shape=(2,), key=jax_key(1))
-    tree   = BrownianTree(split(seed(1), 1)[0], 2, t0, t1, 0.025)
-    want   = asarray(vbt.evaluate(start, end))
+    tree   = BrownianTree(split(seed(1), 1)[0], 2, t0, t0 + 0.1, 0.025)
+    want   = [0.1983707, -0.13537198]
 
-    assert_allclose(tree.increment(start, end), want, atol=1e-5, rtol=0)
+    assert_allclose(
+        tree.increment(t0 + step_s, t0 + 2 * step_s),
+        want,
+        atol = 1e-5,
+        rtol = 0
+    )
     assert_allclose(tree.step_increments(step_s, 1, 1), want, atol=1e-5, rtol=0)
 
 
 @mark.parametrize("end", [10.455, 10.91], ids=["midpoint", "endpoint"])
-def test_brownian_tree_matches_diffrax_at_exact_subdivisions(end: float):
+def test_brownian_tree_matches_the_reference_at_exact_subdivisions(end: float):
     """
     Asserts that an exact subdivision uses the value at the node even when
     multiplying by the rounded reciprocal falls short of it.
     """
-    vbt  = VirtualBrownianTree(10.0, 10.91, 0.025, shape=(2,), key=jax_key(1))
     tree = BrownianTree(split(seed(1), 1)[0], 2, 10.0, 10.91, 0.025)
-    want = asarray(vbt.evaluate(10.0, end))
+    want = [0.5042965, -0.7597406] if end == 10.455 else [0.9040973, -0.9012692]
 
     assert_allclose(tree.increment(10.0, end), want, atol=1e-5, rtol=0)
     assert_allclose(tree.step_increments(end - 10.0, 0, 1), want, atol=1e-5, rtol=0)
@@ -304,16 +272,19 @@ def test_brownian_tree_steps_from_its_own_t0():
 
 
 @mark.parametrize("step", range(4))
-def test_brownian_tree_matches_diffrax_on_float32_quarter_steps(step: int):
+def test_brownian_tree_matches_the_reference_on_float32_quarter_steps(step: int):
     """
     Asserts that a step rounded to float32, four of which span the float32
-    path exactly, matches `diffrax.VirtualBrownianTree.evaluate` over the
-    same absolute times at each quarter of the interval.
+    path exactly, matches the reference increment at each quarter.
     """
-    step_s = float(np_f32(0.2275))
-    vbt    = VirtualBrownianTree(10.0, 10.91, 0.025, shape=(2,), key=jax_key(1))
+    step_s = float(float32(0.2275))
     tree   = BrownianTree(split(seed(1), 1)[0], 2, 10.0, 10.91, 0.025)
-    want   = asarray(vbt.evaluate(10.0 + step * step_s, 10.0 + (step + 1) * step_s))
+    want   = [
+        [0.2146942, -0.1179617],
+        [0.28960228, -0.6417789],
+        [0.4467801, -0.039356407],
+        [-0.046979237, -0.10217219]
+    ][step]
 
     assert_allclose(tree.step_increments(step_s, step, 1), want, atol=1e-5, rtol=0)
 

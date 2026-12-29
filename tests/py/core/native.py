@@ -1,16 +1,16 @@
 """
-Pins `thermur_core` against the JAX flight it takes the place of, meaning
-that the same seeds land every array of the flock within 1e-3 under every
-candidate of every slot, and that its sky visibility and autocorrelation
-time read what the Python statistics read.
+Pins `thermur_core` against the NumPy reference flight, meaning that the
+same seeds land every array of the flock within 1e-3 under every candidate
+of every slot, and that its sky visibility and autocorrelation time read
+what the Python statistics read.
 """
 
 from dataclasses    import fields, replace
-from emcee.autocorr import function_1d
 from numpy         import (
     asarray,
     asfortranarray,
     clip,
+    correlate,
     empty,
     exp,
     float64,
@@ -18,6 +18,7 @@ from numpy         import (
     linalg,
     linspace,
     meshgrid,
+    ndarray,
     newaxis,
     ones,
     where
@@ -217,7 +218,7 @@ def stepped(air: Air, course: Plan, request: FixtureRequest) -> tuple[dict, Floc
 
     Returns:
         The compiled flight's arrays by name, each led by the turn lane,
-        and the `jax` flight's frames.
+        and the reference flight's frames.
     """
     candidate, slot = request.param
     if course.steps > 1 and isinstance(candidate, InertialSpin):
@@ -241,7 +242,7 @@ def test_every_frame_lands_within_the_parity_tolerance(
     """
     Asserts that the compiled flight, launched from the plan's seed and
     stepped through every frame, lands the array `name` of every seed's
-    flock within 1e-3 of the `jax` flight.
+    flock within 1e-3 of the reference flight.
     """
     assert_allclose(
         stepped[0][name][0],
@@ -250,6 +251,31 @@ def test_every_frame_lands_within_the_parity_tolerance(
         equal_nan = False,
         rtol      = 0
     )
+
+
+def test_autocorrelation_matches_direct_sums():
+    """
+    Asserts that the compiled autocorrelation time of random headings
+    matches the one `normalized` and `integrated` give in Python.
+    """
+    def normalized(values: ndarray) -> ndarray:
+        """
+        Sums each lag directly and divides by the zero-lag sum.
+        """
+        centered = values - values.mean()
+        return correlate(centered, centered, mode="full")[len(
+            values
+        )-1:] / (centered @ centered)
+
+    headings = default_rng(5).normal(size=(2, 60, 9, 3))
+    expected = [
+        integrated(
+            asarray([normalized(series) for series in seed.reshape(60, -1).T]).mean(0),
+            0.5
+        )
+        for seed in headings - headings.mean(2, keepdims=True)
+    ]
+    assert_allclose(autocorrelation_s(headings, 0.5), expected, rtol=1e-9)
 
 
 def test_autocorrelation_reads_fortran_order_as_c_order():
@@ -266,22 +292,6 @@ def test_autocorrelation_reads_fortran_order_as_c_order():
         autocorrelation_s(headings, 0.5),
         rtol = 1e-12
     )
-
-
-def test_autocorrelation_reads_what_emcee_reads():
-    """
-    Asserts that the compiled autocorrelation time of random headings
-    matches the one `function_1d` and `integrated` give in Python.
-    """
-    headings = default_rng(5).normal(size=(2, 60, 9, 3))
-    expected = [
-        integrated(
-            asarray([function_1d(series) for series in seed.reshape(60, -1).T]).mean(0),
-            0.5
-        )
-        for seed in headings - headings.mean(2, keepdims=True)
-    ]
-    assert_allclose(autocorrelation_s(headings, 0.5), expected, rtol=1e-9)
 
 
 @mark.parametrize("clouds", [1, 3], ids=["one-cloud", "three-clouds"])

@@ -4,8 +4,8 @@ it clips and the spacings it refuses, the readings `sampled` interpolates at
 each drone's position and time, and the still air `Air.still` builds.
 """
 
-from equinox       import filter_jit
-from jax           import numpy
+import numpy
+
 from numpy         import arange, finfo, inf
 from numpy.testing import assert_allclose
 from pytest        import Subtests, fixture, mark, param, raises
@@ -183,12 +183,10 @@ def test_sampling_holds_the_edge_value_beyond_the_grid(air: Air):
 def test_sampling_interpolates_linearly_between_the_points(air: Air):
     """
     Asserts that each channel read at a drone's position between the grid's
-    points takes the linear field's value there, under `jit`, in time as
-    well as in space.
+    points takes the linear field's value there, in time as well as in
+    space.
     """
-    positions = numpy.array([[40.0, 30.0, 7.5], [90.0, 50.0, 12.0]])
-
-    readings = filter_jit(air.sampled)(positions, 4.0)
+    readings = air.sampled(numpy.array([[40.0, 30.0, 7.5], [90.0, 50.0, 12.0]]), 4.0)
 
     expected = [
         4.0 + 2 * 7.5 + 3 * 30.0 + 4 * 40.0,

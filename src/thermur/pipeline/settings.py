@@ -4,8 +4,7 @@ table of the clone's `pyproject.toml` sets for every run beneath a
 `THERMUR_` variable and a value passed in.
 """
 
-from jax               import vmap
-from jax.numpy         import linspace
+from numpy             import linspace
 from pathlib           import Path
 from pydantic          import model_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
@@ -39,8 +38,8 @@ class Settings(
 ):
     """
     Every setting a run reads, each a field carrying its default, its
-    bound, and its unit, with each component of the controller nesting as an
-    `equinox.Module` field whose own fields are its parameters.
+    bound, and its unit, with each component of the controller nesting as a
+    `Record` field whose own fields are its parameters.
 
     A value passed in takes precedence over the `THERMUR_` variable naming
     the field, which takes precedence over the `[tool.thermur]` table, and
@@ -137,7 +136,7 @@ class Settings(
 
         plan      = self.plan
         stiffness = abs(
-            vmap(self.speed.scaled(plan.similarity).stiffness, in_axes=(None, 0))(
+            self.speed.scaled(plan.similarity).stiffness(
                 plan.cruise_m_s,
                 linspace(*plan.airspeeds_m_s, 64)
             )

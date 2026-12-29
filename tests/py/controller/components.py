@@ -5,11 +5,9 @@ the second drone's action as it stands.
 """
 
 from common.drones import flock_of, still_air, viewed
-from equinox       import filter_jit, tree_at
-from jax           import Array, lax, tree, vmap
-from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, isfinite, linalg, linspace, newaxis, sqrt
-from jax.numpy     import zeros
-from jax.random    import key, normal, split
+from dataclasses   import fields, replace
+from numpy         import argsort, array, concatenate, exp, flatnonzero, isfinite, linalg, linspace, ndarray, sqrt
+from numpy         import zeros
 from numpy.testing import assert_allclose
 from pytest        import mark, param, raises
 
@@ -57,6 +55,7 @@ from thermur.environment.plant import Plant
 from thermur.metrics.schemas   import Plan
 from thermur.metrics.trials    import Trial
 from thermur.pipeline.settings import Settings
+from thermur_core              import normals, seed as seeded, split
 
 COMPOSITES = {
     name: composite
@@ -66,21 +65,17 @@ COMPOSITES = {
         Plan().similarity
     ).items()
 }
-
-AIR = still_air()
-
+AIR       = still_air()
 NEIGHBORS = Plan().neighbors
+DRONES    = 2 * NEIGHBORS + 2
 
-DRONES = 2 * NEIGHBORS + 2
 
-
-@filter_jit
 def acted(
     air        : Air,
     composite  : Composite,
-    positions  : Array,
-    velocities : Array
-) -> Array:
+    positions  : ndarray,
+    velocities : ndarray
+) -> ndarray:
     """
     Computes the last drone's command rate and the rate of change of its
     spin, followed by the amplitude of its command's noise, each drone
@@ -96,14 +91,8 @@ def acted(
         Inbox.from_broadcast(flock, composite.radio, flock),
         0.0
     )
-    accelerations, spun = vmap(composite)(sensed)
-    return concatenate(
-        [
-            accelerations[-1],
-            spun[-1],
-            vmap(composite.noise.amplitudes)(sensed)[0][-1, newaxis]
-        ]
-    )
+    view = list(sensed)[-1]
+    return concatenate([*composite(view), [composite.noise.amplitudes(view)[0]]])
 
 
 @mark.parametrize("composite", COMPOSITES.values(), ids=COMPOSITES.keys())
@@ -139,16 +128,23 @@ def test_moving_a_drone_the_last_drone_cannot_hear_leaves_an_action_as_it_stands
     range and the last drone's farthest neighbor, and asserts that the last
     drone's acceleration and the amplitude of its noise hold.
     """
-    position_key, velocity_key = split(key(seed))
-    positions  = 40 * normal(position_key, (DRONES, 3))
-    velocities = 10 * normal(velocity_key, (DRONES, 3))
-    apart      = linalg.norm(positions - positions[-1], axis=-1)
-    reach      = max(
+    position_key, velocity_key = split(seeded(seed), 2)
+    positions = 40 * array(normals(position_key, DRONES * 3), dtype="float32").reshape(
+        -1,
+        3
+    )
+    velocities = 10 * array(normals(velocity_key, DRONES * 3), dtype="float32").reshape(
+        -1,
+        3
+    )
+    apart = linalg.norm(positions - positions[-1], axis=-1)
+    reach = max(
         float(apart[nearest(NEIGHBORS, positions)[-1]].max()),
         composite.radio.range_m
     )
     unheard = flatnonzero(apart[:-1] > composite.radio.range_m)
-    moved   = positions.at[unheard[argsort(apart[unheard])][pick]].set(
+    moved   = positions.copy()
+    moved[unheard[argsort(apart[unheard])][pick]] = (
         positions[-1] + (reach + distance) * unit(array(direction))
     )
 
@@ -558,7 +554,7 @@ def test_a_marginal_speed_steps_stably_across_the_starling_airspeeds():
     plan = Plan()
 
     assert plan.step_s * abs(
-        vmap(Marginal().stiffness, in_axes=(None, 0))(
+        Marginal().stiffness(
             plan.cruise_m_s,
             linspace(*plan.airspeeds_m_s, 64)
         )
@@ -1009,17 +1005,17 @@ def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
     top   = roost.height_m + roost.band_m / 2
     alone = viewed([[1.0, 0.0, 0.0]])
 
-    def step(state: Array, *_: None) -> tuple[Array, Array]:
+    def step(state: ndarray, *_: None) -> tuple[ndarray, ndarray]:
         """
         Advances the height, the commanded climb, and the climb by a tenth
         of a second under the roost's vertical pull.
         """
         height, command, climb = state
         pull = roost.vertical(
-            tree_at(
-                lambda seen: (seen.position, seen.velocity),
+            replace(
                 alone,
-                (array([1000.0, 1000.0, height]), array([10.0, 0.0, climb]))
+                position = array([1000.0, 1000.0, height]),
+                velocity = array([10.0, 0.0, climb])
             )
         )
         rate = plant.tracked(array([10.0, 0.0, command]), array([10.0, 0.0, climb]))
@@ -1028,9 +1024,10 @@ def test_home_returns_a_lifted_drone_to_its_band_without_passing_its_top():
             height
         )
 
-    _, heights = lax.scan(
-        step, array([top + 30.0, 0.0, 0.0]), length=6000
-    )
+    state   = array([top + 30.0, 0.0, 0.0])
+    heights = zeros(6000)
+    for index in range(len(heights)):
+        state, heights[index] = step(state)
 
     assert heights.min() >= top - 1e-3
     assert_allclose(heights[-1], top, atol=1.0)
@@ -1273,7 +1270,13 @@ def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
     lengths and times by the factor, divides its accelerations and rates by
     it, its stiffness by its square, and its noise by its square root.
     """
-    assert_allclose(tree.leaves(component.scaled(4.0)), tree.leaves(expected))
+    scaled = component.scaled(4.0)
+    for field in fields(expected):
+        value = getattr(expected, field.name)
+        if value is None:
+            assert getattr(scaled, field.name) is None
+        else:
+            assert_allclose(getattr(scaled, field.name), value)
 
 
 def test_projection_stays_finite_for_far_empty_and_overlapping_senders():
@@ -1286,10 +1289,10 @@ def test_projection_stays_finite_for_far_empty_and_overlapping_senders():
     projection = Projection()
     overlap    = projection(viewed([[0.0, 0.0, 0.0]]))
     empty      = projection(
-        tree_at(
-            lambda seen: (seen.heard_distances, seen.heard_offsets),
+        replace(
             viewed([[1.0, 0.0, 0.0]]),
-            (zeros(0), zeros((0, 3)))
+            heard_distances = zeros(0),
+            heard_offsets   = zeros((0, 3))
         )
     )
 

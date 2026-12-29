@@ -4,10 +4,7 @@ counts it derives from its length and its step, and the launch it draws.
 """
 
 from common.drones import short
-from jax           import vmap
-from jax.numpy     import arccos, array, asarray, cos, deg2rad, linalg, sin, sqrt
-from jax.random    import key, split
-from numpy         import arange
+from numpy         import arange, arccos, array, asarray, cos, deg2rad, linalg, sin, sqrt, stack
 from numpy.testing import assert_allclose
 from pydantic      import ValidationError
 from pytest        import mark, param, raises
@@ -16,6 +13,7 @@ from types         import MappingProxyType
 
 from thermur.controller.components import Home
 from thermur.metrics.schemas       import Plan
+from thermur_core import seed as key, split
 
 
 @mark.parametrize(
@@ -88,7 +86,12 @@ def test_a_flock_of_100_launches_at_the_center_s_height_as_drawn():
     plan = Plan(drones=100)
 
     assert plan.height_m == plan.center_m[2]
-    assert vmap(plan.launched)(split(key(plan.seed), 256)).positions[..., 2].min() > 0
+    assert all(
+        plan.launched(draw).positions[:, 2].min() > 0 for draw in split(
+            key(plan.seed),
+            256
+        )
+    )
 
 
 def test_a_flock_of_2000_launches_above_the_ground():
@@ -100,7 +103,8 @@ def test_a_flock_of_2000_launches_above_the_ground():
     10,000 on it, each climbing and commanding the velocity it launches at.
     """
     plan     = Plan(drones=2000)
-    launches = vmap(plan.launched)(split(key(plan.seed), 256))
+    flocks   = [plan.launched(draw) for draw in split(key(plan.seed), 256)]
+    launches = flocks[0].combined(lambda *parts: stack(parts), *flocks[1:])
     heights  = launches.positions[..., 2]
 
     assert plan.height_m == plan.clearance_sd * plan.depth_m > plan.center_m[2]

@@ -19,28 +19,28 @@ from contextlib          import closing
 from dataclasses         import make_dataclass
 from decimal             import Decimal
 from enum                import IntEnum, StrEnum
-from equinox             import Module
 from functools           import partial
 from gc import collect
 from hamilton.caching.fingerprinting import UNHASHABLE, hash_value
 from hamilton.caching.stores.base    import ResultRetrievalError
 from hamilton.function_modifiers     import cache
-from importlib      import import_module
-from jax            import Array, numpy
-from json           import loads
-from numpy          import float32, int32, int64, ones, zeros
-from pathlib        import Path
-from pickle         import dumps
-from pydantic       import BaseModel, HttpUrl, create_model
-from pytest         import Config, MonkeyPatch, fixture, mark, param, raises
-from sqlite3        import OperationalError, connect
-from threading      import Thread
-from unittest.mock  import Mock
-from uuid           import UUID
-from xarray         import DataArray, DataTree, Dataset, open_dataset
-from xarray.testing import assert_identical
+from importlib           import import_module
+from importlib.resources import files
+from json                import loads
+from numpy               import float32, int32, int64, ndarray, ones, zeros
+from pathlib             import Path
+from pickle              import dumps
+from pydantic            import BaseModel, HttpUrl, create_model
+from pytest              import Config, MonkeyPatch, fixture, mark, param, raises
+from sqlite3             import OperationalError, connect
+from threading           import Thread
+from unittest.mock       import Mock
+from uuid                import UUID
+from xarray              import DataArray, DataTree, Dataset, open_dataset
+from xarray.testing      import assert_identical
 
 from thermur.controller.components import Constant
+from thermur.environment.schemas   import Record
 from thermur.pipeline.graph    import (
     CacheConnection,
     Graph,
@@ -63,12 +63,12 @@ class Bare(BaseModel):
     """
 
 
-class Holder(Module):
+class Holder(Record):
     """
-    A record of the numerical core holding one JAX array.
+    A record of the numerical core holding one NumPy array.
     """
 
-    values: Array
+    values: ndarray
     """
     The array the record holds.
     """
@@ -106,8 +106,7 @@ def fingerprinted() -> Callable[[object], str]:
     [
         param(zeros((2, 3)), zeros((3, 2)), id="numpy-shape"),
         param(zeros(3, int32), zeros(3, float32), id="numpy-dtype"),
-        param(numpy.zeros(3), numpy.ones(3), id="jax-values"),
-        param(numpy.zeros((2, 3)), numpy.zeros((3, 2)), id="jax-shape"),
+        param(zeros(3), ones(3), id="numpy-values"),
         param(
             Dataset({"t": ("x", zeros(3))}),
             Dataset({"t": ("x", ones(3))}),
@@ -149,7 +148,7 @@ def fingerprinted() -> Callable[[object], str]:
             DataTree(Dataset({"t": ("x", zeros(3))}, attrs={"units": "C"})),
             id = "tree-attributes"
         ),
-        param(Holder(numpy.zeros(3)), Holder(numpy.ones(3)), id="module-values"),
+        param(Holder(zeros(3)), Holder(ones(3)), id="module-values"),
         param(
             Tuned.model_construct(radius_m=1.0),
             Tuned.model_construct(radius_m=2.0),
@@ -189,7 +188,7 @@ def test_values_differing_in_any_part_fingerprint_apart(
 @mark.parametrize(
     ("one", "other"),
     [
-        param(zeros(3, float32), numpy.zeros(3), id="numpy-jax"),
+        param(zeros(3, float32), zeros(3), id="numpy-precision"),
         param(int64(0), zeros((), int64), id="numpy-scalar-array"),
         param(Constant(), Pitch(), id="components"),
         param(Bare(), Settings.model_construct(), id="records"),
@@ -234,7 +233,6 @@ def test_values_of_different_types_fingerprint_apart(
     "made",
     [
         param(lambda: zeros((2, 3)), id="numpy"),
-        param(lambda: numpy.arange(3.0), id="jax"),
         param(
             lambda: Dataset({"t": ("x", zeros(3))}, attrs={"units": "K"}),
             id = "dataset"
@@ -338,7 +336,9 @@ def test_a_component_s_code_change_computes_the_flight_again(
     """
     monkeypatch.setattr(
         "thermur.pipeline.schemas.files",
-        lambda package: clone.root / "src" / package
+        lambda package: clone.root / "src" / package if package == "thermur" else files(
+            package
+        )
     )
     Graph(checkout=clone, settings=small()).compute("flight")
     edit(
@@ -523,7 +523,7 @@ def test_a_record_fingerprints_by_its_fields_alone(
     assert fingerprinted(checkout) != fingerprinted(Checkout(root=checkout.root.parent))
     assert UNHASHABLE not in {
         fingerprinted(Bare()),
-        fingerprinted(type("Still", (Module,), {})())
+        fingerprinted(type("Still", (Record,), {})())
     }
 
 
@@ -691,7 +691,7 @@ def test_cache_connections_require_wal_and_wait_for_writers(tmp_path: Path):
 @mark.parametrize(
     "steps",
     [
-        param(("jax_array", "numpy_array"), id="numpy-from-jax"),
+        param(("singles", "doubles"), id="array-precision"),
         param(("constant", "pitch"), id="components"),
         param(("pair_list", "pair_tuple"), id="list-tuple")
     ]
@@ -709,6 +709,9 @@ def test_a_cached_run_returns_each_node_s_own_type(
     read  = graph.compute(*steps)
 
     assert computed(graph) == set()
+    if steps == ("singles", "doubles"):
+        assert read["singles"].dtype == float32
+        assert read["doubles"].dtype == float
     assert {step: type(read[step]) for step in steps} == {
         step: type(made[step]) for step in steps
     }

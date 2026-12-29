@@ -7,9 +7,8 @@ Pins the core's records, meaning the properties of a `Flock`, what the
 from collections.abc import Callable
 from common.drones   import flock_of, still_air, viewed
 from dataclasses     import fields, replace
-from jax             import Array, jit, lax, tree, vmap
-from jax.experimental.checkify import checkify, index_checks
-from jax.numpy       import (
+from math            import inf
+from numpy import (
     arange,
     argsort,
     array,
@@ -19,6 +18,7 @@ from jax.numpy       import (
     full,
     isfinite,
     linalg,
+    ndarray,
     newaxis,
     ones,
     ones_like,
@@ -28,9 +28,6 @@ from jax.numpy       import (
     where,
     zeros
 )
-from jax.random    import key, normal, uniform
-from lineax        import FunctionLinearOperator
-from math          import inf
 from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import Subtests, mark, param, raises
 
@@ -64,7 +61,8 @@ from thermur.controller.schemas import (
     unit,
     zorder
 )
-from thermur.pipeline.settings  import Settings
+from thermur.pipeline.settings import Settings
+from thermur_core              import normals, seed as key, uniforms
 
 EASTWARD = flock_of(zeros((8, 3)), array([10.0, 0.0, 0.0]) * ones((8, 3)))
 """
@@ -130,7 +128,7 @@ def test_the_grid_finds_the_senders_the_pairwise_search_does(drones: int):
     in the order of a search over every pair, ties to the lower index, and
     leaves a slot no sender fills to the drone itself.
     """
-    positions = uniform(key(drones), (drones, 3), maxval=60.0)
+    positions = 60 * array(uniforms(key(drones), drones * 3)).reshape(-1, 3)
     apart     = linalg.norm(positions[:, newaxis] - positions, axis=-1)
     inside    = (apart <= 20.0) & ~eye(drones, dtype=bool)
     ranked    = argsort(where(inside, apart, inf), axis=1, stable=True)[:, :8]
@@ -165,15 +163,13 @@ def test_a_drone_learns_a_sender_beyond_its_table_from_a_member_s_list():
         rate_hz = 10.0,
         slots   = 2
     )
-    _, sent = radio.opened(flock, 0, 0.1)
-    table   = Inbox.from_broadcast(flock, radio, flock)
-    listed  = table.senders.at[1].set(array([3, 3]))
-    inbox   = replace(
-        table,
-        heard   = table.heard.at[0].set(array([True, False])),
-        lists   = listed[newaxis],
-        senders = listed.at[0].set(array([1, 0]))
-    )
+    _, sent          = radio.opened(flock, 0, 0.1)
+    table            = Inbox.from_broadcast(flock, radio, flock)
+    listed           = table.senders.copy()
+    listed[1]        = [3, 3]
+    inbox            = replace(table, lists=listed[newaxis], senders=listed.copy())
+    inbox.heard[0]   = [True, False]
+    inbox.senders[0] = [1, 0]
 
     heard, _ = radio.heard(flock, inbox, key(0), 0, sent, 1, 0.1)
 
@@ -198,14 +194,12 @@ def test_a_drone_learns_only_the_list_a_member_broadcast_its_delay_earlier():
         rate_hz = 10.0,
         slots   = 2
     )
-    _, sent = radio.opened(flock, 0, 0.1)
-    table   = Inbox.from_broadcast(flock, radio, flock)
-    inbox   = replace(
-        table,
-        heard   = table.heard.at[0].set(array([True, False])),
-        lists   = stack([table.senders.at[1].set(array([3, 3])), table.senders]),
-        senders = table.senders.at[0].set(array([1, 0]))
-    )
+    _, sent           = radio.opened(flock, 0, 0.1)
+    table             = Inbox.from_broadcast(flock, radio, flock)
+    inbox             = replace(table, lists=stack([table.senders, table.senders]))
+    inbox.heard[0]    = [True, False]
+    inbox.lists[0, 1] = [3, 3]
+    inbox.senders[0]  = [1, 0]
 
     heard, _ = radio.heard(flock, inbox, key(0), 0, sent, 1, 0.1)
 
@@ -387,25 +381,14 @@ def test_diffusion_drives_the_command_and_the_force_and_never_a_position():
         Inbox.from_broadcast(EASTWARD, UNBOUNDED, EASTWARD),
         0.0
     )
-    increment = tree.map(ones_like, EASTWARD)
+    increment = EASTWARD.combined(ones_like)
     slots     = {"heading": Overdamped(), "speed": Marginal(amplitude=0.5)}
 
-    white = composite(**slots, noise=White(amplitude=2.0)).diffusion(
-        0.0,
-        EASTWARD,
-        sensed
-    )
-    persistent = composite(
+    kicked = composite(**slots, noise=White(amplitude=2.0)).diffusion(increment, sensed)
+    forced = composite(
         **slots,
         noise = Persistent(persistence_s=0.5, strength_m_s2=3.0)
-    ).diffusion(
-        0.0, EASTWARD, sensed
-    )
-
-    kicked = white.mv(increment)
-    forced = persistent.mv(increment)
-
-    assert isinstance(white, FunctionLinearOperator)
+    ).diffusion(increment, sensed)
     assert_allclose(kicked.positions, 0.0)
     assert_allclose(kicked.velocities, 0.0)
     assert_allclose(kicked.commands, [[0.5, 2.0, 2.0]] * 8)
@@ -427,8 +410,7 @@ def test_diffusion_under_a_spin_drives_the_spin_rather_than_the_heading():
         noise   = White(amplitude=2.0),
         speed   = Marginal(amplitude=0.5)
     ).diffusion(
-        0.0,
-        EASTWARD,
+        flock_of(zeros((8, 3)), array([1.0, 0.0, 1.0]) * ones((8, 3))),
         Observation.sensed(
             still_air(),
             7,
@@ -437,8 +419,6 @@ def test_diffusion_under_a_spin_drives_the_spin_rather_than_the_heading():
             Inbox.from_broadcast(EASTWARD, UNBOUNDED, EASTWARD),
             0.0
         )
-    ).mv(
-        flock_of(zeros((8, 3)), array([1.0, 0.0, 1.0]) * ones((8, 3)))
     )
 
     assert_allclose(kicked.commands, [[0.5, 0.0, 0.0]] * 8)
@@ -468,7 +448,7 @@ def test_drift_moves_each_position_by_its_velocity_and_the_wind():
     slots = composite(noise=Persistent(persistence_s=2.0))
 
     rates               = slots.drift(0.0, flock, sensed)
-    accelerations, spun = vmap(slots)(sensed)
+    accelerations, spun = zip(*(slots(view) for view in sensed), strict=True)
 
     assert_allclose(rates.positions, flock.velocities + array([1.0, -2.0, 0.5]))
     assert_allclose(rates.forces, 0.0)
@@ -485,7 +465,6 @@ def test_empty_ranks_gather_inside_short_radio_tables():
     positions = arange(24.0).reshape(8, 3)
     flock     = flock_of(positions, positions + 1, positions + 2)
     radio     = Radio(range_m=0.1, slots=2)
-    inbox     = Inbox.from_broadcast(flock, radio, flock)
     air       = still_air()
 
     def observed(table: Inbox) -> Observation:
@@ -504,8 +483,7 @@ def test_empty_ranks_gather_inside_short_radio_tables():
         )
         return Observation.sensed(air, 2, 10.0, flock, heard, 0.0)
 
-    error, sensed = jit(checkify(observed, errors=index_checks))(inbox)
-    error.throw()
+    sensed = observed(Inbox.from_broadcast(flock, radio, flock))
 
     assert_allclose(sensed.offsets, 0.0)
     for field, own in (
@@ -946,7 +924,7 @@ def test_the_curve_gives_each_drone_its_predecessor_even_at_a_tie():
     radio = Radio(loss=0.0, slots=2)
     empty = broadcast_to(arange(5)[:, newaxis], (5, 2))
 
-    def first(offsets: Array) -> Array:
+    def first(offsets: ndarray) -> ndarray:
         """
         Reads the sender the first packet fills, the receiver where empty.
         """
@@ -968,7 +946,12 @@ def test_the_curve_gives_each_drone_its_predecessor_even_at_a_tie():
         ).senders[:, 0]
 
     assert_array_equal(
-        jit(vmap(first))(array([[3.0, 0.0, 2.0, 0.0, 1.0], [1.0, 0.0, 0.0, 3.0, 2.0]])),
+        stack(
+            [first(array(offsets)) for offsets in [
+                [3.0, 0.0, 2.0, 0.0, 1.0],
+                [1.0, 0.0, 0.0, 3.0, 2.0]
+            ]]
+        ),
         [[2, 1, 4, 1, 3], [2, 1, 1, 4, 0]]
     )
 
@@ -985,22 +968,22 @@ def test_the_curve_order_follows_the_drones_along_a_line():
     ).tolist() == [1, 3, 4, 2, 0]
 
 
-def test_the_grid_runs_inside_a_batched_jit():
+def test_the_grid_keeps_each_seed_separate():
     """
-    Asserts that the inbox builds under `jit` and `vmap` over seeds, each
-    seed taking the senders its own positions give.
+    Asserts that the grid searches a batch of seeds, each seed taking the
+    senders its own positions give.
     """
-    positions = uniform(key(0), (2, 30, 3), maxval=40.0)
+    positions = 40 * array(uniforms(key(0), 180)).reshape(2, 30, 3)
     radio     = Radio(range_m=15.0, slots=4)
 
-    def build(at: Array) -> Inbox:
-        flock = flock_of(at, zeros((30, 3)))
-        return Inbox.from_broadcast(flock, radio, flock)
-
-    batched = jit(vmap(build))(positions)
-
-    for seed in range(2):
-        assert_array_equal(batched.senders[seed], build(positions[seed]).senders)
+    indices, heard = gridded(positions, radio.range_m, radio.slots)
+    batched        = where(heard, indices, arange(30)[:, None])
+    for seed, points in enumerate(positions):
+        flock = flock_of(points, zeros((30, 3)))
+        assert_array_equal(
+            batched[seed],
+            Inbox.from_broadcast(flock, radio, flock).senders
+        )
 
 
 def test_the_grid_takes_a_sender_at_exactly_the_range_below_the_origin_by_index():
@@ -1141,7 +1124,7 @@ def test_the_radio_opens_on_a_table_of_the_nearest_senders_whatever_the_flock_s_
     Asserts that each drone's table holds the radio's `slots` senders, the
     nearest drones to it at launch, at any flock size and table size.
     """
-    positions = uniform(key(drones), (drones, 3)) * 30.0
+    positions = array(uniforms(key(drones), drones * 3)).reshape(-1, 3) * 30.0
     radio     = replace(UNBOUNDED, slots=slots)
     inbox, _  = radio.opened(flock_of(positions, ones((drones, 3))), 0, 0.1)
     held      = min(slots, drones - 1)
@@ -1224,9 +1207,15 @@ def test_the_neighbors_agree_with_an_exact_search_over_the_same_broadcasts(drone
     own draw for the pair loses it, after 12 s of a flock at the plan's
     spacing whose velocities scatter by 1.5 m/s about 10 m/s east.
     """
-    radio       = Radio()
-    positions   = uniform(key(drones), (drones, 3)) * 15.0 * drones ** (1 / 3)
-    velocities  = array([10.0, 0.0, 0.0]) + 1.5 * normal(key(drones + 1), (drones, 3))
+    radio     = Radio()
+    positions = array(uniforms(key(drones), drones * 3), dtype="float32").reshape(
+        -1,
+        3
+    ) * 15.0 * drones ** (1 / 3)
+    velocities = array([10.0, 0.0, 0.0], dtype="float32") + 1.5 * array(
+        normals(key(drones + 1), drones * 3),
+        dtype = "float32"
+    ).reshape(-1, 3)
     rows        = arange(drones)[:, newaxis]
     hold        = radio.hold_periods * radio.period_steps(0.1)
     inbox, sent = radio.opened(flock_of(positions, velocities), 0, 0.1)
@@ -1236,22 +1225,27 @@ def test_the_neighbors_agree_with_an_exact_search_over_the_same_broadcasts(drone
     told     = broadcast_to(positions, (drones, drones, 3))
     received = zeros((drones, drones), dtype="int32")
 
-    @jit
     def searched(
-        exact    : Array,
-        received : Array,
-        sent_at  : Array,
+        exact    : ndarray,
+        received : ndarray,
+        sent_at  : ndarray,
         step     : int,
-        told     : Array
-    ) -> tuple[Array, Array, Array]:
+        told     : ndarray
+    ) -> tuple[ndarray, ndarray, ndarray]:
         """
         Delivers one packet to every pair of drones within range.
         """
-        carried = (
-            (linalg.norm(sent_at[:, newaxis] - sent_at, axis=-1) <= radio.range_m)
-            & (radio.draws(key(0), rows, arange(drones), step) < 1 - radio.loss)
-            & ~eye(drones, dtype=bool)
-        )
+        carried = (linalg.norm(
+            sent_at[:, newaxis] - sent_at,
+            axis = -1
+        ) <= radio.range_m) & ~eye(drones, dtype=bool)
+        receivers, senders          = carried.nonzero()
+        carried[receivers, senders] = radio.draws(
+            key(0),
+            receivers,
+            senders,
+            step
+        ) < 1 - radio.loss
         return (
             carried | exact & (step - received < hold),
             where(carried, step, received),
@@ -1277,20 +1271,19 @@ def test_the_neighbors_agree_with_an_exact_search_over_the_same_broadcasts(drone
                 told
             )
 
-    now           = positions + 12.0 * velocities
-    tabled, slots = lax.top_k(
-        -where(
-            inbox.heard,
-            linalg.norm(inbox.positions - now[:, newaxis], axis=-1),
-            inf
-        ),
-        Settings().plan.neighbors
+    now       = positions + 12.0 * velocities
+    distances = where(
+        inbox.heard,
+        linalg.norm(inbox.positions - now[:, newaxis], axis=-1),
+        inf
     )
-    searched_m, found = lax.top_k(
-        -where(exact, linalg.norm(told - now[:, newaxis], axis=-1), inf),
-        Settings().plan.neighbors
-    )
-    matched = (
+    searched   = where(exact, linalg.norm(told - now[:, newaxis], axis=-1), inf)
+    count      = Settings().plan.neighbors
+    slots      = argsort(distances, stable=True)[:, :count]
+    found      = argsort(searched, stable=True)[:, :count]
+    tabled     = distances[rows, slots]
+    searched_m = searched[rows, found]
+    matched    = (
         where(isfinite(tabled), inbox.senders[rows, slots], -1)[..., newaxis]
         == where(isfinite(searched_m), found, -2)[:, newaxis]
     ).any(-1)

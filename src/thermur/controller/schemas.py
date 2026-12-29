@@ -6,44 +6,32 @@ keeps, the `Observation` that is the one input a slot reads, the abstract
 and the `Composite` summing the slots the settings nest by name.
 """
 
-from dataclasses import fields
-from equinox     import Module, field, filter_jit, tree_at
-from functools   import partial
-from itertools   import product
-from jax         import Array, ShapeDtypeStruct, lax, pure_callback, tree, vmap
-from jax.numpy import (
-    broadcast_to,
-    concatenate,
-    cross,
-    einsum,
-    exp,
-    finfo,
-    full,
-    hypot,
-    isfinite,
-    linalg,
-    maximum,
-    sqrt,
-    stack,
-    unique,
-    vectorize,
-    where,
-    zeros_like
-)
-from jax.random import fold_in, uniform
-from lineax     import FunctionLinearOperator
-from math       import inf
-from numpy         import (
+from collections.abc import Callable, Iterator
+from dataclasses     import fields, replace
+from itertools       import product
+from math            import inf
+from numpy import (
     arange,
     argsort,
     array,
     asarray,
-    concatenate as np_concatenate,
+    broadcast_arrays,
+    broadcast_to,
+    concatenate,
     cos,
+    cross,
     cumsum,
+    einsum,
+    exp,
     fill_diagonal,
+    finfo,
     floor,
+    full,
+    hypot,
+    isfinite,
     lexsort,
+    linalg,
+    maximum,
     ndarray,
     newaxis,
     pi,
@@ -51,9 +39,13 @@ from numpy         import (
     repeat,
     searchsorted,
     sin,
-    stack as np_stack,
+    sqrt,
+    stack,
     take_along_axis,
-    zeros
+    unique,
+    where,
+    zeros,
+    zeros_like
 )
 from numpy.linalg  import norm
 from pydantic      import Field
@@ -62,47 +54,54 @@ from typing        import Annotated, ClassVar, Self
 
 from thermur.environment.air     import Air
 from thermur.environment.plant   import Plant
-from thermur.environment.schemas import Count, NonNegative, Positive, documented
+from thermur.environment.schemas import Count, NonNegative, Positive, Record, documented
 from thermur.pipeline.settings   import Settings
+from thermur_core                import packet_draws, uniforms
 
 
-class Flock(Module):
+class Flock(Record):
     """
     The state of every drone, each array laid out as `(..., n_drones, 3)`,
     so a property reads one flock, a flight's frames, or a batch of seeds
     alike.
     """
 
-    commands: Array
+    commands: ndarray
     """
     The velocity each drone's controller commands, in meters per second,
     which its own velocity follows through the plant.
     """
 
-    forces: Array
+    forces: ndarray
     """
     The state the noise slot holds on each drone, in the units that slot
     names, zero under a slot holding none.
     """
 
-    positions: Array
+    positions: ndarray
     """
     Each drone's east, north, and height above the ground, in meters.
     """
 
-    spins: Array
+    spins: ndarray
     """
     Each drone's spin, the angular velocity at which its command turns, in
     radians per second, zero under a heading slot holding none.
     """
 
-    velocities: Array
+    velocities: ndarray
     """
     Each drone's velocity through the air, in meters per second.
     """
 
+    def __getitem__(self, index: object) -> Self:
+        """
+        Selects the same seeds, frames, or drones from every array.
+        """
+        return self.combined(lambda values: values[index])
+
     @property
-    def aspect_ratios(self) -> Array:
+    def aspect_ratios(self) -> ndarray:
         """
         Reads the flock's shape from the eigenvalues of `gyration`, in
         ascending order, as the length of each axis over the thinnest's.
@@ -111,7 +110,7 @@ class Flock(Module):
         return lengths / lengths[..., :1]
 
     @property
-    def gyration(self) -> Array:
+    def gyration(self) -> ndarray:
         """
         Computes the gyration tensor, the mean outer product of each drone's
         offset from the flock's center, `(..., 3, 3)`, in square meters.
@@ -120,95 +119,96 @@ class Flock(Module):
         return einsum("...ni,...nj->...ij", offsets, offsets) / offsets.shape[-2]
 
     @property
-    def headings(self) -> Array:
+    def headings(self) -> ndarray:
         """
         Divides each drone's velocity by its speed.
         """
         return unit(self.velocities)
 
     @property
-    def polarization(self) -> Array:
+    def polarization(self) -> ndarray:
         """
         Computes the length of the mean heading, from zero for headings that
         cancel to one for a flock flying as one.
         """
         return linalg.norm(self.headings.mean(-2), axis=-1)
 
-    @property
-    def shapes(self) -> Self:
+    def combined(self, operation: Callable[..., ndarray], *others: Flock) -> Self:
         """
-        Lays out the shape and the type of each array, the structure a
-        Brownian path over the flock or an operator onto it reads.
+        Applies the same operation to matching arrays of one or more flocks.
         """
-        return tree.map(lambda leaf: ShapeDtypeStruct(leaf.shape, leaf.dtype), self)
+        return type(self)(
+            **{
+                field.name: operation(
+                    *(getattr(flock, field.name) for flock in (self, *others))
+                )
+                for field in fields(self)
+            }
+        )
 
-    def cruising(self, speed_m_s: float | Array) -> Self:
+    def cruising(self, speed_m_s: float | ndarray) -> Self:
         """
         Scales each drone's command to `speed_m_s`, one speed for every
         drone or one per drone as `(..., n_drones, 1)`, keeping its
         direction.
         """
-        return tree_at(
-            lambda flock: flock.commands,
-            self,
-            speed_m_s * unit(self.commands)
-        )
+        return replace(self, commands=speed_m_s * unit(self.commands))
 
 
-class Inbox(Module):
+class Inbox(Record):
     """
     The state of each sender a drone holds in its table as the drone last
     heard it over the radio, each array laid out as `(n_receivers, n_slots,
     ...)`, a slot holding no sender naming the receiver itself.
     """
 
-    delayed: Array
+    delayed: ndarray
     """
     Each held sender's velocity `Composite.lag_s` before the broadcast the
     receiver last heard, in meters per second.
     """
 
-    forces: Array
+    forces: ndarray
     """
     Each held sender's noise state in the broadcast the receiver last heard.
     """
 
-    heard: Array
+    heard: ndarray
     """
     Whether each slot holds a broadcast of its sender younger than the
     radio's hold.
     """
 
-    lists: Array
+    lists: ndarray
     """
     The senders each drone's table held at each of the last steps the radio
     keeps, `(n_kept, n_drones, n_slots)`, the neighbor list each broadcast
     carries, the step `s` under the index `s % n_kept`.
     """
 
-    positions: Array
+    positions: ndarray
     """
     Each held sender's position in the broadcast the receiver last heard, in
     meters.
     """
 
-    received: Array
+    received: ndarray
     """
     The step at which the receiver last took a packet from each held sender.
     """
 
-    senders: Array
+    senders: ndarray
     """
     The drone each slot holds.
     """
 
-    spins: Array
+    spins: ndarray
     """
     Each held sender's spin in the broadcast the receiver last heard, in
     radians per second.
     """
 
-    velocities: Array
+    velocities: ndarray
     """
     Each held sender's velocity in the broadcast the receiver last heard, in
     meters per second.
@@ -233,16 +233,8 @@ class Inbox(Module):
         and the cells beside it, ties going to the lower index.
         """
         drones         = sent.positions.shape[-2]
-        indices, heard = pure_callback(
-            partial(gridded, range_m=radio.range_m, slots=radio.slots),
-            (
-                ShapeDtypeStruct((drones, radio.slots), "int32"),
-                ShapeDtypeStruct((drones, radio.slots), "bool")
-            ),
-            sent.positions,
-            vmap_method = "expand_dims"
-        )
-        senders = where(heard, indices, arange(drones)[:, newaxis])
+        indices, heard = gridded(sent.positions, radio.range_m, radio.slots)
+        senders        = where(heard, indices, arange(drones)[:, newaxis])
         return cls(
             delayed    = earlier.velocities[senders],
             forces     = sent.forces[senders],
@@ -257,7 +249,7 @@ class Inbox(Module):
 
 
 @documented
-class Radio(Module):
+class Radio(Record):
     """
     The link each drone broadcasts its position, its velocity, its noise
     state, and its table's senders over, each packet reaching another drone
@@ -278,12 +270,12 @@ class Radio(Module):
       reaches a drone whose members list no sender in range
     """
 
-    delay_s: NonNegative = field(default=1.0, static=True)
+    delay_s: NonNegative = 1.0
     """
     The age of a broadcast as it arrives, in seconds.
     """
 
-    hold_periods: Count = field(default=3, static=True)
+    hold_periods: Count = 3
     """
     The number of packet periods after its last packet for which a receiver
     keeps hearing a sender, by default the three refresh intervals the
@@ -297,19 +289,19 @@ class Radio(Module):
     drawn apart from every other.
     """
 
-    range_m: Positive = field(default=50.0, static=True)
+    range_m: Positive = 50.0
     """
     The distance between two drones, as a packet is sent, past which the
     packet never arrives, in meters, by default the distance past which the
     outdoor drone flock's radios began to fail.
     """
 
-    rate_hz: Positive = field(default=5.0, static=True)
+    rate_hz: Positive = 5.0
     """
     The number of packets each drone sends each second.
     """
 
-    slots: Count = field(default=16, static=True)
+    slots: Count = 16
     """
     The number of senders each drone's table holds, at least the plan's
     `neighbors`, by default the smallest of 8, 12, 16, and 24 at which the
@@ -331,9 +323,9 @@ class Radio(Module):
         earlier   : Flock,
         flock     : Flock,
         inbox     : Inbox,
-        key       : Array,
-        listed    : Array,
-        step      : Array,
+        key       : list[int],
+        listed    : ndarray,
+        step      : int,
         step_s    : float
     ) -> Inbox:
         """
@@ -367,7 +359,7 @@ class Radio(Module):
         drones, slots = inbox.senders.shape
         rows          = arange(drones)[:, newaxis]
 
-        def arrived(senders: Array) -> Array:
+        def arrived(senders: ndarray) -> ndarray:
             """
             Finds whether the packet from each of `senders` reaches its row,
             a drone never hearing itself.
@@ -384,32 +376,31 @@ class Radio(Module):
 
         curve = zorder(broadcast.positions)
         # Tied Z-order codes still give every drone one place on the curve.
-        rank = curve.at[curve].set(
-            lax.iota(curve.dtype, drones),
-            unique_indices        = True,
-            wrap_negative_indices = False
-        )
         members = arrived(inbox.senders)
         found   = concatenate(
             [
                 where(members[..., newaxis], listed[inbox.senders], rows[..., newaxis])
                 .reshape(drones, -1),
-                curve[(rank[:, newaxis] + arange(slots) - slots // 2).clip(
+                curve[(argsort(curve)[:, newaxis] + arange(slots) - slots // 2).clip(
                     0,
                     drones - 1
                 )]
             ],
             1
         )
-        fresh = concatenate([members, arrived(found)], 1)
-        alive = fresh.at[:, :slots].set(
-            members
-            | inbox.heard
+        fresh             = concatenate([members, arrived(found)], 1)
+        alive             = fresh.copy()
+        alive[:, :slots] |= (
+            inbox.heard
             & (step - inbox.received < self.hold_periods * self.period_steps(step_s))
         )
-        ids, first = vmap(
-            partial(unique, fill_value=drones, return_index=True, size=alive.shape[1])
-        )(where(alive, concatenate([inbox.senders, found], 1), drones))
+        candidates = where(alive, concatenate([inbox.senders, found], 1), drones)
+        ids        = full(candidates.shape, drones)
+        first      = zeros_like(candidates)
+        for row, choices in enumerate(candidates):
+            distinct, indices          = unique(choices, return_index=True)
+            ids[row, :len(distinct)]   = distinct
+            first[row, :len(distinct)] = indices
         fresh   = fresh[rows, first]
         slot    = first.clip(0, slots - 1)
         heard_m = linalg.norm(
@@ -425,60 +416,50 @@ class Radio(Module):
         taken        = fresh[rows, picked]
         held         = slot[rows, picked]
 
-        def told(new: Array, old: Array) -> Array:
+        def told(new: ndarray, old: ndarray) -> ndarray:
             """
             Reads each kept sender's state from the packet just taken, or
             from the slot it held where no packet came.
             """
             return where(taken[..., newaxis], new[senders], old[rows, held])
 
-        return tree_at(
-            lambda table: (
-                table.delayed, table.forces, table.heard, table.positions,
-                table.received, table.senders, table.spins, table.velocities
-            ),
+        return replace(
             inbox,
-            (
-                told(earlier.velocities, inbox.delayed),
-                told(broadcast.forces, inbox.forces),
-                kept,
-                told(broadcast.positions, inbox.positions),
-                where(taken, step, inbox.received[rows, held]),
-                senders,
-                told(broadcast.spins, inbox.spins),
-                told(broadcast.velocities, inbox.velocities)
-            )
+            delayed    = told(earlier.velocities, inbox.delayed),
+            forces     = told(broadcast.forces, inbox.forces),
+            heard      = kept,
+            positions  = told(broadcast.positions, inbox.positions),
+            received   = where(taken, step, inbox.received[rows, held]),
+            senders    = senders,
+            spins      = told(broadcast.spins, inbox.spins),
+            velocities = told(broadcast.velocities, inbox.velocities)
         )
 
     def draws(
         self,
-        key       : Array,
-        receivers : Array,
-        senders   : Array,
-        step      : Array
-    ) -> Array:
+        key       : list[int],
+        receivers : ndarray,
+        senders   : ndarray,
+        step      : int
+    ) -> ndarray:
         """
         Draws the uniform number each packet from `senders` to `receivers`
         at `step` compares with the loss, from a key folded from the step,
         the receiver, and the sender, so one pair at one step draws the same
         number wherever a search finds it.
         """
-        stepped = fold_in(key, step)
-        return vectorize(
-            lambda receiver, sender: uniform(
-                fold_in(fold_in(stepped, receiver), sender)
-            )
-        )(receivers, senders)
+        rows, columns = broadcast_arrays(receivers, senders)
+        values        = packet_draws(key, int(step), rows.ravel(), columns.ravel())
+        return asarray(values, dtype="float32").reshape(columns.shape)
 
-    @filter_jit
     def heard(
         self,
         flock  : Flock,
         inbox  : Inbox,
-        key    : Array,
+        key    : list[int],
         lag    : int,
         sent   : Flock,
-        step   : Array,
+        step   : int,
         step_s : float
     ) -> tuple[Inbox, Flock]:
         """
@@ -506,31 +487,29 @@ class Radio(Module):
             `flock`'s among them.
         """
         kept = sent.positions.shape[0]
-        sent = tree.map(
-            lambda history, now: history.at[step % kept].set(now),
-            sent,
-            flock
-        )
-        listing = tree_at(
-            lambda table: table.lists,
-            inbox,
-            inbox.lists.at[step % kept].set(inbox.senders)
-        )
-        late = step - self.delay_steps(step_s)
-        return lax.cond(
-            step % self.period_steps(step_s) == 0,
-            lambda: self.delivered(
-                broadcast = tree.map(lambda history: history[late % kept], sent),
-                earlier = tree.map(lambda history: history[(late - lag) % kept], sent),
-                flock   = flock,
-                inbox   = listing,
-                key     = key,
-                listed  = listing.lists[late % kept],
-                step    = step,
-                step_s  = step_s
-            ),
-            lambda: listing
-        ), sent
+        def recorded(history: ndarray, now: ndarray) -> ndarray:
+            """
+            Replaces the oldest broadcast with the new one.
+            """
+            updated              = history.copy()
+            updated[step % kept] = now
+            return updated
+
+        sent    = sent.combined(recorded, flock)
+        listing = replace(inbox, lists=recorded(inbox.lists, inbox.senders))
+        late    = step - self.delay_steps(step_s)
+        if step % self.period_steps(step_s) == 0:
+            listing = self.delivered(
+                broadcast = sent[late % kept],
+                earlier   = sent[(late - lag) % kept],
+                flock     = flock,
+                inbox     = listing,
+                key       = key,
+                listed    = listing.lists[late % kept],
+                step      = step,
+                step_s    = step_s
+            )
+        return listing, sent
 
     def opened(self, flock: Flock, lag: int, step_s: float) -> tuple[Inbox, Flock]:
         """
@@ -545,11 +524,10 @@ class Radio(Module):
         """
         kept  = self.delay_steps(step_s) + lag + 1
         inbox = Inbox.from_broadcast(flock, self, flock)
-        return tree_at(
-            lambda table: table.lists,
+        return replace(
             inbox,
-            broadcast_to(inbox.lists, (kept, *inbox.lists.shape[1:]))
-        ), tree.map(lambda leaf: broadcast_to(leaf, (kept, *leaf.shape)), flock)
+            lists = broadcast_to(inbox.lists, (kept, *inbox.lists.shape[1:]))
+        ), flock.combined(lambda leaf: broadcast_to(leaf, (kept, *leaf.shape)))
 
     def period_steps(self, step_s: float) -> int:
         """
@@ -565,108 +543,120 @@ class Radio(Module):
         return self
 
 
-class Observation(Module):
+class Observation(Record):
     """
     What each drone senses at one step, meaning its own state, the state
     of its topological neighbors as its radio last heard it, and the air at
     its position, each array laid out as `(n_drones, ...)` for a flock and
-    without that axis once `vmap` hands one drone's view to a slot, so a
-    slot holds no route to a drone its radio does not hear.
+    without that axis in one drone's view of the flock, so a slot holds no
+    route to a drone its radio does not hear.
     """
 
-    air: dict[str, Array]
+    air: dict[str, ndarray]
     """
     Each channel of the air at the drone's position, by the channel's name.
     """
 
-    centrality: Array
+    centrality: ndarray
     """
     The length of the mean bearing of every sender the drone's radio holds,
     near zero inside the flock and rising toward one at its border.
     """
 
-    cruise: Array
+    cruise: ndarray
     """
     The speed the flight sets each drone to cruise at, in meters per second.
     """
 
-    delayed: Array
+    delayed: ndarray
     """
     Each neighbor's velocity `Composite.lag_s` before the state its radio last
     heard, `(n_neighbors, 3)`, in meters per second, in the order of its rank.
     """
 
-    distances: Array
+    distances: ndarray
     """
     The distance to each neighbor, `(n_neighbors,)`, in meters, in the order
     of its rank.
     """
 
-    force: Array
+    force: ndarray
     """
     The state the noise slot holds on the drone.
     """
 
-    forces: Array
+    forces: ndarray
     """
     Each neighbor's noise state as its radio last heard it, `(n_neighbors,
     3)`, in the order of its rank.
     """
 
-    heard_distances: Array
+    heard_distances: ndarray
     """
     The distance to each sender the drone's radio holds, `(n_slots,)`, in
     meters, zero for a slot holding no sender.
     """
 
-    heard_offsets: Array
+    heard_offsets: ndarray
     """
     The offset of each sender the drone's radio holds from the drone,
     `(n_slots, 3)`, in meters, zero for a slot holding no sender.
     """
 
-    neighbors: Array
+    neighbors: ndarray
     """
     Each neighbor's velocity as its radio last heard it, `(n_neighbors, 3)`,
     in meters per second, in the order of its rank.
     """
 
-    offsets: Array
+    offsets: ndarray
     """
     The offset of each neighbor from the drone, `(n_neighbors, 3)`, in meters,
     in the order of its rank.
     """
 
-    position: Array
+    position: ndarray
     """
     The drone's own east, north, and height above the ground, in meters.
     """
 
-    spin: Array
+    spin: ndarray
     """
     The drone's own spin, the angular velocity at which its command turns,
     in radians per second.
     """
 
-    spins: Array
+    spins: ndarray
     """
     Each neighbor's spin as its radio last heard it, `(n_neighbors, 3)`, in
     radians per second, in the order of its rank.
     """
 
-    velocity: Array
+    velocity: ndarray
     """
     The velocity the drone commands, in meters per second.
     """
 
-    weights: Array
+    weights: ndarray
     """
     The rate at which the drone aligns with each neighbor, `(n_neighbors,)`,
     in reciprocal seconds, which `Composite` sets from its coupling slot.
     """
 
+    def __iter__(self) -> Iterator[Self]:
+        """
+        Yields the view from each drone, including its own air readings.
+        """
+        for index in range(len(self.velocity)):
+            yield type(self)(
+                air = {name: channel[index] for name, channel in self.air.items()},
+                **{name: values[index] for name, values in vars(
+                    self
+                ).items() if name != "air"}
+            )
+
     @property
-    def ahead(self) -> Array:
+    def ahead(self) -> ndarray:
         """
         Computes the cosine of each neighbor's bearing off the drone's
         velocity, one for a neighbor straight ahead.
@@ -674,29 +664,29 @@ class Observation(Module):
         return self.bearings @ unit(self.velocity)
 
     @property
-    def bearings(self) -> Array:
+    def bearings(self) -> ndarray:
         """
         Divides each offset by its distance, a neighbor sitting on the drone
         taking a bearing of zero.
         """
         return self.offsets / maximum(
             self.distances,
-            finfo(self.distances).tiny
+            finfo(self.distances.dtype).tiny
         )[:, None]
 
     @property
-    def heard_bearings(self) -> Array:
+    def heard_bearings(self) -> ndarray:
         """
         Divides each held sender's offset by its distance, an empty slot
         taking a bearing of zero.
         """
         return self.heard_offsets / maximum(
             self.heard_distances,
-            finfo(self.heard_distances).tiny
+            finfo(self.heard_distances.dtype).tiny
         )[:, None]
 
     @property
-    def wind(self) -> Array:
+    def wind(self) -> ndarray:
         """
         Gathers the east, north, and upward wind at the drone's position, in
         meters per second.
@@ -711,7 +701,7 @@ class Observation(Module):
         cruise : float,
         flock  : Flock,
         inbox  : Inbox,
-        t      : Array
+        t      : ndarray
     ) -> Self:
         """
         Builds what every drone senses from its `count` nearest neighbors,
@@ -747,7 +737,7 @@ class Observation(Module):
         found = filled[..., newaxis]
         slots = where(filled, indices, 0)
 
-        def told(held: Array, own: Array) -> Array:
+        def told(held: ndarray, own: ndarray) -> ndarray:
             """
             Reads what each drone heard of each neighbor in `held`, or `own`
             where no heard sender fills the rank.
@@ -779,7 +769,7 @@ class Observation(Module):
         )
 
 
-class Component(Module):
+class Component(Record):
     """
     One slot of the controller, whose fields are its parameters and whose
     call reads one drone's `Observation`, so it holds no route to any drone
@@ -791,7 +781,7 @@ class Component(Module):
     The age of the neighbor states the slot reads, in seconds.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Computes what the slot contributes for one drone, in the unit each
         slot's own base names.
@@ -819,7 +809,11 @@ class Heading(Component):
     the speed slot.
     """
 
-    def kicked(self, increment: Array, observation: Observation) -> tuple[Array, Array]:
+    def kicked(
+        self,
+        increment   : ndarray,
+        observation : Observation
+    ) -> tuple[ndarray, ndarray]:
         """
         Passes a Brownian increment of the drone's command, across it, to
         the command whole, leaving the spin unchanged.
@@ -835,7 +829,11 @@ class Heading(Component):
         """
         return increment, zeros_like(observation.spin)
 
-    def steered(self, force: Array, observation: Observation) -> tuple[Array, Array]:
+    def steered(
+        self,
+        force       : ndarray,
+        observation : Observation
+    ) -> tuple[ndarray, ndarray]:
         """
         Adds `force` to the pull, keeping the part of the sum across the
         drone's command where the slot steers and otherwise the part of
@@ -865,13 +863,13 @@ class Noise(Component):
     acceleration its state adds, zero for a slot holding no state.
     """
 
-    def __call__(self, observation: Observation) -> Array:
+    def __call__(self, observation: Observation) -> ndarray:
         """
         Adds no acceleration beside the increment `amplitudes` scales.
         """
         return zeros_like(observation.velocity)
 
-    def amplitudes(self, observation: Observation) -> tuple[Array, Array]:
+    def amplitudes(self, observation: Observation) -> tuple[ndarray, ndarray]:
         """
         Computes what scales one drone's Brownian increments.
 
@@ -885,11 +883,11 @@ class Noise(Component):
     def excited(
         self,
         delay_s     : float,
-        draw        : Array,
+        draw        : ndarray,
         observation : Observation,
         step_s      : float,
-        turn        : Array
-    ) -> Array:
+        turn        : ndarray
+    ) -> ndarray:
         """
         Computes the state one drone holds after one step of `step_s`,
         leaving it as it stands for a slot whose state no step updates.
@@ -905,7 +903,7 @@ class Noise(Component):
         """
         return observation.force
 
-    def relaxation(self, observation: Observation) -> Array:
+    def relaxation(self, observation: Observation) -> ndarray:
         """
         Holds the force on one drone, in meters per second cubed.
         """
@@ -919,13 +917,13 @@ class Speed(Component):
     meters per second squared.
     """
 
-    fixed: bool = field(default=False, static=True)
+    fixed: bool = False
     """
     Whether a flight holds each drone at the cruise speed, leaving no speed
     to fluctuate.
     """
 
-    def kicked(self, increment: Array, observation: Observation) -> Array:
+    def kicked(self, increment: ndarray, observation: Observation) -> ndarray:
         """
         Scales the part of a unit Brownian increment along the drone's
         command into the increment of its speed, in meters per second, none
@@ -934,7 +932,7 @@ class Speed(Component):
         return zeros_like(increment)
 
 
-class Composite(Module):
+class Composite(Record):
     """
     The slots the settings nest by name, summed for every drone into the
     rate of its command, beside the radio carrying each drone's state to the
@@ -987,7 +985,7 @@ class Composite(Module):
     The acceleration along a drone's command.
     """
 
-    def __call__(self, observation: Observation) -> tuple[Array, Array]:
+    def __call__(self, observation: Observation) -> tuple[ndarray, ndarray]:
         """
         Turns the cohesion, the contact, the noise, and the roost through
         the heading, which reads the weights the coupling sets, then adds
@@ -999,11 +997,7 @@ class Composite(Module):
             and the rate of change of its spin, in radians per second
             squared.
         """
-        weighted = tree_at(
-            lambda sensed: sensed.weights,
-            observation,
-            self.coupling(observation)
-        )
+        weighted     = replace(observation, weights=self.coupling(observation))
         turned, spun = self.heading.steered(
             self.cohesion(observation)
             + self.contact(observation)
@@ -1026,63 +1020,60 @@ class Composite(Module):
         """
         return max(self.heading.lag_s, self.coupling.lag_s)
 
-    def diffusion(
-        self,
-        _           : Array,
-        flock       : Flock,
-        observation : Observation
-    ) -> FunctionLinearOperator:
+    def diffusion(self, increment: Flock, observation: Observation) -> Flock:
         """
         Maps the Brownian increments onto every drone's state, none reaching
-        a position or a velocity, as the operator a diffrax `ControlTerm`
-        reads.
+        a position or a velocity.
 
         The noise slot scales the increments of the force and the part of
         each command increment across the command, which the heading splits
         between the command and the spin, and the speed slot scales the part
         along it.
         """
-        command, force = vmap(self.noise.amplitudes)(observation)
-
-        def kicked(increment: Flock) -> Flock:
-            """
-            Scales and splits one set of increments, one per array of the
-            flock.
-            """
-            commands, spins = vmap(self.heading.kicked)(
-                command[:, newaxis] * across(increment.commands, observation.velocity),
-                observation
+        commands = []
+        forces   = []
+        spins    = []
+        for view, change, forcing in zip(
+            observation,
+            increment.commands,
+            increment.forces,
+            strict = True
+        ):
+            command, force = self.noise.amplitudes(view)
+            kick, spin     = self.heading.kicked(
+                command * across(change, view.velocity),
+                view
             )
-            return Flock(
-                commands = commands
-                + vmap(self.speed.kicked)(increment.commands, observation),
-                forces     = force[:, newaxis] * increment.forces,
-                positions  = zeros_like(increment.positions),
-                spins      = spins,
-                velocities = zeros_like(increment.velocities)
-            )
-
-        return FunctionLinearOperator(kicked, flock.shapes)
-
-    def drift(self, _: Array, flock: Flock, observation: Observation) -> Flock:
-        """
-        Computes the rate of change of every drone's state, the vector field
-        of a diffrax `ODETerm`, each drone moving over the ground at its
-        velocity through the air plus the wind at its position.
-        """
-        commands, spun = vmap(self)(observation)
+            commands.append(kick + self.speed.kicked(change, view))
+            spins.append(spin)
+            forces.append(force * forcing)
         return Flock(
-            commands   = commands,
-            forces     = vmap(self.noise.relaxation)(observation),
+            commands   = stack(commands),
+            forces     = stack(forces),
+            positions  = zeros_like(increment.positions),
+            spins      = stack(spins),
+            velocities = zeros_like(increment.velocities)
+        )
+
+    def drift(self, _: ndarray, flock: Flock, observation: Observation) -> Flock:
+        """
+        Computes the rate of change of every drone's state, each drone
+        moving over the ground at its velocity through the air plus the wind
+        at its position.
+        """
+        commands, spun = zip(*(self(view) for view in observation), strict=True)
+        return Flock(
+            commands   = stack(commands),
+            forces     = stack([self.noise.relaxation(view) for view in observation]),
             positions  = flock.velocities + observation.wind,
-            spins      = spun,
+            spins      = stack(spun),
             velocities = self.plant.tracked(flock.commands, flock.velocities)
         )
 
     def excited(
         self,
         flock       : Flock,
-        key         : Array,
+        key         : list[int],
         observation : Observation,
         step_s      : float
     ) -> Flock:
@@ -1092,19 +1083,24 @@ class Composite(Module):
         reading one uniform draw from `key`, the roost's acceleration on it,
         and the radio's `delay_s`.
         """
-        return tree_at(
-            lambda held: held.forces,
+        return replace(
             flock,
-            vmap(
-                partial(self.noise.excited, delay_s=self.radio.delay_s, step_s=step_s)
-            )(
-                draw        = uniform(key, flock.forces.shape[:-1]),
-                observation = tree_at(
-                    lambda sensed: sensed.force,
-                    observation,
-                    flock.forces
-                ),
-                turn = vmap(self.roost)(observation)
+            forces = stack(
+                [
+                    self.noise.excited(
+                        delay_s     = self.radio.delay_s,
+                        draw        = draw,
+                        observation = replace(view, force=force),
+                        step_s      = step_s,
+                        turn        = self.roost(view)
+                    )
+                    for view, force, draw in zip(
+                        observation,
+                        flock.forces,
+                        asarray(uniforms(key, len(flock.forces)), dtype="float32"),
+                        strict = True
+                    )
+                ]
             )
         )
 
@@ -1122,23 +1118,22 @@ class Composite(Module):
                 for slot in fields(cls)
             }
         )
-        return tree_at(
-            lambda held: held.roost.height_m,
-            composite,
-            settings.plan.height_m if settings.roost.height_m is None
-            else settings.roost.height_m,
-            is_leaf = lambda leaf: leaf is None
-        )
+        if settings.roost.height_m is None:
+            return replace(
+                composite,
+                roost = replace(composite.roost, height_m=settings.plan.height_m)
+            )
+        return composite
 
 
-def across(accelerations: Array, velocities: Array) -> Array:
+def across(accelerations: ndarray, velocities: ndarray) -> ndarray:
     """
     Removes the part of each acceleration along its drone's velocity.
     """
     return accelerations - along(accelerations, velocities)
 
 
-def along(accelerations: Array, velocities: Array) -> Array:
+def along(accelerations: ndarray, velocities: ndarray) -> ndarray:
     """
     Projects each acceleration onto its drone's velocity.
     """
@@ -1146,7 +1141,7 @@ def along(accelerations: Array, velocities: Array) -> Array:
     return (accelerations * direction).sum(-1, keepdims=True) * direction
 
 
-def closest(count: int, distances: Array) -> tuple[Array, Array]:
+def closest(count: int, distances: ndarray) -> tuple[ndarray, ndarray]:
     """
     Finds the `count` smallest entries of each row of `distances`, an
     infinite entry marking a column no rank may take.
@@ -1154,8 +1149,8 @@ def closest(count: int, distances: Array) -> tuple[Array, Array]:
     Returns:
         The column of each rank, and whether a finite entry fills it.
     """
-    nearer, columns = lax.top_k(-distances, count)
-    return columns, isfinite(nearer)
+    columns = argsort(distances, axis=-1, kind="stable")[..., :count]
+    return columns, isfinite(take_along_axis(distances, columns, axis=-1))
 
 
 def fibonacci_sphere(count: int = 64) -> ndarray:
@@ -1172,8 +1167,8 @@ def fibonacci_sphere(count: int = 64) -> ndarray:
     z     = 1.0 - index / half
     rho   = (1.0 - z * z) ** 0.5
     theta = pi * (1 + 5**0.5) * index
-    north = np_stack([rho * cos(theta), rho * sin(theta), z], axis=-1)
-    return np_concatenate([north, -north], axis=0).astype("float32")
+    north = stack([rho * cos(theta), rho * sin(theta), z], axis=-1)
+    return concatenate([north, -north], axis=0).astype("float32")
 
 
 def geodesic_neighbors(rays: ndarray, count: int = 6) -> ndarray:
@@ -1187,12 +1182,12 @@ def geodesic_neighbors(rays: ndarray, count: int = 6) -> ndarray:
 
 
 def optical_depth(
-    bearings      : Array,
-    distances     : Array,
+    bearings      : ndarray,
+    distances     : ndarray,
     opacity_scale : float,
     radius_m      : float,
-    rays          : Array
-) -> Array:
+    rays          : ndarray
+) -> ndarray:
     """
     Evaluates the Beer-Lambert radiative-transfer optical depth along each
     direction of `rays` from senders at `bearings` and `distances`, each
@@ -1203,7 +1198,7 @@ def optical_depth(
     cap = maximum(radius_m * radius_m / (hyp * (hyp + distances)), 1e-12)
     return opacity_scale * where(
         (distances > 0)[:, newaxis],
-        exp(-maximum(1.0 - bearings @ rays.T, 0.0) / cap[:, newaxis]),
+        exp(-maximum(1.0 - (bearings[:, None] * rays).sum(-1), 0.0) / cap[:, newaxis]),
         0.0
     ).sum(0)
 
@@ -1270,7 +1265,7 @@ def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarr
     return found.reshape(shaped), heard.reshape(shaped)
 
 
-def nearest(count: int, points: Array) -> ndarray:
+def nearest(count: int, points: ndarray) -> ndarray:
     """
     Queries each drone's `count` nearest other drones on the host, leaving
     a drone out of its own row even where others sit at its exact position,
@@ -1303,7 +1298,7 @@ def nearest(count: int, points: Array) -> ndarray:
     ).reshape(*clouds.shape[:-1], count).astype("int32")
 
 
-def torque(accelerations: Array, velocities: Array) -> Array:
+def torque(accelerations: ndarray, velocities: ndarray) -> ndarray:
     """
     Computes the angular velocity at which each acceleration turns its
     drone's velocity, the cross product of the velocity and the acceleration
@@ -1315,16 +1310,16 @@ def torque(accelerations: Array, velocities: Array) -> Array:
     )
 
 
-def unit(vectors: Array) -> Array:
+def unit(vectors: ndarray) -> ndarray:
     """
     Divides each vector along its last axis by its length, a zero vector
     staying zero.
     """
     lengths = linalg.norm(vectors, axis=-1, keepdims=True)
-    return vectors / maximum(lengths, finfo(lengths).tiny)
+    return vectors / maximum(lengths, finfo(lengths.dtype).tiny)
 
 
-def zorder(points: Array) -> Array:
+def zorder(points: ndarray) -> ndarray:
     """
     Orders the drones along the Z-order curve through `points`, each axis
     cut into 1,024 steps across the drones' extent, so each drone's code
@@ -1338,5 +1333,5 @@ def zorder(points: Array) -> Array:
     return (
         ((steps[..., newaxis] >> bits & 1) << 3 * bits + arange(3)[:, newaxis])
         .sum((-2, -1))
-        .argsort()
+        .argsort(kind="stable")
     )

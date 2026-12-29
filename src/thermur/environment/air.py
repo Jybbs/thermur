@@ -1,27 +1,23 @@
 """
 Holds `Air`, the channels of a WRF-SFIRE output laid out on a uniform
-`(time, height, y, x)` grid, which a flight samples at each drone's position
-inside `jit` and `vmap`. `WrfOutput.air` builds it, the `air` step reads it,
-and `Air.still` builds the air of a flight through neither fire nor wind.
+`(time, height, y, x)` grid, which a flight samples at each drone's
+position. `WrfOutput.air` builds it, the `air` step reads it, and
+`Air.still` builds the air of a flight through neither fire nor wind.
 """
 
-from equinox           import Module, field
-from functools         import partial
-from jax               import Array, vmap
-from jax.numpy         import asarray, full_like, zeros
-from jax.scipy.ndimage import map_coordinates
-from jax.typing        import ArrayLike
-from numpy             import allclose, diff, finfo
-from typing            import ClassVar, Self
-from xarray            import Dataset
+from numpy         import allclose, asarray, diff, finfo, full_like, ndarray, zeros
+from scipy.ndimage import map_coordinates
+from typing        import ClassVar, Self
+from xarray        import Dataset
+
+from thermur.environment.schemas import Record
 
 
-class Air(Module):
+class Air(Record):
     """
     The channels a flight reads, each on one uniform grid of snapshots,
-    fixed heights above the ground, rows, and columns, whose first point
-    and spacing along each axis are static, so `jit` compiles one flight
-    per grid.
+    fixed heights above the ground, rows, and columns, with its first point
+    and spacing along each axis.
     """
 
     axes: ClassVar[tuple[str, ...]] = ("Time", "height", "south_north", "west_east")
@@ -30,25 +26,25 @@ class Air(Module):
     axes of `channels` after the first.
     """
 
-    channels: Array
+    channels: ndarray
     """
     The value of every channel at every point of the grid, `(n_channels,
     n_times, n_heights, n_rows, n_columns)`.
     """
 
-    names: tuple[str, ...] = field(static=True)
+    names: tuple[str, ...]
     """
     The name of each channel, in the order `channels` holds them.
     """
 
-    origin: tuple[float, float, float, float] = field(static=True)
+    origin: tuple[float, float, float, float]
     """
     The grid's first point along each axis, in seconds since the simulation
     started and in meters above the ground, north of the southern edge, and
     east of the western edge.
     """
 
-    spacing: tuple[float, float, float, float] = field(static=True)
+    spacing: tuple[float, float, float, float]
     """
     The distance between neighboring points along each axis, in the unit of
     `origin` along it.
@@ -87,12 +83,12 @@ class Air(Module):
             )
         )
 
-    def sampled(self, positions: Array, t: ArrayLike) -> dict[str, Array]:
+    def sampled(self, positions: ndarray, t: float) -> dict[str, ndarray]:
         """
         Reads every channel at each drone's position at the time `t` after
-        the first snapshot, through one `map_coordinates` call per channel
-        under `vmap`, which interpolates linearly between the grid's points
-        and holds the value at the grid's edge beyond it.
+        the first snapshot, through `map_coordinates`, which interpolates
+        linearly between the grid's points and holds the value at the grid's
+        edge beyond it.
 
         Args:
             positions: Each drone's east, north, and height above the
@@ -104,7 +100,7 @@ class Air(Module):
             Each channel's reading at each drone, `(n_drones,)`, by the
             channel's name.
         """
-        x, y, z = positions.T
+        x, y, z = asarray(positions, dtype="float32").T
         indices = [
             (point - start) / step
             for point, start, step in zip(
@@ -114,12 +110,10 @@ class Air(Module):
                 strict = True
             )
         ]
-        readings = vmap(
-            partial(map_coordinates, coordinates=indices, mode="nearest", order=1)
-        )(
-            self.channels
-        )
-        return dict(zip(self.names, readings, strict=True))
+        return {
+            name: map_coordinates(channel, indices, mode="nearest", order=1)
+            for name, channel in zip(self.names, self.channels, strict=True)
+        }
 
     @classmethod
     def still(cls) -> Self:

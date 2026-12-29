@@ -13,7 +13,6 @@ runs once a line first reads a name it defines.
 from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses     import dataclass
 from decimal         import Decimal
-from equinox         import Module
 from functools       import cached_property, wraps
 from hamilton        import registry
 from hamilton.caching.adapter import HamiltonCacheAdapter
@@ -36,7 +35,6 @@ from hamilton.node import Node
 from hamilton.plugins.h_experiments      import ExperimentTracker
 from hamilton.plugins.h_experiments.hook import NodeMaterializer
 from importlib import import_module
-from jax       import Array
 from numpy     import asarray, generic, ndarray
 from pathlib   import Path, PurePath
 from pydantic  import AnyUrl, BaseModel, Field
@@ -44,10 +42,11 @@ from sqlite3   import Connection, OperationalError
 from uuid      import UUID
 from xarray    import DataArray, DataTree, Dataset, open_dataset, open_datatree
 
-from thermur.pipeline.files    import staged
-from thermur.pipeline.schemas  import Run, Subpackage
-from thermur.pipeline.settings import Settings
-from thermur.repo.checkout     import Checkout
+from thermur.environment.schemas import Record
+from thermur.pipeline.files      import staged
+from thermur.pipeline.schemas    import Run, Subpackage
+from thermur.pipeline.settings   import Settings
+from thermur.repo.checkout       import Checkout
 
 
 class Cache(HamiltonCacheAdapter):
@@ -556,13 +555,13 @@ def tagged(handler: Callable[..., str]) -> Callable[..., str]:
 
 
 @tagged
-def fingerprint_array(array: Array | generic | ndarray, *, depth: int = 0) -> str:
+def fingerprint_array(array: generic | ndarray, *, depth: int = 0) -> str:
     """
-    Hashes a NumPy or a JAX array, or a NumPy scalar, by its shape, its
-    dtype, and its values, where Hamilton reads a NumPy array's bytes alone,
-    which every array of zeros spanning as many bytes shares whatever its
-    shape or dtype, and gives a JAX array and a NumPy integer or boolean the
-    one fingerprint it gives an object it cannot read.
+    Hashes a NumPy array or scalar by its shape, its dtype, and its values,
+    where Hamilton reads a NumPy array's bytes alone, which every array of
+    zeros spanning as many bytes shares whatever its shape or dtype, and
+    gives a NumPy integer or boolean the one fingerprint it gives an object
+    it cannot read.
     """
     values = asarray(array)
     return hash_value(
@@ -609,11 +608,11 @@ def fingerprint_dataset(data: DataArray | Dataset, *, depth: int = 0) -> str:
 
 
 @tagged
-def fingerprint_module(module: Module, *, depth: int = 0) -> str:
+def fingerprint_module(module: Record, *, depth: int = 0) -> str:
     """
-    Hashes an `equinox.Module` by the value of each of its fields, where
-    Hamilton reads the fields alone, which two components declaring the
-    same parameters share, and gives a component declaring none the one
+    Hashes a `Record` by the value of each of its fields, where Hamilton
+    reads the fields alone, which two components declaring the same
+    parameters share, and gives a component declaring none the one
     fingerprint it gives an object it cannot read.
     """
     return hash_value(vars(module), depth=depth + 1)

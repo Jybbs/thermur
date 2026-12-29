@@ -1,15 +1,11 @@
 """
 Pins the Threefry-2x32 key derivations and uniform, normal, packet-loss, and
-zig draws `thermur_core` computes against JAX.
+zig draws from ten seeds.
 """
 
-from jax.numpy  import array, float32, int32, uint32
-from jax.random import (
-    fold_in as jax_fold_in, key as jax_key, key_data, normal as jax_normal,
-    split as jax_split, uniform as jax_uniform, wrap_key_data
-)
-from numpy  import array_equal, asarray, float32 as np_f32
-from pytest import mark, param, raises
+from hashlib import sha256
+from numpy   import array, array_equal, asarray, float32, int32
+from pytest  import mark, param, raises
 
 from thermur.controller.schemas import Radio
 from thermur_core               import (
@@ -19,20 +15,19 @@ from thermur_core               import (
 
 
 @mark.parametrize("value", range(10))
-def test_key_derivations_match_jax_across_seeds(value: int):
+def test_key_derivations_use_successive_counters(value: int):
     """
-    Asserts that `seed`, `split`, and `flight_keys` derive the exact words
-    JAX derives for each of 10 seeds.
+    Asserts that the launch, path, radio, and noise keys use counters zero
+    through three within each seed.
     """
-    expected_root = jax_key(value)
-    got_root      = seed(value)
-    assert got_root == key_data(expected_root).tolist()
-
-    expected_split = jax_split(expected_root, 10)
-    assert split(got_root, 10) == key_data(expected_split).tolist()
-
-    expected_flight = jax_split(expected_split[value], 4)
-    assert flight_keys(split(got_root, 10)[value]) == key_data(expected_flight).tolist()
+    root = seed(value)
+    assert root == [0, value]
+    keys = split(root, 10)
+    assert keys == [threefry(root, [0, index]) for index in range(10)]
+    assert flight_keys(keys[value]) == [threefry(
+        keys[value],
+        [0, index]
+    ) for index in range(4)]
 
 
 @mark.parametrize(
@@ -46,12 +41,11 @@ def test_key_derivations_match_jax_across_seeds(value: int):
         param(-2**63, id="int64-floor")
     ]
 )
-def test_seed_keeps_the_bits_jax_keeps_of_a_signed_or_wide_value(value: int):
+def test_seed_keeps_the_low_word_of_a_signed_or_wide_value(value: int):
     """
-    Asserts that `seed` builds the key `jax.random.key` builds from a
-    negative seed and from one wider than 32 bits.
+    Asserts that negative and wide seeds retain their low 32 bits.
     """
-    assert seed(value) == key_data(jax_key(value)).tolist()
+    assert seed(value) == [0, value & 0xFFFFFFFF]
 
 
 @mark.parametrize(
@@ -80,11 +74,11 @@ def test_packet_draws_broadcast_a_receiver_column_as_the_flight_does(
                 receivers,
                 table.ravel().tolist()
             ),
-            dtype = np_f32
+            dtype = float32
         ).reshape(table.shape),
         asarray(
             Radio().draws(
-                jax_split(jax_key(1), 4)[2],
+                flight_keys(seed(1))[2],
                 array(receivers, dtype=int32)[:, None],
                 table,
                 int32(1)
@@ -112,37 +106,23 @@ def test_packet_draws_refuse_senders_that_fill_no_whole_row(
         packet_draws((0, 1), 1, receivers, senders)
 
 
-def test_packet_and_zig_draws_match_present_flight_bit_for_bit():
+def test_packet_and_zig_draws_follow_their_key_paths_bit_for_bit():
     """
-    Asserts that `packet_draws` matches `Radio.draws` (including `-1` sender
-    indices) and `zig_draws` matches `Composite.excited` across 10 seeds and
-    multiple steps.
+    Checks the step, receiver, and sender counters separately from the
+    per-drone zig draws, including negative sender indices.
     """
-    radio     = Radio()
     receivers = [0, 0, 1, 1, 7, 99]
     senders   = [-1, 3, -1, 42, 0, 98]
-    r_jax     = array(receivers, dtype=int32)
-    s_jax     = array(senders, dtype=int32)
-
     for value in range(10):
-        _, _, radio_jax, noise_jax = jax_split(jax_key(value), 4)
-        _, _, radio_rs, noise_rs   = flight_keys(seed(value))
-
+        _, _, radio, noise = flight_keys(seed(value))
         for step in (0, 1, 10, 599, 5999):
-            assert array_equal(
-                asarray(packet_draws(radio_rs, step, receivers, senders), dtype=np_f32),
-                asarray(radio.draws(radio_jax, r_jax, s_jax, int32(step)))
-            )
-            assert array_equal(
-                asarray(zig_draws(noise_rs, step, 1000), dtype=np_f32),
-                asarray(
-                    jax_uniform(
-                        jax_fold_in(noise_jax, int32(step)),
-                        (1000,),
-                        dtype = float32
-                    )
-                )
-            )
+            stepped  = fold_in(radio, step)
+            expected = [
+                uniforms(fold_in(fold_in(stepped, row), sender & 0xFFFFFFFF), 1)[0]
+                for row, sender in zip(receivers, senders, strict=True)
+            ]
+            assert packet_draws(radio, step, receivers, senders) == expected
+            assert zig_draws(noise, step, 1000) == uniforms(fold_in(noise, step), 1000)
 
 
 @mark.parametrize(
@@ -153,38 +133,31 @@ def test_packet_and_zig_draws_match_present_flight_bit_for_bit():
         param(0xFFFFFFFF, (0xFFFFFFFF, 0xFFFFFFFF), id="ones")
     ]
 )
-def test_threefry_hashes_a_counter_as_jax_folds_one_in(
-    data : int,
-    key  : tuple[int, int]
-):
+def test_threefry_hashes_a_counter_as_fold_in_does(data: int, key: tuple[int, int]):
     """
     Asserts that hashing the counter `(0, data)` under a key's two words
-    gives the words of the key JAX's `fold_in` derives from them and `data`.
+    gives the words of the key `fold_in` derives from them and `data`.
     """
-    folded = jax_fold_in(wrap_key_data(array(key, uint32)), uint32(data))
-
-    assert threefry(key, (0, data)) == key_data(folded).tolist()
-    assert fold_in(key, data) == key_data(folded).tolist()
+    assert threefry(key, (0, data)) == fold_in(key, data)
 
 
-@mark.parametrize("value", range(10))
-def test_uniform_and_normal_draws_match_jax_bit_for_bit(value: int):
+def test_uniform_and_normal_draws_keep_their_bits():
     """
-    Asserts that `uniforms` and `normals` match JAX bit for bit over 10,000
-    draws per seed, covering both branches of `erf_inv`.
+    Pins 10,000 float32 draws per seed, covering both branches of `erf_inv`.
     """
-    jax_k = jax_key(value)
-    rs_k  = seed(value)
-
-    assert array_equal(
-        asarray(uniforms(rs_k, 10_000), dtype=np_f32),
-        asarray(jax_uniform(jax_k, (10_000,), dtype=float32))
-    )
-    got_n  = asarray(normals(rs_k, 10_000), dtype=np_f32)
-    want_n = asarray(jax_normal(jax_k, (10_000,), dtype=float32))
-    bad    = (got_n != want_n).nonzero()[0]
-    assert bad.size == 0, (
-        f"seed {value}: {bad.size}/10000 differ; first idx={bad[0]} "
-        f"got={int(got_n[bad[0]].view('uint32')):#010x} "
-        f"want={int(want_n[bad[0]].view('uint32')):#010x}"
-    )
+    expected = [
+        ("09e869a8be16f25a", "7855a4df74b0bbc0"),
+        ("db591aeec5fdc0a5", "c29f170bdb1c66ab"),
+        ("1aa08f7e63dd7805", "5cd8186cbadbe235"),
+        ("9ca0d63ef59a130b", "f861968eb3d2c4c1"),
+        ("9d45ff2496fffba9", "57df3011e235523c"),
+        ("85472bb7406b7d5d", "ba69d8b492f126ca"),
+        ("ff0f43b3129bd1f7", "560a328d2dc2676d"),
+        ("89d6ae36305d3610", "53d5d17d76bdc196"),
+        ("169e1bdb87685c11", "8521d306e2b832ca"),
+        ("6cae75da8b0d1047", "6247a98ca1d55362")
+    ]
+    for index, pair in enumerate(expected):
+        for draw, digest in zip((uniforms, normals), pair, strict=True):
+            values = asarray(draw(seed(index), 10_000), dtype="<f4")
+            assert sha256(values.tobytes()).hexdigest()[:16] == digest

@@ -484,7 +484,7 @@ impl Radio {
 }
 
 /// Finds the `count` smallest of `distances`, the lower place first among
-/// equals, as `lax.top_k` on their negatives does.
+/// equals.
 ///
 /// Returns each rank's place, and whether a finite distance fills it.
 pub fn closest(count: usize, distances: &[f32]) -> (Vec<usize>, Vec<bool>) {

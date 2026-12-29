@@ -420,7 +420,7 @@ The comprehensive metrics suite evaluates both imitation learning performance an
 - **Rust and maturin**: installed by mise at the versions `.mise/config.toml` pins (with `clippy` and `rustfmt`), to compile the `thermur_core` extension under `crate/` during `uv sync`
 - **Node and Bun**: installed by mise at the versions `.mise/config.toml` pins, for the docs site under `docs/`
 - **Storage**: 81MB for sample data, 6TB for full dataset
-- **OS**: Linux on x86-64 or arm64, or macOS 15 or later on Apple silicon, each a platform `.mise/mise.lock` records every pinned tool for, or Windows through WSL2, since the tasks under `.mise/tasks/` run in bash. No other macOS installs the wheels `uv.lock` resolves, because [netCDF4](https://pypi.org/project/netCDF4/1.7.5.1.post1/#files)'s macOS wheels need macOS 15 and [JAX](https://docs.jax.dev/en/latest/installation.html) publishes macOS wheels for Apple silicon alone
+- **OS**: Linux on x86-64 or arm64, or macOS 15 or later on Apple silicon, each a platform `.mise/mise.lock` records every pinned tool for, or Windows through WSL2, since the tasks under `.mise/tasks/` run in bash. The [netCDF4 wheels](https://pypi.org/project/netCDF4/1.7.5.1.post1/#files) require macOS 15 or later.
 
 ### Installation
 
@@ -432,7 +432,7 @@ mise doctor project
 
 Worktrees and standalone clones share downloads through the default uv, Cargo, and Bun caches. Each checkout keeps its own `.venv`, `target/`, `docs/node_modules`, and Vitest modules under `.cache/vitest/modules`.
 
-CI restores downloads by platform, runtime, and lockfile. When a lock changes, the package manager can reuse matching downloads from the previous lock. Only `warm.yml` on `main` saves download archives. The Python suite runs without a persistent JAX compilation cache.
+CI restores downloads by platform, runtime, and lockfile. When a lock changes, the package manager can reuse matching downloads from the previous lock. Only `warm.yml` on `main` saves download archives.
 
 A manual run of `warm.yml` on a development branch runs each suite on two fresh runners. One starts with empty caches. The other restores the download archive for the current lockfile, installs offline, and runs the suite. Verification fails if `main` has yet to save a matching archive.
 

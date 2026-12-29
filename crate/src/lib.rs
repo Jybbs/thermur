@@ -309,7 +309,7 @@ mod parity_tests {
     }
 
     #[test]
-    fn normals_10_seeds_10000_match_jax_x86_64_sha256() {
+    fn normals_10_seeds_10000_keep_their_sha256() {
         let expected: [u64; 10] = [
             0x7855_a4df_74b0_bbc0,
             0xc29f_170b_db1c_66ab,
@@ -331,8 +331,7 @@ mod parity_tests {
         }
     }
 
-    /// Pins the crate's own launch draws, which `tests/py/core` holds to
-    /// `jax` within the rounding a `jax` normal varies by with its shape.
+    /// Pins positions and velocities for the default and clamped launches.
     #[test]
     fn launch_10_seeds_keep_their_sha256() {
         let seeds = split(seed(0), 10);
@@ -397,8 +396,7 @@ mod parity_tests {
         }
     }
 
-    /// Pins the crate's own Brownian increments, which `tests/py/core` holds
-    /// to `diffrax` within the rounding a `jax` normal varies by with its shape.
+    /// Pins every command increment over a two-minute flight.
     #[test]
     fn brownian_10_seeds_6000_steps_keep_their_sha256() {
         let seeds = split(seed(0), 10);

@@ -1,5 +1,4 @@
-//! Cached-descent virtual Brownian tree matching `diffrax.VirtualBrownianTree`
-//! with `BrownianIncrement` and `spline="sqrt"`.
+//! A virtual Brownian tree with cached descent and square-root interpolation.
 
 use num_traits::AsPrimitive;
 
@@ -56,7 +55,7 @@ impl BrownianTree {
         if ![t0, t1].is_sorted_by(|low, high| low < high) {
             return Err("t0 must be strictly less than t1");
         }
-        // Diffrax normalizes Python scalars before JAX rounds to the leaf dtype.
+        // Normalize the tolerance before rounding it to the leaf precision.
         let span = t1 - t0;
         let scaled_tol: f32 = (tol / span).as_();
         let path_span: f32 = span.as_();
@@ -160,7 +159,7 @@ impl BrownianTree {
     }
 
     /// Tests a pair of normalized times against `[0, 1]` in the precision of
-    /// the path, as Diffrax tests them after rescaling.
+    /// the path.
     fn check_normalized(start: f32, end: f32) -> Result<(), &'static str> {
         let range = 0.0_f32..=1.0;
         if !range.contains(&start) || !range.contains(&end) {
@@ -169,9 +168,8 @@ impl BrownianTree {
         Ok(())
     }
 
-    /// Normalizes an absolute time as Diffrax rescales a Python scalar,
-    /// rounding its float64 offset from `t0` to float32 before dividing by
-    /// the span.
+    /// Normalizes an absolute time by rounding its float64 offset from
+    /// `t0` to float32 before dividing by the span.
     fn normalized(&self, time: f64) -> f32 {
         let offset: f32 = (time - self.t0).as_();
         offset / self.span
