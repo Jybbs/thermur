@@ -77,6 +77,35 @@ from thermur.pipeline.files import compressed, staged
             frozendict(zlib=False),
             {"dtype": "int16", "zlib": False},
             id = "disabled-by-another-key"
+        ),
+        param(
+            {"zlib": False},
+            frozendict(),
+            {"zlib": False},
+            id = "disabled-in-memory"
+        ),
+        param(
+            {
+                "complevel"             : 0,
+                "shuffle"               : False,
+                "szip_coding"           : "nn",
+                "szip_pixels_per_block" : 8,
+                "szip": {"coding": "nn", "pixels_per_block": 8}
+            },
+            frozendict(zlib=True),
+            {"zlib": True},
+            id = "replace-szip"
+        ),
+        param(
+            {
+                "blosc_shuffle" : 2,
+                "complevel"     : 8,
+                "shuffle"       : False,
+                "blosc"         : {"compressor": "blosc_lz4", "shuffle": 2}
+            },
+            frozendict(compression="zlib", complevel=6),
+            {"complevel": 6, "compression": "zlib"},
+            id = "replace-blosc"
         )
     ]
 )

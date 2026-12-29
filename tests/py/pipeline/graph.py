@@ -28,16 +28,16 @@ from hamilton.function_modifiers     import cache
 from importlib         import import_module
 from jax               import Array, numpy
 from json              import loads
-from numpy             import append, float32, int32, int64, linspace, nan, ones, zeros
+from numpy             import append, arange, float32, int32, int64, linspace, nan, ones, zeros
 from pathlib           import Path
 from pickle            import dumps
 from pydantic          import BaseModel, HttpUrl, create_model
-from pytest            import Config, MonkeyPatch, fixture, mark, param, raises
+from pytest            import Config, FixtureRequest, MonkeyPatch, fixture, mark, param, raises
 from sqlite3           import OperationalError, connect
 from threading         import Thread
 from unittest.mock     import Mock
 from uuid              import UUID
-from xarray            import DataArray, DataTree, Dataset, Variable, open_dataset
+from xarray            import DataArray, DataTree, Dataset, Variable, load_dataset, open_dataset
 from xarray.core.utils import Frozen
 from xarray.testing    import assert_identical
 
@@ -74,6 +74,31 @@ class Holder(Module):
     """
     The array the record holds.
     """
+
+
+@fixture(ids=["dataset", "tree"], params=[None, "/child/leaf"])
+def save_group(
+    monkeypatch : MonkeyPatch,
+    request     : FixtureRequest,
+    tmp_path    : Path
+) -> Callable[..., Dataset]:
+    """
+    Saves a table alone or in a grandchild group and reads it back.
+    """
+    group  = request.param
+    writer = NetcdfWriter(path=str(tmp_path / "saved.nc"))
+
+    def save(table: Dataset, **options: object) -> Dataset:
+        """
+        Applies the encoding and unlimited dimensions to the saved group.
+        """
+        if group:
+            options = {key: {group: value} for key, value in options.items()}
+        monkeypatch.setattr(NetcdfWriter, "options", writer.options | options)
+        writer.save_data(DataTree.from_dict({group: table}) if group else table)
+        return load_dataset(writer.path, engine="netcdf4", group=group)
+
+    return save
 
 
 @fixture
@@ -391,9 +416,9 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
         engine   = "netcdf4"
     )
     base = {
-        "a" : {"compression": "zlib", "shuffle": False},
+        "a" : {"compression": "zlib", "missing_value": -1.0, "shuffle": False},
         "b" : {"contiguous": True},
-        "c" : {"complevel": 6},
+        "c" : {"_FillValue": -1.0, "complevel": 6},
         "d" : {"chunksizes": (2,)},
         "e" : {"compression": "zlib"},
         "f" : {"compression": None},
@@ -403,7 +428,8 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
         "j" : {"contiguous": True}
     }
     override = {
-        "a" : {"complevel": 7},
+        "a" : {"_FillValue": -2.0, "complevel": 7},
+        "c" : {"missing_value": -2.0},
         "d" : {"contiguous": True},
         "e" : {"zlib": False},
         "f" : {"dtype": "float32"},
@@ -444,6 +470,11 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
             "i" : (0, False, False, False),
             "j" : (0, False, False, False)
         }
+        assert read["a"].encoding["_FillValue"] == -2.0
+        assert "missing_value" not in read["a"].encoding
+        assert read["c"].encoding["missing_value"] == -2.0
+        assert "_FillValue" not in read["c"].encoding
+        assert_identical(read, values)
         assert read["i"].encoding["chunksizes"] == (2,)
         assert read["j"].encoding["fletcher32"] is True
         assert (str(read["f"].dtype), str(read["g"].dtype)) == ("float32", "float32")
@@ -679,6 +710,8 @@ def test_the_saver_keeps_the_encoding_each_variable_carries(
             "shuffle"    : True,
             "zlib"       : True
         }
+        assert_identical(read[packed], data[packed])
+        assert_identical(read[plain], data[plain])
 
     assert {name: data[name].encoding for name in names} == before
 
@@ -885,12 +918,370 @@ def test_oversized_source_chunks_on_an_unlimited_dim_drop_on_trees_alone(
         assert read["t"].values.tobytes() == values["t"].values.tobytes()
 
 
+@mark.parametrize("group", [None, "/child/leaf"], ids=["dataset", "tree"])
+def test_the_saver_preserves_variable_encodings(group: str | None, tmp_path: Path):
+    """
+    Asserts that the saver keeps a variable's storage type and honors a
+    request to leave another variable uncompressed, without editing either.
+    """
+    table = Dataset({"t": ("x", ones(3, dtype="float16")), "u": ("x", zeros(3))})
+    table.t.encoding["dtype"] = "float32"
+    table.u.encoding["zlib"]  = False
+    data = DataTree.from_dict({group: table}) if group else table
+    path = tmp_path / "saved.nc"
+
+    NetcdfWriter(path=str(path)).save_data(data)
+
+    with open_dataset(path, engine="netcdf4", group=group) as read:
+        assert read.t.dtype == float32
+        assert read.t.encoding["zlib"]
+        assert not read.u.encoding["zlib"]
+        assert_identical(read, table)
+    source = data[group] if group else data
+    assert source.t.encoding == {"dtype": "float32"}
+    assert source.u.encoding == {"zlib": False}
+
+
+@mark.parametrize("marker", ["_FillValue", "missing_value"])
+@mark.parametrize(
+    ("fill", "value"),
+    [
+        param(0.99999999, 1.0, id="marker-rounds"),
+        param(1.0, 0.99999999, id="value-rounds")
+    ]
+)
+def test_the_saver_never_rounds_an_inherited_fill_onto_valid_data(
+    fill       : float,
+    marker     : str,
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path,
+    value      : float
+):
+    """
+    Asserts that narrowing the storage type keeps a value that rounds to the
+    same number as the original missing value.
+    """
+    table  = Dataset({"t": ("x", [0.0, value, 2.0, nan])})
+    source = tmp_path / "source.nc"
+    table.t.encoding.update({"_FillValue": None, marker: fill})
+    table.to_netcdf(source, engine="netcdf4")
+
+    with open_dataset(source, engine="netcdf4") as opened:
+        read = save_group(opened, encoding={"t": {"dtype": "float32"}})
+        assert opened.t.encoding[marker] == fill
+
+    assert read.t.dtype == float32
+    assert_identical(read, table.astype("float32"))
+    assert read.t.encoding["zlib"]
+
+
+@mark.parametrize("marker", ["_FillValue", "missing_value"])
+@mark.parametrize("storage", ["int16", "int64"])
+def test_the_saver_keeps_a_missing_value_that_fits_the_new_integer_storage(
+    marker     : str,
+    save_group : Callable[..., Dataset],
+    storage    : str,
+    tmp_path   : Path
+):
+    """
+    Asserts that a missing entry keeps its marker and stays missing on
+    conversion to a wider or narrower integer type.
+    """
+    table  = Dataset({"t": ("x", [0.0, nan, 2.0])})
+    source = tmp_path / "source.nc"
+    table.t.encoding.update({"dtype": storage, marker: -9999})
+    table.to_netcdf(source, engine="netcdf4")
+
+    with open_dataset(source, engine="netcdf4") as opened:
+        read = save_group(opened, encoding={"t": {"dtype": "int32"}})
+
+    assert_identical(read, table)
+    assert read.t.encoding["dtype"] == int32
+    assert read.t.encoding[marker] == -9999
+
+
+@mark.parametrize("marker", ["_FillValue", "missing_value"])
+def test_the_saver_replaces_an_inherited_missing_value(
+    marker     : str,
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that either missing value setting replaces the other from the
+    source file and still marks the missing entry.
+    """
+    table  = Dataset({"t": ("x", [0.0, nan, 2.0])})
+    source = tmp_path / "source.nc"
+    if marker == "_FillValue":
+        table.t.encoding.update(_FillValue=None, missing_value=-1.0)
+    table.to_netcdf(source, engine="netcdf4")
+
+    with open_dataset(source, engine="netcdf4") as opened:
+        read = save_group(opened, encoding={"t": {marker: -9999.0}})
+
+    assert read.t.encoding[marker] == -9999.0
+    assert {"_FillValue", "missing_value"}.intersection(read.t.encoding) == {marker}
+    assert_identical(read, table)
+
+
+@mark.parametrize("via_options", [False, True], ids=["stored", "options"])
+@mark.parametrize("inherited", [False, True], ids=["default", "inherited"])
+def test_the_saver_reads_unlimited_dimensions_from_an_iterator_once(
+    inherited   : bool,
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path,
+    via_options : bool
+):
+    """
+    Asserts that checking chunks leaves the dimension unlimited when the
+    dataset supplies its name through an iterator.
+    """
+    table  = Dataset({"t": ("x", arange(3))})
+    writer = NetcdfWriter(path=str(tmp_path / "saved.nc"))
+    if via_options:
+        options = writer.options | {"unlimited_dims": (name for name in table.dims)}
+        monkeypatch.setattr(NetcdfWriter, "options", options)
+    else:
+        table.encoding["unlimited_dims"] = iter(["x"])
+    table.t.encoding["chunksizes"] = (8,)
+    if inherited:
+        table.t.encoding["zlib"] = True
+    writer.save_data(table)
+
+    with open_dataset(writer.path, engine="netcdf4") as read:
+        assert_identical(read, table)
+        assert read.encoding["unlimited_dims"] == {"x"}
+        assert read.t.encoding["chunksizes"] == (8,)
+
+
 def test_a_call_naming_no_step_is_refused(graphed: Callable[..., Graph]):
     """
     Asserts that a call naming no step raises a `ValueError` saying so.
     """
     with raises(ValueError, match="Name at least one step to compute"):
         graphed().compute()
+
+
+@mark.parametrize(
+    ("owner", "declared"),
+    [
+        param("/", "/", id="root"),
+        param("/child", "/child", id="parent"),
+        param("/", "/child/leaf", id="leaf")
+    ]
+)
+def test_the_saver_checks_inherited_dimensions_where_the_tree_defines_them(
+    declared    : str,
+    monkeypatch : MonkeyPatch,
+    owner       : str,
+    tmp_path    : Path
+):
+    """
+    Asserts that a grandchild can keep an oversized chunk only when the
+    ancestor defining its dimension writes it as unlimited.
+    """
+    group = "/child/leaf"
+    tree  = DataTree.from_dict(
+        {
+            owner : Dataset(coords={"x": arange(3)}),
+            group : Dataset({"t": ("x", arange(3))})
+        }
+    )
+    source = tmp_path / "source.nc"
+    tree.to_netcdf(
+        source,
+        encoding       = {group: {"t": {"chunksizes": (8,)}}},
+        engine         = "netcdf4",
+        unlimited_dims = {owner: ["x"]}
+    )
+    writer  = NetcdfWriter(path=str(tmp_path / "saved.nc"))
+    options = writer.options | {
+        "encoding"       : {group: {"t": {"zlib": False}}},
+        "unlimited_dims" : {declared: iter(["x"])}
+    }
+    monkeypatch.setattr(NetcdfWriter, "options", options)
+    opened, _ = NetcdfTreeReader(path=str(source)).load_data(DataTree)
+    with opened:
+        writer.save_data(opened)
+
+    read, _ = NetcdfTreeReader(path=writer.path).load_data(DataTree)
+    with read:
+        assert_identical(read, tree)
+        for node in read.subtree:
+            expected = {"x"} if node.path == owner == declared else set()
+            assert node.encoding["unlimited_dims"] == expected
+        assert (read[group].t.encoding["chunksizes"] == (8,)) == (declared == owner)
+
+
+def test_a_child_can_encode_its_own_copy_of_an_inherited_coordinate(
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path
+):
+    """
+    Asserts that an encoding for a coordinate written again in a child group
+    affects only that copy.
+    """
+    tree = DataTree.from_dict(
+        {
+            "/"      : Dataset(coords={"x": [1.0, 2.0]}),
+            "/child" : Dataset({"t": ("x", ones(2))})
+        }
+    )
+    writer  = NetcdfWriter(path=str(tmp_path / "saved.nc"))
+    options = writer.options | {
+        "write_inherited_coords" : True,
+        "encoding"               : {"/child": {"x": {"dtype": "float32"}}}
+    }
+    monkeypatch.setattr(NetcdfWriter, "options", options)
+
+    writer.save_data(tree)
+
+    with (
+        open_dataset(writer.path, engine="netcdf4") as root,
+        open_dataset(writer.path, engine="netcdf4", group="child") as child
+    ):
+        assert root.x.dtype == "float64"
+        assert child.x.dtype == "float32"
+        assert_identical(child.x, root.x)
+
+
+@mark.parametrize("marker", ["_FillValue", "missing_value"])
+@mark.parametrize(
+    ("values", "fill", "storage", "stored", "kept"),
+    [
+        param(
+            [1.6, nan],
+            1.0,
+            "int32",
+            [2.0, nan],
+            True,
+            id = "rounds-apart"
+        ),
+        param([1, 3], 1, "int32", [1, 3], False, id="equals-valid"),
+        param(
+            [2**53 + 1, 5],
+            2**53,
+            "float64",
+            [2.0**53, 5.0],
+            False,
+            id = "loses-precision"
+        )
+    ]
+)
+def test_the_saver_keeps_an_inherited_marker_only_while_it_marks_nothing_valid(
+    fill       : float,
+    kept       : bool,
+    marker     : str,
+    save_group : Callable[..., Dataset],
+    storage    : str,
+    stored     : list[float],
+    values     : list[float]
+):
+    """
+    Asserts that a change of storage type keeps the source's marker where
+    no valid value reaches it and drops it where a value equals it or loses
+    precision onto it, so every valid value reads back.
+    """
+    table = Dataset({"t": ("x", values)})
+    table.t.encoding[marker] = fill
+
+    read = save_group(table, encoding={"t": {"dtype": storage}})
+
+    assert_identical(read, Dataset({"t": ("x", stored)}))
+    assert read.t.encoding["dtype"] == storage
+    assert (read.t.encoding.get(marker) == fill) == kept
+    assert table.t.encoding == {marker: fill}
+
+
+@mark.parametrize("marker", ["_FillValue", "missing_value"])
+@mark.parametrize("fill", [1.0, nan], ids=["rounds-onto", "inexact"])
+def test_the_saver_refuses_an_integer_type_that_leaves_missing_entries_unmarked(
+    fill       : float,
+    marker     : str,
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that the saver writes nothing where a reopened variable holds
+    a missing entry and its marker would equal a rounded value or would not
+    survive conversion to the integer type.
+    """
+    table  = Dataset({"t": ("x", [1.1, 3.0, nan])})
+    source = tmp_path / "source.nc"
+    table.t.encoding[marker] = fill
+    table.to_netcdf(source, engine="netcdf4")
+
+    with (
+        open_dataset(source, engine="netcdf4") as opened,
+        raises(ValueError, match="'t' have no marker as int32")
+    ):
+        save_group(opened, encoding={"t": {"dtype": "int32"}})
+
+    assert not (tmp_path / "saved.nc").exists()
+
+
+@mark.parametrize("dropped", ["x", "y"], ids=["unlimited", "fixed"])
+def test_the_saver_keeps_an_inherited_unlimited_dimension_only_while_it_remains(
+    dropped  : str,
+    tmp_path : Path
+):
+    """
+    Asserts that a slice of a reopened dataset saves with the unlimited
+    dimension it was read with only where the slice still has it.
+    """
+    table  = Dataset({"t": (("x", "y"), arange(6).reshape(2, 3))})
+    source = tmp_path / "source.nc"
+    table.to_netcdf(
+        source,
+        encoding       = {"t": {"zlib": True}},
+        engine         = "netcdf4",
+        unlimited_dims = ["x"]
+    )
+    writer = NetcdfWriter(path=str(tmp_path / "saved.nc"))
+
+    with open_dataset(source, engine="netcdf4") as opened:
+        writer.save_data(opened.isel({dropped: 0}))
+
+    with open_dataset(writer.path, engine="netcdf4") as read:
+        assert_identical(read, table.isel({dropped: 0}))
+        assert read.encoding["unlimited_dims"] == {"x"} - {dropped}
+        assert read.t.encoding["zlib"]
+
+
+@mark.parametrize("index", [slice(None), slice(2)], ids=["whole", "shorter"])
+@mark.parametrize(
+    ("words", "storage"),
+    [
+        param([b"abc", b"def", b"ghi", b"jkl"], {}, id="bytes"),
+        param(["ab", "dé", "gh", "jk"], {"dtype": "S1"}, id="text")
+    ]
+)
+def test_the_saver_checks_string_chunks_against_the_character_dimension(
+    index      : slice,
+    save_group : Callable[..., Dataset],
+    storage    : dict[str, object],
+    tmp_path   : Path,
+    words      : list[bytes] | list[str]
+):
+    """
+    Asserts that strings stored as three-byte character arrays keep the
+    chunk sizes they were read with, the one spanning their character
+    dimension included, and lose them once a slice changes the stored shape.
+    """
+    table  = Dataset({"s": ("x", words)})
+    source = tmp_path / "source.nc"
+    table.to_netcdf(
+        source,
+        encoding = {"s": {"zlib": True, "chunksizes": (1, 3)} | storage},
+        engine   = "netcdf4"
+    )
+
+    with open_dataset(source, engine="netcdf4") as opened:
+        read = save_group(opened.isel(x=index), encoding={"s": {"complevel": 7}})
+
+    assert_identical(read, table.isel(x=index))
+    assert read.s.encoding["complevel"] == 7
+    assert (read.s.encoding["chunksizes"] == (1, 3)) == (index == slice(None))
 
 
 def test_a_component_s_code_change_computes_the_flight_again(
@@ -967,6 +1358,21 @@ def test_a_failed_save_raises_its_own_error_where_the_run_began(
     assert Path.cwd() == clone.root
 
 
+def test_a_graph_reads_every_subpackage_s_steps_by_default(
+    clone        : Checkout,
+    pytestconfig : Config
+):
+    """
+    Asserts that a graph built with no modules named reads the steps module
+    of every subpackage holding a `steps.py`, in name order.
+    """
+    steps = sorted((pytestconfig.rootpath / "src/thermur").glob("*/steps.py"))
+
+    assert Graph(checkout=clone).modules == tuple(
+        f"thermur.{path.parent.name}.steps" for path in steps
+    )
+
+
 @mark.parametrize("check_same_thread", [True, False])
 def test_a_freed_cache_connection_releases_the_lock_it_held(
     check_same_thread : bool,
@@ -993,21 +1399,6 @@ def test_a_freed_cache_connection_releases_the_lock_it_held(
 
     with closing(connect(database, timeout=0)) as probe:
         probe.execute("begin exclusive")
-
-
-def test_a_graph_reads_every_subpackage_s_steps_by_default(
-    clone        : Checkout,
-    pytestconfig : Config
-):
-    """
-    Asserts that a graph built with no modules named reads the steps module
-    of every subpackage holding a `steps.py`, in name order.
-    """
-    steps = sorted((pytestconfig.rootpath / "src/thermur").glob("*/steps.py"))
-
-    assert Graph(checkout=clone).modules == tuple(
-        f"thermur.{path.parent.name}.steps" for path in steps
-    )
 
 
 def test_a_misnamed_step_fails_before_any_run_starts(graphed: Callable[..., Graph]):
@@ -1151,58 +1542,6 @@ def test_a_run_leaves_no_connection_for_a_collection_on_another_thread(
     collector.join()
 
 
-@mark.parametrize(
-    "name",
-    [
-        param("", id = "empty"),
-        param(".", id = "dot"),
-        param("..", id = "dot-dot"),
-        param("child", id = "plain")
-    ]
-)
-def test_a_saved_child_writes_its_own_variables_alone(name: str, tmp_path: Path):
-    """
-    Asserts that saving a child of the root writes the child's variables
-    alone, leaving out its parent's and its sibling's, whatever name the
-    child takes, including names a path would read as the root itself or as
-    the group above.
-    """
-    tree          = DataTree(Dataset({"p": ("x", zeros(2))}))
-    tree.children = {
-        name      : DataTree(Dataset({"t": ("x", ones(2))})),
-        "sibling" : DataTree(Dataset({"s": ("x", zeros(2))}))
-    }
-    path = str(tmp_path / "saved.nc")
-    NetcdfWriter(path=path).save_data(tree.children[name])
-    read, _ = NetcdfTreeReader(path=path).load_data(DataTree)
-    with read:
-        assert read.groups == ("/",)
-        assert list(read.data_vars) == ["t"]
-
-
-@mark.parametrize("name", [param("..", id = "dot-dot"), param("child", id = "plain")])
-def test_a_saved_child_its_parent_replaced_writes_its_own_values(
-    name     : str,
-    tmp_path : Path
-):
-    """
-    Asserts that saving a child after its parent has replaced it with
-    another child of the same name writes the saved child's values, as
-    `to_netcdf` does, never the values of the child that replaced it.
-    """
-    saved         = DataTree(Dataset({"t": ("x", [7, 8])}))
-    tree          = DataTree(Dataset(coords={"x": [1.0, 2.0]}))
-    tree.children = {name: saved}
-    tree[name]    = Dataset({"t": ("x", [40, 50])})
-    assert saved.parent is tree
-    path = str(tmp_path / "saved.nc")
-    NetcdfWriter(path=path).save_data(saved)
-    read, _ = NetcdfTreeReader(path=path).load_data(DataTree)
-    with read:
-        assert read["t"].values.tolist() == [7, 8]
-        assert read["x"].values.tolist() == [1.0, 2.0]
-
-
 def test_a_saved_subtree_keeps_the_path_of_each_group(tmp_path: Path):
     """
     Asserts that saving a group below the root writes its descendants at the
@@ -1257,6 +1596,76 @@ def test_a_tagged_handler_fingerprints_each_type_its_annotation_names():
     assert hash_value(Left()) != hash_value(Right())
 
 
+def test_a_tree_requires_unlimited_dimensions_by_group(
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path
+):
+    """
+    Asserts that a list of dimensions without a group path fails before the
+    saver writes a tree with fixed dimensions.
+    """
+    writer  = NetcdfWriter(path=str(tmp_path / "saved.nc"))
+    options = writer.options | {"unlimited_dims": ["x"]}
+    monkeypatch.setattr(NetcdfWriter, "options", options)
+
+    with raises(TypeError, match="keyed by group path"):
+        writer.save_data(DataTree(Dataset(coords={"x": arange(3)})))
+
+    assert not Path(writer.path).exists()
+
+
+@mark.parametrize(
+    "name",
+    [
+        param("", id = "empty"),
+        param(".", id = "dot"),
+        param("..", id = "dot-dot"),
+        param("child", id = "plain")
+    ]
+)
+def test_a_saved_child_writes_its_own_variables_alone(name: str, tmp_path: Path):
+    """
+    Asserts that saving a child of the root writes the child's variables
+    alone, leaving out its parent's and its sibling's, whatever name the
+    child takes, including names a path would read as the root itself or as
+    the group above.
+    """
+    tree          = DataTree(Dataset({"p": ("x", zeros(2))}))
+    tree.children = {
+        name      : DataTree(Dataset({"t": ("x", ones(2))})),
+        "sibling" : DataTree(Dataset({"s": ("x", zeros(2))}))
+    }
+    path = str(tmp_path / "saved.nc")
+    NetcdfWriter(path=path).save_data(tree.children[name])
+    read, _ = NetcdfTreeReader(path=path).load_data(DataTree)
+    with read:
+        assert read.groups == ("/",)
+        assert list(read.data_vars) == ["t"]
+
+
+@mark.parametrize("name", [param("..", id = "dot-dot"), param("child", id = "plain")])
+def test_a_saved_child_its_parent_replaced_writes_its_own_values(
+    name     : str,
+    tmp_path : Path
+):
+    """
+    Asserts that saving a child after its parent has replaced it with
+    another child of the same name writes the saved child's values, as
+    `to_netcdf` does, never the values of the child that replaced it.
+    """
+    saved         = DataTree(Dataset({"t": ("x", [7, 8])}))
+    tree          = DataTree(Dataset(coords={"x": [1.0, 2.0]}))
+    tree.children = {name: saved}
+    tree[name]    = Dataset({"t": ("x", [40, 50])})
+    assert saved.parent is tree
+    path = str(tmp_path / "saved.nc")
+    NetcdfWriter(path=path).save_data(saved)
+    read, _ = NetcdfTreeReader(path=path).load_data(DataTree)
+    with read:
+        assert read["t"].values.tolist() == [7, 8]
+        assert read["x"].values.tolist() == [1.0, 2.0]
+
+
 def test_a_value_hamilton_cannot_read_stays_unhashable(
     fingerprinted: Callable[[object], str]
 ):
@@ -1266,6 +1675,48 @@ def test_a_value_hamilton_cannot_read_stays_unhashable(
     returning it again on every run.
     """
     assert fingerprinted(make_dataclass("Slotted", [], slots=True)()) == UNHASHABLE
+
+
+def test_a_whole_tree_writes_an_unnamed_child_with_its_parent(tmp_path: Path):
+    """
+    Asserts that both variables sharing the root path keep their values and
+    take their own compression settings without changing the tree.
+    """
+    tree           = DataTree(Dataset({"p": ("x", zeros(2))}))
+    child          = DataTree(Dataset({"t": ("x", ones(2))}))
+    child.children = {"leaf": DataTree(Dataset({"u": ("x", arange(2))}))}
+    tree.children  = {"": child}
+    writer         = NetcdfWriter(
+        path     = str(tmp_path / "saved.nc"),
+        encoding = {"/": {"p": {"complevel": 7}}}
+    )
+
+    writer.save_data(tree)
+
+    read, _ = NetcdfTreeReader(path=writer.path).load_data(DataTree)
+    with read:
+        assert read.groups == ("/", "/leaf")
+        assert_identical(read.p, tree.p)
+        assert_identical(read.t, child.t)
+        assert_identical(read["leaf/u"], child["leaf/u"])
+        assert read.p.encoding["complevel"] == 7
+        assert read.t.encoding["complevel"] == 4
+    assert tree.children[""] is child
+    assert "t" not in tree
+
+
+def test_an_unnamed_child_cannot_overwrite_a_parent_variable(tmp_path: Path):
+    """
+    Asserts that conflicting variables at the same path leave no file.
+    """
+    tree          = DataTree(Dataset({"t": ("x", zeros(2))}))
+    tree.children = {"": DataTree(Dataset({"t": ("x", ones(2))}))}
+    path          = tmp_path / "saved.nc"
+
+    with raises(ValueError, match="Duplicate names"):
+        NetcdfWriter(path=str(path)).save_data(tree)
+
+    assert not path.exists()
 
 
 def test_an_unrecorded_run_saves_nothing(
@@ -1300,6 +1751,18 @@ def test_cache_connections_require_wal_and_wait_for_writers(tmp_path: Path):
         connect(":memory:", factory=CacheConnection)
 
 
+def test_each_recorded_run_saves_its_tables_again(graphed: Callable[..., Graph]):
+    """
+    Asserts that a recorded run writes its tables into its own folder even
+    where the cache holds every result, so no run's folder misses a table.
+    """
+    for _ in range(2):
+        graph = graphed(recorded=True)
+        graph.compute("table")
+
+        assert (graph.recorder.run_directory / "table.nc").is_file()
+
+
 @mark.parametrize(
     ("lockfile", "recomputed"),
     [
@@ -1331,18 +1794,6 @@ def test_a_rerun_computes_again_only_what_its_inputs_change(
     assert (clone.root / ".cache/hamilton").is_dir()
 
 
-def test_each_recorded_run_saves_its_tables_again(graphed: Callable[..., Graph]):
-    """
-    Asserts that a recorded run writes its tables into its own folder even
-    where the cache holds every result, so no run's folder misses a table.
-    """
-    for _ in range(2):
-        graph = graphed(recorded=True)
-        graph.compute("table")
-
-        assert (graph.recorder.run_directory / "table.nc").is_file()
-
-
 def test_each_run_of_one_graph_keeps_a_record_of_its_own(graphed: Callable[..., Graph]):
     """
     Asserts that two runs of one recorded graph each keep a record of their
@@ -1365,6 +1816,24 @@ def test_each_run_of_one_graph_keeps_a_record_of_its_own(graphed: Callable[..., 
     assert [Run.model_validate(record["config"]) for record in records] == [
         graph.recorder.run
     ] * 2
+
+
+def test_each_run_records_the_lock_digest_as_it_began(
+    clone   : Checkout,
+    graphed : Callable[..., Graph]
+):
+    """
+    Asserts that a run's record carries the digest of `uv.lock` as it stood
+    when the run began, so a later run of the same graph records a new
+    `uv.lock` rather than the first run's.
+    """
+    graph = graphed(recorded=True)
+    graph.compute("table")
+    (clone.root / "uv.lock").write_text("version = 1\n")
+    graph.compute("table")
+    record = loads(graph.recorder.cache.read(graph.recorder.run_id))
+
+    assert record["config"]["lock_digest"] == clone.lock_digest
 
 
 @mark.parametrize(
@@ -1416,24 +1885,6 @@ def test_a_netcdf_cached_result_reads_back_from_its_file(
             clone.root / ".cache/hamilton",
             ".netcdf"
         )
-
-
-def test_each_run_records_the_lock_digest_as_it_began(
-    clone   : Checkout,
-    graphed : Callable[..., Graph]
-):
-    """
-    Asserts that a run's record carries the digest of `uv.lock` as it stood
-    when the run began, so a later run of the same graph records a new
-    `uv.lock` rather than the first run's.
-    """
-    graph = graphed(recorded=True)
-    graph.compute("table")
-    (clone.root / "uv.lock").write_text("version = 1\n")
-    graph.compute("table")
-    record = loads(graph.recorder.cache.read(graph.recorder.run_id))
-
-    assert record["config"]["lock_digest"] == clone.lock_digest
 
 
 def test_each_step_calling_code_reads_its_own_subpackage_s_digest(clone: Checkout):
@@ -1504,6 +1955,25 @@ def test_the_recorder_writes_no_record_for_an_execution_it_never_opened(
         failed()
 
     assert graph.recorder.cache.read(graph.recorder.run_id) == record
+
+
+def test_the_saver_drops_chunks_of_the_wrong_rank_with_inherited_compression(
+    save_group: Callable[..., Dataset]
+):
+    """
+    Asserts that dropping a dimension keeps the compressor and discards the
+    chunk sizes for the original dimensions.
+    """
+    table = Dataset({"t": (("x", "y"), arange(6).reshape(2, 3))})
+    table.t.encoding.update(chunksizes=(1, 2), zlib=True)
+    part = table.isel(x=0)
+
+    read = save_group(part)
+
+    assert_identical(read, part)
+    assert read.t.encoding["zlib"]
+    assert len(read.t.encoding["chunksizes"]) == 1
+    assert part.t.encoding["chunksizes"] == (1, 2)
 
 
 def test_the_saver_takes_its_recorder_as_its_second_positional_argument(tmp_path: Path):
