@@ -569,9 +569,14 @@ class NetcdfWriter(NetcdfFile, DataSaver):
                         dropped = filters | {
                             "chunksizes", "complevel", "fletcher32", "shuffle"
                         }
-                    elif not filters.isdisjoint(override):
+                    elif any(override.get(key) for key in filters):
                         dropped = filters | {"contiguous"}
-                    elif override.get("chunksizes") or override.get("fletcher32"):
+                    elif not filters.isdisjoint(override):
+                        dropped = filters
+                    elif (
+                        override.get("chunksizes") is not None
+                        or override.get("fletcher32")
+                    ):
                         dropped = {"contiguous"}
                     else:
                         dropped = set()

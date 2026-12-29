@@ -379,9 +379,16 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
     """
     source, target = tmp_path / "source.nc", tmp_path / "target.nc"
     values         = Dataset(
-        {name: ("x", [1.0, -0.0, 3.0]) for name in ("a", "b", "c", "d", "e", "f", "g")}
+        {
+            name: ("x", [1.0, -0.0, 3.0])
+            for name in ("a", "b", "c", "d", "e", "f", "g", "h")
+        }
     )
-    values.to_netcdf(source, encoding={"b": {"zlib": True}}, engine="netcdf4")
+    values.to_netcdf(
+        source,
+        encoding = {"b": {"zlib": True}, "h": {"zlib": True, "chunksizes": (2,)}},
+        engine   = "netcdf4"
+    )
     base = {
         "a" : {"compression": "zlib", "shuffle": False},
         "b" : {"contiguous": True},
@@ -389,14 +396,16 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
         "d" : {"chunksizes": (2,)},
         "e" : {"compression": "zlib"},
         "f" : {"compression": None},
-        "g" : {"contiguous": True}
+        "g" : {"contiguous": True},
+        "h" : {"contiguous": True}
     }
     override = {
         "a" : {"complevel": 7},
         "d" : {"contiguous": True},
         "e" : {"zlib": False},
         "f" : {"dtype": "float32"},
-        "g" : {"dtype": "float32"}
+        "g" : {"dtype": "float32"},
+        "h" : {"zlib": False}
     }
     writer = NetcdfWriter(
         encoding = {"/child": override} if tree else override,
@@ -425,11 +434,16 @@ def test_file_options_and_writer_overrides_replace_the_source_layout(
             "d" : (0, True, False, False),
             "e" : (0, True, False, False),
             "f" : (0, True, False, False),
-            "g" : (0, True, False, False)
+            "g" : (0, True, False, False),
+            "h" : (0, True, False, False)
         }
         assert (str(read["f"].dtype), str(read["g"].dtype)) == ("float32", "float32")
         assert {name: read[name].values.tobytes() for name in read.data_vars} == {
-            name: values[name].values.astype(read[name].dtype).tobytes()
+            name: (
+                values[name].values.astype("float32").tobytes()
+                if name in {"f", "g"}
+                else values[name].values.tobytes()
+            )
             for name in values.data_vars
         }
 
