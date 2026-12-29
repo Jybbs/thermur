@@ -23,9 +23,9 @@ function mean(values: number[]): number {
 }
 
 describe('launched', () => {
-  it('uses the original three offsets and heading draws for a Gaussian launch', () => {
-    const plan = { ...model.plan, course_deg: 90, uniform: false, scatter_deg: 0 }
-    const draws = [1, 2, 3, 0, 0, 0].values()
+  it.for([0, 30])('uses the Gaussian offsets and heading draws at %i degrees of scatter', scatter => {
+    const plan = { ...model.plan, course_deg: 90, uniform: false, scatter_deg: scatter }
+    const draws = [1, 2, 3, -1, 2, -3].values()
     const positions = new Float64Array(3)
     const velocities = new Float64Array(3)
     launched(() => draws.next().value!, plan, positions, velocities)
@@ -33,7 +33,10 @@ describe('launched', () => {
     expect(positions[0]).toBeCloseTo(plan.center_m[0]! - 2 * plan.axes[1]! * scale)
     expect(positions[1]).toBeCloseTo(plan.center_m[1]! + plan.axes[0]! * scale)
     expect(positions[2]).toBeCloseTo(height + 3 * plan.axes[2]! * scale)
-    expect(velocities[1]).toBeCloseTo(plan.cruise_m_s)
+    const angle = scatter * (Math.PI / 180)
+    const heading = [-angle, 1 + 2 * angle, -3 * angle]
+    const speed = plan.cruise_m_s / Math.hypot(...heading)
+    heading.forEach((value, axis) => expect(velocities[axis]).toBeCloseTo(value * speed))
   })
 
   it('keeps a zero draw at the center of the uniform ellipsoid', () => {
