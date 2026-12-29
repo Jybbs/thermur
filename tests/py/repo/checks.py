@@ -1182,10 +1182,10 @@ def test_a_renamed_label_is_named_in_every_file_naming_the_old_one(checkout: Che
             "  push:\n    branches",
             "  pull_request:\n    branches",
             [
-                ".mise/config.toml", ".mise/mise.lock", "docs/bun.lock", "uv.lock",
-                ".mise/tasks/**/*.py.lock", ".cargo/config.toml", "Cargo.lock",
-                "Cargo.toml", "crate/Cargo.toml", "crate/pyproject.toml",
-                "crate/src/**/*.rs", "src/**", "tests/py/**"
+                ".mise/config.toml", ".mise/mise.lock", "docs/bun.lock",
+                "uv.lock", ".mise/tasks/**/*.py.lock", ".cargo/config.toml",
+                "Cargo.lock", "Cargo.toml", "crate/Cargo.toml",
+                "crate/pyproject.toml", "crate/src/**/*.rs"
             ],
             id = "no-push"
         )

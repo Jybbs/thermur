@@ -6,10 +6,10 @@ the `network` mark from opening a connection, the Unix socket a process
 pool reaches its server over, the mark that lets a `network` test open a
 connection, the files a `reads` mark leaves in a case's checkout, the shared
 copy the read-only cases read apart from the worktree, build once, and read
-through a `Checkout` holding no value an earlier case cached, the one JAX
-compilation cache every worker shares, the test modules a folder of the same
-name would hide from collection, and the bytecode and base temporary folder
-of a pytest run a case starts.
+through a `Checkout` holding no value an earlier case cached, the absence of
+a persistent compilation cache, the test modules a folder of the same name
+would hide from collection, and the bytecode and base temporary folder of a
+pytest run a case starts.
 """
 
 from collections.abc  import Iterator
@@ -152,14 +152,12 @@ def test_a_reads_mark_copies_only_the_files_its_patterns_match(checkout: Checkou
     assert copied == {".mise", "pyproject.toml"}
 
 
-def test_every_worker_shares_one_locked_jax_cache(pytestconfig: Config):
+def test_every_worker_runs_without_a_persistent_compilation_cache():
     """
-    Asserts that JAX keeps each program it compiles under `.cache/jax` with
-    a size limit set, under which it locks each entry through `filelock`, so
-    every worker reads and writes the one cache at once.
+    Asserts that the reference flight has no compilation directory to read
+    from or write to between runs.
     """
-    assert config.jax_compilation_cache_dir == str(pytestconfig.rootpath / ".cache/jax")
-    assert config.jax_compilation_cache_max_size != -1
+    assert config.jax_compilation_cache_dir is None
 
 
 def test_home_is_an_empty_folder():

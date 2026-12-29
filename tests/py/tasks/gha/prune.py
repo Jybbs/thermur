@@ -115,22 +115,19 @@ def test_a_refused_deletion_warns_and_the_rest_carry_on(
     ]
 
 
-def test_only_superseded_downloads_and_matching_compilations_are_pruned(
+def test_only_superseded_downloads_on_the_same_platform_are_pruned(
     monkeypatch : MonkeyPatch,
     prune       : ModuleType
 ):
     """
     Asserts that a runtime lift replaces its downloads on the same platform
-    and that JAX hardware, other branches and unrelated caches stay apart.
+    and that other platforms, branches, and unrelated caches stay apart.
     """
     keys = [
         "uv-Linux-X64-0.13.9-python3.15.2-old", "uv-Linux-X64-0.13.17-python3.15.3-new",
         "uv-Linux-ARM64-0.13.17-python3.15.3-old",
         "bun-Linux-X64-1.4.4-node26.13.1-old",
         "bun-Linux-X64-1.4.5-node26.13.1-new",
-        "jax-Linux-X64-cpu-zen-compiler1-old",
-        "jax-Linux-X64-cpu-zen-compiler2-new",
-        "jax-Linux-X64-cpu-skylake-compiler1-old",
         "other-old",
         "other-new"
     ]
@@ -149,7 +146,7 @@ def test_only_superseded_downloads_and_matching_compilations_are_pruned(
     )
     monkeypatch.setenv("CACHES", "\n".join(lines))
 
-    assert {item.id for item in prune.Caches.listed().replaced} == {1, 4, 6}
+    assert {item.id for item in prune.Caches.listed().replaced} == {1, 4}
 
 
 def test_only_the_entries_a_newer_one_replaced_are_deleted(

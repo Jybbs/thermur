@@ -432,9 +432,9 @@ mise doctor project
 
 Worktrees and standalone clones share downloads through the default uv, Cargo, and Bun caches. Each checkout keeps its own `.venv`, `target/`, `docs/node_modules`, and Vitest modules under `.cache/vitest/modules`.
 
-CI restores downloads by platform, runtime, and lockfile. When a lock changes, the package manager can reuse matching downloads from the previous lock. Only `warm.yml` on `main` saves archives. It keeps JAX compilations separate by CPU, compiler inputs, and backend. Treat compiled entries as executable code and keep the cache writable only by trusted users.
+CI restores downloads by platform, runtime, and lockfile. When a lock changes, the package manager can reuse matching downloads from the previous lock. Only `warm.yml` on `main` saves download archives. The Python suite runs without a persistent JAX compilation cache.
 
-A manual run of `warm.yml` on a development branch runs each suite on two fresh runners. One starts with empty caches. The other restores the download archive for the current lockfile, installs offline, and runs the suite. The package suite must also read a restored JAX compilation. Verification fails if `main` has yet to save a matching archive.
+A manual run of `warm.yml` on a development branch runs each suite on two fresh runners. One starts with empty caches. The other restores the download archive for the current lockfile, installs offline, and runs the suite. Verification fails if `main` has yet to save a matching archive.
 
 ### Tasks
 
