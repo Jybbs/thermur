@@ -139,10 +139,13 @@ class Ablation(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
         Tells whether the slot is kept, which holds only where the composite
         holding it reads each statistic of `lowers` lower than the idle one
         by more than the error, reads each statistic of `holds` no lower by
-        more than the error, both composites' means and the error of each
-        measured, and leaves no statistic `Sweep.estimated` reads out of
-        `still` farther from its norm, at any size, by more than the error
-        `Sweep.departed` reads for each composite, combined across the two.
+        more than the error, and leaves no statistic `Sweep.estimated` reads
+        out of `still` farther from its norm, at any size, by more than the
+        error `Sweep.departed` reads for each composite, combined across
+        the two.
+
+        Each fire score needs at least two seeds on which both composites
+        measured it. Only those seeds enter its two means and their errors.
         A still-air statistic the idle composite leaves unmeasured counts as
         no farther.
 
@@ -169,8 +172,10 @@ class Ablation(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=
             larger one favored, takes each of `verdicts` against the idle
             one's.
             """
-            return (
-                compared(IDLE, scores.to_dataarray("statistic"))[verdicts]
+            values = scores.to_dataarray("statistic")
+            paired = isfinite(values).all("candidate")
+            return (paired.sum("seed") >= 2).all() & (
+                compared(IDLE, values.where(paired))[verdicts]
                 .to_dataarray("verdict")
                 .sel(candidate=self.slot)
                 .all()

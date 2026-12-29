@@ -285,6 +285,30 @@ def test_the_slot_is_not_kept_against_an_idle_flight_left_unmeasured(statistic: 
     assert not bool(Ablation().kept(unread, STILL))
 
 
+@mark.parametrize(
+    ("idle", "updraft", "kept"),
+    [
+        param([1.0, 1.0, 2.0, 2.0], [1.0, 1.0, nan, nan], False, id="lost-hot-seeds"),
+        param([1.0, 1.0, nan, nan], [0.9, 0.9, 2.0, 2.0], True, id="new-hot-seeds"),
+        param([1.0, 1.0, nan, nan], [nan, nan, 0.9, 0.9], False, id="no-pairs"),
+        param([1.0, 1.0, nan, nan], [nan, 0.9, 0.9, 0.9], False, id="one-pair")
+    ]
+)
+def test_the_fire_means_and_their_errors_use_the_same_seeds(
+    idle    : list[float],
+    kept    : bool,
+    updraft : list[float]
+):
+    """
+    Asserts that a seed flown wholly outside the grid under one composite
+    contributes no heat to either mean or its error. Fewer than two shared
+    readings leave no spread across seeds to measure.
+    """
+    fire = FIRE.assign(heat_k=(("candidate", "seed"), [idle, updraft]))
+
+    assert bool(Ablation().kept(fire, STILL)) is kept
+
+
 def test_a_statistic_neither_composite_measures_leaves_the_slot_kept():
     """
     Asserts that a still-air statistic unread under both composites at one
