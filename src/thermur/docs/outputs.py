@@ -256,7 +256,8 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                         include = {
                             "axes", "center_m", "clearance_sd", "course_deg",
                             "cruise_m_s", "drones", "neighbors", "reach_m",
-                            "scatter_deg", "seed", "spacing_m", "step_s"
+                            "scatter_deg", "seed", "spacing_m",
+                            "spacings", "step_s", "uniform"
                         }
                     )
                 },
@@ -593,11 +594,11 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
     the odd ones west, each velocity scattered 1.5 m/s on every axis and
     its third drone flying on its second, and the curve orders 340 drones
     scattered the same way, its third drone on its second, each value drawn
-    in double precision and rounded to four decimals. A launch of 24 drones
-    at a spacing of 140 m and a clearance of 1.5 deviations raises its
-    center past `center_m` and sets two drones on the ground, one of them
-    drawn heading down, the launch run in double precision and the draws it
-    reads written to eight decimals.
+    in double precision and rounded to four decimals. A uniform launch of 24
+    drones at a reference spacing of 140 m and a clearance of 1.5 deviations
+    raises its center past `center_m` and sets two drones on the ground, one
+    of them drawn heading down, the launch run in double precision and the
+    draws it reads written to eight decimals.
 
     Returns:
         Each flock as `flown` lays it out, by its name, beside the run of
@@ -650,15 +651,22 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
         composite,
         replace(composite.radio, delay_s=2 * (zig.reaction_s + zig.cue_s))
     )
-    raised = plan.changed(clearance_sd=1.5, drones=24, spacing_m=140.0)
+    raised = plan.changed(
+        clearance_sd = 1.5,
+        drones       = 24,
+        spacing_m    = 140.0,
+        uniform      = True
+    )
     with enable_x64():
         where_key, heading_key = split(seeded(raised.seed))
         launch                 = raised.launched(seeded(raised.seed))
         drawn = around(
-            [
-                normal(where_key, (raised.drones, 3)),
-                normal(heading_key, (raised.drones, 3))
-            ],
+            jnp.concatenate(
+                [
+                    normal(where_key, (raised.drones, 5)).ravel(),
+                    normal(heading_key, (raised.drones, 3)).ravel()
+                ]
+            ),
             8
         )
     cloud             = default_rng(plan.seed)
@@ -711,9 +719,9 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
             )
         },
         "launch"   : {
-            "draws"      : drawn.ravel().tolist(),
+            "draws"      : drawn.tolist(),
             "plan"       : raised.model_dump(
-                include = {"clearance_sd", "drones", "spacing_m"}
+                include = {"clearance_sd", "drones", "spacing_m", "uniform"}
             ),
             "positions"  : around(asarray(launch.positions, dtype=float), 4).tolist(),
             "velocities" : around(asarray(launch.velocities, dtype=float), 4).tolist()

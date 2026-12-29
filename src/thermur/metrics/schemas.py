@@ -11,7 +11,7 @@ from jax.numpy  import (
 )
 from jax.random import normal, split
 from math       import gamma, prod, radians
-from numpy      import arange, ndarray
+from numpy      import arange, interp, log, ndarray
 from pydantic   import BaseModel, Field, model_validator
 from typing     import Annotated, Self
 
@@ -51,10 +51,9 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     clearance_sd: Positive = 4.0
     """
-    The vertical standard deviations of the launch cloud its center sits at
-    least above the ground, by default 4, past which a Gaussian draw falls
-    for 0.003% of drones, so about one flock of 2,000 in 16 sets a drone on
-    the ground.
+    The minimum height of the launch center in vertical standard deviations
+    of the Gaussian reference cloud. At the default spacings, the uniform
+    ellipsoid extends at most 2.65 such deviations below its center.
     """
 
     course_deg: float = 180.0
@@ -134,7 +133,21 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     spacing_m: Positive = 15.0
     """
-    The launch cloud's cube root of the volume per drone, in meters.
+    The cube root of the volume per drone inside the one-standard-deviation
+    ellipsoid of the Gaussian reference cloud, in meters. It sets the
+    starling scale and the launch height, and scales the uniform spacing.
+    """
+
+    spacings: tuple[tuple[Count, Positive], ...] = (
+        (30, 32.7 / 15),
+        (100, 39.7 / 15),
+        (200, 39.7 / 15),
+        (1000, 23.3 / 15)
+    )
+    """
+    The uniform launch spacing as a multiple of `spacing_m` at each flock
+    size. Between sizes it varies linearly with the logarithm of the size
+    and beyond them it stays at the nearest endpoint.
     """
 
     starling_m: Positive = 0.69
@@ -184,11 +197,19 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     for a turn, in seconds, longer than a step's noise on either.
     """
 
+    uniform: bool = True
+    """
+    Whether to draw positions uniformly inside the ellipsoid at the
+    spacing for this flock size. When off, positions follow the Gaussian
+    reference cloud.
+    """
+
     @property
     def depth_m(self) -> float:
         """
-        Computes the cloud's vertical standard deviation, in meters, the
-        thin axis of `axes` scaled to hold `spacing_m` cubed for each drone.
+        Computes the reference cloud's vertical standard deviation, in
+        meters, the thin axis of `axes` scaled to hold `spacing_m` cubed for
+        each drone.
         """
         return (
             self.axes[2]
@@ -221,10 +242,21 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         return max(self.center_m[2], self.clearance_sd * self.depth_m)
 
     @property
+    def launch_m(self) -> float:
+        """
+        Computes the launch's cube root of the volume per drone, in meters,
+        `spacing_m` times the multiple `spacings` sets at the flock's size,
+        read linearly in the logarithm of the size and held flat past either
+        end.
+        """
+        sizes, multiples = zip(*self.spacings, strict=True)
+        return self.spacing_m * float(interp(log(self.drones), log(sizes), multiples))
+
+    @property
     def nearest_m(self) -> float:
         """
-        Computes the mean distance from a launched drone to its nearest
-        neighbor, in meters, as the cloud's density sets it.
+        Computes the mean distance from a drone of the reference cloud to
+        its nearest neighbor, in meters, as that cloud's density sets it.
 
         Points scattered at random at a density `n` lie a mean `gamma(4 /
         3) * (4 * pi * n / 3) ** (-1 / 3)` from their nearest neighbor, and
@@ -252,8 +284,9 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     @property
     def similarity(self) -> float:
         """
-        Divides `nearest_m` by `starling_m`, the factor by which the launch
-        magnifies the starling flock at the same speed.
+        Divides the reference cloud's `nearest_m` by `starling_m`, the
+        factor by which the controller scales a starling flock at the same
+        speed.
         """
         return self.nearest_m / self.starling_m
 
@@ -335,23 +368,33 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     def launched(self, key: Array) -> Flock:
         """
-        Draws a flock in the thin horizontal cloud `axes` shapes, as
-        Gaussian offsets whose ellipsoid at one standard deviation holds
-        `spacing_m` cubed for each drone, clipped to `reach_m` horizontally
-        about the center, centered at `height_m` and any drone the draw sets
-        under the ground set on it, flying the course within `scatter_deg`
-        and climbing where it was drawn under the ground, each commanding
-        the velocity it launches at.
+        Draws a flock uniformly inside the ellipsoid `axes` shapes,
+        which holds `launch_m` cubed for each drone, or from the Gaussian
+        reference cloud when `uniform` is off. Both draws are clipped to
+        `reach_m` horizontally about the center, centered at `height_m`
+        and any drone the draw sets under the ground set on it, flying the
+        course within `scatter_deg` and climbing where it was drawn under
+        the ground, each commanding the velocity it launches at.
+
+        Each drone's offset is the first three of five Gaussian draws
+        over the length of all five, a point uniform on the sphere in five
+        dimensions, whose projection onto three falls uniformly inside the
+        unit ball, so the draw takes Gaussian values alone.
         """
         where_key, heading_key = split(key)
         lengths                = array(self.axes) / cbrt(array(self.axes).prod())
-        scale  = self.spacing_m * cbrt(array(self.drones * 3 / (4 * pi)))
+        spacing                = self.launch_m if self.uniform else self.spacing_m
+        scale  = spacing * cbrt(array(self.drones * 3 / (4 * pi)))
         shape  = (self.drones, 3)
         course = horizontal(self.course_deg)
         basis  = stack(
             [course, horizontal(self.course_deg + 90), array([0.0, 0.0, 1.0])]
         )
-        offsets = normal(where_key, shape) * lengths * scale @ basis
+        drawn = (
+            unit(normal(where_key, (self.drones, 5)))[:, :3] if self.uniform
+            else normal(where_key, shape)
+        )
+        offsets = drawn * lengths * scale @ basis
         reach   = linalg.norm(offsets[:, :2], axis=1, keepdims=True)
         offsets = offsets.at[:, :2].multiply(
             minimum(1.0, self.reach_m / maximum(reach, finfo(reach.dtype).tiny))
@@ -400,6 +443,25 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
             kept.pop("reach_m")
             return kept
         return data
+
+    @model_validator(mode="after")
+    def sized(self) -> Self:
+        """
+        Holds the flock sizes `spacings` names in rising order, which the
+        reading between them takes.
+
+        Raises:
+            ValueError: Where `spacings` holds no size, or a size no larger
+                        than the one before it.
+        """
+        sizes = [size for size, _ in self.spacings]
+        if not sizes or sizes != sorted(set(sizes)):
+            raise ValueError(
+                f"`spacings` names the flock sizes {sizes}, where it takes at "
+                "least one, each larger than the one before it"
+            )
+
+        return self
 
     @model_validator(mode="after")
     def spanned(self) -> Self:
