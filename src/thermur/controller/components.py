@@ -1204,7 +1204,12 @@ class Rising(Component):
         strength = where(short > 0, minimum(turn, self.bound_m_s2), self.bound_m_s2)
         aside    = left(observation.ground)
         headings = where(observation.heard[:, None], unit(observation.neighbors), 0.0)
-        side     = where(headings.sum(0) @ aside >= 0, aside, -aside)
+        leaning  = headings.sum(0) @ aside
+        side     = where(
+            leaning >= -finfo(leaning).resolution * observation.heard.sum(),
+            aside,
+            -aside
+        )
         return where(rate > 0, strength, 0.0) * side
 
 

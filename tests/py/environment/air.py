@@ -7,7 +7,7 @@ each drone's position and time, and the still air `Air.still` builds.
 from equinox       import filter_jit
 from jax           import numpy
 from numpy         import arange, finfo, inf
-from numpy.testing import assert_allclose
+from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import Subtests, fixture, mark, param, raises
 from xarray        import DataArray, Dataset
 
@@ -116,6 +116,39 @@ def test_air_spreads_a_variable_along_an_axis_it_lacks():
 
     assert air.spacing == (1.0, 5.0, 1.0, 1.0)
     assert_allclose(air.channels[1, 0, :, 0, 0], [ground.item()] * 2)
+
+
+def test_rates_interpolate_each_slope_on_the_other_axes():
+    """
+    Asserts that for time times easting plus height times northing, the
+    warming rate equals the easting, and each spatial slope varies with the
+    other coordinate in its product.
+    """
+    grid  = linear(**{axis: [0.0, 1.0] for axis in Air.axes})
+    field = grid.Time * grid.west_east + grid.height * grid.south_north
+
+    rates = filter_jit(Air.from_dataset(Dataset({"excess": field})).rates)(
+        numpy.array([[2.0, -1.0, 3.0]]),
+        numpy.array([[0.25, 0.5, 0.75]]),
+        0.125
+    )
+
+    assert_array_equal(rates["excess"], [0.25 + 2 * 0.125 - 0.75 + 3 * 0.5])
+
+
+def test_rates_stay_zero_when_motion_cancels_the_warming():
+    """
+    Asserts that two drones moving along paths of constant temperature
+    between grid points read exactly zero change, while a stationary drone
+    at the same point reads the full warming of one kelvin per second.
+    """
+    field  = linear(**{axis: [0.0, 1.0] for axis in Air.axes})
+    air    = Air.from_dataset(Dataset({"excess": field}))
+    ground = numpy.array([[-1, 1, 0], [0, -1, 1], [0, 0, 0]])
+
+    rates = filter_jit(air.rates)(ground, numpy.full((3, 3), 0.7), 0.3)
+
+    assert_array_equal(rates["excess"], [0.0, 0.0, 1.0])
 
 
 def test_sampling_counts_time_from_the_first_snapshot():

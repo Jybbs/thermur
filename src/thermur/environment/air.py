@@ -5,10 +5,23 @@ inside `jit` and `vmap`. `WrfOutput.air` builds it, the `air` step reads it,
 and `Air.still` builds the air of a flight through neither fire nor wind.
 """
 
-from equinox           import Module, field
-from functools         import partial
-from jax               import Array, jvp, vmap
-from jax.numpy         import asarray, ceil, clip, floor, full_like, ix_, ones_like, stack, where, zeros
+from equinox   import Module, field
+from functools import partial
+from jax       import Array, vmap
+from jax.numpy import (
+    asarray,
+    ceil,
+    clip,
+    floor,
+    full_like,
+    ix_,
+    moveaxis,
+    ones_like,
+    result_type,
+    stack,
+    where,
+    zeros
+)
 from jax.scipy.ndimage import map_coordinates
 from jax.typing        import ArrayLike
 from numpy             import allclose, diff, finfo
@@ -109,19 +122,23 @@ class Air(Module):
         velocity and through time. At a grid plane the slope comes from the
         cell the drone enters, with the edge value held outside.
 
-        Interpolating differences between adjacent corners keeps the rate
-        exactly zero in uniform air, where differentiating the sum of the
-        weighted readings can round a zero rate up to a positive one.
+        Taking differences at the corners before interpolating the slopes
+        keeps uniform air at zero rate and avoids rounding the two faces
+        separately when motion cancels a change over time.
         """
-        east, north, up = ground.T
+        points          = stack(self.indices(positions, t), axis=-1)
+        dtype           = result_type(points, ground, self.channels)
+        points          = points.astype(dtype)
+        east, north, up = ground.astype(dtype).T
         motion          = stack((ones_like(up), up, north, east), axis=-1) / asarray(
-            self.spacing
+            self.spacing,
+            dtype = dtype
         )
 
         def along(direction: Array, point: Array) -> Array:
             """
-            Reads the corners of one cell and differentiates the linear
-            interpolation along each of its axes in turn.
+            Reads the corners of one cell and sums each axis's directional
+            contribution from its interpolated corner differences.
             """
             lower = where(direction < 0, ceil(point) - 1, floor(point))
             ends  = clip(
@@ -129,29 +146,28 @@ class Air(Module):
                 0,
                 asarray(self.channels.shape[1:])[:, None] - 1
             )
-            corners = self.channels[:, *ix_(*ends)]
+            corners   = self.channels[:, *ix_(*ends)].astype(dtype)
+            fractions = point - lower
 
-            def interpolated(fractions: Array) -> Array:
+            def slope(axis: int) -> Array:
                 """
-                Interpolates each pair of faces down to one reading per
-                channel.
+                Interpolates the corner differences along `axis` over the
+                remaining axes at `fractions`.
                 """
-                values = corners
-                for fraction in fractions:
-                    low, high = values[:, 0], values[:, 1]
-                    values    = low + fraction * (high - low)
+                edge   = moveaxis(corners, axis + 1, 1)
+                values = edge[:, 1] - edge[:, 0]
+                for other in range(len(self.axes)):
+                    if other != axis:
+                        low, high = values[:, 0], values[:, 1]
+                        values    = low + fractions[other] * (high - low)
 
                 return values
 
-            return jvp(interpolated, (point - lower,), (direction,))[1]
+            return stack(
+                [direction[axis] * slope(axis) for axis in range(len(self.axes))]
+            ).sum(0)
 
-        return dict(
-            zip(
-                self.names,
-                vmap(along)(motion, stack(self.indices(positions, t), axis=-1)).T,
-                strict = True
-            )
-        )
+        return dict(zip(self.names, vmap(along)(motion, points).T, strict=True))
 
     def sampled(self, positions: Array, t: ArrayLike) -> dict[str, Array]:
         """
