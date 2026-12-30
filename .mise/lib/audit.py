@@ -40,7 +40,7 @@ def main():
             finding["tool"]        == "python"
             and finding["version"] == "3.15.3"
             and {finding["id"], *finding["aliases"]}
-            & {"PSF-2026-54", "PSF-2026-56", "PSF-2026-57"}
+                & {"PSF-2026-54", "PSF-2026-56", "PSF-2026-57"}
             and finding["fixed"]   == []
         )
         print(
