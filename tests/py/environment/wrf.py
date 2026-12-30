@@ -298,21 +298,30 @@ def test_a_cut_is_written_compressed_and_reads_back_as_the_output_cut(
 ):
     """
     Asserts that a written output reads back through `from_path` as the
-    dataset it held, each data variable compressed with zlib, `XTIME`
-    holding each snapshot's time in minutes, WRF's grid attributes giving
-    the sizes of the levels, the rows, and the columns the crop keeps rather
-    than those of the output it was cut from, and the sample's license and
-    source.
+    dataset it held, preserving each field bit for bit, including negative
+    zero in the wind. Each data variable uses zlib at level 4 behind a
+    byte shuffle, with `XTIME` holding each snapshot's time in minutes,
+    WRF's grid attributes giving the sizes of the levels, the rows, and the
+    columns the crop keeps rather than those of the output it was cut from,
+    and the sample's license and source.
     """
     data   = threat.dataset
     output = WrfOutput.from_dataset(
-        data.assign_attrs({"BOTTOM-TOP_GRID_DIMENSION": data.sizes["bottom_top_stag"]}),
+        data.assign(U=full_like(data.U, -0.0)).assign_attrs(
+            {"BOTTOM-TOP_GRID_DIMENSION": data.sizes["bottom_top_stag"]}
+        ),
         crop = crop
     )
     path = output.write(tmp_path / "samples" / "wrf_sample.nc", sample=Sample())
 
     with open_dataset(path, engine="netcdf4") as written:
-        assert all(written[name].encoding["zlib"] for name in written.data_vars)
+        assert {
+            (key, written[name].encoding[key])
+            for name in written.data_vars
+            for key in ("complevel", "shuffle", "zlib")
+        } == {("complevel", 4), ("shuffle", True), ("zlib", True)}
+        for name, field in output.dataset.data_vars.items():
+            assert written[name].values.tobytes() == field.values.tobytes()
         assert written.XTIME.values.tolist() == [0.0, 0.25, 0.5]
         assert written.XTIME.attrs["description"] == "minutes since simulation start"
         assert written.attrs["BOTTOM-TOP_GRID_DIMENSION"].dtype == "int32"
