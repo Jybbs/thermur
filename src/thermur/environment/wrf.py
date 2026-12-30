@@ -36,7 +36,7 @@ from thermur.environment.schemas import (
     Sample,
     Span
 )
-from thermur.pipeline.files    import staged
+from thermur.pipeline.files    import DEFAULT_COMPRESSION, staged
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
 
@@ -461,11 +461,11 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
     def write(self, path: Path, *, sample: Sample) -> Path:
         """
         Writes the cropped output to `path` as one NetCDF-4 file through
-        netCDF4, each data variable compressed with zlib, `XTIME`
-        restored from the snapshots' times, the license and the source
-        `Sample.attributes` composes for `sample`, and WRF's grid attributes
-        giving the sizes the crop keeps, so `from_path` reads the file as it
-        reads a simulation.
+        netCDF4, each data variable compressed with zlib at level 4 behind
+        a byte shuffle, `XTIME` restored from the snapshots' times, the
+        license and the source `Sample.attributes` composes for `sample`,
+        and WRF's grid attributes giving the sizes the crop keeps, so
+        `from_path` reads the file as it reads a simulation.
 
         Returns:
             `path`, once written.
@@ -490,8 +490,10 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         with staged(path) as temporary:
             written.to_netcdf(
                 temporary,
-                encoding = {name: {"zlib": True} for name in written.data_vars},
-                engine   = "netcdf4"
+                encoding = {name: dict(
+                    DEFAULT_COMPRESSION
+                ) for name in written.data_vars},
+                engine = "netcdf4"
             )
         return path
 
