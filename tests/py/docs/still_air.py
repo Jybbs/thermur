@@ -379,7 +379,10 @@ def test_correlation_covers_size_splits_norms_slopes_and_control_gaps():
             }
         }
     ).correlation
-    assert "above the starlings' $`0.36`$ at every size" in above_and_matched
+    assert (
+        "0.45 of the extent at 100 drones, above the starlings' $`0.36`$."
+        in above_and_matched
+    )
     assert "reads 0.45 at 100 drones, matching the flock's share" in above_and_matched
 
     straddling_and_below = sample_sweep(
@@ -599,6 +602,20 @@ def test_group_speed_covers_flight_counts_and_confinement():
     ).group_speed
     assert single_no_corr == "The flock's mean speed reads 9.50 m/s at 10 drones."
 
+    no_p = sample_sweep(
+        sizes      = (10, 100),
+        speed_corr = SpeedTrend(p=None, rho=1.0),
+        statistics = {
+            "group_speed_m_s": {
+                "flocking": (
+                    SweepPoint(mean=9.0, seeds=1, size=10),
+                    SweepPoint(mean=10.0, seeds=1, size=100)
+                )
+            }
+        }
+    ).group_speed
+    assert no_p.endswith("The sweep supplies no p-value for this correlation.")
+
 
 def test_helpers_format_lists_ratios_spans_and_directions():
     """
@@ -633,11 +650,22 @@ def test_incomplete_controls_compare_only_paired_sizes():
     flights  = {"flocking": points, CONTROL: controls}
     sweep    = sample_sweep(
         sizes      = sizes,
-        statistics = {"speed_correlation_ratio": flights, "wave_speed_m_s": flights}
+        statistics = {
+            "polarization"            : flights,
+            "speed_correlation_ratio" : {
+                "flocking" : points,
+                CONTROL    : (SweepPoint(mean=24, size=10), *controls)
+            },
+            "wave_speed_m_s"          : flights
+        }
     )
     assert "within their standard errors at 100 and 300 drones" in sweep.turning_wave
     assert "every size" not in sweep.turning_wave
-    assert "25.00 at 300 drones" in sweep.correlation
+    assert "across the paired sizes of 100 and 300 drones" in sweep.alignment
+    assert (
+        "24.00 to 25.00 at 10 and 100 drones and 25.00 at 300 drones"
+        in sweep.correlation
+    )
     assert "largest size" not in sweep.correlation
 
 
@@ -1054,6 +1082,14 @@ def test_shape_covers_longer_shorter_and_straddling_norms():
     )
 
 
+def test_slope_requires_a_nonnegative_standard_error():
+    """
+    Pins that a slope can be negative while its standard error cannot.
+    """
+    with raises(ValidationError, match="error"):
+        SweepSlope(error=-0.1, slope=-0.2)
+
+
 def test_spacing_covers_norm_membership_and_border_density_regimes():
     """
     Asserts that `spacing` classifies sizes against the outdoor drone norm
@@ -1327,6 +1363,20 @@ def test_spacing_covers_norm_membership_and_border_density_regimes():
     assert "apart against" not in at_alpha
 
 
+def test_spacing_reports_border_density_without_spacing():
+    """
+    Pins the border reading when only the spacing measurements are missing.
+    """
+    sweep = sample_sweep(
+        sizes      = (10,),
+        statistics = {"border_density": {"flocking": (SweepPoint(mean=1.4, size=10),)}}
+    )
+    assert sweep.spacing == (
+        "This sweep recorded no spacing measurements. "
+        "At 10 drones, the border reads 1.40."
+    )
+
+
 def test_turning_wave_covers_band_positions_and_control_agreement():
     """
     Asserts that `turning_wave` classifies the crossing speed against the
@@ -1396,7 +1446,7 @@ def test_turning_wave_covers_band_positions_and_control_agreement():
             }
         }
     ).turning_wave
-    assert "stays above the starlings' 20 to 40 m/s." in above_no_ctrl
+    assert "100 drones and stays above the starlings' 20 to 40 m/s." in above_no_ctrl
     assert "control" not in above_no_ctrl
 
     quadrature_gap = sample_sweep(

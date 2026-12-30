@@ -889,7 +889,7 @@ def test_a_drifted_page_is_named_once_for_each_drift(
 @mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
 @mark.parametrize(
     ("field", "value"),
-    [("mean", "invalid"), ("seeds", -1), ("seeds", 11)]
+    [("mean", "invalid"), ("seeds", -1), ("seeds", 11), ("error", -1)]
 )
 def test_a_bad_sweep_names_the_measured_file(
     checkout : Checkout,
@@ -909,6 +909,51 @@ def test_a_bad_sweep_names_the_measured_file(
     finding, = RenderCheck(checkout=checkout).findings
     assert finding.file == STILL_AIR
     assert "polarization" in finding.message
+
+
+@mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
+@mark.parametrize(
+    ("size", "neighbor", "uniform"),
+    [
+        param("abc", {}, {}, id="invalid size"),
+        param("30", None, {}, id="missing neighbor"),
+        param("30", {}, None, id="missing uniform"),
+        param("30", {"error": []}, {}, id="missing errors"),
+        param("30", {}, {"seeds": []}, id="missing seed counts"),
+        param("30", {"error": [-0.1]}, {}, id="negative error"),
+        param("30", {"error": [], "mean": [], "seeds": []}, {}, id="unequal samples"),
+        param(
+            "30",
+            {"error": [], "mean": [], "seeds": []},
+            {"error": [], "mean": [], "seeds": []},
+            id = "unequal ranks across sizes"
+        )
+    ]
+)
+def test_a_bad_anisotropy_table_names_the_measured_file(
+    checkout : Checkout,
+    neighbor : dict[str, list[float]] | None,
+    size     : str,
+    uniform  : dict[str, list[float]] | None
+):
+    """
+    Pins the measured file as the source of a malformed rank table.
+    """
+    sample = {"error": [0.01], "mean": [0.4], "seeds": [2]}
+    tables = {
+        "10" : {"neighbor": sample, "uniform": sample},
+        size : {
+            kind: sample | changes
+            for kind, changes in (("neighbor", neighbor), ("uniform", uniform))
+            if changes is not None
+        }
+    }
+    data = {"anisotropy": {"flocking": tables}}
+    (checkout.root / STILL_AIR).write_text(dumps(data), encoding="utf-8")
+
+    finding, = RenderCheck(checkout=checkout).findings
+    assert finding.file == STILL_AIR
+    assert "anisotropy" in finding.message.lower()
 
 
 @mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")

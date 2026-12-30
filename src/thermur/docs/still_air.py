@@ -10,12 +10,13 @@ from collections.abc import Sequence
 from decimal         import Decimal
 from math            import hypot
 from pathlib         import Path
-from pydantic        import BaseModel, NonNegativeInt, ValidationError, model_validator
+from pydantic        import BaseModel, NonNegativeInt, PositiveInt, ValidationError, model_validator
 from typing          import Self
 
-from thermur.docs.pages    import markdown_table
-from thermur.metrics.norms import Norm
-from thermur.metrics.sweep import CONTROL
+from thermur.docs.pages          import markdown_table
+from thermur.environment.schemas import NonNegative
+from thermur.metrics.norms       import Norm
+from thermur.metrics.sweep       import CONTROL
 
 SCALED_STATISTICS: tuple[str, ...] = (
     "polarization", "speed_correlation_ratio", "aspect_ratio", "middle_aspect_ratio",
@@ -68,7 +69,7 @@ class RankSample(SweepRecord):
     when the nearest rank is unread.
     """
 
-    error: tuple[float | None, ...] = ()
+    error: tuple[NonNegative | None, ...] = ()
     """
     The standard error at each neighbor rank, or `None` where unavailable.
     """
@@ -88,6 +89,17 @@ class RankSample(SweepRecord):
     """
     The count of contributing seeds at each neighbor rank.
     """
+
+    @model_validator(mode="after")
+    def check_ranks(self) -> Self:
+        """
+        Requires one mean, standard error, and seed count per rank.
+        """
+        if not len(self.mean) == len(self.error) == len(self.seeds):
+            raise ValueError(
+                "Anisotropy means, errors, and seed counts must cover the same ranks"
+            )
+        return self
 
 
 class SpeedTrend(SweepRecord):
@@ -118,7 +130,7 @@ class SweepPoint(SweepRecord):
     The flock size in drones.
     """
 
-    error: float | None = None
+    error: NonNegative | None = None
     """
     The standard error across contributing seeds, or `None` when fewer than
     two seeds measured the statistic.
@@ -221,7 +233,7 @@ class SweepSlope(SweepRecord):
     error.
     """
 
-    error: float | None
+    error: NonNegative | None
     """
     The standard error of `slope`.
     """
@@ -247,7 +259,7 @@ class StillAir(SweepRecord):
     The Flock in Still Air directly from its fields.
     """
 
-    anisotropy: dict[str, dict[str, dict[str, RankSample]]] = {}
+    anisotropy: dict[str, dict[PositiveInt, dict[str, RankSample]]] = {}
     """
     Neighbor anisotropy readings by flight, flock size, and sample kind
     (`neighbor` or `uniform`).
@@ -395,7 +407,7 @@ class StillAir(SweepRecord):
                 "in starlings."
             )
 
-        columns  = [f"{int(size):,}" for size in measured]
+        columns  = [f"{size:,}" for size in measured]
         sections = []
         for kind, title in (("neighbor", "Flock"), ("uniform", "Uniform null")):
             readings, crossings = [], []
@@ -526,16 +538,22 @@ class StillAir(SweepRecord):
                 lower = min(point.mean for point in flocking),
                 upper = max(point.mean for point in flocking)
             )
+            scope = (
+                f"at {flocking[0].size:,} drones"
+                if len(flocking) == 1
+                else "across sizes"
+            )
             lead = (
-                f"The length over which speeds correlate reads {span} of the "
-                "extent across sizes"
+                f"The length over which speeds correlate reads {span} "
+                f"of the extent {scope}"
             )
 
-        means = [point.mean for point in flocking]
+        means    = [point.mean for point in flocking]
+        coverage = " at every size" if len(flocking) > 1 else ""
         if all(value < norm.figure for value in means):
-            norm_part = f"below the starlings' $`{norm.figure:g}`$ at every size"
+            norm_part = f"below the starlings' $`{norm.figure:g}`${coverage}"
         elif all(value > norm.figure for value in means):
-            norm_part = f"above the starlings' $`{norm.figure:g}`$ at every size"
+            norm_part = f"above the starlings' $`{norm.figure:g}`${coverage}"
         else:
             norm_part = f"against the starlings' $`{norm.figure:g}`$"
 
@@ -971,12 +989,8 @@ class StillAir(SweepRecord):
         lead      = f"The crossing speed {shift_phrase(flocking, 'm/s', digits=0)}"
 
         slope      = self.slopes.get("wave_speed_m_s")
-        slope_part = (
-            f", a slope of {slope.reading},"
-            if slope is not None
-            else ","
-        )
-        inside = [f"{point.size:,}" for point in flocking if norm.holds(point.mean)]
+        slope_part = f", a slope of {slope.reading}," if slope is not None else ""
+        inside     = [f"{point.size:,}" for point in flocking if norm.holds(point.mean)]
         if inside:
             band_part = (
                 f" and sits within the starlings' {band} at "
@@ -1039,7 +1053,8 @@ class StillAir(SweepRecord):
     @model_validator(mode="after")
     def check_counts(self) -> Self:
         """
-        Rejects counts above the number of seeds flown at a size.
+        Checks that the two anisotropy samples cover the same ranks at each
+        size and that no count exceeds the number of seeds flown.
         """
         for name, flights in self.statistics.items():
             for flight, points in flights.items():
@@ -1056,18 +1071,30 @@ class StillAir(SweepRecord):
                             f"{point.seeds} contributing seeds, above {run.seeds} flown"
                         )
         for flight, tables in self.anisotropy.items():
+            ranks = None
             for size, samples in tables.items():
-                run = self.runs.get(size)
-                if run and run.seeds is not None and any(
-                    max(
-                        sample.seeds,
-                        default = 0
-                    ) > run.seeds for sample in samples.values()
-                ):
+                if samples.keys() != {"neighbor", "uniform"}:
                     raise ValueError(
-                        f"Anisotropy in {flight} at {size} drones "
-                        f"exceeds {run.seeds} seeds"
+                        f"Anisotropy in {flight} at {size} drones requires "
+                        "neighbor and uniform samples"
                     )
+                run = self.runs.get(str(size))
+                for sample in samples.values():
+                    if ranks is not None and len(sample.mean) != ranks:
+                        raise ValueError(
+                            f"Anisotropy in {flight} must cover the same ranks "
+                            "at every size"
+                        )
+                    ranks = len(sample.mean)
+                    if (
+                        run
+                        and run.seeds is not None
+                        and max(sample.seeds, default=0) > run.seeds
+                    ):
+                        raise ValueError(
+                            f"Anisotropy in {flight} at {size} drones "
+                            f"exceeds {run.seeds} seeds"
+                        )
         return self
 
     def mean(self, size: int, statistic: str, flight: str = "flocking") -> float | None:

@@ -63,6 +63,16 @@ describe('formatting and scale helpers', () => {
 })
 
 describe('companion chart scales', () => {
+  it('uses the empty scale when no seed measured the statistic', () => {
+    expect(stillAir.companionScale([{ error: null, mean: null, size: 10 }])).toEqual({ high: 1, low: 0, ticks: [] })
+  })
+
+  it('places a single zero reading inside the scale', () => {
+    const { high, low } = stillAir.companionScale([{ error: null, mean: 0, size: 10 }])
+    expect(low).toBeLessThan(0)
+    expect(high).toBeGreaterThan(0)
+  })
+
   it('keeps a finite scale for a single reading without an error estimate', () => {
     const { high, low } = stillAir.companionScale([{ error: null, mean: 10, size: 10 }])
     expect(low).toBeLessThan(10)

@@ -7,10 +7,12 @@ import { renderCompanionChart } from '../../../../docs/.vitepress/theme/results/
 import { mountAt } from '../../common/still-air.ts'
 
 it('reads each card’s figure as a number of drones, showing the figure alone', async () => {
-  const counts = (await mountAt(624, 594)).findAll('.sb-db-id')
+  const wrapper = await mountAt(624, 594)
+  const counts = wrapper.findAll('.sb-db-id')
 
   expect(counts.map(count => count.text())).toEqual(SIZES.map(size => `${counted(size)} drones`))
   expect(counts[0]!.find('.visually-hidden').text()).toBe('drones')
+  expect(wrapper.find('.sb-dock-top').text()).toContain('β +0.56 ± 0.03')
 })
 
 it.each([
@@ -42,6 +44,7 @@ it('keeps a single measurement when slopes and rank correlation are unavailable'
   expect(wrapper.findAll('.sb-dock-btn')).toHaveLength(1)
   expect(wrapper.find('.sb-dock-top').text()).toContain('β —')
   expect(wrapper.find('.sb-mini-note').text()).toContain('ρ —')
+  expect(wrapper.find('.sb-mini-svg').attributes('aria-label')).toContain('across 1 flock size:')
   expect(wrapper.find('.sb-mini-svg circle.sb-node').attributes('cx')).toBe('172')
   expect(wrapper.html()).not.toMatch(/NaN|Infinity/u)
   vi.doUnmock(path)
