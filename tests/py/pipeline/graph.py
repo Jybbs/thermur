@@ -979,6 +979,101 @@ def test_repacking_checks_the_inherited_integer_marker(
     assert packing.items() <= read.t.encoding.items()
 
 
+@mark.parametrize(
+    ("storage", "values", "attributes", "override"),
+    [
+        param(
+            "int16",
+            [0, 1],
+            {"scale_factor": -0.5},
+            {"scale_factor": 0.5},
+            id = "signed-zero"
+        ),
+        param("int64", [2**53 + 1], {}, {"scale_factor": 1.0}, id="promotion"),
+        param("float32", [1, 3], {}, {"add_offset": 1e9}, id="offset"),
+        param("float32", [1e-20], {}, {"scale_factor": 1e30}, id="scale"),
+        param(
+            "int16",
+            [1, 3],
+            {"scale_factor": 1.0},
+            {"dtype": "int16", "scale_factor": 2.0},
+            id = "explicit"
+        ),
+        param("float64", [1, 3], {}, {"_FillValue": 1.0}, id="explicit-marker")
+    ]
+)
+def test_repacking_preserves_the_previous_file_on_loss(
+    attributes : dict[str, float],
+    override   : dict[str, object],
+    save_group : Callable[..., Dataset],
+    storage    : str,
+    tmp_path   : Path,
+    values     : list[float]
+):
+    """
+    Asserts that a scale, offset, or missing value that changes a decoded
+    number leaves the previous file intact.
+    """
+    source = tmp_path / "source.nc"
+    target = tmp_path / "saved.nc"
+    table  = Dataset({"t": ("x", asarray(values, dtype=storage), attributes)})
+    table.to_netcdf(source, engine="netcdf4")
+    opened = load_dataset(source, engine="netcdf4")
+    target.write_bytes(b"previous")
+
+    with raises(ValueError, match="Repacking 't'"):
+        save_group(opened, encoding={"t": override})
+
+    assert target.read_bytes() == b"previous"
+
+
+@mark.parametrize("override", [{}, {"complevel": 7}])
+def test_compression_refuses_edits_outside_the_inherited_scale(
+    override   : dict[str, int],
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that a value between two representable numbers cannot be rounded
+    by reusing the source scale.
+    """
+    source = tmp_path / "source.nc"
+    table  = Dataset({"t": ("x", [1.0, 2.0])})
+    table.t.encoding.update(_FillValue=-1, dtype="int16", scale_factor=0.5)
+    table.to_netcdf(source, engine="netcdf4")
+    opened      = load_dataset(source, engine="netcdf4")
+    opened.t[0] = 1.125
+
+    with raises(ValueError, match="Repacking 't' as int16"):
+        save_group(opened, encoding={"t": override})
+
+    assert not (tmp_path / "saved.nc").exists()
+
+
+@mark.parametrize("marker", ["_FillValue", "missing_value"])
+def test_compression_keeps_edits_that_equal_a_source_marker(
+    marker     : str,
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that editing a number to equal a source marker keeps it distinct
+    from a missing entry.
+    """
+    source = tmp_path / "source.nc"
+    table  = Dataset({"t": ("x", [2.0, nan])})
+    table.t.encoding.update({"_FillValue": None, marker: 1.0})
+    table.to_netcdf(source, engine="netcdf4")
+    opened      = load_dataset(source, engine="netcdf4")
+    opened.t[0] = 1.0
+
+    read = save_group(opened, encoding={"t": {"complevel": 7}})
+
+    assert_identical(read, opened)
+    assert read.t.encoding.get(marker) != 1.0
+    assert opened.t.encoding[marker] == 1.0
+
+
 @mark.parametrize("fill", [None, -999])
 @mark.parametrize("packing", [{"scale_factor": 4.0}, {"add_offset": 0.5}])
 def test_repacking_refuses_to_round_values_in_inherited_integer_storage(
@@ -1929,6 +2024,29 @@ def test_cache_connections_require_wal_and_wait_for_writers(tmp_path: Path):
             assert connection.execute("PRAGMA busy_timeout").fetchone() == (30000,)
     with raises(OperationalError, match="WAL"):
         connect(":memory:", factory=CacheConnection)
+
+
+def test_compression_preserves_entries_masked_by_a_vector_of_missing_values(
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that every source marker decodes to a missing entry under one
+    scalar marker, without editing the source vector.
+    """
+    source = tmp_path / "source.nc"
+    table  = Dataset({"t": ("x", asarray([1, -1, -2], dtype="int16"))})
+    table.t.attrs["missing_value"] = [-1, -2]
+    table.to_netcdf(source, engine="netcdf4")
+    with warns(SerializationWarning, match="multiple fill values"):
+        opened = load_dataset(source, engine="netcdf4")
+
+    read = save_group(opened, encoding={"t": {"complevel": 7}})
+
+    assert_identical(read, opened)
+    assert read.t.encoding["missing_value"] == -1
+    assert read.t.encoding["complevel"] == 7
+    assert opened.t.encoding["missing_value"].tolist() == [-1, -2]
 
 
 def test_compression_preserves_entries_masked_by_either_source_marker(

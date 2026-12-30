@@ -271,6 +271,36 @@ def merged_encoding(
     return {**merged, **override}
 
 
+def preserves_values(
+    encoding : dict[str, object],
+    name     : Hashable,
+    override : Mapping[str, object],
+    variable : Variable
+) -> bool:
+    """
+    Compares decoded numbers in the original type, so integer promotion
+    cannot hide a lost bit and the sign of zero survives. A requested type
+    conversion alone may round a number but cannot mask it.
+    """
+    scaled = not {"add_offset", "scale_factor"}.isdisjoint(encoding)
+    marked = not {"_FillValue", "missing_value"}.isdisjoint(override)
+    target = dtype(encoding.get("dtype", variable.dtype))
+    if variable.dtype.kind not in "iuf" or target.kind not in "iuf":
+        return True
+    if not scaled and not marked and target == variable.dtype:
+        return True
+    try:
+        if scaled and variable.dtype.kind in "iu":
+            variable.values.astype(float, casting="same_value")
+        decoded = decoded_storage(encoding, name, variable)
+        if not scaled and "dtype" in override:
+            return variable.isnull().equals(decoded.isnull())
+        values = decoded.values.astype(variable.dtype, casting="same_value", copy=False)
+    except ValueError:
+        return False
+    return values.tobytes() == variable.values.tobytes()
+
+
 def set_unlimited_dimensions(
     data      : Dataset | DataTree,
     requested : UnlimitedDimensions | None,
@@ -341,8 +371,12 @@ def source_encoding(
         and not array_equiv(source["_FillValue"], source["missing_value"])
     ):
         del source["missing_value"]
+    elif (missing := asarray(source.get("missing_value"))).size > 1:
+        source["missing_value"] = missing.flat[0]
     if (
-        not {"add_offset", "dtype", "scale_factor"}.isdisjoint(override)
+        not {"add_offset", "dtype", "scale_factor", "source"}.isdisjoint(
+            source | override
+        )
         and {"_FillValue", "missing_value"}.isdisjoint(override)
     ):
         markers = {
@@ -358,25 +392,21 @@ def source_encoding(
             )
         )
 
-    if (
-        "dtype"     not in override
-        and "dtype"     in source
-        and any(
-            override[key] != source.get(key)
-            for key in {"add_offset", "scale_factor"}.intersection(override)
-        )
-        and (target := dtype(source["dtype"])).kind in "iu"
-        and not variable.equals(
-            decoded_storage(merged_encoding(source, override), name, variable)
-        )
+    layout = merged_encoding(source, override)
+    if not preserves_values(
+        encoding = layout,
+        name     = name,
+        override = override,
+        variable = variable
     ):
+        target = dtype(layout.get("dtype", variable.dtype))
         raise ValueError(f"Repacking {name!r} as {target} would change its values.")
 
     if (chunks := source.get("chunksizes")) is not None:
         stored = variable
         if variable.dtype.kind in "OSTU":
             candidate          = variable.copy(deep=False)
-            candidate.encoding = merged_encoding(source, override)
+            candidate.encoding = layout
             stored             = encode_cf_variable(
                 ensure_dtype_not_object(
                     encode_cf_variable(candidate, name=name),
