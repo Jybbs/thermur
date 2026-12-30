@@ -30,7 +30,9 @@ describe('the still-air sweep data', () => {
     expect(stillAir.normBandBounds(speedCorr)).toBeNull()
     expect(stillAir.normBandBounds(polarization)?.[0]).toBeCloseTo(1 - 0.03 / 0.96, 4)
   })
+})
 
+describe('the fixed-speed errors', () => {
   it('scales the same fixed-speed errors as the figures, including those with unknown seed counts', () => {
     for (const { key, fixed, figure } of stillAir.STATISTICS) {
       const errors = FIGURES[key]!.fixed.map(({ error }) => {
