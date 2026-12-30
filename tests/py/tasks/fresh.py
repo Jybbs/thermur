@@ -37,10 +37,18 @@ LOCK = (
     "docs/kit/package.json", "docs/package.json",
     "pyproject.toml", "uv.lock"
 )
-PROGRAMS = ("coverage", "hk", "lychee", "mise", "node", "prose", "pytest", "zizmor")
-SKIPPED  = "sources up-to-date, skipping"
-TOOLS    = ("knip", "oxlint", "tsc", "vitepress", "vitest")
-VET      = (
+PROGRAMS = (
+    "cargo", "coverage", "hk", "lychee", "mise",
+    "node", "prose", "pytest", "zizmor"
+)
+RUST = (
+    ".cargo/config.toml", ".mise/config.toml", ".mise/tasks/rs/check",
+    ".mise/tasks/rs/test", "Cargo.lock", "Cargo.toml",
+    "crate/Cargo.toml", "crate/src/flight.rs"
+)
+SKIPPED = "sources up-to-date, skipping"
+TOOLS   = ("knip", "oxlint", "tsc", "vitepress", "vitest")
+VET     = (
     ".github/actions/provision/action.yml", ".github/workflows/ci.yml",
     ".mise/config.toml", ".mise/mise.lock"
 )
@@ -65,6 +73,8 @@ TASKS = [
         ("py:coverage",    PY),
         ("py:test",        PY),
         ("repo:vet",       VET),
+        ("rs:check",       RUST),
+        ("rs:test",        RUST),
         ("site:coverage",  SITE),
         ("site:links",     LINKS),
         ("site:lint",      LINT),
@@ -121,10 +131,10 @@ def mise_run(root: Path, *arguments: str) -> str:
     done = run(
         [MISE, "run", *arguments],
         capture_output = True,
-        check          = True,
         cwd            = root,
         text           = True
     )
+    assert done.returncode == 0, done.stdout + done.stderr
     return done.stdout + done.stderr
 
 
@@ -141,6 +151,40 @@ def test_a_task_declares_no_sources_since_a_passing_run_prints_warnings(
     task = pytestconfig.rootpath / ".mise/tasks" / script
 
     assert "MISE sources" not in task.read_text(encoding="utf-8")
+
+
+@mark.parametrize(
+    ("task", "commands"),
+    [
+        param(
+            "rs:check",
+            [
+                "cargo fmt --all --check",
+                "cargo clippy --all-targets --locked --workspace -- --deny warnings"
+            ],
+            id = "check"
+        ),
+        param(
+            "rs:test",
+            ["cargo test --locked --workspace radio -- --exact"],
+            id = "test"
+        )
+    ]
+)
+def test_rust_tasks_check_the_locked_workspace(
+    commands : list[str],
+    scratch  : Path,
+    stand_in : Callable[[str, str], StandIn],
+    task     : str
+):
+    """
+    Asserts that the checks cover every target and that the test task
+    forwards a selection to the locked workspace.
+    """
+    cargo     = stand_in("cargo", "exit 0")
+    arguments = ("--", "radio", "--", "--exact") if task == "rs:test" else ()
+    mise_run(scratch, task, *arguments)
+    assert cargo.commands == commands
 
 
 @mark.parametrize(("task", "files", "edited"), TASKS)
@@ -219,10 +263,10 @@ def test_the_lock_check_skips_while_its_files_are_unchanged_and_reruns_on_a_chan
 
 def trusted(monkeypatch: MonkeyPatch, root: Path):
     """
-    Trusts the copy at `root` and turns off each tool its
-    `.mise/config.toml` pins, which mise would otherwise install into the
-    empty `HOME` before running a task.
+    Trusts the copy at `root`, disables its pins, and keeps inherited
+    installation settings from changing the machine's lockfiles.
     """
     config = (root / ".mise/config.toml").read_text(encoding="utf-8")
+    monkeypatch.setenv("MISE_AUTO_INSTALL", "0")
     monkeypatch.setenv("MISE_DISABLE_TOOLS", ",".join(from_toml(config)["tools"]))
     monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(root))

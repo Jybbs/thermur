@@ -139,6 +139,22 @@ def test_a_check_declaring_nothing_makes_no_finding(checked: Checkout):
             id = "maturin-requirement"
         ),
         param(
+            "crate/pyproject.toml",
+            'requires-python = ">={floor}"',
+            'requires-python = ">=3.13"',
+            "The `requires-python` in `crate/pyproject.toml` reads `>=3.13`, "
+            "where the `requires-python` in `pyproject.toml` reads `>={floor}`",
+            id = "crate-python"
+        ),
+        param(
+            "Cargo.toml",
+            'rust-version = "{rust}"',
+            'rust-version = "1.80.0"',
+            "The `rust-version` in `Cargo.toml` reads `1.80.0`, "
+            "where the `rust` pin in `.mise/config.toml` reads `{rust}`",
+            id = "workspace-rust"
+        ),
+        param(
             ".github/README.md",
             "License-MIT-",
             "License-Apache--2.0-",
@@ -1905,7 +1921,10 @@ def test_a_file_disagreeing_with_the_label_registry_is_named(
         param(
             '">={floor}"',
             '">=3.99"',
-            [".github/README.md", "pyproject.toml", ".mise/config.toml"],
+            [
+                ".github/README.md", "pyproject.toml",
+                ".mise/config.toml", "crate/pyproject.toml"
+            ],
             id = "python-floor"
         ),
         param(
@@ -1925,8 +1944,8 @@ def test_a_moved_manifest_declaration_names_every_copy(
 ):
     """
     Asserts that raising `requires-python` names the README's badge, the
-    formatter's `target-version`, and the minor mise pins, and that moving
-    `[project].version` names `CITATION.cff`, each against the new value.
+    formatter's `target-version`, the minor mise pins, and the crate's
+    floor, and that moving `[project].version` names `CITATION.cff`.
     """
     edit(checkout, "pyproject.toml", new=new, old=old.format_map(pins))
 

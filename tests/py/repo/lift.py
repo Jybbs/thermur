@@ -182,6 +182,20 @@ def test_a_manager_reading_nothing_of_its_own_reports_no_lag(checkout: Checkout)
     assert Manager(checkout=checkout).lags == []
 
 
+def test_a_maturin_lift_updates_the_crate_build_requirement(checkout: Checkout):
+    """
+    Asserts that the crate builds with the same release of `maturin` that
+    mise installs after a lift.
+    """
+    current = checkout.config.maturin
+    for change in Tools(checkout=checkout).edits(current, "9.9.9", "maturin"):
+        change.write(checkout.root)
+
+    assert Config.read(checkout.root).maturin == "9.9.9"
+    crate = from_toml(checkout.read(Path("crate/pyproject.toml")))
+    assert crate["build-system"]["requires"] == ["maturin==9.9.9"]
+
+
 def test_a_python_lift_within_its_minor_leaves_its_floor(
     answer   : Callable[..., StandIn],
     checkout : Checkout
@@ -1505,6 +1519,8 @@ def test_tools_reads_each_tool_mise_reports_newer_and_the_floor(
         include = {"floor", "required_version", "target_version"}
     ) == {"floor": "3.99", "required_version": "==9.0.0", "target_version": "3.99"}
     assert from_toml(checkout.read(CONFIG))["tools"][lychee] == "9.9.9"
+    crate = from_toml(checkout.read(Path("crate/pyproject.toml")))
+    assert crate["project"]["requires-python"] == ">=3.99"
     assert '# requires-python = ">=3.99"' in checkout.read(Path(BRIEF))
     assert ParityCheck(checkout=Checkout(root=checkout.root)).findings == []
 

@@ -381,6 +381,11 @@ class Config(Document, title=".mise/config.toml"):
     The major and minor of the `python` mise pins.
     """
 
+    rust: str = Field(validation_alias=AliasPath("tools", "rust", "version"))
+    """
+    The Rust compiler release mise pins.
+    """
+
     uv: str = Field(validation_alias=AliasPath("tools", "uv"))
     """
     The `uv` release mise pins.
