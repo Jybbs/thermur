@@ -6,7 +6,6 @@ and the output of each held-out window.
 """
 
 from hamilton.function_modifiers import cache
-from pathlib import Path
 
 from thermur.environment.air     import Air
 from thermur.environment.schemas import Fires
@@ -23,13 +22,18 @@ def air(environment_digest: str, wrf_output: WrfOutput) -> Air:
 
 
 @cache(behavior="recompute")
-def chosen_fire(environment_digest: str, settings: Settings) -> Path | None:
+def chosen_fire(environment_digest: str, settings: Settings) -> Air:
     """
-    Names the output a setting may be chosen on, or `None` for the
-    parametric threat, refusing a held-out window from the file the clone
-    holds, read again on every run.
+    Builds trial air from the verified bytes or the parametric threat. A
+    file replaced after verification cannot change the air of this run.
     """
-    return Fires().chosen(settings.simulation, root=Checkout.installed().root)
+    contents = Fires().chosen(settings.simulation, root=Checkout.installed().root)
+    if contents is None:
+        return WrfOutput.from_threat(settings.threat, crop=settings.crop).air
+
+    output = WrfOutput.from_path(contents, crop=settings.crop)
+    with output.dataset:
+        return output.air
 
 
 @cache(behavior="recompute")

@@ -496,16 +496,13 @@ def test_a_sample_refuses_a_window_naming_every_figure_it_misses():
         pinned().check(measured(burning_m2=[0.0, 200.0, 3000.0]), duration_s=30.0)
 
 
-def test_a_sample_requests_its_file_naming_the_package_alone():
+def test_a_sample_refuses_a_window_with_no_snapshots():
     """
-    Asserts that the request for the file goes to the sample's address
-    and names the package and its installed version as the client, the one
-    header it sends.
+    Asserts that a window with no snapshots fails before its extrema are
+    read.
     """
-    request = Sample().request
-
-    assert request.full_url == Sample().address
-    assert request.header_items() == [("User-agent", f"thermur/{version('thermur')}")]
+    with raises(ValueError, match="holds no snapshots"):
+        pinned().check(measured().isel(Time=slice(0)), duration_s=30.0)
 
 
 @mark.parametrize(
@@ -525,6 +522,18 @@ def test_a_sample_refuses_a_pin_outside_its_form(field: dict[str, str]):
         Sample(**field)
 
 
+def test_a_sample_requests_its_file_naming_the_package_alone():
+    """
+    Asserts that the request for the file goes to the sample's address
+    and names the package and its installed version as the client, the one
+    header it sends.
+    """
+    request = Sample().request
+
+    assert request.full_url == Sample().address
+    assert request.header_items() == [("User-agent", f"thermur/{version('thermur')}")]
+
+
 def test_a_sample_takes_a_window_holding_its_figures():
     """
     Asserts that a window falling at the pinned times, burning the pinned
@@ -533,6 +542,14 @@ def test_a_sample_takes_a_window_holding_its_figures():
     snapshot, passes the check.
     """
     pinned().check(measured(), duration_s=30.0)
+
+
+def test_a_sample_takes_a_window_where_smoke_fills_the_last_snapshot():
+    """
+    Asserts that the ambient convection can be measured where clear air
+    remains in earlier snapshots alone.
+    """
+    pinned().check(measured(convected_k=[1.0, 2.0, nan]), duration_s=30.0)
 
 
 def test_a_second_fetch_replaces_the_file_afresh(tmp_path: Path):
@@ -629,10 +646,28 @@ def test_a_threat_lays_its_front_out_under_wrf_s_names():
             id = "burning-another-area"
         ),
         param(
+            {"heated_k": [5.0, nan, 7.0]},
+            30.0,
+            "missing or nonfinite",
+            id = "missing-heat-above-the-fire"
+        ),
+        param(
+            {"burning_m2": [100.0, -1.0, 3000.0]},
+            30.0,
+            "holds a snapshot in which no cell burns",
+            id = "negative-burning-area"
+        ),
+        param(
             {"heated_k": [5.0, 2.0, 7.0]},
             30.0,
             "exceeds the ambient profile by no more than the 2.0 K",
             id = "matched-by-the-convection"
+        ),
+        param(
+            {"convected_k": [1.0, 2.0, -float("inf")]},
+            30.0,
+            "missing or nonfinite",
+            id = "nonfinite-ambient-convection"
         ),
         param(
             {"convected_k": [nan, nan, nan]},
@@ -868,10 +903,9 @@ def test_a_setting_may_be_chosen_on_the_threat_and_on_the_sample(
     tmp_path   : Path
 ):
     """
-    Asserts that the parametric threat, which no file holds, the sample,
-    and an output no window is cut to each pass as a fire a setting may be
-    chosen on, handed back unchanged, each file in the clone carrying the
-    `source` the sample's carries.
+    Asserts that the parametric threat, which no file holds, passes with no
+    bytes to read, and that the sample passes under its own name or another,
+    handing back the bytes its digest was checked over.
     """
     if simulation is not None:
         (tmp_path / simulation).parent.mkdir(parents=True)
@@ -880,7 +914,46 @@ def test_a_setting_may_be_chosen_on_the_threat_and_on_the_sample(
             engine = "netcdf4"
         )
 
-    assert Fires().chosen(simulation, root=tmp_path) == simulation
+    contents = (tmp_path / simulation).read_bytes() if simulation else None
+    sample   = Sample(digest=sha256(contents).hexdigest()) if contents else Sample()
+    assert Fires(sample=sample).chosen(simulation, root=tmp_path) == contents
+
+
+@mark.parametrize(
+    "name",
+    [
+        param(Path("other.nc"), id="a-neutral-name"),
+        param(Sample().file, id="the-sample-s-name")
+    ]
+)
+def test_a_reencoded_window_cannot_pass_as_the_sample(name: Path, tmp_path: Path):
+    """
+    Asserts that a held-out window rewritten under another encoding with its
+    attribution removed, which no name, `source`, or digest marks as held
+    out, is still refused, since its digest is not the sample's.
+    """
+    data = Dataset({"GRNHFX": ("Time", [0.0, 1.0])})
+    data.assign_attrs(source=next(iter(Fires().windows))).to_netcdf(
+        original := tmp_path / "window.nc",
+        engine = "netcdf4"
+    )
+    data.to_netcdf(
+        tmp_path / name,
+        encoding = {"GRNHFX": {"zlib": True}},
+        engine   = "netcdf4"
+    )
+    window = next(iter(Fires().windows.values())).model_copy(
+        update = {"digest": sha256(original.read_bytes()).hexdigest()}
+    )
+    fires = Fires().model_copy(
+        update = {"held_out": (Pick(reason="A copy", window=window),)}
+    )
+
+    assert original.read_bytes() != (tmp_path / name).read_bytes()
+    with raises(ValueError, match=window.simulation):
+        fires.chosen(original, root=tmp_path)
+    with raises(ValueError, match="pinned"):
+        fires.chosen(name, root=tmp_path)
 
 
 @mark.parametrize("name", list(Fires().windows))
@@ -1055,7 +1128,10 @@ def test_a_file_whose_source_names_no_held_out_simulation_may_be_chosen_on(
         engine = "netcdf4"
     )
 
-    assert Fires().chosen(simulation, root=tmp_path) == simulation
+    contents = (tmp_path / simulation).read_bytes()
+    sample   = Sample(digest=sha256(contents).hexdigest())
+    assert Fires().holding(contents) == []
+    assert Fires(sample=sample).chosen(simulation, root=tmp_path) == contents
 
 
 @mark.parametrize("name", list(Fires().windows))

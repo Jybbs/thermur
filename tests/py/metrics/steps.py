@@ -73,7 +73,6 @@ def test_a_trial_step_flies_its_trial_against_the_settings_composite(
 
     flown = steps.flown_trial(
         air,
-        None,
         composite,
         "digest",
         settings,
@@ -114,7 +113,6 @@ def test_a_trial_step_holds_each_launch_height_unless_the_band_is_set(
     with raises(LookupError):
         steps.flown_trial(
             still_air(),
-            None,
             Composite.from_settings(settings),
             "digest",
             settings,
@@ -154,7 +152,8 @@ def test_each_trial_reads_the_fire_a_setting_may_be_chosen_on(clone: Checkout):
     assert {
         trial.name
         for trial in Trial.listed()
-        if "chosen_fire" not in nodes[trial.name].input_types
+        if {"air", "chosen_fire"} & set(nodes[trial.name].input_types)
+        != {"chosen_fire"}
     } == set()
     assert "chosen_fire" not in nodes["held_out_statistics"].input_types
 

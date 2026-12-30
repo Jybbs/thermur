@@ -8,8 +8,7 @@ across those fires.
 """
 
 from hamilton.function_modifiers import parameterize, value
-from pathlib import Path
-from xarray  import DataTree, Dataset
+from xarray import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.environment.air    import Air
@@ -71,8 +70,7 @@ def statistics(flight: Flight, metrics_digest: str) -> Dataset:
     **{trial.name: {"trial": value(trial)} for trial in Trial.listed()}
 )
 def flown_trial(
-    air            : Air,
-    chosen_fire    : Path | None,
+    chosen_fire    : Air,
     composite      : Composite,
     metrics_digest : str,
     settings       : Settings,
@@ -83,7 +81,7 @@ def flown_trial(
     setting may be chosen on.
     """
     return trial.flown(
-        air,
+        chosen_fire,
         composite,
         settings.plan,
         follow_launch = settings.roost.height_m is None

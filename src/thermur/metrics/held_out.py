@@ -45,7 +45,11 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         Returns:
             The composite and the plan one fire is flown under.
         """
-        head = output.head(self.arrival * plan.duration_s)
+        at_s  = self.arrival * plan.duration_s
+        times = output.dataset.Time.values
+        if float(times[0]) + at_s not in times:
+            raise ValueError(f"No snapshot records the front at {at_s:g} s")
+        head = output.head(at_s)
         return (
             replace(composite, roost=replace(composite.roost, center_m=head)),
             plan.changed(center_m=(*head, plan.center_m[2]))

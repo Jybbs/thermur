@@ -97,6 +97,24 @@ def test_a_fire_is_centered_at_the_head_its_front_has_at_the_arrival(
     )
 
 
+@mark.parametrize("duration_s", [50.0, 90.0])
+def test_a_missing_midpoint_snapshot_is_refused(
+    composite  : Composite,
+    duration_s : float,
+    plan       : Plan
+):
+    """
+    Asserts that a snapshot before the midpoint cannot stand in for one
+    missing between two snapshots or after the last.
+    """
+    with raises(ValueError, match="No snapshot records the front"):
+        HeldOut().centered(
+            composite,
+            advancing(10.0),
+            plan.changed(duration_s=duration_s)
+        )
+
+
 @mark.parametrize("arrival", [0.0, 1.0])
 def test_an_arrival_at_either_end_of_the_flight_is_refused(arrival: float):
     """
@@ -191,6 +209,16 @@ def test_one_fire_under_two_names_flies_the_same_flight_twice():
 @mark.parametrize(
     ("values", "figures"),
     [
+        param(
+            [[1.0, 3.0], [5.0, nan]],
+            {"deviation": sqrt(8.0), "error": nan, "mean": 3.0},
+            id = "one-common-seed"
+        ),
+        param(
+            [[1.0, nan], [nan, 5.0]],
+            {"deviation": nan, "error": nan, "mean": nan},
+            id = "no-common-seed"
+        ),
         param(
             [[1.0, 3.0], [5.0, 9.0]],
             {"deviation": sqrt(12.5), "error": 1.5, "mean": 4.5},

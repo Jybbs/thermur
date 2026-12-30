@@ -10,12 +10,13 @@ which reads the name of the output a path or an address names.
 from ast                import AnnAssign, Constant, Expr, parse
 from dataclasses        import fields
 from equinox            import Module
-from hashlib            import file_digest
+from hashlib            import file_digest, sha256
 from importlib.metadata import version
 from inspect            import cleandoc, getsource
+from io                 import BytesIO
 from itertools          import combinations, pairwise
 from math               import isnan
-from numpy              import arange, atleast_1d, tanh, zeros
+from numpy              import arange, atleast_1d, isfinite, isinf, tanh, zeros
 from pathlib            import Path, PurePosixPath
 from pydantic           import BaseModel, Field, model_validator
 from re                 import IGNORECASE, escape, fullmatch, search
@@ -685,7 +686,8 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         sample pins, meaning that:
 
         - Its snapshots fall at `times_s`, spanning at least `duration_s`
-        - A cell burns in every snapshot
+        - Each snapshot has finite fire measurements and at least one
+          burning cell, with smoke-free air in at least one snapshot
         - The hottest air above the burning cells in every snapshot exceeds
           the ambient profile by more than the ambient convection does in any
         - Its burning areas and its hottest air match `burning_m2` and
@@ -694,10 +696,17 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
         Raises:
             ValueError: Where any of those fails, naming each one that does.
         """
-        times    = plume.Time.values.tolist()
-        burning  = plume.burning_m2.values.tolist()
-        hottest  = round(float(plume.hottest_k.max()), 1)
-        warmest  = float(plume.convected_k.max())
+        times = plume.Time.values.tolist()
+        if not times:
+            raise ValueError("The window holds no snapshots")
+
+        burning = plume.burning_m2.values.tolist()
+        hottest = round(float(plume.hottest_k.max()), 1)
+        warmest = float(plume.convected_k.max())
+        invalid = (
+            not isfinite(plume.drop_vars("convected_k").to_dataarray()).all()
+            or isinf(plume.convected_k).any()
+        )
         failures = [
             message
             for message, failed in {
@@ -705,7 +714,9 @@ class Sample(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tr
                     self.times_s
                 ),
 
-                "holds a snapshot in which no cell burns": 0 in burning,
+                "holds a snapshot with a missing or nonfinite measurement": invalid,
+
+                "holds a snapshot in which no cell burns": min(burning) <= 0,
 
                 f"burns {burning[0]:,.0f} and {burning[-1]:,.0f} m² rather than the "
                 f"pinned {self.burning_m2[0]:,.0f} and {self.burning_m2[-1]:,.0f} m²": (
@@ -969,30 +980,37 @@ class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         """
         return {pick.window.simulation: pick.window for pick in self.held_out}
 
-    def chosen(self, simulation: Path | None, *, root: Path) -> Path | None:
+    def chosen(self, simulation: Path | None, *, root: Path) -> bytes | None:
         """
-        Passes on the output a setting may be chosen on, `None` standing for
-        the parametric threat, once `holding` finds no held-out window in
-        the file at `simulation` under `root`.
-
-        Returns:
-            `simulation`, unchanged.
-
-        Raises:
-            ValueError: Where the file holds a held-out window, naming the
-                        simulation that window is cut from.
+        Returns the verified sample bytes, or `None` for a parametric
+        threat. A name or attribution can identify a held-out fire for the
+        error message, but only the pinned sample digest can qualify a file.
         """
         if simulation is None:
             return None
 
-        if held := self.holding(root / simulation):
-            raise ValueError(
-                f"`{simulation}` is held out, so no setting is chosen on it, as it "
-                f"holds the window cut from {', '.join(f'`{name}`' for name in held)}. "
-                f"Choose one on the parametric threat or on `{self.sample.path}`"
-            )
+        path  = root / simulation
+        names = {path.name.casefold(), path.resolve().name.casefold()}
+        held  = [
+            window.simulation
+            for window in self.windows.values()
+            if window.file.name.casefold() in names or window.named_in(" ".join(names))
+        ]
+        if not held:
+            contents = path.read_bytes()
+            try:
+                self.sample.verify(BytesIO(contents))
+            except ValueError:
+                if not (held := self.holding(contents)):
+                    raise
+            else:
+                return contents
 
-        return simulation
+        raise ValueError(
+            f"`{simulation}` is held out, so no setting is chosen on it, as it "
+            f"holds the window cut from {', '.join(f'`{name}`' for name in held)}. "
+            f"Choose one on the parametric threat or on `{self.sample.path}`"
+        )
 
     def cut_from(self, source: str) -> Sample:
         """
@@ -1011,37 +1029,13 @@ class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
 
         return self.windows[name]
 
-    def holding(self, path: Path) -> list[str]:
+    def holding(self, contents: bytes) -> list[str]:
         """
-        Finds the held-out windows the file at `path` holds, by the first of
-        these that names any:
-
-        - Its name or the name of the file a link at `path` resolves to,
-          matching a window's file or naming its simulation, in any case and
-          in whichever folder it sits
-        - Its `source` attribute naming a window's simulation, in any case
-          and however it is punctuated, where it holds several strings
-          read one by one or as each run of neighboring strings joined
-          together, so a name split across several of them counts even
-          beside other strings
-        - Its SHA-256 digest, which a renamed copy or a link keeps
-
-        Returns:
-            The simulation each window is cut from, in the order the picks
-            are declared, and none where no file stands at `path`.
+        Identifies a held-out window by attribution or digest. A simulation
+        name may span adjacent strings in the source attribute.
         """
         windows = self.windows.values()
-        names   = {path.name.casefold(), path.resolve().name.casefold()}
-        if named := [
-            window.simulation
-            for window in windows
-            if window.file.name.casefold() in names or window.named_in(" ".join(names))
-        ]:
-            return named
-        if not path.is_file():
-            return []
-
-        with open_dataset(path, engine="netcdf4") as opened:
+        with open_dataset(contents, engine="netcdf4") as opened:
             strings = list(map(str, atleast_1d(opened.attrs.get("source", ""))))
         runs = {
             "".join(strings[start:stop])
@@ -1054,8 +1048,7 @@ class Fires(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         ]:
             return attributed
 
-        with path.open("rb") as file:
-            digest = file_digest(file, "sha256").hexdigest()
+        digest = sha256(contents).hexdigest()
         return [window.simulation for window in windows if window.digest == digest]
 
     @model_validator(mode="after")

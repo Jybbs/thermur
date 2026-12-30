@@ -9,9 +9,11 @@ from common.declarations      import PACKAGED
 from common.drones            import small
 from common.runs              import computed
 from hamilton.caching.adapter import CachingBehavior
-from numpy.testing            import assert_allclose, assert_array_equal
+from hashlib       import sha256
+from numpy.testing import assert_allclose, assert_array_equal
 from pathlib       import Path
 from pytest        import MonkeyPatch, fixture, mark, param, raises
+from typing        import BinaryIO
 from unittest.mock import create_autospec
 from xarray        import Dataset
 
@@ -95,7 +97,6 @@ def test_a_copy_of_a_held_out_window_in_the_clone_is_refused(
         steps.chosen_fire("digest", Settings(simulation=copy))
 
 
-@mark.usefixtures("installed")
 @mark.parametrize(
     "simulation",
     [
@@ -104,13 +105,42 @@ def test_a_copy_of_a_held_out_window_in_the_clone_is_refused(
     ]
 )
 def test_a_setting_may_be_chosen_on_the_threat_or_on_the_sample(
-    simulation: Path | None
+    installed   : Path,
+    monkeypatch : MonkeyPatch,
+    settings    : Settings,
+    simulation  : Path | None
 ):
     """
-    Asserts that the `chosen_fire` step passes on the output the settings
-    name where it is the sample, and `None` where they read the threat.
+    Asserts that a trial reads the threat or the verified sample, even if a
+    warmer file takes the sample's place just after verification. The next
+    run must refuse the replacement.
     """
-    assert steps.chosen_fire("digest", Settings(simulation=simulation)) == simulation
+    if simulation is not None:
+        path = installed / simulation
+        path.parent.mkdir(parents=True)
+        data = settings.threat.dataset
+        data.to_netcdf(path, engine="netcdf4")
+        sample = Sample(digest=sha256(path.read_bytes()).hexdigest())
+        verify = Sample.verify
+
+        def swapped(self: Sample, file: BinaryIO):
+            """
+            Replaces the sample once its original bytes qualify.
+            """
+            verify(self, file)
+            data.assign(T=data.T + 1).to_netcdf(path, engine="netcdf4")
+
+        monkeypatch.setattr(Sample, "verify", swapped)
+        monkeypatch.setattr(steps, "Fires", lambda: Fires(sample=sample))
+        settings = settings.model_copy(update={"simulation": simulation})
+
+    assert_array_equal(
+        steps.chosen_fire("digest", settings).channels,
+        WrfOutput.from_threat(settings.threat, crop=settings.crop).air.channels
+    )
+    if simulation is not None:
+        with raises(ValueError, match="pinned"):
+            steps.chosen_fire("digest", settings)
 
 
 def test_a_second_run_reads_the_air_back_from_the_cache(
