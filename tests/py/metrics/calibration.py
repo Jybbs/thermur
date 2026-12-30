@@ -2,7 +2,7 @@
 Pins `Calibration`, meaning the bounds it reads from each fitted field's
 declaration, the gradient-free vectorized `differential_evolution` search
 it runs with a seeded RNG, the held-out acceptance test on the speed
-correlation slope and border density, its `fitted` and `flown` methods, and
+correlation slope and border spacing, its `fitted` and `flown` methods, and
 its reduced budget.
 """
 
@@ -92,14 +92,18 @@ def test_calibration_flown_writes_a_tree_that_round_trips_through_netcdf(
         lambda air, composite, run: SimpleNamespace(
             still_statistics = Dataset(
                 {
-                    "border_density"          : ("seed", array([1.2, 1.3, 1.4])),
+                    "spacing_difference_m"    : ("seed", array([1.2, 1.3, 1.4])),
                     "extent_m"                : (
                         "seed",
                         run.drones * array([5.0, 5.1, 5.2])
                     ),
                     "polarization"            : ("seed", array([0.95, 0.96, 0.97])),
                     "spacing_m"               : ("seed", array([20.0, 21.0, 22.0])),
-                    "speed_correlation_ratio" : ("seed", full(run.seeds, 0.36))
+                    "speed_correlation_m"     : (
+                        "seed",
+                        run.drones * array([5.0, 5.1, 5.2]) * 0.36
+                    ),
+                    "speed_correlation_ratio" : ("seed", full(run.seeds, 0.3))
                 }
             )
         )
@@ -116,14 +120,13 @@ def test_calibration_flown_writes_a_tree_that_round_trips_through_netcdf(
     assert_allclose(reloaded["fitted"].values, fitted_x)
     assert_allclose(reloaded["target_error"].values, array([0.01, 1.0]) / sqrt(3))
     assert_allclose(
-        reloaded.attrs["border_density_error"],
+        reloaded.attrs["spacing_difference_error_m"],
         sem([1.2, 1.3, 1.4] * 2, ddof=1)
     )
     assert_allclose(reloaded["target_mean"].values, [0.96, 21.0])
     assert_allclose(
         reloaded["held_out/30"]["speed_correlation_m"].values,
-        reloaded["held_out/30"]["extent_m"].values
-        * reloaded["held_out/30"]["speed_correlation_ratio"].values
+        30 * array([5.0, 5.1, 5.2]) * 0.36
     )
     assert tuple(reloaded["field"].values) == cal.fields
 
@@ -168,8 +171,8 @@ def test_calibration_flown_flies_its_targets_where_no_held_out_flight_matches(
                 {
                     name: ("seed", full(run.seeds, float(run.drones * run.seeds)))
                     for name in (
-                        "border_density", "extent_m", "polarization",
-                        "spacing_m", "speed_correlation_ratio"
+                        "spacing_difference_m", "extent_m", "polarization",
+                        "spacing_m", "speed_correlation_m"
                     )
                 }
             )
@@ -194,14 +197,14 @@ def test_calibration_flown_flies_its_targets_where_no_held_out_flight_matches(
         ),
         param({"held_out": ()}, "`held_out` must name", id="empty-held-out"),
         param(
-            {"held_out": ("border_density",)},
+            {"held_out": ("spacing_difference_m",)},
             "`held_out` must name",
             id = "one-held-out"
         ),
         param(
             {
                 "held_out": (
-                    "border_density", "speed_correlation_ratio", "wave_speed_m_s"
+                    "spacing_difference_m", "speed_correlation_m", "wave_speed_m_s"
                 )
             },
             "`held_out` must name",
@@ -449,11 +452,19 @@ def test_searched_scales_fitted_components_and_scores_rms_norm_departure(
         ),
         param(
             0.36,
-            {100: [0.6, 0.7], 30: [1.3, 1.5]},
+            {100: [-0.6, -0.7], 30: [1.3, 1.5]},
             True,
             False,
             False,
             id = "dense-core"
+        ),
+        param(
+            0.36,
+            {100: [-0.5, 0.5], 30: [1.3, 1.5]},
+            True,
+            False,
+            False,
+            id = "equal-spacing"
         ),
         param(
             0.36,
@@ -465,7 +476,7 @@ def test_searched_scales_fitted_components_and_scores_rms_norm_departure(
         ),
         param(
             0.12,
-            {100: [0.4, 0.5], 30: [0.5, 0.6]},
+            {100: [-0.4, -0.5], 30: [-0.5, -0.6]},
             False,
             False,
             False,
@@ -483,15 +494,15 @@ def test_verdict_accepts_only_when_both_held_out_norms_hold(
     """
     Asserts that `verdict` accepts the fit only where the `linregress`
     confidence interval on the speed correlation's zero against extent holds
-    0.36 and `border_density` exceeds 1 at every held-out flock size.
+    0.36 and mean spacing increases inward at every held-out flock size.
     """
     extents = {100: [500.0, 520.0], 30: [200.0, 210.0]}
     held    = {
         size: Dataset(
             {
-                "border_density"          : ("seed", asarray(borders[size])),
-                "extent_m"                : ("seed", asarray(extents[size])),
-                "speed_correlation_ratio" : ("seed", full(2, slope_true))
+                "spacing_difference_m" : ("seed", asarray(borders[size])),
+                "extent_m"             : ("seed", asarray(extents[size])),
+                "speed_correlation_m"  : ("seed", asarray(extents[size]) * slope_true)
             }
         )
         for size in (30, 100)
@@ -500,7 +511,7 @@ def test_verdict_accepts_only_when_both_held_out_norms_hold(
     checked = Calibration().verdict(held)
 
     assert checked["correlation_holds"] is expected_corr
-    assert checked["border_density_holds"] is expected_border
+    assert checked["spacing_difference_holds"] is expected_border
     assert checked["accepted"] is expected_accepted
     assert_allclose(checked["slope"], slope_true, atol=1e-6)
 
@@ -591,16 +602,16 @@ def test_verdict_rejects_when_fewer_than_three_finite_points_exist():
     held = {
         30  : Dataset(
             {
-                "border_density"          : ("seed", array([1.5, nan])),
-                "extent_m"                : ("seed", array([200.0, nan])),
-                "speed_correlation_ratio" : ("seed", array([0.36, nan]))
+                "spacing_difference_m" : ("seed", array([1.5, nan])),
+                "extent_m"             : ("seed", array([200.0, nan])),
+                "speed_correlation_m"  : ("seed", array([200.0 * 0.36, nan]))
             }
         ),
         100 : Dataset(
             {
-                "border_density"          : ("seed", array([1.4, nan])),
-                "extent_m"                : ("seed", array([500.0, nan])),
-                "speed_correlation_ratio" : ("seed", array([0.36, nan]))
+                "spacing_difference_m" : ("seed", array([1.4, nan])),
+                "extent_m"             : ("seed", array([500.0, nan])),
+                "speed_correlation_m"  : ("seed", array([500.0 * 0.36, nan]))
             }
         )
     }
@@ -689,9 +700,9 @@ def test_verdict_rejects_when_only_one_size_has_finite_correlation_readings():
     held = {
         size: Dataset(
             {
-                "border_density"          : ("seed", full(3, 1.3)),
-                "extent_m"                : ("seed", array(extents)),
-                "speed_correlation_ratio" : ("seed", full(3, ratio))
+                "spacing_difference_m" : ("seed", full(3, 1.3)),
+                "extent_m"             : ("seed", array(extents)),
+                "speed_correlation_m"  : ("seed", array(extents) * ratio)
             }
         )
         for size, extents, ratio in (
@@ -702,7 +713,7 @@ def test_verdict_rejects_when_only_one_size_has_finite_correlation_readings():
 
     checked = Calibration().verdict(held)
 
-    assert checked["border_density_holds"] is True
+    assert checked["spacing_difference_holds"] is True
     assert isnan(checked["slope"])
     assert checked["correlation_holds"] is False
     assert checked["accepted"] is False
@@ -716,9 +727,9 @@ def test_verdict_uses_the_t_interval_at_calibration_confidence():
     held = {
         size: Dataset(
             {
-                "border_density"          : ("seed", full(2, 1.3)),
-                "extent_m"                : ("seed", full(2, extent)),
-                "speed_correlation_ratio" : ("seed", array(ratios))
+                "spacing_difference_m" : ("seed", full(2, 1.3)),
+                "extent_m"             : ("seed", full(2, extent)),
+                "speed_correlation_m"  : ("seed", array(ratios) * extent)
             }
         )
         for size, extent, ratios in (

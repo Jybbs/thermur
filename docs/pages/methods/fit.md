@@ -28,7 +28,7 @@ For a candidate whose mean over seeds on target $`k`$ is $`\bar{m}_k`$ beside a 
 J(\theta) = \sqrt{\frac{1}{|T|} \sum_{k \in T} \left(\frac{\bar{m}_k(\theta) - \mu_k}{\sigma_k}\right)^2}
 ```
 
-Any candidate that violates a strict field bound, exceeds the integrator stability limit in `Settings.confined`, or produces a non-finite statistic scores $`\infty`$.
+Any candidate that violates a strict field bound, exceeds the integrator stability limit in `Settings.confined`, or produces a non-finite target scores $`\infty`$. At the generation limit, the fit uses the best finite score. If no candidate reaches a finite score, the search stops without a fit or a held-out verdict.
 
 ## The Search
 
@@ -50,7 +50,7 @@ The table is written from `Calibration`, and `mise render` rewrites it.
 | `duration_s` | `120.0` | above 0 | The length of each candidate's flight during the search, and of each held-out flight, in seconds |
 | `fields` | `['cohesion.weight_m_s2', 'coupling.coupling_per_s', 'noise.amplitude', 'speed.relaxation_s']` |  | The component parameters the search fits, each named as `<slot>.<field>` |
 | `generations` | `8` | at least 1 | The greatest number of generations `differential_evolution` runs |
-| `held_out` | `['border_density', 'speed_correlation_ratio']` |  | The statistics held out of the search and checked on the fitted composite |
+| `held_out` | `['spacing_difference_m', 'speed_correlation_m']` |  | The statistics held out of the search and checked on the fitted composite |
 | `held_out_seeds` | `4` | at least 1 | The launches each held-out size flies together under `vmap` |
 | `held_out_sizes` | `[30, 100, 300, 1000]` |  | The flock sizes the held-out statistics are measured across |
 | `neighbors` | `7` | at least 1 | The topological neighbors each drone senses during the search and the held-out flights, held at the starling count |
@@ -63,12 +63,13 @@ The table is written from `Calibration`, and `mise render` rewrites it.
 
 ## The Held-Out Test
 
-After the search returns its fitted settings, `Calibration.evaluated` flies the fitted composite in still air across `held_out_sizes` with $`n_c = 7`$ and checks two starling norms that never entered the objective:
+After the search, the fitted composite flies in still air at each of the `held_out_sizes` with $`n_c = 7`$. The two held-out statistics never enter the objective. The fit and the checks share the same launch seeds at the fit size.
 
-- **Scale-free speed correlation** (`speed_correlation_ratio`): the first zero of the speed-fluctuation correlation $`C_{\mathrm{sp}}(r)`$ grows linearly with the flock's linear extent $`L`$ at a slope of $`0.36`$ across starling flocks[^cavagna2010][^cavagna2022]. `Calibration.verdict` regresses the correlation zero in meters ($`L \cdot \xi_{\mathrm{sp}} / L`$) on the flock's extent $`L`$ across every finite seed and held-out size through SciPy's [`linregress`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.linregress.html) and checks whether the two-sided $`t`$ interval at `confidence` (95% by default) holds $`0.36`$
-- **Border denser than the center** (`border_density`): starling flocks are denser at their border than in their interior, so the nearest-neighbor distance grows from the border to the center[^ballerini2008b]. `Calibration.verdict` checks that the mean `border_density` exceeds $`1`$ at every held-out flock size
+Across starling flocks, the first zero of the speed correlation grows with the flock's extent $`L`$[^cavagna2022], with a measured slope of $`0.36`$[^cavagna2010]. For each seed, `speed_correlation_m` averages the first zeros measured in meters over the sampled frames with a crossing. The slope comes from [`linregress`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.linregress.html) on these means against each flight's mean extent. The test requires at least three finite pairs across at least two sizes, variation in extent, and a two-sided $`t`$ interval on the slope that includes $`0.36`$ at the chosen confidence level (*95% by default*).
 
-The fit is accepted only where both held-out checks pass. On acceptance, the fitted values replace the component defaults and the results pages are regenerated. On rejection, the defaults remain unchanged and [The Calibration](../results/calibration.md) records the fitted values and held-out measurements as found.
+Starling flocks are denser at the border than in the interior[^ballerini2008b]. For each of the last ten frames, `spacing_difference_m` subtracts the mean nearest-neighbor distance on the [α-shape's border](../results/still-air.md) from the mean in its interior. A seed with no interior in any of those frames has no reading. The difference averaged over frames and then over finite seeds must be positive at every size. A size with no finite reading fails. The inverse-cube density ratio gives extra weight to close pairs and can exceed one even when mean spacing is wider on the border.
+
+Only a full fit that passes both checks qualifies for adoption. The flight saves the measurements and the verdict. Adoption means replacing the component defaults with the fitted values and regenerating the still-air and escape results. [The Calibration](../results/calibration.md) records the fitted values and held-out results whether the fit passes or fails.
 
 ## Running the Calibration
 

@@ -82,7 +82,7 @@ class Calibration(
     The greatest number of generations `differential_evolution` runs.
     """
 
-    held_out: tuple[str, ...] = ("border_density", "speed_correlation_ratio")
+    held_out: tuple[str, ...] = ("spacing_difference_m", "speed_correlation_m")
     """
     The statistics held out of the search and checked on the fitted
     composite.
@@ -213,12 +213,7 @@ class Calibration(
         tables: dict[int, Dataset] = {}
         for size in sorted(set(self.held_out_sizes)):
             stats        = self.still(calibrated, size, self.held_out_seeds)
-            tables[size] = stats.assign(
-                speed_correlation_m = (
-                    "seed",
-                    stats["extent_m"].values * stats["speed_correlation_ratio"].values
-                )
-            ).assign_attrs(drones=size, duration_s=self.duration_s)
+            tables[size] = stats.assign_attrs(drones=size, duration_s=self.duration_s)
 
         return tables
 
@@ -508,10 +503,12 @@ class Calibration(
         if unknown_targets:
             names = ", ".join(sorted(unknown_targets))
             raise ValueError(f"Unsupported calibration target(s): {names}")
-        if set(self.held_out) != {"border_density", "speed_correlation_ratio"}:
+        if len(self.held_out) != 2 or set(self.held_out) != {
+            "spacing_difference_m", "speed_correlation_m"
+        }:
             raise ValueError(
-                "`held_out` must name `border_density` and "
-                "`speed_correlation_ratio`, the two statistics `verdict` checks"
+                "`held_out` must name `spacing_difference_m` and "
+                "`speed_correlation_m`, the two statistics `verdict` checks"
             )
         if self.drones <= self.neighbors:
             raise ValueError(
@@ -536,9 +533,8 @@ class Calibration(
         - The `linregress` interval at `confidence` on the slope of the
           speed correlation's zero against the flock's extent holds the 0.36
           starling norm
-        - The border is denser than the center (`border_density > 1`, so
-          the nearest-neighbor distance grows from the border to the
-          center) at every held-out flock size
+        - The mean nearest-neighbor distance grows from the border to
+          the interior at every held-out flock size
 
         Args:
             held_out: Each held-out size's `still_statistics` dataset, keyed
@@ -546,22 +542,22 @@ class Calibration(
 
         Returns:
             The fitted slope, its standard error and interval endpoints,
-            the mean and standard error of `border_density`, each check's
+            the mean and standard error of `spacing_difference_m`, each check's
             pass flag, and whether the fit is accepted.
         """
-        norms   = Norms.shipped()
-        borders = {
-            size: table["border_density"].values for size, table in held_out.items()
-        }
+        norms       = Norms.shipped()
+        differences = [
+            table["spacing_difference_m"].values for table in held_out.values()
+        ]
         points = [
-            (size, extent, extent * ratio)
+            (size, extent, zero)
             for size, table in sorted(held_out.items())
-            for extent, ratio in zip(
+            for extent, zero in zip(
                 table["extent_m"].values,
-                table["speed_correlation_ratio"].values,
+                table["speed_correlation_m"].values,
                 strict = True
             )
-            if isfinite((extent, ratio)).all()
+            if isfinite((extent, zero)).all()
         ]
         sizes, extents, zeros = asarray(points, dtype=float).reshape(-1, 3).T
 
@@ -580,25 +576,22 @@ class Calibration(
             isfinite(margin)
             and slope_low <= norms["speed_correlation_ratio"].figure <= slope_high
         )
-        border_mean, border_error = mean_and_error(
-            readings = asarray(
-                [value for readings in borders.values() for value in readings]
-            )
+        mean, error = mean_and_error(
+            readings = asarray([value for row in differences for value in row])
         )
-        border_holds = bool(borders) and all(
-            norms["border_density"].holds(measured_mean(readings))
-            for readings in borders.values()
+        spacing_holds = bool(differences) and all(
+            measured_mean(readings) > 0 for readings in differences
         )
         return {
-            "accepted"             : correlation_holds and border_holds,
-            "border_density_error" : border_error,
-            "border_density_holds" : border_holds,
-            "border_density_mean"  : border_mean,
-            "correlation_holds"    : correlation_holds,
-            "slope"                : slope,
-            "slope_error"          : slope_error,
-            "slope_high"           : slope_high,
-            "slope_low"            : slope_low
+            "accepted"          : correlation_holds and spacing_holds,
+            "correlation_holds" : correlation_holds,
+            "slope"             : slope,
+            "slope_error"       : slope_error,
+            "slope_high"        : slope_high,
+            "slope_low"         : slope_low,
+            "spacing_difference_error_m" : error,
+            "spacing_difference_holds"   : spacing_holds,
+            "spacing_difference_mean_m"  : mean
         }
 
 
