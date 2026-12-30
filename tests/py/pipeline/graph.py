@@ -2209,6 +2209,38 @@ def test_the_saver_drops_foreign_storage_options_from_explicit_encodings(
         save_group(table, encoding={"t": {"chunks": (2,)}, "u": {"zlib": True}})
 
 
+@mark.parametrize(
+    ("compression", "options", "expected"),
+    [
+        param("gzip", 6, {"complevel": 6, "zlib": True}, id="gzip"),
+        param(
+            "szip",
+            ("ec", 16),
+            {"szip": {"coding": "ec", "pixels_per_block": 16}},
+            id = "szip"
+        )
+    ]
+)
+def test_the_saver_preserves_the_filter_settings_of_an_hdf5_variable(
+    compression : str,
+    expected    : dict[str, object],
+    options     : int | tuple[str, int],
+    save_group  : Callable[..., Dataset]
+):
+    """
+    Asserts that the gzip level or the SZIP coding and block size survive a
+    change from HDF5 to netCDF4 encoding keys.
+    """
+    table = Dataset({"t": ("x", arange(128, dtype="int32"))})
+    table.t.encoding.update(compression=compression, compression_opts=options)
+
+    read = save_group(table)
+
+    assert_identical(read, table)
+    assert {key: read.t.encoding[key] for key in expected} == expected
+    assert table.t.encoding["compression_opts"] == options
+
+
 def test_the_saver_refuses_a_collision_with_both_integer_markers(
     save_group: Callable[..., Dataset]
 ):
