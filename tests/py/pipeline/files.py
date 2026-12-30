@@ -223,7 +223,8 @@ def test_a_source_missing_value_stays_only_where_it_equals_the_fill(
     encoding.
     """
     markers  = {"_FillValue": fill, "missing_value": missing}
-    variable = Variable("x", arange(3), encoding=markers)
+    values   = [b"x", b"y"] if isinstance(fill, bytes) else [0.0, 1.0]
+    variable = Variable("x", values, encoding=markers)
 
     encoding = source_encoding("t", {"complevel": 7}, frozenset(), variable)
 

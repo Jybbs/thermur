@@ -6,10 +6,10 @@ encoding each NetCDF-4 file is written with.
 from collections.abc import Hashable, Iterable, Iterator, Mapping
 from contextlib      import contextmanager
 from netCDF4         import default_fillvals
-from numpy           import asarray, dtype, isnan
+from numpy           import array_equal, asarray, dtype, errstate, isnan
 from pathlib         import Path
 from tempfile        import TemporaryDirectory
-from xarray          import DataTree, Dataset, Variable
+from xarray          import DataTree, Dataset, Variable, load_dataset
 from xarray.backends.common     import ensure_dtype_not_object
 from xarray.coding.strings      import CharacterArrayCoder, EncodedStringCoder
 from xarray.conventions         import CF_RELATED_DATA, decode_cf_variable, encode_cf_variable
@@ -25,8 +25,14 @@ FILTER_OPTIONS = frozenset({"blosc_shuffle", "szip_coding", "szip_pixels_per_blo
 Options specific to Blosc and SZIP.
 """
 
+DIGITS = frozenset({"least_significant_digit", "significant_digits"})
+"""
+Digit limits that netCDF4 applies after xarray encodes a variable.
+"""
+
 NETCDF_ENCODING = FILTERS | FILTER_OPTIONS | {
     *CF_RELATED_DATA,
+    *DIGITS,
     "_Encoding",
     "_FillValue",
     "_Unsigned",
@@ -39,12 +45,10 @@ NETCDF_ENCODING = FILTERS | FILTER_OPTIONS | {
     "dtype",
     "endian",
     "fletcher32",
-    "least_significant_digit",
     "missing_value",
     "quantize_mode",
     "scale_factor",
     "shuffle",
-    "significant_digits",
     "units"
 }
 """
@@ -70,11 +74,11 @@ def compatible_markers(
             encoding.get("dtype", variable.dtype),
             casting = "same_value"
         )
-    except ValueError:
+        if isnan(values).all():
+            return True
+        decoded = decoded_storage(encoding | markers, name, variable)
+    except (ArithmeticError, ValueError):
         return False
-    if isnan(values).all():
-        return True
-    decoded = decoded_storage(encoding | markers, name, variable)
     return variable.isnull().equals(decoded.isnull())
 
 
@@ -130,17 +134,22 @@ def compressed(
     return merged_encoding(kept, override)
 
 
+@errstate(invalid="raise", over="raise")
 def decoded_storage(
     encoding : dict[str, object],
     name     : Hashable,
     variable : Variable
 ) -> Variable:
     """
-    Applies the same packing, masking, and scaling as a write and read
-    through xarray, leaving the source encoding intact.
+    Applies xarray's packing, masking, and scaling, leaving the source
+    encoding intact. A digit limit needs an in-memory file because netCDF4
+    quantizes values after xarray packs them.
     """
     candidate          = variable.copy(deep=False)
     candidate.encoding = encoding
+    if not DIGITS.isdisjoint(encoding):
+        buffer = Dataset({name: candidate}).to_netcdf(engine="netcdf4")
+        return load_dataset(buffer, engine="netcdf4").variables[name]
     return decode_cf_variable(name, encode_cf_variable(candidate, name=name))
 
 
@@ -192,9 +201,7 @@ def inherited_markers(
                 f"The missing entries of {name!r} have no marker as {target}. "
                 "Set an explicit _FillValue or missing_value."
             )
-        if variable.dtype.kind == "f" and (
-            markers or target == variable.encoding.get("dtype")
-        ):
+        if variable.dtype.kind in "fMm":
             fallback = {"_FillValue": default_fillvals[target.str[1:]]}
             if not compatible_markers(
                 encoding = encoding,
@@ -274,31 +281,42 @@ def merged_encoding(
 def preserves_values(
     encoding : dict[str, object],
     name     : Hashable,
-    override : Mapping[str, object],
     variable : Variable
 ) -> bool:
     """
     Compares decoded numbers in the original type, so integer promotion
-    cannot hide a lost bit and the sign of zero survives. A requested type
-    conversion alone may round a number but cannot mask it.
+    cannot hide a lost bit and the sign of zero survives. A missing entry
+    matches whatever bits its NaN holds. Dates and durations may decode in
+    different units.
     """
     scaled = not {"add_offset", "scale_factor"}.isdisjoint(encoding)
-    marked = not {"_FillValue", "missing_value"}.isdisjoint(override)
     target = dtype(encoding.get("dtype", variable.dtype))
-    if variable.dtype.kind not in "iuf" or target.kind not in "iuf":
+    if variable.dtype.kind not in "iufMm" or target.kind not in "iufMm":
         return True
-    if not scaled and not marked and target == variable.dtype:
+    if (
+        target == variable.dtype
+        and not scaled
+        and DIGITS.isdisjoint(encoding)
+        and {"_FillValue", "_Unsigned", "missing_value"}.isdisjoint(encoding)
+    ):
         return True
     try:
+        if variable.dtype.kind in "Mm":
+            return variable.equals(decoded_storage(encoding, name, variable))
         if scaled and variable.dtype.kind in "iu":
             variable.values.astype(float, casting="same_value")
-        decoded = decoded_storage(encoding, name, variable)
-        if not scaled and "dtype" in override:
-            return variable.isnull().equals(decoded.isnull())
-        values = decoded.values.astype(variable.dtype, casting="same_value", copy=False)
-    except ValueError:
+        values = decoded_storage(encoding, name, variable).values.astype(
+            variable.dtype,
+            casting = "same_value",
+            copy    = False
+        )
+    except (ArithmeticError, ValueError):
         return False
-    return values.tobytes() == variable.values.tobytes()
+    present = ~isnan(variable.values)
+    return (
+        array_equal(present, ~isnan(values))
+        and values[present].tobytes() == variable.values[present].tobytes()
+    )
 
 
 def set_unlimited_dimensions(
@@ -353,12 +371,17 @@ def source_encoding(
     type, scale, or offset can turn a valid number into a missing value
     if it rounds to the source marker. Where two source markers identify
     missing entries, write both sets of entries with the file's fill value.
+    Without a marker, xarray omits `_Unsigned`, so store those integers in
+    their decoded type. Digit limits apply only on explicit request.
 
     Raises:
         ValueError: Integer storage would lose a missing entry or a change
                     in packing would alter a value.
     """
-    source = variable.encoding.copy()
+    source = {
+        key: value for key, value in variable.encoding.items()
+        if key not in DIGITS and key != "quantize_mode"
+    }
     if "compression_opts" in source:
         match source.get("compression"), source.pop("compression_opts"):
             case "gzip", int(level): source.update(complevel=level, compression="zlib")
@@ -374,7 +397,10 @@ def source_encoding(
     elif (missing := asarray(source.get("missing_value"))).size > 1:
         source["missing_value"] = missing.flat[0]
     if (
-        not {"add_offset", "dtype", "scale_factor", "source"}.isdisjoint(
+        not {
+            "_FillValue", "add_offset", "dtype",
+            "missing_value", "scale_factor", "source"
+        }.isdisjoint(
             source | override
         )
         and {"_FillValue", "missing_value"}.isdisjoint(override)
@@ -393,10 +419,19 @@ def source_encoding(
         )
 
     layout = merged_encoding(source, override)
+    if (
+        "_Unsigned" in source
+        and {"_Unsigned", "dtype"}.isdisjoint(override)
+        and variable.dtype.kind         in "iu"
+        and layout.get("_FillValue")    is None
+        and layout.get("missing_value") is None
+    ):
+        del source["_Unsigned"]
+        source["dtype"] = variable.dtype
+        layout          = merged_encoding(source, override)
     if not preserves_values(
         encoding = layout,
         name     = name,
-        override = override,
         variable = variable
     ):
         target = dtype(layout.get("dtype", variable.dtype))
