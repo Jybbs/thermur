@@ -19,7 +19,6 @@ from jax.numpy  import (
     deg2rad,
     exp,
     expm1,
-    eye,
     finfo,
     full,
     linalg,
@@ -31,7 +30,6 @@ from jax.numpy  import (
     sign,
     sqrt,
     square,
-    trace,
     where,
     zeros,
     zeros_like
@@ -1779,9 +1777,9 @@ class Zig(White):
 def branched(branching: float, firing: Array) -> Array:
     """
     Sums the hazards of the firing neighbors over one firing. Each has
-    chance `branching` over the table size, capped at certainty. With
-    no firing neighbor the chance is zero even where `branching` reaches
-    the table size, since an infinite hazard times zero is undefined.
+    chance `branching` over the table size, capped at certainty. With no
+    firing neighbor the chance is zero even where `branching` reaches the
+    table size, since an infinite hazard times zero is undefined.
     """
     count = firing.sum()
     return -count * log1p(-where(count > 0, minimum(branching / firing.size, 1.0), 0.0))
@@ -1802,11 +1800,9 @@ def downhill(observation: Observation) -> Array:
     # Subtract a reading first so identical reports center to exact zeros.
     relative = where(heard[:, 0], alertness - alertness.max(), 0.0)
     deltas   = where(heard[:, 0], relative - relative.sum() / count, 0.0)
-    spread   = centered.T @ centered
-    planar   = (count >= 3) & (
-        linalg.det(spread) > 1e-6 * trace(spread) ** 2
-    )
-    gradient = linalg.solve(where(planar, spread, eye(2)), centered.T @ deltas)
+    # Fit the offsets directly so a narrow flock retains its shorter axis.
+    gradient, _, rank, _ = linalg.lstsq(centered, deltas)
+    planar = (count >= 3) & (rank == 2)
     return concat([where(planar, -gradient, 0.0), zeros(1)])
 
 

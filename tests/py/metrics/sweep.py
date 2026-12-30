@@ -9,7 +9,7 @@ from dataclasses   import fields, replace
 from numpy         import array, array_equal, full, isnan, nan, ndarray, zeros
 from numpy.testing import assert_allclose, assert_array_equal
 from pathlib       import Path
-from pytest        import MonkeyPatch, mark, param, raises
+from pytest        import MonkeyPatch, fixture, mark, param, raises
 from types         import SimpleNamespace
 from xarray        import DataTree, Dataset
 
@@ -47,9 +47,25 @@ def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
         assert_allclose(node[CONTROL]["group_speed_m_s"], plan.cruise_m_s, rtol=1e-3)
 
 
-def test_a_fire_sweep_allows_float_rounding_at_the_threat_span(
-    monkeypatch: MonkeyPatch
-):
+@fixture
+def empty_flight(monkeypatch: MonkeyPatch):
+    """
+    Returns equal exposure and radius on all paths so the timing cases
+    exercise the snapshot bounds without flying the flock.
+    """
+    table = Dataset({"excess_k": ("seed", [0.0]), "end_radius_m": ("seed", [0.0])})
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        lambda air, model, plan: SimpleNamespace(
+            alarmed           = array([0]),
+            escape_statistics = lambda reference, window: table
+        )
+    )
+
+
+@mark.usefixtures("empty_flight")
+def test_a_fire_sweep_allows_float_rounding_at_the_threat_span():
     """
     Thirty-one snapshots spaced 4.1 seconds apart span `122.99999999999999`
     seconds in double precision, which still covers a 123-second plan, even
@@ -64,15 +80,6 @@ def test_a_fire_sweep_allows_float_rounding_at_the_threat_span(
     base      = settings.model_copy(update={"threat": threat})
     sweep     = Sweep(approaches_m_s=(0.5,))
     composite = Composite.from_settings(base)
-    monkeypatch.setattr(
-        Flight,
-        "flown",
-        lambda air, model, plan: SimpleNamespace(
-            alarmed           = array([0]),
-            escape_statistics = lambda reference, window: Dataset()
-        )
-    )
-
     for plan in (
         short(duration_s=123.0),
         short(duration_s=123.0, frame_every=3, step_s=0.1)
@@ -93,9 +100,9 @@ def test_a_fire_sweep_allows_float_rounding_at_the_threat_span(
             sweep.approached(composite, base.model_copy(update={"plan": plan}))
 
 
+@mark.usefixtures("empty_flight")
 @mark.parametrize("window_s", [(0.0, 120.0), (4.0, 125.0)])
 def test_a_fire_sweep_can_end_at_the_last_retained_snapshot(
-    monkeypatch : MonkeyPatch,
     window_s    : tuple[float, float]
 ):
     """
@@ -118,14 +125,6 @@ def test_a_fire_sweep_can_end_at_the_last_retained_snapshot(
     )
     sweep     = Sweep(approaches_m_s=(0.5,))
     composite = Composite.from_settings(cropped)
-    monkeypatch.setattr(
-        Flight,
-        "flown",
-        lambda air, model, plan: SimpleNamespace(
-            alarmed           = array([0]),
-            escape_statistics = lambda reference, window: Dataset()
-        )
-    )
 
     assert_array_equal(sweep.approached(composite, cropped).speed_m_s, [0.5])
     with raises(ValueError, match="outlasts the cropped"):
@@ -287,11 +286,18 @@ def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
 
         def scored(reference: Air, window: ndarray) -> Dataset:
             """
-            Returns two scores differing in opposite directions.
+            Gives the turn less heat on the first seed and the same heat
+            on the second. Only the faster front leaves the flock wider.
             """
             assert reference is fields[-1]
             assert window is windows[-1]
-            return Dataset({"hottest_k": ("seed", [10 + arm, 10 - arm])})
+            return Dataset(
+                {
+                    "hottest_k": ("seed", [10 + arm, 10 - arm]),
+                    "excess_k": ("seed", [1 + arm, 1]),
+                    "end_radius_m": ("seed", [10 - arm * (len(fields) - 1), 10 - arm])
+                }
+            )
 
         return SimpleNamespace(
             alarmed           = windows[-1] if arm == 0 else array([0]),
@@ -306,6 +312,8 @@ def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
     assert_allclose(table.speed_m_s, [1.0, 2.0])
     assert_allclose(table.hottest_k.sel(condition="fire_quiet"), [[-1, 1]] * 2)
     assert_allclose(table.hottest_k.sel(condition="fire_thermal"), [[-2, 2]] * 2)
+    assert table.turn_favored.dims == ("speed_m_s", "seed")
+    assert_array_equal(table.turn_favored, [[True, False], [False, False]])
 
 
 def test_a_fire_sweep_refuses_settings_naming_a_simulation():

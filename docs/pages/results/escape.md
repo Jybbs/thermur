@@ -2,9 +2,9 @@
 
 A flock can reach cooler air simply because it started farther from a fire. To ask what a fire changes, *Thermur* launches the same drones three times from the same positions, with the same headings, wind, and random draws.
 
-Under the defaults, the [escape rule](../methods/rules.md) turns each firing drone horizontally down the plane fitted to the alertness its heard neighbors report, at an angular rate equal to its alertness times $`\pi`$ radians per `firing_s`, holding its course when already heading straight downhill. The `fire` path therefore separates from the `thermal` path wherever a firing drone reads a slope in alertness and is not already heading straight down it.
+The [escape rule](../methods/rules.md#the-escape) turns a firing drone toward lower alertness. The drone fits a plane to the alertness reports its radio has received and turns horizontally at its own alertness times $`\pi`$ radians per `firing_s`. A flat plane, fewer than three reports, or neighbors lying on a single line give it no turn.
 
-## Three Paths Through One Field
+## Three Flight Paths
 
 Run `thermur fly fire_sweep` to record the comparison in `fire_sweep.nc` under the run's folder in `data/runs/`. The default plan flies 1,000 drones for 120 s on four seeds. The synthetic front moves east at 1, 5, and 10 m/s in successive trials. Those speeds span the default front speed to the flock's cruise speed.
 
@@ -14,7 +14,9 @@ Run `thermur fly fire_sweep` to record the comparison in `fire_sweep.nc` under t
 | `quiet` | The same wind in air at the ambient temperature, without smoke or a burning front |
 | `thermal` | The heat, with the escape slot turned off |
 
-At each saved frame the comparison reads the moving fire field at the drones' positions on all three paths. On the quiet path this answers how hot the air would have been there had the front passed through. The drones flying that path felt only the ambient air.
+At each saved frame, the comparison reads the moving fire field at the drones' positions on all three paths. On the quiet path, this answers how hot the air would have been there had the front passed through. The drones flying that path felt only the ambient air.
+
+On all three paths, the [pull toward the roost](../methods/rules.md#the-roost) weakens as a drone stores heat. The strain depends on the air temperature itself, so even the quiet flight can build strain when the ambient air exceeds `unstrained_k`. The thermal and escape rules respond to separate cues, the excess over ambient and the distance to burning ground.
 
 At each height the median air temperature across the grid supplies the ambient temperature. If you crop the grid, keep the first of its middle columns at least five times `edge_m` ahead of the front at the last snapshot you keep. The sweep rejects a narrower margin because heat from the fire could otherwise reach the quiet path.
 
@@ -28,16 +30,17 @@ For each frame with a drone alarmed or firing on the fire path, `alarm_radius_m`
 
 ## Heat, Spread, and Alignment
 
-The table also holds three readings of each flight as a whole, so the `fire` path can be set against the `thermal` path whether or not an alarm spread.
+For each seed and approach speed, `turn_favored` is true only when the flock with the escape reads less excess heat and ends with a radius no larger than the thermal control's. In `fire_thermal`, that means a negative `excess_k` and a nonpositive `end_radius_m`. Polarization describes how closely the drones align at the end of the flight.
 
 | **Column** | **What It Holds** |
 |---|---|
 | `excess_k` | The excess over the ambient temperature at the drones' positions, averaged over every drone and saved frame, in kelvin |
 | `end_radius_m` | The root mean square distance of the drones from the flock's center at the last saved frame, in meters |
 | `end_polarization` | The flock's polarization averaged over the last 30 s, from 0 with headings scattered to 1 with every drone heading the same way |
+| `turn_favored` | Whether the fire path read less excess heat than the thermal path and ended with a radius no larger, for each seed and speed |
 
 ## The Speed of the Alarm
 
 For the first continuous pulse, *Thermur* measures each firing drone's distance from the nearest drone that fired first, using their positions at the start of the pulse. It fits that distance against the time each drone first fired. The slope in `front_speed_m_s` gives meters per second, and `front_r2` measures how closely the points follow a straight line. Fewer than three distinct firing times leave both values blank.
 
-The fire itself can set several drones off independently, so the fit alone cannot show that one drone passed its alarm to another. The default plan keeps a frame every half second, so it cannot resolve the order in which drones first seen firing together began.
+A positive slope with `front_r2` close to one is consistent with a front moving outward at a constant speed. The fire itself can set several drones off independently, so the fit alone cannot show that one drone passed its alarm to another. The default plan keeps a frame every half second, so it cannot resolve the order in which drones first seen firing together began.

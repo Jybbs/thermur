@@ -1669,6 +1669,17 @@ def test_a_firing_drone_turns_at_its_alertness_times_half_a_turn_per_firing(
             id = "falling-toward-the-northeast"
         ),
         param(
+            [0.75, 0.25, 0.75, 0.25],
+            [
+                [-16.0, -16.0, 0.0],
+                [-16.0, -15.984375, 0.0],
+                [16.0, 16.0, 0.0],
+                [16.0, 16.015625, 0.0]
+            ],
+            1.0,
+            id = "narrow-diagonal-flock"
+        ),
+        param(
             [0.36, 0.36, 0.32, 0.32],
             [[0.0, 12.0, 0.0], [2.0, 12.0, 0.0], [0.0, 14.0, 0.0], [2.0, 14.0, 0.0]],
             1.0,
@@ -1707,6 +1718,10 @@ def test_an_excitable_escape_turns_down_the_fitted_plane(
     [
         param(PLANE[:2], id="two-heard"),
         param([[1.0, 0.0, 0.0]] * 4, id="one-offset"),
+        param(
+            [[x, 2 * x + 1, 0.0] for x in (-16.0, -1.0, 2.0, 16.0)],
+            id = "diagonal-line"
+        ),
         param(
             [[1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0], [4.0, 0.0, 0.0]],
             id = "collinear"
