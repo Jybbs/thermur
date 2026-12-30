@@ -106,10 +106,11 @@ class Air(Module):
         fractional grid indices, in the order of `axes`.
         """
         x, y, z = positions.T
+        times   = full_like(x, t, dtype=result_type(x, t, self.channels))
         return tuple(
             (point - start) / step
             for point, start, step in zip(
-                (full_like(x, t), z, y, x),
+                (times, z, y, x),
                 (0.0, *self.origin[1:]),
                 self.spacing,
                 strict = True
@@ -124,8 +125,9 @@ class Air(Module):
 
         Taking differences at the corners before interpolating the slopes
         keeps uniform air at zero rate and avoids rounding the two faces
-        separately when motion cancels a change over time. A residual within
-        the precision of the summed magnitudes reads as zero.
+        separately when motion cancels a change over time. Interpolating
+        the magnitudes alongside the differences accounts for cancellation
+        within a slope as well as between axes.
         """
         points          = stack(self.indices(positions, t), axis=-1)
         dtype           = result_type(points, ground, self.channels)
@@ -152,24 +154,24 @@ class Air(Module):
 
             def slope(axis: int) -> Array:
                 """
-                Interpolates the corner differences along `axis` over the
-                remaining axes at `fractions`.
+                Interpolates the corner differences along `axis` and their
+                magnitudes over the remaining axes at `fractions`.
                 """
                 edge   = moveaxis(corners, axis + 1, 1)
-                values = edge[:, 1] - edge[:, 0]
+                change = edge[:, 1] - edge[:, 0]
+                values = stack((change, abs(change)))
                 for other in range(len(self.axes)):
                     if other != axis:
-                        low, high = values[:, 0], values[:, 1]
-                        values    = low + fractions[other] * (high - low)
+                        low, high = values[:, :, 0], values[:, :, 1]
+                        weight    = fractions[other]
+                        values    = (1 - weight) * low + weight * high
 
                 return values
 
-            parts = stack(
-                [direction[axis] * slope(axis) for axis in range(len(self.axes))]
-            )
-            total = parts.sum(0)
-            noise = finfo(dtype).resolution * abs(parts).sum(0)
-            return where(abs(total) > noise, total, 0.0)
+            slopes = stack([slope(axis) for axis in range(len(self.axes))])
+            total  = (direction[:, None] * slopes[:, 0]).sum(0)
+            scale  = (abs(direction[:, None]) * slopes[:, 1]).sum(0)
+            return where(abs(total) > finfo(dtype).resolution * scale, total, 0.0)
 
         return dict(zip(self.names, vmap(along)(motion, points).T, strict=True))
 
