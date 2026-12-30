@@ -202,6 +202,30 @@ def test_a_record_scores_its_verdict_from_the_readings(
     assert measured(tmp_path).get("favored") == favored
 
 
+def test_a_record_scores_only_the_conditions_in_the_trial(tmp_path: Path):
+    """
+    Asserts that salience wins at the three trial spacings even when an
+    extra spacing would put its polarization farther from the norm.
+    """
+    norm = Norms.shipped()["polarization"].figure
+    dims = ("candidate", "condition", "seed")
+    Dataset(
+        {
+            "alignment_by_rank" : (dims, array([[[0.5] * 2] * 4] * 2)),
+            "polarization"      : (
+                dims,
+                array([[[norm - 0.01] * 2] * 4, [[norm] * 2] * 3 + [[0.0] * 2]])
+            )
+        },
+        coords = {
+            "candidate" : [REFERENCE, "salient"],
+            "condition" : ["dense", "middle", "sparse", "extra"]
+        }
+    ).to_netcdf(tmp_path / "coupling_trial.nc")
+
+    assert measured(tmp_path)["favored"] == {"coupling": ["salient"]}
+
+
 def test_a_run_of_one_trial_reads_it_with_what_it_flew_under(tmp_path: Path):
     """
     Asserts that a run saving the heading trial alone reads that trial, and
