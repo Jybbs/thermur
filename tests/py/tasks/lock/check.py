@@ -87,6 +87,24 @@ def test_a_current_lock_passes(
     )
 
 
+def test_a_failing_cargo_check_stops_before_mise_runs(
+    lock_copy : Path,
+    stand_in  : Callable[[str, str], StandIn]
+):
+    """
+    Asserts that checking the workspace with a stale `Cargo.lock` stops the
+    task at Cargo's status before mise runs.
+    """
+    programs = {
+        "cargo" : stand_in("cargo", "exit 17"),
+        "mise"  : stand_in("mise", "exit 1")
+    }
+
+    assert run_lock(lock_copy).returncode == 17
+    assert programs["cargo"].commands == ["cargo metadata --format-version 1 --locked"]
+    assert programs["mise"].commands == []
+
+
 def test_a_failing_uv_check_stops_before_mise_runs(
     lock_copy : Path,
     stand_in  : Callable[[str, str], StandIn]

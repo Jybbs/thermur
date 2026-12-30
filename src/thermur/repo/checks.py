@@ -14,6 +14,7 @@ from pathlib         import Path
 from pydantic        import BaseModel, ValidationError
 from re              import findall, finditer, search
 from semver          import Version
+from tomllib         import loads as from_toml
 from typing          import ClassVar
 from yaml            import NodeEvent, parse
 
@@ -568,8 +569,9 @@ class ParityCheck(Check):
     restate. `CITATION.cff` restates the manifest's version, license,
     repository, and authors. Vitest's coverage provider restates the release
     of Vitest it ships beside, and the major of Node's types restates the
-    major of the `node` mise pins. The crate's build requirement restates
-    the `maturin` mise pins.
+    major of the `node` mise pins. The crate shares the package's Python
+    floor, builds with the pinned `maturin`, and inherits the pinned Rust
+    version from the workspace.
     """
 
     @property
@@ -580,6 +582,7 @@ class ParityCheck(Check):
         citation     = self.checkout.citation
         config       = self.checkout.config
         crate_path   = Path("crate/pyproject.toml")
+        crate        = self.checkout.read(crate_path)
         manifest     = self.checkout.manifest
         package      = self.checkout.package
         license_path = Path("LICENSE")
@@ -587,6 +590,11 @@ class ParityCheck(Check):
         notice       = self.checkout.read(license_path)
         badge        = self.extract(r"badge/License-((?:--|[^-])+)-", readme)
         python       = f"the floor of `requires-python` in `{manifest.file}`"
+        workspace    = Path("Cargo.toml")
+        package_pins = from_toml(self.checkout.read(workspace))["workspace"].get(
+            "package",
+            {}
+        )
 
         return [
             Parity(
@@ -618,14 +626,25 @@ class ParityCheck(Check):
                 original = f"=={config.uv}"
             ),
             Parity(
-                copied = self.extract(
-                    r'"maturin==([^"]+)"',
-                    self.checkout.read(crate_path)
-                ),
+                copied   = self.extract(r'"maturin==([^"]+)"', crate),
                 file     = crate_path,
                 label    = f"The `maturin` requirement in `{crate_path}`",
                 origin   = f"the `maturin` pin in `{config.file}`",
                 original = config.maturin
+            ),
+            Parity(
+                copied   = from_toml(crate)["project"].get("requires-python"),
+                file     = crate_path,
+                label    = f"The `requires-python` in `{crate_path}`",
+                origin   = f"the `requires-python` in `{manifest.file}`",
+                original = f">={manifest.floor}"
+            ),
+            Parity(
+                copied   = package_pins.get("rust-version"),
+                file     = workspace,
+                label    = f"The `rust-version` in `{workspace}`",
+                origin   = f"the `rust` pin in `{config.file}`",
+                original = config.rust
             ),
             Parity(
                 copied   = badge.replace("--", "-") if badge else None,

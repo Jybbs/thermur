@@ -859,12 +859,13 @@ class Tools(Manager):
         Maps each file restating the minor of the `python` pin to the
         pattern the text ahead of that minor matches there, meaning
         the `requires-python` floor and the `target-version` in
-        `pyproject.toml`, the README's badge and the Python it requires,
-        and the `requires-python` of each task script whose inline metadata
-        declares one.
+        `pyproject.toml`, the crate's Python floor, the README's badge
+        and the Python it requires, and the `requires-python` of each task
+        script whose inline metadata declares one.
         """
         manifest = self.checkout.manifest
         return {
+            Path("crate/pyproject.toml"): r'^requires-python\s*=\s*">=',
             manifest.file   : r'(?:^requires-python\s*=\s*">=|^target-version\s*=\s*")',
             manifest.readme : r"(?:\[!\[Python |badge/python-|\*\*Python\*\*: )",
             **{

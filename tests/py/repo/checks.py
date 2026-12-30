@@ -139,6 +139,22 @@ def test_a_check_declaring_nothing_makes_no_finding(checked: Checkout):
             id = "maturin-requirement"
         ),
         param(
+            "crate/pyproject.toml",
+            'requires-python = ">={floor}"',
+            'requires-python = ">=3.13"',
+            "The `requires-python` in `crate/pyproject.toml` reads `>=3.13`, "
+            "where the `requires-python` in `pyproject.toml` reads `>={floor}`",
+            id = "crate-python"
+        ),
+        param(
+            "Cargo.toml",
+            'rust-version = "{rust}"',
+            'rust-version = "1.80.0"',
+            "The `rust-version` in `Cargo.toml` reads `1.80.0`, "
+            "where the `rust` pin in `.mise/config.toml` reads `{rust}`",
+            id = "workspace-rust"
+        ),
+        param(
             ".github/README.md",
             "License-MIT-",
             "License-Apache--2.0-",
