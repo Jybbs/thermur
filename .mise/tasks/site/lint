@@ -1,15 +1,17 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "lint"
 #MISE depends     = ["site:install"]
-#MISE description = "Lint the site's TypeScript and its suites under `tests/` through oxfmt and Oxlint, as annotations under GitHub Actions"
+#MISE description = "Lint the site's TypeScript, the release script's record, and their suites under `tests/` through oxfmt and Oxlint, as annotations under GitHub Actions"
 #MISE dir         = "{{config_root}}"
 #MISE sources     = [
+#MISE   ".github/scripts/**",
 #MISE   "docs/.vitepress/**",
 #MISE   "docs/bun.lock",
 #MISE   "docs/kit/**",
 #MISE   "docs/package.json",
 #MISE   "hk.pkl",
 #MISE   "tests/kit/**",
+#MISE   "tests/scripts/**",
 #MISE   "tests/site/**",
 #MISE   "!**/node_modules/**",
 #MISE   "!docs/.vitepress/cache/**",
@@ -24,8 +26,12 @@ format=default
 docs/node_modules/.bin/oxlint \
   --config docs/.vitepress/config/.oxlintrc.json \
   --format "$format" \
+  --ignore-pattern .github/scripts/gh.ts \
+  --ignore-pattern .github/scripts/release.ts \
   "$@" \
   docs/.vitepress \
   docs/kit \
+  .github/scripts \
   tests/kit \
+  tests/scripts \
   tests/site

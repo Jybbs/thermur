@@ -304,10 +304,12 @@ def test_an_action_under_a_subpath_reads_the_releases_of_its_repository(
     gh = answer(
         "gh",
         answers = {
-            "*codeql-action": printed(
+            "*codeql-action" : printed(
                 value = [{"publishedAt": NOW.isoformat(), "tagName": "v4"}]
             ),
-            "*": printed([{"publishedAt": NOW.isoformat(), "tagName": "v1"}])
+            "*"              : printed(
+                value = [{"publishedAt": NOW.isoformat(), "tagName": "v1"}]
+            )
         }
     )
     answer(
@@ -636,7 +638,7 @@ def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
     answer(
         "bun",
         answers = {
-            '"outdated --no-orphans --filter=*"': printed(
+            '"outdated --no-orphans --filter=*"' : printed(
                 value = "| Package | Current | Update | Latest | Workspace |\n"
                 "|---------|---------|--------|--------|-----------|\n"
                 f"| @zag-js/select | {zag} | 9.9.9 | 9.9.9 | @thermur/kit |\n"
@@ -645,8 +647,10 @@ def test_site_lifts_each_workspace_pin_in_the_manifest_declaring_it(
                 f"| vue (dev) | {vue} | {vue} | 9.9.9 | @thermur/kit |\n"
                 f"| vue (peer) | {vue} | 9.9.9 | 9.9.9 | @thermur/kit |"
             ),
-            '"info --no-orphans "*'       : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
-            '"audit --no-orphans --json"' : printed({}),
+            '"info --no-orphans "*'              : printed(
+                value = {"9.9.9": "2026-10-13T00:00:00Z"}
+            ),
+            '"audit --no-orphans --json"'        : printed({}),
             "*": "exit 1"
         }
     )
@@ -776,14 +780,16 @@ def test_site_makes_one_row_for_each_release_a_workspace_pins_a_package_at(
     answer(
         "bun",
         answers = {
-            '"outdated --no-orphans --filter=*"': printed(
+            '"outdated --no-orphans --filter=*"' : printed(
                 value = "| Package | Current | Update | Latest | Workspace |\n"
                 "|---------|---------|--------|--------|-----------|\n"
                 f"| vue (dev) | {vue} | {vue} | 9.9.9 | thermur |\n"
                 f"| vue (dev) | {vue}0 | {vue}0 | 9.9.9 | @thermur/kit |"
             ),
-            '"info --no-orphans "*'       : printed({"9.9.9": "2026-10-13T00:00:00Z"}),
-            '"audit --no-orphans --json"' : printed({}),
+            '"info --no-orphans "*'              : printed(
+                value = {"9.9.9": "2026-10-13T00:00:00Z"}
+            ),
+            '"audit --no-orphans --json"'        : printed({}),
             "*": "exit 1"
         }
     )
@@ -924,10 +930,12 @@ def test_actions_reads_each_action_its_latest_release_moves(
     answer(
         "gh",
         answers = {
-            "*upload-artifact": printed(
+            "*upload-artifact" : printed(
                 value = [{"publishedAt": NOW.isoformat(), "tagName": "v9.9.9"}]
             ),
-            "*": printed([{"publishedAt": NOW.isoformat(), "tagName": "v1"}])
+            "*"                : printed(
+                value = [{"publishedAt": NOW.isoformat(), "tagName": "v1"}]
+            )
         }
     )
     answer(
@@ -947,8 +955,7 @@ def test_actions_reads_each_action_its_latest_release_moves(
             "v9.9.9",
             [
                 Path(".github/workflows/ci.yml"),
-                Path(".github/workflows/pages.yml"),
-                Path(".github/workflows/site.yml")
+                Path(".github/workflows/pages.yml")
             ]
         )
     ]

@@ -54,15 +54,15 @@ def test_the_rows_run_once_the_doctor_passes(
     ]
 
 
-def test_no_run_combines_the_data_of_shares_it_never_wrote(
+def test_no_run_combines_the_data_of_domains_it_never_wrote(
     checkout    : Checkout,
     load_task   : Callable[[str], ModuleType],
     monkeypatch : MonkeyPatch,
     stand_in    : Callable[[str, str], StandIn]
 ):
     """
-    Asserts that the task runs `py:coverage` with no share and leaves out
-    `py:combine`, which a row runs and which fails where no share wrote
+    Asserts that the task runs `py:coverage` with no domain and leaves out
+    `py:combine`, which a row runs and which fails where no domain wrote
     data.
     """
     monkeypatch.chdir(checkout.root)
@@ -76,4 +76,4 @@ def test_no_run_combines_the_data_of_shares_it_never_wrote(
     assert "py:combine" in checkout.rows
     assert "py:combine" not in ran
     assert "py:coverage" in ran
-    assert not any(word.startswith("--share") for word in ran)
+    assert not any(word.startswith("--domain") for word in ran)

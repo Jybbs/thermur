@@ -5,8 +5,8 @@
 Runs `mise doctor project` and then every task the rows of the pull-request
 workflows under `.github/workflows/` run, as the `repo:ci` task, so a
 laptop runs what each row runs on a pull request, leaving out `py:combine`,
-which reads the data of the runner's shares, since `py:coverage` with
-no share enforces `fail_under` over the whole suite. The tasks run
+which reads the data of each domain's row, since `py:coverage` with
+no argument enforces `fail_under` over the whole suite. The tasks run
 under `--force`, because the run establishes a verdict, and a task whose
 `sources` look current would otherwise pass without running. They run under
 `--continue-on-error` as well, so mise waits for every task to finish and
