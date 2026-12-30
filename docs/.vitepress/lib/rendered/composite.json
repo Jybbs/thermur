@@ -108,6 +108,6 @@
       ]
     ],
     "step_s": 0.02,
-    "uniform": true
+    "uniform": false
   }
 }

@@ -87,7 +87,7 @@ def test_a_flock_of_100_launches_at_the_center_s_height_as_drawn():
     every drone of 256 launches above the ground, so neither the raised
     height nor the hold at the ground moves a drone off its draw.
     """
-    plan = Plan(drones=100)
+    plan = Plan(drones=100, uniform=True)
 
     assert plan.height_m == plan.center_m[2]
     assert vmap(plan.launched)(split(key(plan.seed), 256)).positions[..., 2].min() > 0
@@ -101,7 +101,7 @@ def test_a_flock_of_2000_launches_above_the_ground():
     above the ground, inside the uniform cloud's vertical semi-axis of that
     center, each commanding the velocity it launches at.
     """
-    plan     = Plan(drones=2000)
+    plan     = Plan(drones=2000, uniform=True)
     launches = vmap(plan.launched)(split(key(plan.seed), 256))
     heights  = launches.positions[..., 2]
     semiaxis = plan.depth_m * plan.launch_m / plan.spacing_m
@@ -122,7 +122,7 @@ def test_a_launch_climbs_from_where_it_is_drawn_under_the_ground():
     Asserts that a launch whose uniform cloud reaches below the ground sets
     each drone drawn there on the ground, climbing, and none under it.
     """
-    plan    = Plan(clearance_sd=1.0, drones=200, spacing_m=60.0)
+    plan    = Plan(clearance_sd=1.0, drones=200, spacing_m=60.0, uniform=True)
     flock   = plan.launched(key(plan.seed))
     heights = flock.positions[:, 2]
 
@@ -139,7 +139,7 @@ def test_a_launch_falls_uniformly_inside_its_ellipsoid():
     distance from the center over the ellipsoid's along its direction spread
     uniformly between 0 and 1, as a uniform draw inside a ball sets it.
     """
-    plan     = Plan(drones=2000)
+    plan     = Plan(drones=2000, uniform=True)
     lengths  = asarray(plan.axes) / asarray(plan.axes).prod() ** (1 / 3)
     semiaxes = lengths * plan.launch_m * (3 * plan.drones / (4 * pi)) ** (1 / 3)
     offsets  = plan.launched(key(plan.seed)).positions - asarray(
@@ -223,7 +223,7 @@ def test_a_launch_stays_within_reach_m_of_its_center():
     farther than that from the center horizontally, and some on the circle,
     the draw's tail clipped to it.
     """
-    plan    = Plan(drones=2000, reach_m=200.0)
+    plan    = Plan(drones=2000, reach_m=200.0, uniform=True)
     offsets = plan.launched(key(plan.seed)).positions[:, :2] - asarray(
         plan.center_m[:2]
     )
@@ -270,7 +270,7 @@ def test_a_plan_s_launch_ellipsoid_holds_its_launch_spacing_cubed_per_drone():
     its standard deviation, hold `launch_m` cubed for each drone, in the
     proportions `axes` sets.
     """
-    plan     = Plan(drones=4000, spacing_m=10.0)
+    plan     = Plan(drones=4000, spacing_m=10.0, uniform=True)
     semiaxes = sqrt(5.0) * plan.launched(key(0)).positions.std(0)
 
     assert_allclose(4 / 3 * pi * semiaxes.prod(), 4000 * plan.launch_m**3, rtol=0.05)
@@ -290,7 +290,7 @@ def test_a_launch_s_horizontal_semiaxis_stays_inside_its_reach(
     1,000 drones and 408 m at 2,000, holds every drone of a launch inside
     it, short of the default `reach_m` the draw is clipped to.
     """
-    plan    = Plan(drones=drones)
+    plan    = Plan(drones=drones, uniform=True)
     offsets = plan.launched(key(plan.seed)).positions[:, :2] - asarray(
         plan.center_m[:2]
     )
@@ -420,7 +420,7 @@ def test_the_starling_scale_and_the_launch_height_read_the_reference_cloud():
     launch at.
     """
     plan    = Plan(drones=2000)
-    changed = plan.changed(spacings=((30, 4.0),))
+    changed = plan.changed(spacings=((30, 4.0),), uniform=True)
 
     assert changed.launch_m == 60.0 != plan.launch_m
     assert (changed.similarity, changed.height_m) == (plan.similarity, plan.height_m)
@@ -456,7 +456,7 @@ def test_the_two_launches_share_a_center_and_heading_draws():
     Asserts that the Gaussian launch keeps its original draws in the course
     frame, and the uniform launch changes only the positions above ground.
     """
-    plan      = Plan(course_deg=90.0, drones=100, uniform=False)
+    plan      = Plan(course_deg=90.0, drones=100)
     seed      = key(plan.seed)
     reference = plan.launched(seed)
     launched  = plan.changed(uniform=True).launched(seed)

@@ -5,13 +5,15 @@ import { cloud, launched, spaced } from '../../../../docs/.vitepress/lib/front/l
 import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 import parity from '../../../../docs/.vitepress/lib/rendered/parity.json' with { type: 'json' }
 
+const uniform = { ...model.plan, uniform: true }
+
 /**
  * Launches `count` drones from the plan with the draws of `seed` and reads
  * each drone's height.
  */
 function heights(count: number, seed: number): number[] {
   const positions = new Float64Array(count * 3)
-  launched(common.gaussian(common.mulberry(seed)), model.plan, positions, new Float64Array(count * 3))
+  launched(common.gaussian(common.mulberry(seed)), uniform, positions, new Float64Array(count * 3))
   return Array.from(positions.filter((_, index) => index % 3 === 2))
 }
 
@@ -41,7 +43,7 @@ describe('launched', () => {
 
   it('keeps a zero draw at the center of the uniform ellipsoid', () => {
     const positions = new Float64Array(3)
-    launched(() => 0, { ...model.plan, uniform: true }, positions, new Float64Array(3))
+    launched(() => 0, uniform, positions, new Float64Array(3))
     expect([...positions]).toEqual(model.plan.center_m)
   })
 
@@ -49,7 +51,7 @@ describe('launched', () => {
     'holds the launch spacing cubed for each of %i drones inside its uniform cloud’s ellipsoid',
     count => {
       const positions = new Float64Array(count * 3)
-      launched(common.gaussian(common.mulberry(7)), model.plan, positions, new Float64Array(count * 3))
+      launched(common.gaussian(common.mulberry(7)), uniform, positions, new Float64Array(count * 3))
       const semiaxes = [0, 1, 2].map(axis => {
         const values = Array.from(positions.filter((_, index) => index % 3 === axis))
         const middle = mean(values)

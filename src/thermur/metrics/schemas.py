@@ -201,7 +201,7 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     for a turn, in seconds, longer than a step's noise on either.
     """
 
-    uniform: bool = True
+    uniform: bool = False
     """
     Whether each drone launches uniformly inside the ellipsoid at the flock
     size's spacing rather than from the Gaussian reference cloud.
@@ -247,7 +247,7 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     @property
     def launch_m(self) -> float:
         """
-        Computes the launch's cube root of the volume per drone, in meters,
+        Computes the nominal spacing of the uniform launch in meters,
         `spacing_m` times the multiple `spacings` sets at the flock's size,
         read linearly in the logarithm of the size and held flat past either
         end.

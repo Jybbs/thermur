@@ -63,6 +63,24 @@ def flown_trial(
     )
 
 
+def launch_comparison(
+    air            : Air,
+    composite      : Composite,
+    metrics_digest : str,
+    settings       : Settings
+) -> Dataset:
+    """
+    Compares both launches across the slot measurements, reporting each
+    turn's reach beside the verdict.
+    """
+    return Trial.compare_launches(
+        air,
+        composite,
+        settings.plan,
+        follow_launch = settings.roost.height_m is None
+    )
+
+
 def sweep(composite: Composite, metrics_digest: str, settings: Settings) -> DataTree:
     """
     Flies the composite through still air at each size of the sweep.

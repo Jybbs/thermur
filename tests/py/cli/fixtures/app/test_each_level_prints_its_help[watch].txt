@@ -205,7 +205,7 @@ Serves the Lookout on flights the graph flies.
 │ --plan.uniform                Whether each drone launches uniformly inside   │
 │   --plan.no-uniform           the ellipsoid at the flock size's spacing      │
 │                               rather than from the Gaussian reference cloud. │
-│                               [default: True]                                │
+│                               [default: False]                               │
 │ --plant.climb-m-s FLOAT       The fastest climb a command holds, in meters   │
 │                               per second, PX4's MPC_Z_VEL_MAX_UP. [default:  │
 │                               3.0]                                           │
