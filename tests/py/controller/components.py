@@ -458,6 +458,28 @@ def test_each_force_follows_its_source_s_form(
         param(
             Rising(bound_m_s2=5.0),
             viewed(
+                [[10.0, 0.0, 0.0], [20.0, 0.0, 0.0]],
+                excess    = 5.0,
+                rising    = 0.5,
+                neighbors = array([[10.0, 0.0, 0.0], [10.0, -1e-6, 0.0]])
+            ),
+            [0.0, -5.0, 0.0],
+            id = "rising-parallel-neighbor-preserves-a-small-rightward-heading"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
+                [[10.0, 0.0, 0.0], [20.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+                excess    = 5.0,
+                rising    = 0.5,
+                neighbors = array([[12.0, 5.0, 0.0], [3.0, -4.0, 0.0], [0.0, 1.0, 0.0]])
+            ),
+            [0.0, -5.0, 0.0],
+            id = "rising-averages-only-heard-headings-regardless-of-speed"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
                 [[7.0, 4.0, 0.0]],
                 excess   = 1.0,
                 rising   = 0.5,

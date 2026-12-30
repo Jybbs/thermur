@@ -1204,12 +1204,10 @@ class Rising(Component):
         strength = where(short > 0, minimum(turn, self.bound_m_s2), self.bound_m_s2)
         aside    = left(observation.ground)
         headings = where(observation.heard[:, None], unit(observation.neighbors), 0.0)
-        leaning  = headings.sum(0) @ aside
-        side     = where(
-            leaning >= -finfo(leaning).resolution * observation.heard.sum(),
-            aside,
-            -aside
-        )
+        # Only opposing contributions can round a tie into a right turn.
+        parts = headings[:, :2] * aside[:2]
+        error = finfo(parts).eps * abs(parts).sum()
+        side  = where(parts.sum() < -error, -aside, aside)
         return where(rate > 0, strength, 0.0) * side
 
 
