@@ -32,11 +32,12 @@ mise -C thermur install
 cd thermur
 mise exec -- thermur fetch sample
 mise exec -- thermur fly
+mise doctor project
 ```
 
-[mise](https://mise.jdx.dev/) is the one tool to install first. `mise exec` runs each command with `.mise/bin/` on the path, whether or not your shell activates mise, and on its first run, `.mise/bin/thermur` builds `.venv` from `uv.lock`, so there’s nothing else to install. In a shell that activates mise, `thermur` runs inside the clone without the prefix.
+[mise](https://mise.jdx.dev/) is the one tool to install first. If you [activate mise](https://mise.jdx.dev/cli/activate.html) in your shell, mise adds `.mise/bin/` to the path when you `cd` into the clone, so you can omit `mise exec --`. On its first run, `.mise/bin/thermur` builds `.venv` from `uv.lock`, so there’s nothing else to install.
 
-To work on *Thermur*, continue with [Setting Up the Clone](CONTRIBUTING.md#setting-up-the-clone), which covers what only a contributor’s clone needs.
+`mise doctor project` checks the tools and environment and reports whether you’ve signed in to GitHub with `gh`. You can fly the sample without signing in. To contribute to *Thermur*, continue with [Setting Up the Clone](CONTRIBUTING.md#setting-up-the-clone).
 
 ## 🐦‍⬛ Read the Site
 

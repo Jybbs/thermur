@@ -6,7 +6,7 @@ Every change to *Thermur* starts from an issue, lands on a branch named for that
 
 1. Build the locked environment through the commands under [Quick Start](README.md#quick-start) in the README, which install every tool `.mise/config.toml` pins and then the packages `uv.lock` resolves.
 2. Run `mise exec -- gh auth login`, which signs the `gh` that `.mise/config.toml` pins in to GitHub for the `gh api` calls `mise scan` makes. Only a contributor needs it, so Quick Start leaves it out.
-3. Run `mise doctor project`, which names any condition the clone still lacks, a `gh` that is not signed in among them, beside the command that supplies it.
+3. Run `mise doctor project` again to check the sign-in and see how to resolve any remaining setup errors.
 
 Each checkout keeps its own `.venv`, `docs/node_modules`, and Vitest modules. Worktrees share the uv and Bun download caches. Only the warm workflow on `main` saves download archives and JAX compilations. Its manual check compares fresh installs with offline installs from those archives and verifies that the package suite reads a cached compilation.
 
