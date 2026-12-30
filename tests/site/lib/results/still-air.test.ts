@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import * as ribbons from '../../../../docs/.vitepress/lib/results/ribbons.ts'
+import { FIGURES } from '../../../../docs/.vitepress/lib/results/scaling.ts'
 import * as stillAir from '../../../../docs/.vitepress/lib/results/still-air.ts'
 
 describe('the still-air sweep data', () => {
@@ -28,6 +29,13 @@ describe('the still-air sweep data', () => {
     expect(stillAir.normBandBounds(border)).toEqual([1, 10])
     expect(stillAir.normBandBounds(speedCorr)).toBeNull()
     expect(stillAir.normBandBounds(polarization)?.[0]).toBeCloseTo(1 - 0.03 / 0.96, 4)
+  })
+
+  it('scales the same fixed-speed errors as the figures, including those with unknown seed counts', () => {
+    for (const { key, fixed, figure } of stillAir.STATISTICS) {
+      const errors = FIGURES[key]!.fixed.map(({ error }) => (error === null ? null : error / figure))
+      expect(fixed.map(point => point.error)).toEqual(errors)
+    }
   })
 })
 

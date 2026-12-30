@@ -47,7 +47,24 @@ The turning wave follows the source's method[^attanasi2014]. Within the frames w
 
 ## The Run
 
-The figures and the table below come from one run of `thermur fly sweep` under the default composite and plan at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, ten seeds each, beside the same seeds held at the cruise speed, a full sweep with no size or seed left out. Each size flew a pilot of 120 s over two seeds, and then a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below ten of the slower relaxation time the pilot read at every size, so by the pilot's reading a run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. `mise measure` writes each mean and its standard error across the seeds that measured it out of that run, all ten but for the border density at 10 drones, 2, and the turning wave at 10 drones, 9. This sweep did not record the seeds behind the control's means, so each of the control's standard errors divides the squared departures by the count of seeds instead of one fewer, and reads short of the sample's.
+The figures and the table below come from one run of `thermur fly sweep` under the default composite and plan at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, ten seeds each, beside the same seeds held at the cruise speed, a full sweep with no size or seed left out. Each size flew a pilot of 120 s over two seeds, and then a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below ten of the slower relaxation time the pilot read at every size, so by the pilot's reading a run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9.
+
+For the flock, each standard error uses the sample deviation across ten seeds, except at 10 drones, where two seeds measured border density and nine measured turning wave speed. For $`n`$ contributing seeds, `mise measure` multiplies the archived standard error by $`\sqrt{n/(n-1)}`$ to account for the one degree of freedom lost in estimating the mean.
+
+For the fixed-speed control, all ten seeds at each size contributed to extent, radio connectivity, group speed, polarization, neighbor rearrangement time, and nearest-neighbor spacing. Of the 36 errors multiplied by $`\sqrt{10/9}`$, 30 change at four decimal places, while the six group speed errors round to their old values.
+
+The archive keeps each error to four decimal places. Its rounding can change a converted error by at most $`0.00005\sqrt{n/(n-1)}`$ in the statistic's units, less than 0.000053 for the control. Rounding the result to four places adds at most another 0.00005, for a total below 0.000103 for the control.
+
+The other 36 control errors still use the population deviation and so understate the sample errors. At each of the six sizes, a seed can lack a finite reading for any of the measures below, and the archive gives no count of the seeds that contributed.
+
+| **Measure** | **Possible Reason for a Missing Reading** |
+|---|---|
+| Speed correlation length (`speed_correlation_ratio`) | *No sampled frame gives a finite zero crossing* |
+| Aspect ratio (`aspect_ratio`) | *The thinnest axis has no positive, finite length in a settled frame* |
+| Middle aspect ratio (`middle_aspect_ratio`) | *The ratio uses the same thinnest axis as its denominator* |
+| Heading autocorrelation time (`autocorrelation_s`) | *A component of a drone's heading relative to the flock stays constant, leaving zero variance* |
+| Border density (`border_density`) | *One of the last ten frames has no drone inside the α-shape* |
+| Turning wave speed (`wave_speed_m_s`) | *The α-shape has zero volume, or the turning times used for the fit coincide* |
 
 Each statistic over its norm, by flock size, sets the flock beside the starlings in one unit, so 1.00 is the norm's own figure and the density ratio, whose norm is any value above 1, stands as measured.
 
