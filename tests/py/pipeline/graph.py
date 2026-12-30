@@ -1655,6 +1655,25 @@ def test_a_recorded_save_never_changes_the_process_directory(
     assert (graph.recorder.run_directory / "table.nc").is_file()
 
 
+def test_a_run_leaves_no_connection_for_a_collection_on_another_thread(
+    graphed: Callable[..., Graph]
+):
+    """
+    Asserts that a collection on another thread, such as the thread a
+    trial step's host callback runs on, frees a computed graph without
+    an unraisable exception, the graph held in a reference cycle so that
+    collection alone frees it.
+    """
+    graph = graphed()
+    graph.compute("table")
+    cycle = [graph]
+    cycle.append(cycle)
+    del cycle, graph
+    collector = Thread(target=collect)
+    collector.start()
+    collector.join()
+
+
 @mark.parametrize("check_same_thread", [True, False])
 def test_a_freed_cache_connection_releases_the_lock_it_held(
     check_same_thread : bool,
@@ -1681,25 +1700,6 @@ def test_a_freed_cache_connection_releases_the_lock_it_held(
 
     with closing(connect(database, timeout=0)) as probe:
         probe.execute("begin exclusive")
-
-
-def test_a_run_leaves_no_connection_for_a_collection_on_another_thread(
-    graphed: Callable[..., Graph]
-):
-    """
-    Asserts that a collection on another thread, such as the thread a
-    trial step's host callback runs on, frees a computed graph without
-    an unraisable exception, the graph held in a reference cycle so that
-    collection alone frees it.
-    """
-    graph = graphed()
-    graph.compute("table")
-    cycle = [graph]
-    cycle.append(cycle)
-    del cycle, graph
-    collector = Thread(target=collect)
-    collector.start()
-    collector.join()
 
 
 def test_a_saved_subtree_keeps_the_path_of_each_group(tmp_path: Path):
@@ -1876,6 +1876,25 @@ def test_compression_checks_integer_precision_after_marker_promotion(
     assert target.read_bytes() == b"previous"
 
 
+def test_compression_drops_inherited_decimal_precision_after_edits(
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that the source precision cannot round a later edit.
+    """
+    source = tmp_path / "source.nc"
+    table  = Dataset({"t": ("x", [1.125, 2.0])})
+    table.t.encoding["least_significant_digit"] = 1
+    table.to_netcdf(source, engine="netcdf4")
+    opened      = load_dataset(source, engine="netcdf4")
+    opened.t[0] = 1.123456789
+    read        = save_group(opened)
+    assert_identical(read, opened)
+    assert "least_significant_digit" not in read.t.encoding
+    assert opened.t.encoding["least_significant_digit"] == 1
+
+
 @mark.parametrize(
     "name",
     [
@@ -1926,25 +1945,6 @@ def test_a_saved_child_its_parent_replaced_writes_its_own_values(
     with read:
         assert read["t"].values.tolist() == [7, 8]
         assert read["x"].values.tolist() == [1.0, 2.0]
-
-
-def test_compression_drops_inherited_decimal_precision_after_edits(
-    save_group : Callable[..., Dataset],
-    tmp_path   : Path
-):
-    """
-    Asserts that the source precision cannot round a later edit.
-    """
-    source = tmp_path / "source.nc"
-    table  = Dataset({"t": ("x", [1.125, 2.0])})
-    table.t.encoding["least_significant_digit"] = 1
-    table.to_netcdf(source, engine="netcdf4")
-    opened      = load_dataset(source, engine="netcdf4")
-    opened.t[0] = 1.123456789
-    read        = save_group(opened)
-    assert_identical(read, opened)
-    assert "least_significant_digit" not in read.t.encoding
-    assert opened.t.encoding["least_significant_digit"] == 1
 
 
 def test_compression_keeps_explicit_precision_for_exact_values(
@@ -2078,6 +2078,26 @@ def test_each_run_records_the_lock_digest_as_it_began(
     assert record["config"]["lock_digest"] == clone.lock_digest
 
 
+def test_each_step_calling_code_reads_its_own_subpackage_s_digest(clone: Checkout):
+    """
+    Asserts that each step a subpackage's steps module declares reads that
+    subpackage's digest, other than a step computed again on every run,
+    since a fingerprint reads none of the code a step calls on its inputs.
+    """
+    nodes = Graph(checkout=clone).driver.graph.nodes
+    steps = {
+        node.name: f"{node.originating_functions[0].__module__.split(".")[1]}_digest"
+        for node in nodes.values()
+        if not node.user_defined and node.tags.get(cache.BEHAVIOR_KEY) != "recompute"
+    }
+
+    assert {
+        name: digest
+        for name, digest in steps.items()
+        if digest not in nodes[name].input_types
+    } == {}
+
+
 @mark.parametrize(
     ("lockfile", "recomputed"),
     [
@@ -2109,24 +2129,16 @@ def test_a_rerun_computes_again_only_what_its_inputs_change(
     assert (clone.root / ".cache/hamilton").is_dir()
 
 
-def test_each_step_calling_code_reads_its_own_subpackage_s_digest(clone: Checkout):
+def test_savers_of_one_path_hash_alike_and_take_their_recorder_second(tmp_path: Path):
     """
-    Asserts that each step a subpackage's steps module declares reads that
-    subpackage's digest, other than a step computed again on every run,
-    since a fingerprint reads none of the code a step calls on its inputs.
+    Pins that savers of one path and recorder hash alike, and that the
+    second positional argument is the recorder.
     """
-    nodes = Graph(checkout=clone).driver.graph.nodes
-    steps = {
-        node.name: f"{node.originating_functions[0].__module__.split(".")[1]}_digest"
-        for node in nodes.values()
-        if not node.user_defined and node.tags.get(cache.BEHAVIOR_KEY) != "recompute"
-    }
+    recorder = Mock(run_directory=tmp_path)
+    saver    = NetcdfWriter("saved.nc", recorder)
 
-    assert {
-        name: digest
-        for name, digest in steps.items()
-        if digest not in nodes[name].input_types
-    } == {}
+    assert saver.recorder is recorder
+    assert len({NetcdfWriter("saved.nc", recorder), saver}) == 1
 
 
 def test_the_cache_keeps_nothing_of_a_saver(
