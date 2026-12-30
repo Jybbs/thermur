@@ -7,14 +7,16 @@ of each statistic across those fires, which the `held_out_statistics` and
 
 from collections.abc import Mapping
 from dataclasses     import replace
-from numpy           import sqrt
+from jax             import jit, vmap
+from numpy           import asarray, diff, finfo, linalg, ndarray, sqrt
 from pydantic        import BaseModel, Field
 from typing          import Annotated
 from xarray          import DataArray, Dataset, concat
 
 from thermur.controller.schemas import Composite
+from thermur.environment.air    import Air
 from thermur.environment.wrf    import WrfOutput
-from thermur.metrics.flight     import Flight
+from thermur.metrics.flight     import Flight, grouped
 from thermur.metrics.schemas    import Plan
 
 
@@ -29,6 +31,11 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
     """
     The share of the flight after which the front stands at the roost's
     center, by default half, so the front arrives mid-flight.
+    """
+
+    warm_k: float = 323.15
+    """
+    The upper operating temperature of 50 °C in kelvin.
     """
 
     def centered(
@@ -55,6 +62,23 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             plan.changed(center_m=(*head, plan.center_m[2]))
         )
 
+    def compared(self, composite: Composite, output: WrfOutput, plan: Plan) -> Dataset:
+        """
+        Flies the same launch and seeds with and without fire cues. Scores
+        both paths in the original air and subtracts within each seed before
+        averaging so the error measures the paired difference.
+        """
+        composite, plan = self.centered(composite, output, plan)
+        air             = output.air
+        flight          = Flight.flown(air, composite, plan)
+        fire            = self.scored(air, flight)
+        quiet           = self.scored(air, Flight.flown(output.quiet, composite, plan))
+        scores          = concat(
+            [fire, quiet, fire - quiet],
+            DataArray(["fire", "quiet", "fire_quiet"], dims="condition")
+        )
+        return flight.statistics.assign(scores)
+
     def flown(
         self,
         composite : Composite,
@@ -66,18 +90,94 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         set of seeds, each flight centered as `centered` centers it.
 
         Returns:
-            The statistics `Flight.statistics` lays out for each flight, by
-            `fire`, the name `outputs` holds each output under, and by seed.
+            The flight statistics and the paired fire scores by `fire`,
+            the name `outputs` holds each output under, and by seed.
         """
         return concat(
-            [
-                Flight.flown(
-                    output.air,
-                    *self.centered(composite, output, plan)
-                ).statistics
-                for output in outputs.values()
-            ],
+            [self.compared(composite, output, plan) for output in outputs.values()],
             DataArray(list(outputs), dims="fire")
+        ).assign_attrs(
+            drones     = plan.drones,
+            duration_s = plan.duration_s,
+            fires      = list(outputs),
+            seed       = plan.seed,
+            seeds      = plan.seeds
+        )
+
+    def scored(self, air: Air, flight: Flight) -> Dataset:
+        """
+        Scores each seed on the saved frames, each standing for the time
+        since the previous one. A drone outside the grid contributes no
+        reading of the air. A drone never inside it has no dose and no count
+        of seconds above the limit.
+        """
+        plan   = flight.plan
+        spots  = asarray(flight.frames.positions)
+        origin = asarray((0.0, *air.origin[1:]), dtype=spots.dtype)
+        span   = (asarray(air.channels.shape[1:]) - 1) * asarray(air.spacing)
+        last   = (origin + span).astype(spots.dtype)
+        xyz    = spots[..., ::-1]
+        inside = DataArray(
+            ((xyz >= origin[1:]) & (xyz <= last[1:])).all(-1)
+            & (plan.times.astype(spots.dtype)[:, None] <= last[0]),
+            dims = ("seed", "frame", "drone")
+        )
+        seen   = inside.any("frame")
+        bounds = {"temperature": self.warm_k, "w": flight.composite.plant.descent_m_s}
+        limits = asarray(
+            [bounds.get(name, 0.0) for name in air.names],
+            dtype = air.channels.dtype
+        )
+        bounded = replace(
+            air,
+            channels = air.channels - limits[:, None, None, None, None]
+        )
+        read = {
+            name: DataArray(asarray(value), dims=inside.dims).where(inside)
+            for name, value in sampled_path(bounded, spots, plan.times).items()
+        }
+        dose      = read["excess"].sum("frame", min_count=1) * plan.frame_s
+        reached   = seen.any("drone")
+        quantiles = dose.where(reached, 0.0).quantile(
+            [0.5, 0.9], "drone"
+        ).where(reached)
+        hot      = read["temperature"] > 0
+        closest  = read["front"].min(("frame", "drone"))
+        diagonal = linalg.norm(span[-2:]) * (1 + finfo(air.channels.dtype).resolution)
+        offsets  = spots[:, -1] - spots[:, -1].mean(1, keepdims=True)
+        late     = plan.times > plan.times[-1] - 30
+        groups   = [
+            [grouped(frame, flight.reach_m).max() + 1 for frame in seed]
+            for seed in spots
+        ]
+        return Dataset(
+            {
+                "above_share"      : ("seed", (spots[..., 2] > last[1]).mean((1, 2))),
+                "closest_m"        : closest.where(closest <= diagonal),
+                "dose_k_s"         : dose,
+                "dose_median_k_s"  : quantiles.isel(drop=True, quantile=0),
+                "dose_p90_k_s"     : quantiles.isel(drop=True, quantile=1),
+                "dose_max_k_s"     : dose.max("drone"),
+                "end_polarization" : (
+                    "seed",
+                    asarray(flight.frames.polarization)[:, late].mean(1)
+                ),
+                "end_radius_m"     : ("seed", sqrt((offsets**2).sum(-1).mean(-1))),
+                "excess_k"         : read["excess"].mean(("frame", "drone")),
+                "giant_fraction"   : ("seed", flight.giant_fraction),
+                "hot_s"            : (hot.sum("frame") * plan.frame_s).where(seen),
+                "hot_share"        : (
+                    hot.any("frame")
+                       .where(seen)
+                       .mean("drone")
+                ),
+                "hottest_k": self.warm_k + read["temperature"].max(("frame", "drone")),
+                "polarization" : ("seed", flight.polarization),
+                "rising_share" : (read["w"] > 0).where(inside).mean(
+                    ("frame", "drone")
+                ),
+                "splits"       : ("seed", diff(groups, axis=1).clip(0).sum(-1))
+            }
         )
 
     @staticmethod
@@ -110,4 +210,12 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 seeds.std("seed", ddof=1) / sqrt(seeds.count("seed"))
             ],
             DataArray(["mean", "deviation", "error"], dims="figure")
-        )
+        ).assign_attrs(table.attrs)
+
+
+@jit
+def sampled_path(air: Air, positions: ndarray, times: ndarray) -> dict[str, ndarray]:
+    """
+    Samples the air at each drone's position by seed and frame.
+    """
+    return vmap(vmap(air.sampled, in_axes=(0, 0)), in_axes=(0, None))(positions, times)

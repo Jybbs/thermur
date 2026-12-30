@@ -6,17 +6,18 @@ and that the spread sets each statistic's standard deviation across the
 fires beside its standard error across the seeds, adding no statistic.
 """
 
-from common.drones  import short
+from common.drones  import flock_of, short
 from dataclasses    import fields
-from numpy          import nan, sqrt
+from numpy          import broadcast_to, nan, sqrt
 from numpy.testing  import assert_allclose, assert_array_equal
 from pydantic       import ValidationError
 from pytest         import MonkeyPatch, fixture, mark, param, raises
 from unittest.mock  import Mock, create_autospec
-from xarray         import Dataset
+from xarray         import Dataset, full_like
 from xarray.testing import assert_equal
 
 from thermur.controller.schemas  import Composite
+from thermur.environment.air     import Air
 from thermur.environment.schemas import Crop, Grid, ParametricThreat
 from thermur.environment.wrf     import WrfOutput
 from thermur.metrics.flight      import Flight
@@ -138,6 +139,7 @@ def test_each_fire_is_flown_at_its_own_head_and_laid_out_by_its_name(
     `fire` under the names the outputs are held by.
     """
     outputs = {"fast": advancing(10.0), "slow": advancing(5.0)}
+    monkeypatch.setattr(HeldOut, "scored", lambda self, air, flight: flight.statistics)
     monkeypatch.setattr(
         Flight,
         "flown",
@@ -145,28 +147,39 @@ def test_each_fire_is_flown_at_its_own_head_and_laid_out_by_its_name(
             Flight.flown,
             side_effect = [
                 Mock(statistics=Dataset({"polarization": ("seed", [0.5, 0.75])})),
-                Mock(statistics=Dataset({"polarization": ("seed", [0.25, 1.0])}))
+                Mock(statistics=Dataset({"polarization": ("seed", [0.25, 0.5])})),
+                Mock(statistics=Dataset({"polarization": ("seed", [0.25, 1.0])})),
+                Mock(statistics=Dataset({"polarization": ("seed", [0.5, 0.75])}))
             ]
         )
     )
 
+    table = HeldOut().flown(composite, outputs, plan)
     assert_equal(
-        HeldOut().flown(composite, outputs, plan),
+        table.sel(condition="fire", drop=True),
         Dataset(
             {"polarization": (("fire", "seed"), [[0.5, 0.75], [0.25, 1.0]])},
             coords = {"fire": ["fast", "slow"]}
         )
+    )
+    assert_allclose(
+        table.polarization.sel(condition="fire_quiet"),
+        [[0.25, 0.25], [-0.25, 0.25]]
     )
     assert [
         (held.roost.center_m, flight.center_m)
         for _, held, flight in (call.args for call in flown.call_args_list)
     ] == [
         ((300.0, 60.0), (300.0, 60.0, 60.0)),
+        ((300.0, 60.0), (300.0, 60.0, 60.0)),
+        ((140.0, 60.0), (140.0, 60.0, 60.0)),
         ((140.0, 60.0), (140.0, 60.0, 60.0))
     ]
     assert_array_equal(
         [call.args[0].channels for call in flown.call_args_list],
-        [output.air.channels for output in outputs.values()]
+        [sky.channels for output in outputs.values() for sky in (
+            output.air, output.quiet
+        )]
     )
 
 
@@ -175,7 +188,7 @@ def test_one_fire_under_two_names_flies_the_same_flight_twice():
     Asserts that two fires holding the same air are flown over the same
     seeds, each giving the statistics a flight centered at that head gives
     alone, so the statistics move across the fires by nothing and the table
-    holds only the statistics a flight lays out.
+    keeps each statistic the flight lays out beside the paired scores.
     """
     plan      = short(center_m=(160.0, 40.0, 60.0))
     composite = Composite.from_settings(Settings(plan=plan))
@@ -196,14 +209,75 @@ def test_one_fire_under_two_names_flies_the_same_flight_twice():
     assert output.head(1.0) == (100.0, 40.0)
     assert table.fire.values.tolist() == ["first", "second"]
     assert table.sizes["seed"] == plan.seeds
-    assert set(table.data_vars) == set(alone.data_vars)
-    assert_equal(table.sel(drop=True, fire="first"), alone)
-    assert_equal(table.sel(drop=True, fire="second"), alone)
+    assert set(table.data_vars) == set(alone.data_vars) | {
+        "above_share", "closest_m", "dose_k_s", "dose_max_k_s", "dose_median_k_s",
+        "dose_p90_k_s", "end_polarization", "end_radius_m", "excess_k", "hot_s",
+        "hot_share", "hottest_k", "rising_share", "splits"
+    }
+    assert table.condition.values.tolist() == ["fire", "quiet", "fire_quiet"]
+    for fire in ("first", "second"):
+        assert_equal(
+            table.sel(condition="fire", drop=True, fire=fire)[list(alone)],
+            alone
+        )
+    assert_equal(
+        table.sel(drop=True, fire="first"),
+        table.sel(drop=True, fire="second")
+    )
     assert_allclose(
         HeldOut.spread(table).polarization.sel(figure="deviation"),
         0.0,
         atol = 1e-12
     )
+
+
+def test_the_scores_count_only_the_air_inside_the_grid():
+    """
+    Places half the drones above the band, a quarter in hot rising air,
+    and the rest at both limits, then checks the dose and exposure of each
+    group. The second seed flies entirely above the band and splits in half
+    in the last frame.
+    """
+    plan      = short()
+    composite = Composite.from_settings(Settings(plan=plan))
+    output    = advancing(10.0)
+    grid      = output.aloft
+    hot       = grid.west_east == 20.0
+    air       = Air.from_dataset(
+        grid.assign(
+            excess      = full_like(grid.temperature, 2.0).where(hot, 0.0),
+            front       = output.front,
+            temperature = full_like(grid.temperature, 325.15).where(hot, 323.15),
+            w           = full_like(grid.w, 4.0).where(hot, composite.plant.descent_m_s)
+        )
+    )
+    places = [[20.0, 60.0, 60.0], [60.0, 60.0, 60.0], [20.0, 60.0, 101.0]]
+    spots  = broadcast_to(
+        [[places[:2] * 3 + places[2:] * 6], [places[2:] * 12]],
+        (plan.seeds, plan.frames, plan.drones, 3)
+    ).copy()
+    spots[1, -1, :6, 0] += 1000.0
+    flight               = Flight(
+        composite = composite,
+        frames    = flock_of(spots, broadcast_to([1.0, 0.0, 0.0], spots.shape)),
+        plan      = plan
+    )
+    scores = HeldOut().scored(air, flight)
+
+    assert_allclose(scores.above_share, [0.5, 1.0])
+    assert_allclose(scores.excess_k, [1.0, nan])
+    assert_allclose(scores.hottest_k, [325.15, nan])
+    assert_allclose(scores.hot_share, [0.5, nan])
+    assert_allclose(scores.rising_share, [0.5, nan])
+    assert_allclose(scores.dose_median_k_s, [2.0, nan])
+    assert_allclose(scores.dose_p90_k_s, [4.0, nan])
+    assert_allclose(scores.dose_max_k_s, [4.0, nan])
+    assert_allclose(scores.dose_k_s[0], [4.0, 0.0] * 3 + [nan] * 6)
+    assert_allclose(scores.hot_s[0], [2.0, 0.0] * 3 + [nan] * 6)
+    assert_allclose(scores.end_polarization, 1.0)
+    assert_allclose(scores.splits, [0, 1])
+    assert_allclose(scores.giant_fraction[1], 0.5)
+    assert_allclose(scores.end_radius_m[1], 500.0)
 
 
 @mark.parametrize(

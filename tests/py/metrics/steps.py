@@ -189,6 +189,7 @@ def test_the_graph_flies_each_held_out_fire_and_saves_its_spread(
         create_autospec(WrfOutput.from_fetched, return_value=output)
     )
     monkeypatch.setattr(Flight, "flown", flown := create_autospec(Flight.flown))
+    monkeypatch.setattr(HeldOut, "scored", lambda self, air, flight: flight.statistics)
     flown.return_value.statistics = Dataset({"polarization": ("seed", [0.25, 0.75])})
     graph = Graph(checkout=clone, recorded=True, settings=settings)
 
@@ -200,8 +201,15 @@ def test_the_graph_flies_each_held_out_fire_and_saves_its_spread(
         for _, held, plan in (call.args for call in flown.call_args_list)
     ] == [
         ((100.0, 40.0), settings.plan.changed(center_m=(100.0, 40.0, 60.0)))
-    ] * len(Fires().windows)
+    ] * (2 * len(Fires().windows))
     assert set(computed["held_out_spread"].data_vars) == {"polarization"}
+    assert computed["held_out_spread"].attrs == {
+        "drones"     : settings.plan.drones,
+        "duration_s" : settings.plan.duration_s,
+        "fires"      : list(Fires().windows),
+        "seed"       : settings.plan.seed,
+        "seeds"      : settings.plan.seeds
+    }
     assert_identical(
         computed["held_out_spread"],
         HeldOut.spread(computed["held_out_statistics"])

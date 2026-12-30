@@ -32,11 +32,12 @@ from typing              import Annotated
 from thermur.controller.components import HardSphere, Home
 from thermur.controller.schemas    import Composite, Flock, Radio
 from thermur.docs.kit              import Piece
-from thermur.docs.measured         import STILL_AIR
+from thermur.docs.measured         import HELD_OUT, STILL_AIR
 from thermur.docs.outputs          import (
     Outputs,
     anisotropy_table,
     credited,
+    fire_table,
     flown,
     markdown_table,
     normed,
@@ -500,6 +501,35 @@ def test_each_window_is_listed_by_its_conditions_its_extent_and_its_set():
         "- `wrfout_W3F1R0`: The lowest wind",
         "- `wrfout_W12F13R4L4`: The highest wind, on a fireline of 4 km"
     ]
+
+
+def test_the_escape_page_keeps_the_fire_and_seed_spread_together(checkout: Checkout):
+    """
+    Asserts that the report names the run's size, duration, and seeds and
+    shows missing errors separately from measured zeros.
+    """
+    path = checkout.root / HELD_OUT
+    path.write_text(
+        dumps(
+            {
+                "drones"     : 1000,
+                "duration_s" : 120.0,
+                "seed"       : 5,
+                "seeds"      : 3,
+                "scores"     : {
+                    "excess_k": {"fire": [2.0, 0.0, None], "quiet": [1.0, 0.3, 0.1]}
+                }
+            }
+        )
+    )
+    body = fire_table(path)
+    page = Path("docs/pages/results/escape.md")
+
+    assert Outputs(checkout=checkout).regions[page] == {"held-out": body}
+    assert "1,000 drones for 120 s over 3 seeds drawn from seed `5`" in body
+    assert "**Mean** | **SD Across Fires** | **SE Across Seeds**" in body
+    assert "| `excess_k` | `fire` | 2.0 | 0.0 | unavailable |" in body
+    assert "| `excess_k` | `quiet` | 1.0 | 0.3 | 0.1 |" in body
 
 
 def test_the_identity_page_lays_out_each_specimen_from_its_record(checked: Checkout):

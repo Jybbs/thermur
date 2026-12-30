@@ -28,7 +28,7 @@ from thermur.controller.schemas import (
     Composite, Flock, Inbox, Observation, Radio, unit, zorder
 )
 from thermur.docs.kit        import Piece
-from thermur.docs.measured   import STILL_AIR
+from thermur.docs.measured   import HELD_OUT, STILL_AIR
 from thermur.docs.pages      import Page
 from thermur.environment.air import Air
 from thermur.environment.schemas import (
@@ -157,7 +157,8 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         `specimens` lays it out, on The Kit the pieces each declaration in
         the clone records, and on The Flock in Still Air each norm `Norms`
         declares beside the fields `Sweep` declares and the anisotropy
-        measured on the sweep.
+        measured on the sweep. The Escape From Fire carries the measured
+        spread across the held-out fires.
         """
         defaults = Settings()
         return {
@@ -172,6 +173,9 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "ranges"  : tabled(Ranges),
                 "sample"  : tabled(Sample),
                 "threat"  : tabled(ParametricThreat)
+            },
+            Path("docs/pages/results/escape.md")     : {
+                "held-out": fire_table(self.checkout.root / HELD_OUT)
             },
             Path("docs/pages/results/still-air.md")  : {
                 "anisotropy" : anisotropy_table(self.checkout.root / STILL_AIR),
@@ -467,6 +471,33 @@ def fielded(
                 bounded(resolved),
                 " ".join(str(resolved.get("description", "")).split()).removesuffix(".")
             )
+
+
+def fire_table(path: Path) -> str:
+    """
+    Sets the deviation across fires beside the error across seeds for each
+    score and condition in the measured run at `path`.
+    """
+    if not path.is_file():
+        return "No measurements across all six windows are recorded here."
+
+    run   = loads(path.read_text(encoding="utf-8"))
+    scope = (
+        f"Each flight used {run['drones']:,} drones for {run['duration_s']:g} s "
+        f"over {run['seeds']} seeds drawn from seed `{run['seed']}`."
+    )
+    return scope + "\n\n" + markdown_table(
+        header = ["Statistic", "Path", "Mean", "SD Across Fires", "SE Across Seeds"],
+        rows   = (
+            [
+                f"`{name}`",
+                f"`{condition}`",
+                *("unavailable" if value is None else str(value) for value in values)
+            ]
+            for name, paths in run["scores"].items()
+            for condition, values in paths.items()
+        )
+    )
 
 
 def flown(

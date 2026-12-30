@@ -542,8 +542,8 @@ def test_a_fetched_window_is_read_from_the_clone(
 ):
     """
     Asserts that a fetched window is opened from the folder and the file its
-    record names under the clone the package was installed from, cropped as
-    an output on disk is.
+    record names under the clone the package was installed from, with its
+    cropped fields loaded and its source closed before it returns.
     """
     path = tmp_path / Sample().folder / "wrf_W3F7R4.nc"
     path.parent.mkdir(parents=True)
@@ -558,10 +558,11 @@ def test_a_fetched_window_is_read_from_the_clone(
         file   = Path(path.name)
     )
 
-    assert_identical(
-        WrfOutput.from_fetched(window, crop=crop).dataset.load(),
-        output.dataset
-    )
+    fetched = WrfOutput.from_fetched(window, crop=crop).dataset
+
+    assert all(field.variable._in_memory for field in fetched.data_vars.values())
+    assert fetched._close is None
+    assert_identical(fetched, output.dataset)
 
 
 def test_a_fetched_window_replaced_once_verified_is_read_as_verified(
@@ -1159,30 +1160,32 @@ def test_each_wind_is_averaged_from_its_faces_onto_the_mass_points(
     assert_allclose(wind.w.isel(south_north=0, west_east=0).values, arange(7) + 0.5)
 
 
-def test_the_air_aloft_is_each_column_interpolated_onto_the_fixed_heights(
+def test_quiet_air_keeps_the_wind_and_grid_but_removes_the_fire(
     crop   : Crop,
-    output : WrfOutput,
     threat : ParametricThreat
 ):
     """
-    Asserts that each field on the fixed heights is its column interpolated
-    linearly in height, exact here, since the threat's air temperature in a
-    column is linear in height and its smoke tracer constant along it.
+    Asserts that the quiet flight reads the original wind, ambient
+    temperature, no smoke or heat excess, and no nearby front.
     """
-    aloft  = output.aloft
-    column = threat.dataset.isel(bottom_top=0, south_north=0, west_east=3)
+    data   = threat.dataset
+    output = WrfOutput.from_dataset(
+        data.assign(U=data.U + 1, V=data.V - 2, W=data.W + 3),
+        crop = crop
+    )
+    fire, quiet = output.air, output.quiet
 
-    assert aloft.temperature.dims == ("Time", "height", "south_north", "west_east")
-    assert_allclose(
-        aloft.temperature.isel(south_north=0, west_east=3).values,
-        ((column.T + BASE_K) * exner(crop.heights)).values,
-        rtol = 1e-5
+    assert (quiet.names, quiet.spacing, quiet.origin) == (
+        fire.names, fire.spacing, fire.origin
     )
+    assert_allclose(quiet.channels[:3], fire.channels[:3])
+    for name in ("excess", "smoke"):
+        assert_allclose(quiet.channels[quiet.names.index(name)], 0.0)
     assert_allclose(
-        output.smoke.isel(south_north=0, west_east=3).values,
-        column.tr17_1.broadcast_like(crop.heights).transpose("Time", "height").values,
-        rtol = 1e-5
+        quiet.channels[quiet.names.index("temperature")],
+        output.ambient.broadcast_like(output.aloft.temperature)
     )
+    assert (quiet.channels[quiet.names.index("front")] > threat.grid.length_m).all()
 
 
 @mark.parametrize(
@@ -1275,25 +1278,30 @@ def test_a_height_outside_its_range_is_refused(
         output.heights
 
 
-def test_the_air_aloft_takes_a_band_beginning_on_the_level_it_reads():
+def test_the_air_aloft_is_each_column_interpolated_onto_the_fixed_heights(
+    crop   : Crop,
+    output : WrfOutput,
+    threat : ParametricThreat
+):
     """
-    Asserts that a band beginning at the lowest level's center is regridded,
-    though that center lands a fraction of a micrometer above it in single
-    precision on levels 7.2 m deep.
+    Asserts that each field on the fixed heights is its column interpolated
+    linearly in height, exact here, since the threat's air temperature in a
+    column is linear in height and its smoke tracer constant along it.
     """
-    threat = ParametricThreat(
-        edge_m = 10.0,
-        grid   = Grid(
-            columns   = 6,
-            level_m   = 7.2,
-            levels    = 4,
-            rows      = 2,
-            snapshots = 2
-        )
-    )
-    crop = Crop(floor_m=3.6, levels=2, spacing_m=7.2)
+    aloft  = output.aloft
+    column = threat.dataset.isel(bottom_top=0, south_north=0, west_east=3)
 
-    assert WrfOutput.from_threat(threat, crop=crop).aloft.sizes["height"] == 2
+    assert aloft.temperature.dims == ("Time", "height", "south_north", "west_east")
+    assert_allclose(
+        aloft.temperature.isel(south_north=0, west_east=3).values,
+        ((column.T + BASE_K) * exner(crop.heights)).values,
+        rtol = 1e-5
+    )
+    assert_allclose(
+        output.smoke.isel(south_north=0, west_east=3).values,
+        column.tr17_1.broadcast_like(crop.heights).transpose("Time", "height").values,
+        rtol = 1e-5
+    )
 
 
 @mark.parametrize(
@@ -1406,6 +1414,27 @@ def test_a_wind_outside_its_range_is_refused_naming_its_axis(
         match = f"`{variable.lower()}` .* outside the range from -113.3 to 113.3 m/s"
     ):
         output.wind
+
+
+def test_the_air_aloft_takes_a_band_beginning_on_the_level_it_reads():
+    """
+    Asserts that a band beginning at the lowest level's center is regridded,
+    though that center lands a fraction of a micrometer above it in single
+    precision on levels 7.2 m deep.
+    """
+    threat = ParametricThreat(
+        edge_m = 10.0,
+        grid   = Grid(
+            columns   = 6,
+            level_m   = 7.2,
+            levels    = 4,
+            rows      = 2,
+            snapshots = 2
+        )
+    )
+    crop = Crop(floor_m=3.6, levels=2, spacing_m=7.2)
+
+    assert WrfOutput.from_threat(threat, crop=crop).aloft.sizes["height"] == 2
 
 
 def test_the_air_aloft_takes_a_band_ending_on_the_levels_it_reads(

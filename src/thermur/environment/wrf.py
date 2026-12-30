@@ -20,7 +20,7 @@ from pydantic           import BaseModel, InstanceOf
 from scipy.ndimage      import distance_transform_edt, label
 from typing             import ClassVar, Self
 from urllib.parse       import urlsplit
-from xarray             import DataArray, Dataset, Variable, apply_ufunc, open_dataset
+from xarray             import DataArray, Dataset, Variable, apply_ufunc, full_like, open_dataset, zeros_like
 
 from thermur.environment.air    import Air
 from thermur.environment.ranged import RangedBackend
@@ -247,6 +247,22 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         )
 
     @property
+    def quiet(self) -> Air:
+        """
+        Keeps the wind but removes the fire cues, with the temperature at
+        the ambient profile, no smoke or excess heat, and no burning ground.
+        """
+        temperature = self.ambient.broadcast_like(self.aloft.temperature)
+        return Air.from_dataset(
+            self.aloft.assign(
+                excess      = zeros_like(temperature),
+                front       = full_like(self.front, inf),
+                smoke       = zeros_like(temperature),
+                temperature = temperature
+            )
+        )
+
+    @property
     def sampling(self) -> tuple[float, float]:
         """
         Reads the spacing of the rows and of the columns of mass points, in
@@ -379,6 +395,7 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         Reads the file a fetch or a cut of `sample` wrote under the clone
         into memory once, and opens those same bytes as `from_path` opens an
         output, once `Sample.verify` holds them to the digest `sample` pins.
+        Loads the crop and closes the source before opening the next window.
 
         Raises:
             FileNotFoundError: Where the clone holds no such file, naming
@@ -395,7 +412,10 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         contents = path.read_bytes()
         sample.verify(BytesIO(contents))
 
-        return cls.from_path(contents, crop=crop)
+        output = cls.from_path(contents, crop=crop)
+        with output.dataset:
+            output.dataset.load()
+        return output
 
     @classmethod
     def from_path(cls, path: Path | bytes, *, crop: Crop) -> Self:
