@@ -62,6 +62,21 @@ describe('the fire button', () => {
     const id = widget.get('.lookout-fire').attributes('aria-describedby')
     expect(widget.get(`#${id}`).text()).toMatch(/reads no heat.*flies the same with the fire set or not/u)
   })
+
+  it('reverses the first press even when the second arrives before the button updates', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const asked = vi.fn<(address: string) => Promise<Response>>(() => Promise.resolve(served(DRONES.value)))
+    vi.stubGlobal('fetch', asked)
+    const { widget } = charted(LookoutFlight, 672)
+    await flushPromises()
+    const button = widget.get<HTMLButtonElement>('.lookout-fire')
+    button.element.click()
+    button.element.click()
+    await flushPromises()
+    const plan = `/flight?drones=${DRONES.value}`
+    expect(asked.mock.calls.map(([path]) => path)).toEqual([plan, `${plan}&fire=1`, plan])
+    expect(button.attributes('aria-pressed')).toBe('false')
+  })
 })
 
 describe('a change `thermur watch` refuses', () => {
@@ -88,6 +103,20 @@ describe('a change `thermur watch` refuses', () => {
     expect(widget.get('.kit-chip').text()).toBe(`Drones${DRONES.value.toLocaleString('en-US')}`)
   })
 
+  it('does not retry a default flight that already failed before the change', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const asked = vi.fn<(address: string) => Promise<Response>>(() => Promise.resolve(refusal()))
+    vi.stubGlobal('fetch', asked)
+    const { widget } = charted(LookoutFlight, 672)
+    await flushPromises()
+    await fired(widget)
+    await flushPromises()
+    expect(asked).toHaveBeenCalledTimes(2)
+    expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('false')
+  })
+})
+
+describe('a refusal during playback', () => {
   it('leaves the flight playing where it refuses the fire', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const asked = vi
@@ -96,11 +125,20 @@ describe('a change `thermur watch` refuses', () => {
       .mockResolvedValueOnce(refusal())
       .mockResolvedValue(served(DRONES.value))
     vi.stubGlobal('fetch', asked)
-    const { widget } = charted(LookoutFlight, 672)
+    const { stand, widget } = charted(LookoutFlight, 672)
     await flushPromises()
+    stand.see(true)
+    const time = widget.findAll('.kit-chip')[1]!
+    const start = time.text()
+    stand.frames.run(8, 50)
+    const before = time.text()
+    expect(before).not.toBe(start)
     await fired(widget)
     await flushPromises()
     expect(asked).toHaveBeenCalledTimes(2)
+    expect(time.text()).toBe(before)
+    stand.frames.run(8, 50)
+    expect(time.text()).not.toBe(before)
   })
 })
 

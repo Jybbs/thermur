@@ -58,7 +58,8 @@ const bar = (fire: Ref<boolean>, size: Ref<number>, fly: (count: number, burning
         'aria-describedby': 'lookout-fire-note',
         class: 'lookout-fire',
         label: 'Fire beneath the flock',
-        onChange: (burning: boolean) => fly(size.value, burning),
+        // A second press can arrive before the button reflects the first.
+        onChange: () => fly(size.value, !fire.value),
         pressed: fire.value
       },
       { default: () => 'Fire' }
@@ -117,9 +118,9 @@ const staged = (box: HTMLElement, boxes: Boxes, playing: Playing, stage?: Lookou
  * package's graph where `thermur watch` opened the page, canceling the request
  * for an earlier flight. A button in the header sets the fire beneath the
  * flock, off to begin with, draws its flame over the hearth, and flies the
- * flight again from the same seed at each press. A size or a fire the package refuses leaves the flight playing,
- * the slider and the button back as they were. A change that fails before any
- * flight has played requests the default flight once more.
+ * flight again from the same seed at each press. A refusal leaves the flight
+ * playing and restores both controls. If the refused change interrupted the
+ * first flight's request, the Lookout requests the default once more.
  */
 export default defineComponent({
   name: 'LookoutFlight',
@@ -132,40 +133,40 @@ export default defineComponent({
     let lit = false
     let drawing: LookoutStage | undefined
     let served: string | null = null
-    let show: ((playing: Playing, burning: boolean) => void) | null = null
-    const host = useStage(box => {
+    const host = useStage(() => {
       served = new URLSearchParams(window.location.search).get('flight')
-      show = (playing, burning) => {
-        drawing = staged(box, boxes, playing, drawing)
-        drawing.burn(burning)
-      }
       void fly(size.value)
       return {
         destroy: () => {
           request?.abort()
-          show = null
           drawing?.destroy()
         }
       }
     })
-    const fly = async (count: number, burning = fire.value, again = request !== undefined): Promise<void> => {
+    const fly = async (count: number, burning = fire.value): Promise<void> => {
+      const retryDefault = !drawing && request !== undefined
       request?.abort()
       request = new AbortController()
       const { signal } = request
       size.value = count
       fire.value = burning
+      let playing: Playing
       try {
-        const playing = await played(count, served, burning, signal)
-        if (signal.aborted) return
-        flown = count
-        lit = burning
-        show?.(playing, burning)
+        playing = await played(count, served, burning, signal)
       } catch {
         if (signal.aborted) return
+        request = undefined
         size.value = flown
         fire.value = lit
-        if (!drawing && again) await fly(flown, lit, false)
+        if (retryDefault) await fly(flown, lit)
+        return
       }
+      if (signal.aborted) return
+      request = undefined
+      flown = count
+      lit = burning
+      drawing = staged(host.value!, boxes, playing, drawing)
+      drawing.burn(burning)
     }
     return () =>
       h('figure', { class: 'lookout' }, [
