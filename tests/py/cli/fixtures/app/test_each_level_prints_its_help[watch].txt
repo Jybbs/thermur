@@ -49,13 +49,13 @@ Serves the Lookout on flights the graph flies.
 │ --crop.spacing-m FLOAT        The distance between neighboring fixed         │
 │                               heights, in meters. [default: 20.0]            │
 │ --crop.window-s FLOAT FLOAT   The first and the last time kept, in seconds   │
-│   --crop.empty-window-s       since the simulation started, or None to keep  │
+│                               since the simulation started, or None to keep  │
 │                               every snapshot.                                │
 │ --crop.x-m FLOAT FLOAT        The westernmost and the easternmost mass point │
-│   --crop.empty-x-m            kept, in meters from the domain's western      │
+│                               kept, in meters from the domain's western      │
 │                               edge, or None to keep every column.            │
 │ --crop.y-m FLOAT FLOAT        The southernmost and the northernmost mass     │
-│   --crop.empty-y-m            point kept, in meters from the domain's        │
+│                               point kept, in meters from the domain's        │
 │                               southern edge, or None to keep every row.      │
 │ --escape.alarm-m FLOAT        The distance to the burning front within which │
 │                               a drone's alertness settles at or above the    │
@@ -123,11 +123,11 @@ Serves the Lookout on flights the graph flies.
 │                               0.25]                                          │
 │ --plan.airspeeds-m-s FLOAT    The slowest and the fastest speed at which a   │
 │   FLOAT                       drone's speed stays stable under one step of   │
-│   --plan.empty-airspeeds-m-s  the integrator, in meters per second, the      │
+│                               the integrator, in meters per second, the      │
 │                               range the centers of starling flocks fly at.   │
 │                               [default: (6.9, 15.2)]                         │
 │ --plan.axes FLOAT FLOAT       The launch cloud's length, width, and depth,   │
-│   FLOAT --plan.empty-axes     in proportion, the thin horizontal shape       │
+│   FLOAT                       in proportion, the thin horizontal shape       │
 │                               measured on starling flocks, whose long axis   │
 │                               holds no fixed bearing to their motion,        │
 │                               launched with its long axis along the course   │
@@ -135,7 +135,7 @@ Serves the Lookout on flights the graph flies.
 │                               2.8, 1.0)]                                     │
 │ --plan.center-m FLOAT FLOAT   The center of the launch cloud, east, north,   │
 │   FLOAT                       and above the ground, in meters, by default on │
-│   --plan.empty-center-m       the parametric threat's course to the front it │
+│                               the parametric threat's course to the front it │
 │                               crosses within two minutes, its height the     │
 │                               lowest the launch's center takes, which        │
 │                               clearance_sd raises for a deeper cloud.        │
@@ -275,7 +275,7 @@ Serves the Lookout on flights the graph flies.
 │                               bound on a horizontal acceleration. [default:  │
 │                               5.0]                                           │
 │ --roost.center-m FLOAT FLOAT  The disk's center east and north, in meters,   │
-│   --roost.empty-center-m      by default the launch's. [default: (1000.0,    │
+│                               by default the launch's. [default: (1000.0,    │
 │                               1000.0)]                                       │
 │ --roost.free-share FLOAT      The share of the turning radius forming the    │
 │                               inner free disk where no horizontal roost      │

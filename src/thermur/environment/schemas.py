@@ -406,9 +406,19 @@ class ParametricThreat(
                 "PH"     : faces,
                 "PHB"    : faces + GRAVITY_M_S2 * grid.depths,
                 "T"      : mass + self.anomaly_k * profile,
-                "U" : grid.zeros("Time", "bottom_top", "south_north", "west_east_stag"),
-                "V" : grid.zeros("Time", "bottom_top", "south_north_stag", "west_east"),
-                "W" : faces,
+                "U"      : grid.zeros(
+                    "Time",
+                    "bottom_top",
+                    "south_north",
+                    "west_east_stag"
+                ),
+                "V"      : grid.zeros(
+                    "Time",
+                    "bottom_top",
+                    "south_north_stag",
+                    "west_east"
+                ),
+                "W"      : faces,
                 "XTIME"  : grid.seconds / 60,
                 "tr17_1" : mass + profile
             },
