@@ -363,6 +363,30 @@ def test_reduced_calibration_holds_seven_neighbors_on_a_smaller_budget():
     assert reduced_cal.seeds < full_cal.seeds
 
 
+@mark.parametrize("score", [inf, nan])
+def test_searched_requires_a_finite_objective(score: float, monkeypatch: MonkeyPatch):
+    """
+    Rejects an unevaluated fit even when the proposed values pass
+    validation.
+    """
+    settings = Settings(plan=short())
+    cal      = Calibration()
+    monkeypatch.setattr(
+        module,
+        "differential_evolution",
+        lambda *args, **kwargs: OptimizeResult(
+            fun     = score,
+            success = False,
+            x       = cal.defaults(settings)
+        )
+    )
+
+    with raises(RuntimeError, match="finite objective"):
+        cal.fitted(settings)
+    with raises(RuntimeError, match="finite objective"):
+        cal.flown(settings)
+
+
 def test_searched_scales_fitted_components_and_scores_rms_norm_departure(
     monkeypatch: MonkeyPatch
 ):
@@ -401,11 +425,14 @@ def test_searched_scales_fitted_components_and_scores_rms_norm_departure(
     monkeypatch.setattr(
         module,
         "differential_evolution",
-        lambda objective, **kwargs: objective(array([[coupling], [noise]]))
+        lambda objective, **kwargs: OptimizeResult(
+            fun     = objective(array([[coupling], [noise]]))[0],
+            success = False
+        )
     )
 
     expected = sqrt((((1.0 - 0.96) / 0.03) ** 2 + ((12.0 - 21.0) / 9.0) ** 2) / 2)
-    assert_allclose(cal.searched(settings), [expected])
+    assert_allclose(cal.searched(settings).fun, expected)
 
 
 @mark.parametrize(
@@ -543,10 +570,10 @@ def test_searched_preserves_roost_height_when_fitting_roost_slot(
     monkeypatch.setattr(
         module,
         "differential_evolution",
-        lambda objective, **kwargs: objective(array([[0.4]]))
+        lambda objective, **kwargs: OptimizeResult(fun=objective(array([[0.4]]))[0])
     )
 
-    assert isfinite(cal.searched(settings)[0])
+    assert isfinite(cal.searched(settings).fun)
     assert recorded["plan_height_m"] > settings.plan.height_m
     expected = recorded["plan_height_m"] if from_plan else roost_height
     assert recorded["roost_height_m"] == expected
@@ -627,17 +654,27 @@ def test_searched_scores_a_non_finite_statistic_as_infinite(
             }
         )
 
-    monkeypatch.setattr(module, "kept", fake_kept)
-    monkeypatch.setattr(
-        module,
-        "differential_evolution",
-        lambda objective, **kwargs: [
+    def fake_search(
+        objective : Callable[[ndarray], ndarray],
+        **kwargs  : object
+    ) -> OptimizeResult:
+        """
+        Returns the best score across three batches, including an invalid
+        batch.
+        """
+        batches = [
             objective(array([amplitudes]))
             for amplitudes in ([1.0], [0.0, 1.0], [0.0, 0.0])
         ]
-    )
+        return OptimizeResult(
+            fun     = min(batch.min() for batch in batches),
+            batches = batches
+        )
 
-    alone, beside, none_finite = cal.searched(Settings(plan=short()))
+    monkeypatch.setattr(module, "kept", fake_kept)
+    monkeypatch.setattr(module, "differential_evolution", fake_search)
+
+    alone, beside, none_finite = cal.searched(Settings(plan=short())).batches
 
     assert isfinite(alone[0])
     assert_allclose(beside, [inf, alone[0]])

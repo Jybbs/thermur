@@ -316,6 +316,9 @@ class Calibration(
         `updating="deferred"`, and its `rng` drawn from
         `settings.plan.seed`, flying every candidate of a generation across
         `seeds` in one `vmap`.
+
+        Raises:
+            RuntimeError: Where no candidate reached a finite objective.
         """
         settings      = self.sized(settings, drones=self.drones, seeds=self.seeds)
         defaults      = self.defaults(settings)
@@ -435,7 +438,7 @@ class Calibration(
             plan.seed if plan.seed >= 0
             else SeedSequence(-plan.seed, spawn_key=(1,))
         )
-        return differential_evolution(
+        result = differential_evolution(
             objective,
             bounds     = self.bounds(settings),
             maxiter    = self.generations,
@@ -446,6 +449,9 @@ class Calibration(
             updating   = "deferred",
             vectorized = True
         )
+        if not isfinite(result.fun):
+            raise RuntimeError("Calibration found no candidate with a finite objective")
+        return result
 
     def sized(self, settings: Settings, *, drones: int, seeds: int) -> Settings:
         """
