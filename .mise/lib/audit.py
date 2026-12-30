@@ -11,8 +11,9 @@ from sys        import stderr
 
 def main():
     """
-    Reports every advisory. The two CPython advisories have no released fix
-    on 3.15. A new interpreter or a listed fix ends the exception.
+    Reports every advisory. The CPython advisories named here have no
+    released fix on 3.15. A new interpreter or a listed fix ends the
+    exception.
     """
     pins  = project_pins()
     audit = run(
@@ -49,7 +50,8 @@ def main():
         pending = (
             finding["tool"]        == "python"
             and finding["version"] == "3.15.3"
-            and {finding["id"], *finding["aliases"]} & {"PSF-2026-54", "PSF-2026-56"}
+            and {finding["id"], *finding["aliases"]}
+                & {"PSF-2026-54", "PSF-2026-56", "PSF-2026-57"}
             and finding["fixed"]   == []
         )
         print(

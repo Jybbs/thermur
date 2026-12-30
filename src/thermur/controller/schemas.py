@@ -1181,41 +1181,6 @@ def geodesic_neighbors(rays: ndarray, count: int = 6) -> ndarray:
     return argsort(-dots, axis=1)[:, :count].astype("int32")
 
 
-def optical_depth(
-    bearings      : ndarray,
-    distances     : ndarray,
-    opacity_scale : float,
-    radius_m      : float,
-    rays          : ndarray
-) -> ndarray:
-    """
-    Evaluates the Beer-Lambert radiative-transfer optical depth along each
-    direction of `rays` from senders at `bearings` and `distances`, each
-    sender subtending angular radius `arctan(radius_m / distance)` with peak
-    optical depth `opacity_scale`.
-    """
-    hyp = hypot(distances, radius_m)
-    cap = maximum(radius_m * radius_m / (hyp * (hyp + distances)), 1e-12)
-    return opacity_scale * where(
-        (distances > 0)[:, newaxis],
-        exp(-maximum(1.0 - (bearings[:, None] * rays).sum(-1), 0.0) / cap[:, newaxis]),
-        0.0
-    ).sum(0)
-
-
-SKY_RAYS: ndarray = fibonacci_sphere(64)
-"""
-The 64 unit ray directions distributed evenly over the celestial sphere on
-a golden-angle Fibonacci lattice.
-"""
-
-SKY_NEIGHBORS: ndarray = geodesic_neighbors(SKY_RAYS, 6)
-"""
-The six nearest angular neighbor rays on the sphere for each direction of
-`SKY_RAYS`.
-"""
-
-
 def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarray]:
     """
     Finds the `slots` nearest other drones within `range_m` of each drone on
@@ -1265,6 +1230,19 @@ def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarr
     return found.reshape(shaped), heard.reshape(shaped)
 
 
+SKY_RAYS: ndarray = fibonacci_sphere(64)
+"""
+The 64 unit ray directions distributed evenly over the celestial sphere on
+a golden-angle Fibonacci lattice.
+"""
+
+SKY_NEIGHBORS: ndarray = geodesic_neighbors(SKY_RAYS, 6)
+"""
+The six nearest angular neighbor rays on the sphere for each direction of
+`SKY_RAYS`.
+"""
+
+
 def nearest(count: int, points: ndarray) -> ndarray:
     """
     Queries each drone's `count` nearest other drones on the host, leaving
@@ -1296,6 +1274,28 @@ def nearest(count: int, points: ndarray) -> ndarray:
             for row in found
         ]
     ).reshape(*clouds.shape[:-1], count).astype("int32")
+
+
+def optical_depth(
+    bearings      : ndarray,
+    distances     : ndarray,
+    opacity_scale : float,
+    radius_m      : float,
+    rays          : ndarray
+) -> ndarray:
+    """
+    Evaluates the Beer-Lambert radiative-transfer optical depth along each
+    direction of `rays` from senders at `bearings` and `distances`, each
+    sender subtending angular radius `arctan(radius_m / distance)` with peak
+    optical depth `opacity_scale`.
+    """
+    hyp = hypot(distances, radius_m)
+    cap = maximum(radius_m * radius_m / (hyp * (hyp + distances)), 1e-12)
+    return opacity_scale * where(
+        (distances > 0)[:, newaxis],
+        exp(-maximum(1.0 - (bearings[:, None] * rays).sum(-1), 0.0) / cap[:, newaxis]),
+        0.0
+    ).sum(0)
 
 
 def torque(accelerations: ndarray, velocities: ndarray) -> ndarray:

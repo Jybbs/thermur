@@ -73,15 +73,15 @@ def pair_tuple() -> tuple[int, int]:
     return (1, 2)
 
 
-def singles() -> ndarray:
-    """
-    Builds a single-precision array of three values.
-    """
-    return arange(3, dtype="float32")
-
-
 def pitch() -> Pitch:
     """
     Builds the stand-in pitch component at its default.
     """
     return Pitch()
+
+
+def singles() -> ndarray:
+    """
+    Builds a single-precision array of three values.
+    """
+    return arange(3, dtype="float32")
