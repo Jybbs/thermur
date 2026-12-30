@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { assert, describe, expect, it, vi } from 'vitest'
 
 import * as ribbons from '../../../../docs/.vitepress/lib/results/ribbons.ts'
 import { FIGURES } from '../../../../docs/.vitepress/lib/results/scaling.ts'
@@ -33,9 +33,26 @@ describe('the still-air sweep data', () => {
 
   it('scales the same fixed-speed errors as the figures, including those with unknown seed counts', () => {
     for (const { key, fixed, figure } of stillAir.STATISTICS) {
-      const errors = FIGURES[key]!.fixed.map(({ error }) => (error === null ? null : error / figure))
+      const errors = FIGURES[key]!.fixed.map(({ error }) => {
+        assert.isNumber(error)
+        return error / figure
+      })
       expect(fixed.map(point => point.error)).toEqual(errors)
     }
+  })
+
+  it('keeps a missing fixed-speed error null', async ({ onTestFinished }) => {
+    const path = '../../../../docs/.vitepress/lib/measured/still-air.json'
+    const swept = structuredClone((await import(path, { with: { type: 'json' } })).default)
+    swept.statistics.polarization.fixed[0].error = null
+    vi.resetModules()
+    vi.doMock(path, () => ({ default: swept }))
+    onTestFinished(() => {
+      vi.doUnmock(path)
+      vi.resetModules()
+    })
+    const { STATISTICS } = await import('../../../../docs/.vitepress/lib/results/still-air.ts')
+    expect(STATISTICS.find(stat => stat.key === 'polarization')!.fixed[0]!.error).toBeNull()
   })
 })
 

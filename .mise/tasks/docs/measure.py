@@ -42,8 +42,8 @@ def archived(path: Path) -> dict[str, object]:
     sweep    = loads(source)
     counts   = {("border_density", 10): 2, ("wave_speed_m_s", 10): 9}
     complete = {
-        "connected", "extent_m", "group_speed_m_s", "polarization",
-        "rearrangement_s", "spacing_m"
+        "connected", "extent_m", "group_speed_m_s",
+        "polarization", "rearrangement_s", "spacing_m"
     }
     for name, flights in sweep["statistics"].items():
         for flight, points in flights.items():

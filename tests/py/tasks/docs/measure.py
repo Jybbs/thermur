@@ -94,13 +94,12 @@ def test_the_archived_sweep_scales_only_errors_with_known_counts(
     archive = tmp_path / "still-air.json"
     archive.write_text(dumps(sweep, indent=2) + "\n", encoding="utf-8")
     monkeypatch.setattr("sys.argv", ["measure", str(archive)])
-    task = load_task(".mise/tasks/docs/measure.py")
-    task.main()
+    load_task(".mise/tasks/docs/measure.py").main()
 
     assert measured.STILL_AIR.read_text(encoding="utf-8") == saved
     monkeypatch.setattr("sys.argv", ["measure", str(measured.STILL_AIR)])
     with raises(SystemExit, match="original still-air.json"):
-        task.main()
+        load_task(".mise/tasks/docs/measure.py").main()
 
 
 @mark.parametrize(
