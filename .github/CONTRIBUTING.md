@@ -33,7 +33,7 @@ A page cites published work through a footnote whose label is the study's key in
 
 ## Checks
 
-Every pull request runs `🐦‍⬛ CI` except one touching only the site's own code under `docs/.vitepress/` or the site's and the kit's tests under `tests/site/` and `tests/kit/`, and one touching what the site reads runs `🐦‍⬛ Site`, whose rows each run one task, so the command beside each check below runs the same task on a laptop:
+Every pull request runs `🐦‍⬛ CI`, whose `🧭 Scope` job reads the changed files and chooses the package's checks, the site's, or both. The package's checks run unless every changed file is the site's own code under `docs/.vitepress/` or one of the site's or the kit's tests under `tests/site/` and `tests/kit/`, a TOML file or a file under `docs/.vitepress/lib/rendered/` aside, and the site's checks run where a changed file is one the site reads. Each check below runs one task, so the command beside it runs the same task on a laptop:
 
 | **Check** | **Runs Locally** | **Fails When** |
 |---|---|---|
@@ -56,11 +56,11 @@ Every pull request runs `🐦‍⬛ CI` except one touching only the site's own 
 
 `🕊️ Flight`, `🌡️ Metrics`, `🌌 Scale`, and `🧰 Tooling` each run one domain of the Python suite through `mise coverage --domain=<name>`, which runs that domain's test folders and writes coverage data and no report, and `☂️ Coverage` then combines their data and attaches the report to the run's summary. `.github/workflows/ci.yml` lists each row's folders, and a test module outside every list fails a test. On a laptop, `mise coverage` with no argument runs the whole suite and reports it in one step.
 
-Each workflow ends on a `📡 Readout` gate that waits on every row and fails where any of them fails, so it is the one check a pull request has to pass, and `mise ci` runs every row's task but `py:combine` once `mise doctor project` passes, its `mise coverage` enforcing the floor over the whole suite. Each workflow skips every row while the pull request is a draft, and its `📡 Readout` then reports as skipped, which GitHub counts as passing. Marking the draft ready for review runs every row on its head, and each push after runs them again.
+`🐦‍⬛ CI` ends on a `📡 Readout` gate that waits on every other job and fails where any of them fails or is cancelled, the `🧭 Scope` job included, whereas a check left out for the paths changed counts as passed, so it is the one check a pull request has to pass. `mise ci` runs every row's task but `py:combine` once `mise doctor project` passes, its `mise coverage` enforcing the floor over the whole suite. The workflow skips every job while the pull request is a draft, and `📡 Readout` then reports as skipped, which GitHub counts as passing. Marking the draft ready for review runs the checks `🧭 Scope` chooses for its head, and each push after chooses and runs them again.
 
 Run `mise run site:install` once, then `mise x -- hk install` to check staged files before each commit. The hook checks for merge conflicts and large files, validates workflows, checks TOML syntax and formatting, and runs Prose, oxfmt, and Oxlint without rewriting files. Run `mise x -- hk check --all` to check the whole checkout, or `mise x -- hk fix --step oxfmt` to format changed TypeScript files.
 
-The scan reports two advisories on Python 3.15.3, [PSF-2026-54](https://osv.dev/vulnerability/PSF-2026-54) and [PSF-2026-56](https://osv.dev/vulnerability/PSF-2026-56). The exception in `.mise/lib/audit.py` applies only to that pin while mise lists no fixed release. The site sets aside the picomatch advisory in `AUDIT_IGNORE` only while GitHub lists no fixed version.
+The scan reports two advisories on Python 3.15.3, [PSF-2026-54](https://osv.dev/vulnerability/PSF-2026-54) and [PSF-2026-56](https://osv.dev/vulnerability/PSF-2026-56). The exception in `.mise/lib/audit.py` applies only to that pin while mise lists no fixed release. The site has no exception, and an advisory id listed in `AUDIT_IGNORE`, under `[env]` in `.mise/config.toml`, sets that advisory aside only while GitHub lists no fixed version.
 
 ## Releasing
 

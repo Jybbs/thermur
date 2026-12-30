@@ -17,8 +17,9 @@ jobs:
     runs-on     : &image ubuntu-26.04
 
     steps:
-      - name : Check out the repository
+      - name : Provision the tools the draft task runs
         uses : $/.github/actions/provision
+        with : { cache: 'false', tools: gh }
 
       - name : Create the draft or update its notes
         env  : { GH_TOKEN: "${{ github.token }}" }

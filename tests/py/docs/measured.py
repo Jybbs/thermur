@@ -457,20 +457,21 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
 
 def test_the_trials_read_by_slot_rule_and_condition(tmp_path: Path):
     """
-    Asserts that a condition its statistic never measured drops out,
-    that each rule's mean and standard error across seeds sit under the
-    condition's name, and that nothing beside the rules is read.
+    Asserts that a condition without a finite reading drops out of both
+    the chart and the record. Each remaining condition carries the mean and
+    standard error across finite seeds for each rule.
     """
     for name, statistic, conditions in (
         ("coupling_trial", "polarization", ["dense", "middle", "sparse"]),
         ("heading_trial", "turn_reach", ["large", "small", "spontaneous"])
     ):
-        values = array([[[0.5, 0.7], [0.4, 0.4], [float("nan")] * 2]] * 2)
+        values = array([[[0.5, 0.7], [0.4, 0.4], [nan, nan]]] * 2)
         if name == "coupling_trial":
             values[:, 2] = 0.2
             values[1, 1] = [nan, inf]
         else:
             values[1, 0, 1] = nan
+            values[1, 2]    = [inf, -inf]
         Dataset(
             {statistic: (("candidate", "condition", "seed"), values)},
             coords = {"condition": conditions, "candidate": [REFERENCE, "other"]}

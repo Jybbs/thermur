@@ -85,6 +85,18 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
     return found
 
 
+def finite_conditions(values: DataArray) -> DataArray:
+    """
+    Keeps each condition with a finite reading on any flight, marking
+    nonfinite readings as missing before rounding or summarizing them.
+    """
+    return (
+        values.astype("float64")
+              .where(isfinite)
+              .dropna("condition", how="all")
+    )
+
+
 def measured(run: Path) -> dict[str, dict[str, object]]:
     """
     Reads out of each trial table the run at `run` saved the record
@@ -104,24 +116,17 @@ def measured(run: Path) -> dict[str, dict[str, object]]:
         both fields are `None`. Beside them, by section and then by slot,
         each part of each trial's record.
     """
-    found = {}
+    charted = {"coupling": "polarization", "heading": "turn_reach"}
+    found   = {}
     for trial in Trial.listed():
         path = run / f"{trial.name}.nc"
         if not path.exists():
             continue
 
-        charted = {"coupling": "polarization", "heading": "turn_reach"}
         with open_dataset(path) as table:
             if trial.slot in charted and charted[trial.slot] in table:
-                found[trial.slot] = tabled(
-                    summary = summarized(
-                        (
-                            table[charted[trial.slot]]
-                            .dropna("condition", how="all")
-                            .astype("float64")
-                        )
-                    ).round(DIGITS)
-                )
+                values            = finite_conditions(table[charted[trial.slot]])
+                found[trial.slot] = tabled(summarized(values).round(DIGITS))
             for section, value in recorded(table, trial).items():
                 found.setdefault(section, {})[trial.slot] = value
 
@@ -201,10 +206,11 @@ def recorded(table: Dataset, trial: Trial) -> dict[str, object]:
             for name in sorted(wanted | {"fragments", "polarization"})
             if name in table
             for values in [
-                (
-                    table[name].dropna("condition", how="all")
-                               .transpose("candidate", "condition", "seed", ...)
-                               .astype("float64")
+                finite_conditions(table[name]).transpose(
+                    "candidate",
+                    "condition",
+                    "seed",
+                    ...
                 )
             ]
         }

@@ -99,7 +99,7 @@ class Measure(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         Reads the measurement from a trial's `table` so a larger value is
         favored, by candidate and seed.
         """
-        values = table[self.statistic]
+        values = table[self.statistic].where(isfinite)
         if self.condition is None:
             picked = (
                 values.std("condition", skipna=False) if self.level is None
@@ -479,7 +479,7 @@ def summarized(values: DataArray) -> Dataset:
         dimension of `values` but `seed`. The error is `nan` where fewer
         than two seeds are finite.
     """
-    finite = values.where(isfinite(values))
+    finite = values.where(isfinite)
     seeds  = finite.count("seed")
     return Dataset(
         {

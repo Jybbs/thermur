@@ -46,12 +46,12 @@ def lock_copy(
 ) -> Path:
     """
     Copies the `lock` tasks, the library they source, `.mise/config.toml`,
-    `.mise/mise.lock`, and `pyproject.toml` into `tmp_path`, keeping
-    each file's mode, names the copy as the root a task sources its
-    library from, clears the `AUDIT_IGNORE` list `mise test` sets from
-    `.mise/config.toml`, and puts a stand-in `uv` that reports `uv.lock`
-    current, a stand-in `bun` that reports `docs/bun.lock` current, and a
-    stand-in `gh` that lists no patched release ahead on the path.
+    `.mise/mise.lock`, and `pyproject.toml` into `tmp_path`, keeping each
+    file's mode, names the copy as the root a task sources its library from,
+    clears any `AUDIT_IGNORE` list the environment sets, and puts a stand-in
+    `uv` that reports `uv.lock` current, a stand-in `bun` that reports
+    `docs/bun.lock` current, and a stand-in `gh` that lists no patched
+    release ahead on the path.
 
     Returns:
         The copy's root.

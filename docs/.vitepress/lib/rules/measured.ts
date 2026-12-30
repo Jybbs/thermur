@@ -50,14 +50,17 @@ export const setting = (
     Object.entries(changes).flatMap(([condition, set]) => (field in set ? [[condition, set[field]!]] : []))
   )
 
+/** A run that omits a chart's statistic leaves every rule in that chart unmeasured. */
+const { coupling, heading } = Object.assign({ coupling: {}, heading: {} }, trials)
+
 /**
  * The coupling trial by launch spacing and the heading trial by turn, each
  * condition placed where `mise render` wrote it from the trial and each mean
  * read from the run `mise measure` last wrote out.
  */
 export const TRIALS: Readonly<Record<'coupling' | 'heading', Trial>> = {
-  coupling: { given: setting(conditions.coupling, 'spacing_m'), measured: trials.coupling },
-  heading: { given: setting(conditions.heading, 'turn_deg'), measured: trials.heading }
+  coupling: { given: setting(conditions.coupling, 'spacing_m'), measured: coupling },
+  heading: { given: setting(conditions.heading, 'turn_deg'), measured: heading }
 }
 
 /**

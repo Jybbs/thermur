@@ -104,15 +104,15 @@ def test_a_spread_across_conditions_has_no_reading_where_a_condition_has_none(
     level: float | None
 ):
     """
-    Asserts that a seed holding 0.96 under one condition and no reading
-    under the other scores no flatness, about its own mean or about a level,
-    while a seed holding 0.96 under both scores a spread of zero.
+    Asserts that each seed missing a finite reading under either condition
+    supplies no spread, while the seed with two equal readings supplies a
+    spread of zero.
     """
     table = Dataset(
         {
             "polarization": (
                 ("candidate", "condition", "seed"),
-                array([[[0.96, 0.96], [nan, 0.96]]])
+                array([[[0.96] * 4, [nan, inf, -inf, 0.96]]])
             )
         },
         coords = {"candidate": ["other"], "condition": ["dense", "sparse"]}
@@ -120,7 +120,7 @@ def test_a_spread_across_conditions_has_no_reading_where_a_condition_has_none(
 
     assert_allclose(
         Measure(level=level, statistic="polarization").score(table),
-        [[nan, 0.0]]
+        [[nan, nan, nan, 0.0]]
     )
 
 

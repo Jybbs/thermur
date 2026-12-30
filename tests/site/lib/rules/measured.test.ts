@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import * as measured from '../../../../docs/.vitepress/lib/rules/measured.ts'
 
@@ -107,6 +107,26 @@ describe('the rules out of a trial', () => {
     expect(measured.setting(changes, 'spacing_m')).toStrictEqual({})
   })
 })
+
+it.for(['coupling', 'heading'] as const)(
+  'keeps every stop when the run omitted the %s chart statistic',
+  async (slot, { onTestFinished }) => {
+    const path = '../../../../docs/.vitepress/lib/measured/trials.json'
+    vi.resetModules()
+    vi.doMock(path, () => ({ default: { readings: {} } }))
+    onTestFinished(() => {
+      vi.doUnmock(path)
+      vi.resetModules()
+    })
+    const { TRIALS, rulesOf } = await import('../../../../docs/.vitepress/lib/rules/measured.ts')
+    const [rule] = rulesOf({ reference: ['Default', 'Default'] }, TRIALS[slot])
+    expect(rule?.points).toEqual(
+      Object.values(measured.TRIALS[slot].given)
+        .toSorted((a, b) => a - b)
+        .map(given => ({ error: null, given, mean: null }))
+    )
+  }
+)
 
 it('keeps every turn in place when an entire condition has no readings', () => {
   const rules = measured.rulesOf(
