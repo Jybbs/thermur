@@ -46,7 +46,6 @@ from xarray    import DataArray, DataTree, Dataset, open_dataset, open_datatree
 
 from thermur.pipeline.files import (
     NETCDF_ENCODING,
-    UnlimitedDimensions,
     compressed,
     merge_unnamed_groups,
     merged_encoding,
@@ -521,12 +520,8 @@ class NetcdfWriter(NetcdfFile, DataSaver):
 
     def encoded(
         self,
-        data           : Dataset | DataTree,
-        options        : Mapping[Hashable, Mapping[Hashable, object]] = frozendict(),
-        unlimited_dims : UnlimitedDimensions | None = None,
-        *,
-        write_inherited_coords: bool = False
-    ) -> tuple[Dataset | DataTree, dict[Hashable, object]]:
+        data: Dataset | DataTree
+    ) -> tuple[Dataset | DataTree, dict[str, object]]:
         """
         Copies `data` with compression defaults for each data variable and
         builds the explicit encoding mapping `to_netcdf` validates. The
@@ -551,12 +546,15 @@ class NetcdfWriter(NetcdfFile, DataSaver):
 
         Returns:
             The copy `save_data` writes, leaving the encoding of `data` as
-            it was, beside the explicit encoding mapping `to_netcdf` takes.
+            it was, beside the file options `to_netcdf` takes.
 
         Raises:
             ValueError: Where either encoding names a group that `data`
                         lacks or a variable that the group does not write.
         """
+        options                = dict(self.options)
+        supplied               = options.get("encoding") or {}
+        write_inherited_coords = options.get("write_inherited_coords", False)
         copy = data.copy()
         if isinstance(copy, DataTree):
             merge_unnamed_groups(copy)
@@ -567,7 +565,7 @@ class NetcdfWriter(NetcdfFile, DataSaver):
                 above             = ancestor
         set_unlimited_dimensions(
             copy,
-            unlimited_dims,
+            options.get("unlimited_dims"),
             write_inherited_coords = write_inherited_coords
         )
         if isinstance(copy, DataTree):
@@ -577,17 +575,21 @@ class NetcdfWriter(NetcdfFile, DataSaver):
                 )
                 for node in copy.subtree
             }
-            overrides = self.encoding
+            overrides                 = self.encoding
+            options["unlimited_dims"] = {
+                path: group.encoding["unlimited_dims"] for path, group in groups.items()
+            }
         else:
             overrides = {"/": self.encoding}
-            options   = {"/": options}
+            supplied  = {"/": supplied}
             groups    = {"/": copy}
-        if missing := (options.keys() | overrides.keys()) - groups.keys():
+            options["unlimited_dims"] = copy.encoding["unlimited_dims"]
+        if missing := (supplied.keys() | overrides.keys()) - groups.keys():
             raise ValueError(f"No group in the data at {sorted(missing)}")
 
         explicit: dict[Hashable, dict[Hashable, dict[str, object]]] = {}
         for path, group in groups.items():
-            base     = options.get(path, {})
+            base     = supplied.get(path, {})
             encoding = overrides.get(path, {})
             if missing := (base.keys() | encoding.keys()) - group.variables.keys():
                 raise ValueError(f"No variable in {path} named {sorted(missing)}")
@@ -609,7 +611,10 @@ class NetcdfWriter(NetcdfFile, DataSaver):
                     variable.encoding = layout
             if group_explicit:
                 explicit[path] = group_explicit
-        return copy, explicit if isinstance(data, DataTree) else explicit.get("/", {})
+        options["encoding"] = (
+            explicit if isinstance(data, DataTree) else explicit.get("/", {})
+        )
+        return copy, options
 
     def save_data(self, data: Dataset | DataTree) -> dict[str, str]:
         """
@@ -626,20 +631,9 @@ class NetcdfWriter(NetcdfFile, DataSaver):
             if self.recorder is None
             else self.recorder.run_directory / self.path
         )
-        options = dict(self.options)
         with staged(path) as temporary:
-            output, explicit = self.encoded(
-                data,
-                options.pop("encoding", None) or {},
-                options.get("unlimited_dims"),
-                write_inherited_coords = options.get("write_inherited_coords", False)
-            )
-            options["unlimited_dims"] = (
-                {node.path: node.encoding["unlimited_dims"] for node in output.subtree}
-                if isinstance(output, DataTree)
-                else output.encoding["unlimited_dims"]
-            )
-            output.to_netcdf(temporary, encoding=explicit, **options)
+            output, options = self.encoded(data)
+            output.to_netcdf(temporary, **options)
         return {"path": str(path)}
 
 

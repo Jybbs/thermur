@@ -35,7 +35,7 @@ from thermur.environment.schemas import (
     Sample,
     Span
 )
-from thermur.pipeline.files    import compressed, staged
+from thermur.pipeline.files    import DEFAULT_COMPRESSION, staged
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
 
@@ -489,10 +489,9 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         with staged(path) as temporary:
             written.to_netcdf(
                 temporary,
-                encoding = {
-                    name: compressed(variable.encoding)
-                    for name, variable in written.data_vars.items()
-                },
+                encoding = {name: dict(
+                    DEFAULT_COMPRESSION
+                ) for name in written.data_vars},
                 engine = "netcdf4"
             )
         return path

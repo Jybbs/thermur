@@ -15,6 +15,11 @@ from xarray.coding.strings      import CharacterArrayCoder, EncodedStringCoder
 from xarray.conventions         import CF_RELATED_DATA, decode_cf_variable, encode_cf_variable
 from xarray.core.duck_array_ops import array_equiv
 
+DEFAULT_COMPRESSION = frozendict(complevel=4, shuffle=True, zlib=True)
+"""
+The compression settings for data variables in NetCDF-4 files.
+"""
+
 FILTERS = frozenset({"blosc", "bzip2", "compression", "szip", "zlib", "zstd"})
 """
 The netCDF4 encoding keys that select a compression filter.
@@ -130,7 +135,7 @@ def compressed(
             kept["compression"]   = blosc["compressor"]
             kept["blosc_shuffle"] = blosc["shuffle"]
         elif default and FILTERS.isdisjoint(kept):
-            kept |= {"complevel": 4, "shuffle": True, "zlib": True}
+            kept.update(DEFAULT_COMPRESSION)
     return merged_encoding(kept, override)
 
 
@@ -396,27 +401,20 @@ def source_encoding(
         del source["missing_value"]
     elif (missing := asarray(source.get("missing_value"))).size > 1:
         source["missing_value"] = missing.flat[0]
-    if (
-        not {
-            "_FillValue", "add_offset", "dtype",
-            "missing_value", "scale_factor", "source"
-        }.isdisjoint(
-            source | override
-        )
-        and {"_FillValue", "missing_value"}.isdisjoint(override)
-    ):
+    if {"_FillValue", "missing_value"}.isdisjoint(override):
         markers = {
             key: source.pop(key) for key in ("_FillValue", "missing_value")
             if source.get(key) is not None
         }
-        source.update(
-            inherited_markers(
-                encoding = source | override,
-                markers  = markers,
-                name     = name,
-                variable = variable
+        if markers or "dtype" in source or "dtype" in override:
+            source.update(
+                inherited_markers(
+                    encoding = source | override,
+                    markers  = markers,
+                    name     = name,
+                    variable = variable
+                )
             )
-        )
 
     layout = merged_encoding(source, override)
     if (

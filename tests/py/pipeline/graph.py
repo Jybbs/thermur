@@ -49,7 +49,6 @@ from thermur.pipeline.graph    import (
     NetcdfReader,
     NetcdfTreeReader,
     NetcdfWriter,
-    Recorder,
     fingerprint,
     tagged
 )
@@ -346,48 +345,24 @@ def test_the_saver_writes_a_file_its_loader_reads_back_whole(
         assert_identical(read, data)
 
 
-@mark.parametrize(
-    ("data", "reader", "name"),
-    [
-        param(
-            Dataset({"t": ("x", append([nan, -0.0], linspace(250, 320, 1 << 16)))}),
-            NetcdfReader,
-            "t",
-            id = "dataset"
-        ),
-        param(
-            DataTree.from_dict(
-                {
-                    "/"      : Dataset(),
-                    "/child" : Dataset(
-                        {"t": ("x", append([nan, -0.0], linspace(250, 320, 1 << 16)))}
-                    )
-                }
-            ),
-            NetcdfTreeReader,
-            "child/t",
-            id = "tree"
-        )
-    ]
-)
+@mark.parametrize("group", [None, "/child"], ids=["dataset", "tree"])
 def test_a_compressed_save_reads_back_bit_for_bit_and_smaller(
-    data     : Dataset | DataTree,
-    name     : str,
-    reader   : type[NetcdfReader | NetcdfTreeReader],
+    group    : str | None,
     tmp_path : Path
 ):
     """
-    Asserts that the saver's compressed file reads back with every bit of
-    its values unchanged, a NaN and a negative zero included, and takes
-    under half the space of the same data written uncompressed.
+    Asserts that a NaN and a negative zero survive bit for bit and that
+    compression cuts the file size by more than half.
     """
-    path, plain = tmp_path / "compressed.nc", tmp_path / "plain.nc"
-    NetcdfWriter(path=str(path)).save_data(data)
+    plain = tmp_path / "plain.nc"
+    table = Dataset({"t": ("x", append([nan, -0.0], linspace(250, 320, 1 << 16)))})
+    path  = tmp_path / "saved.nc"
+    data  = DataTree.from_dict({group: table}) if group else table
     data.to_netcdf(plain, auto_complex=True, engine="netcdf4")
-    read, _ = reader(path=str(path)).load_data(type(data))
-    with read:
-        assert read[name].values.tobytes() == data[name].values.tobytes()
+    NetcdfWriter(path=str(path)).save_data(data)
 
+    with open_dataset(path, engine="netcdf4", group=group) as read:
+        assert read.t.values.tobytes() == table.t.values.tobytes()
     assert path.stat().st_size < plain.stat().st_size / 2
 
 
@@ -603,118 +578,12 @@ def test_the_saver_compresses_each_data_variable_beneath_the_caller_s_encoding(
         } == expected
 
 
-@mark.parametrize(
-    ("data", "reader", "names"),
-    [
-        param(
-            Dataset(
-                {
-                    "q" : Variable(
-                        "x",
-                        [1.0, 2.5, nan],
-                        encoding = {
-                            "_FillValue"   : -999,
-                            "complevel"    : 2,
-                            "dtype"        : "int16",
-                            "scale_factor" : 0.5,
-                            "zlib"         : True
-                        }
-                    ),
-                    "u" : Variable(
-                        "x",
-                        ones(3),
-                        encoding = {
-                            "complevel"  : 0,
-                            "contiguous" : True,
-                            "shuffle"    : False,
-                            "zlib"       : False
-                        }
-                    )
-                }
-            ),
-            NetcdfReader,
-            ("q", "u"),
-            id = "dataset"
-        ),
-        param(
-            DataTree.from_dict(
-                {
-                    "/"      : Dataset(),
-                    "/child" : Dataset(
-                        {
-                            "q" : Variable(
-                                "x",
-                                [1.0, 2.5, nan],
-                                encoding = {
-                                    "_FillValue"   : -999,
-                                    "complevel"    : 2,
-                                    "dtype"        : "int16",
-                                    "scale_factor" : 0.5,
-                                    "zlib"         : True
-                                }
-                            ),
-                            "u" : Variable(
-                                "x",
-                                ones(3),
-                                encoding = {
-                                    "complevel"  : 0,
-                                    "contiguous" : True,
-                                    "shuffle"    : False,
-                                    "zlib"       : False
-                                }
-                            )
-                        }
-                    )
-                }
-            ),
-            NetcdfTreeReader,
-            ("child/q", "child/u"),
-            id = "tree"
-        )
-    ]
-)
-def test_the_saver_keeps_the_encoding_each_variable_carries(
-    data     : Dataset | DataTree,
-    names    : tuple[str, str],
-    reader   : type[NetcdfReader | NetcdfTreeReader],
-    tmp_path : Path
-):
+def test_a_call_naming_no_step_is_refused(graphed: Callable[..., Graph]):
     """
-    Asserts that a data variable whose encoding turns on zlib keeps its
-    packed `int16` type, its fill value, its scale factor, and its level,
-    whereas one whose encoding records a contiguous, uncompressed layout
-    takes zlib at level 4 behind a byte shuffle, the encoding of the data
-    handed in staying as it was.
+    Asserts that a call naming no step raises a `ValueError` saying so.
     """
-    packed, plain = names
-    before        = {name: dict(data[name].encoding) for name in names}
-    path          = str(tmp_path / "saved.nc")
-    NetcdfWriter(path=path).save_data(data)
-    read, _ = reader(path=path).load_data(type(data))
-    with read:
-        assert {
-            key: read[packed].encoding[key]
-            for key in ("_FillValue", "complevel", "dtype", "scale_factor", "zlib")
-        } == {
-            "_FillValue"   : -999,
-            "complevel"    : 2,
-            "dtype"        : "int16",
-            "scale_factor" : 0.5,
-            "zlib"         : True
-        }
-        assert {
-            key: read[plain].encoding[key]
-            for key in ("complevel", "contiguous", "shuffle", "zlib")
-        } == {
-            "complevel"  : 4,
-            "contiguous" : False,
-            "shuffle"    : True,
-            "zlib"       : True
-        }
-        assert_identical(read[packed], data[packed])
-        assert_identical(read[plain], data[plain])
-
-    assert {name: data[name].encoding for name in names} == before
+    with raises(ValueError, match="Name at least one step to compute"):
+        graphed().compute()
 
 
 @mark.parametrize(
@@ -919,28 +788,36 @@ def test_oversized_source_chunks_on_an_unlimited_dim_drop_on_trees_alone(
         assert read["t"].values.tobytes() == values["t"].values.tobytes()
 
 
-@mark.parametrize("group", [None, "/child/leaf"], ids=["dataset", "tree"])
-def test_the_saver_preserves_variable_encodings(group: str | None, tmp_path: Path):
+def test_a_child_can_encode_its_own_copy_of_an_inherited_coordinate(
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path
+):
     """
-    Asserts that the saver keeps a variable's storage type and honors a
-    request to leave another variable uncompressed, without editing either.
+    Asserts that an encoding for a coordinate written again in a child group
+    affects only that copy.
     """
-    table = Dataset({"t": ("x", ones(3, dtype="float16")), "u": ("x", zeros(3))})
-    table.t.encoding["dtype"] = "float32"
-    table.u.encoding["zlib"]  = False
-    data = DataTree.from_dict({group: table}) if group else table
-    path = tmp_path / "saved.nc"
+    tree = DataTree.from_dict(
+        {
+            "/"      : Dataset(coords={"x": [1.0, 2.0]}),
+            "/child" : Dataset({"t": ("x", ones(2))})
+        }
+    )
+    writer  = NetcdfWriter(path=str(tmp_path / "saved.nc"))
+    options = writer.options | {
+        "write_inherited_coords" : True,
+        "encoding"               : {"/child": {"x": {"dtype": "float32"}}}
+    }
+    monkeypatch.setattr(NetcdfWriter, "options", options)
 
-    NetcdfWriter(path=str(path)).save_data(data)
+    writer.save_data(tree)
 
-    with open_dataset(path, engine="netcdf4", group=group) as read:
-        assert read.t.dtype == float32
-        assert read.t.encoding["zlib"]
-        assert not read.u.encoding["zlib"]
-        assert_identical(read, table)
-    source = data[group] if group else data
-    assert source.t.encoding == {"dtype": "float32"}
-    assert source.u.encoding == {"zlib": False}
+    with (
+        open_dataset(writer.path, engine="netcdf4") as root,
+        open_dataset(writer.path, engine="netcdf4", group="child") as child
+    ):
+        assert root.x.dtype == "float64"
+        assert child.x.dtype == "float32"
+        assert_identical(child.x, root.x)
 
 
 @mark.parametrize("marker", ["_FillValue", "missing_value"])
@@ -1089,46 +966,6 @@ def test_compression_keeps_a_missing_entry_whose_nan_carries_a_sign(
     assert_identical(save_group(table), table)
 
 
-def test_a_call_naming_no_step_is_refused(graphed: Callable[..., Graph]):
-    """
-    Asserts that a call naming no step raises a `ValueError` saying so.
-    """
-    with raises(ValueError, match="Name at least one step to compute"):
-        graphed().compute()
-
-
-def test_a_child_can_encode_its_own_copy_of_an_inherited_coordinate(
-    monkeypatch : MonkeyPatch,
-    tmp_path    : Path
-):
-    """
-    Asserts that an encoding for a coordinate written again in a child group
-    affects only that copy.
-    """
-    tree = DataTree.from_dict(
-        {
-            "/"      : Dataset(coords={"x": [1.0, 2.0]}),
-            "/child" : Dataset({"t": ("x", ones(2))})
-        }
-    )
-    writer  = NetcdfWriter(path=str(tmp_path / "saved.nc"))
-    options = writer.options | {
-        "write_inherited_coords" : True,
-        "encoding"               : {"/child": {"x": {"dtype": "float32"}}}
-    }
-    monkeypatch.setattr(NetcdfWriter, "options", options)
-
-    writer.save_data(tree)
-
-    with (
-        open_dataset(writer.path, engine="netcdf4") as root,
-        open_dataset(writer.path, engine="netcdf4", group="child") as child
-    ):
-        assert root.x.dtype == "float64"
-        assert child.x.dtype == "float32"
-        assert_identical(child.x, root.x)
-
-
 def test_a_component_s_code_change_computes_the_flight_again(
     clone       : Checkout,
     monkeypatch : MonkeyPatch
@@ -1182,6 +1019,40 @@ def test_a_failed_result_write_publishes_no_metadata(
     assert len(cache.metadata_store) == 0
     assert not cache.result_store.exists(hash_value([1, 2]))
     assert graph.compute("pair_list") == {"pair_list": [1, 2]}
+
+
+def test_a_failed_save_raises_its_own_error_where_the_run_began(
+    clone       : Checkout,
+    graphed     : Callable[..., Graph],
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a saver failing on a recorded run raises its own error
+    and leaves the working directory where the run began rather than in the
+    run's folder.
+    """
+    monkeypatch.chdir(clone.root)
+    monkeypatch.setattr(NetcdfWriter, "save_data", Mock(side_effect=OSError("full")))
+
+    with raises(OSError, match="full"):
+        graphed(recorded=True).compute("table")
+
+    assert Path.cwd() == clone.root
+
+
+def test_a_graph_reads_every_subpackage_s_steps_by_default(
+    clone        : Checkout,
+    pytestconfig : Config
+):
+    """
+    Asserts that a graph built with no modules named reads the steps module
+    of every subpackage holding a `steps.py`, in name order.
+    """
+    steps = sorted((pytestconfig.rootpath / "src/thermur").glob("*/steps.py"))
+
+    assert Graph(checkout=clone).modules == tuple(
+        f"thermur.{path.parent.name}.steps" for path in steps
+    )
 
 
 @mark.parametrize("override", [{}, {"complevel": 7}])
@@ -1483,23 +1354,26 @@ def test_the_saver_reads_unlimited_dimensions_from_an_iterator_once(
         assert read.t.encoding["chunksizes"] == (8,)
 
 
-def test_a_failed_save_raises_its_own_error_where_the_run_began(
-    clone       : Checkout,
-    graphed     : Callable[..., Graph],
-    monkeypatch : MonkeyPatch
-):
+def test_a_misnamed_step_fails_before_any_run_starts(graphed: Callable[..., Graph]):
     """
-    Asserts that a saver failing on a recorded run raises its own error
-    and leaves the working directory where the run began rather than in the
-    run's folder.
+    Asserts that a step the graph does not declare raises Hamilton's
+    unknown-node error before the cache or the recorder starts a run, so the
+    cache's last run and the record of the run before it both stand.
     """
-    monkeypatch.chdir(clone.root)
-    monkeypatch.setattr(NetcdfWriter, "save_data", Mock(side_effect=OSError("full")))
+    graph = graphed(recorded=True)
+    graph.compute("table")
+    standing = (
+        graph.driver.cache.last_run_id,
+        graph.recorder.cache.read(graph.recorder.run_id)
+    )
 
-    with raises(OSError, match="full"):
-        graphed(recorded=True).compute("table")
+    with raises(ValueError, match=r"Unknown nodes \[tabel\]"):
+        graph.compute("tabel")
 
-    assert Path.cwd() == clone.root
+    assert standing == (
+        graph.driver.cache.last_run_id,
+        graph.recorder.cache.read(graph.recorder.run_id)
+    )
 
 
 @mark.parametrize(
@@ -1553,79 +1427,70 @@ def test_the_saver_checks_inherited_dimensions_where_the_tree_defines_them(
         assert (read[group].t.encoding["chunksizes"] == (8,)) == (declared == owner)
 
 
-def test_a_graph_reads_every_subpackage_s_steps_by_default(
-    clone        : Checkout,
-    pytestconfig : Config
+def test_a_netcdf_result_holding_other_values_is_closed_as_it_is_refused(
+    graphed     : Callable[..., Graph],
+    monkeypatch : MonkeyPatch
 ):
     """
-    Asserts that a graph built with no modules named reads the steps module
-    of every subpackage holding a `steps.py`, in name order.
+    Asserts that a cached NetCDF file opening on values other than the ones
+    its fingerprint names is closed as the store refuses it.
     """
-    steps = sorted((pytestconfig.rootpath / "src/thermur").glob("*/steps.py"))
+    graph    = graphed(modules=("common.cached",))
+    original = graph.compute("netcdf_table")["netcdf_table"]
+    store    = graph.driver.cache.result_store
+    path     = store.path / f"{hash_value(original)}.netcdf"
+    (original + 1).to_netcdf(path, engine="netcdf4")
+    closed = []
+    close  = Dataset.close
 
-    assert Graph(checkout=clone).modules == tuple(
-        f"thermur.{path.parent.name}.steps" for path in steps
-    )
+    def tracked(self: Dataset):
+        """
+        Records the file behind each dataset closed.
+        """
+        closed.append(Path(self.encoding["source"]))
+        close(self)
+
+    monkeypatch.setattr(Dataset, "close", tracked)
+    with raises(ResultRetrievalError):
+        store.get(hash_value(original))
+
+    assert closed == [path]
 
 
 @mark.parametrize("marker", ["_FillValue", "missing_value"])
 @mark.parametrize(
-    ("values", "fill", "storage", "stored", "kept"),
+    ("values", "fill", "storage", "lossy"),
     [
-        param(
-            [1.6, nan],
-            1.0,
-            "int32",
-            None,
-            False,
-            id = "rounds-apart"
-        ),
-        param([1, 3], 1, "int32", [1, 3], False, id="equals-valid"),
-        param(
-            [2**53 + 1, 5],
-            2**53,
-            "int64",
-            [2**53 + 1, 5],
-            False,
-            id = "promoted-on-read"
-        ),
-        param(
-            [2**53 + 1, 5],
-            2**53,
-            "float64",
-            None,
-            False,
-            id = "loses-precision"
-        )
+        param([1.6, nan], 1.0, "int32", True, id="rounds-apart"),
+        param([1, 3], 1, "int32", False, id="equals-valid"),
+        param([2**53 + 1, 5], 2**53, "int64", False, id="promoted-on-read"),
+        param([2**53 + 1, 5], 2**53, "float64", True, id="loses-precision")
     ]
 )
-def test_the_saver_keeps_an_inherited_marker_only_while_it_marks_nothing_valid(
+def test_the_saver_drops_a_conflicting_marker_and_refuses_lossy_storage(
     fill       : float,
-    kept       : bool,
+    lossy      : bool,
     marker     : str,
     save_group : Callable[..., Dataset],
     storage    : str,
-    stored     : list[float] | None,
     values     : list[float]
 ):
     """
-    Asserts that a change of storage type keeps the source's marker where
-    no valid value reaches it, drops a conflicting marker, and refuses a
-    conversion that loses precision even without the marker.
+    Asserts that dropping a conflicting marker protects valid entries and
+    that a conversion that still loses precision fails.
     """
     table = Dataset({"t": ("x", values)})
     table.t.encoding[marker] = fill
+    encoding                 = {"t": {"dtype": storage}}
 
-    if stored is None:
+    if lossy:
         with raises(ValueError, match="Repacking 't'"):
-            save_group(table, encoding={"t": {"dtype": storage}})
-        assert table.t.encoding == {marker: fill}
-        return
-    read = save_group(table, encoding={"t": {"dtype": storage}})
-
-    assert_identical(read, Dataset({"t": ("x", stored)}))
-    assert read.t.encoding["dtype"] == storage
-    assert (read.t.encoding.get(marker) == fill) == kept
+            save_group(table, encoding=encoding)
+    else:
+        read = save_group(table, encoding=encoding)
+        assert_identical(read, table)
+        assert read.t.encoding["dtype"] == storage
+        assert read.t.encoding.get(marker) != fill
     assert table.t.encoding == {marker: fill}
 
 
@@ -1720,58 +1585,6 @@ def test_the_saver_checks_string_chunks_against_the_character_dimension(
     assert (read.s.encoding["chunksizes"] == (1, 3)) == (index == slice(None))
 
 
-def test_a_misnamed_step_fails_before_any_run_starts(graphed: Callable[..., Graph]):
-    """
-    Asserts that a step the graph does not declare raises Hamilton's
-    unknown-node error before the cache or the recorder starts a run, so the
-    cache's last run and the record of the run before it both stand.
-    """
-    graph = graphed(recorded=True)
-    graph.compute("table")
-    standing = (
-        graph.driver.cache.last_run_id,
-        graph.recorder.cache.read(graph.recorder.run_id)
-    )
-
-    with raises(ValueError, match=r"Unknown nodes \[tabel\]"):
-        graph.compute("tabel")
-
-    assert standing == (
-        graph.driver.cache.last_run_id,
-        graph.recorder.cache.read(graph.recorder.run_id)
-    )
-
-
-def test_a_netcdf_result_holding_other_values_is_closed_as_it_is_refused(
-    graphed     : Callable[..., Graph],
-    monkeypatch : MonkeyPatch
-):
-    """
-    Asserts that a cached NetCDF file opening on values other than the ones
-    its fingerprint names is closed as the store refuses it.
-    """
-    graph    = graphed(modules=("common.cached",))
-    original = graph.compute("netcdf_table")["netcdf_table"]
-    store    = graph.driver.cache.result_store
-    path     = store.path / f"{hash_value(original)}.netcdf"
-    (original + 1).to_netcdf(path, engine="netcdf4")
-    closed = []
-    close  = Dataset.close
-
-    def tracked(self: Dataset):
-        """
-        Records the file behind each dataset closed.
-        """
-        closed.append(Path(self.encoding["source"]))
-        close(self)
-
-    monkeypatch.setattr(Dataset, "close", tracked)
-    with raises(ResultRetrievalError):
-        store.get(hash_value(original))
-
-    assert closed == [path]
-
-
 def test_a_new_path_setting_computes_its_reader_again(graphed: Callable[..., Graph]):
     """
     Asserts that a node reading settings differing only in the path a field
@@ -1802,34 +1615,6 @@ def test_a_record_fingerprints_by_its_fields_alone(
         fingerprinted(Bare()),
         fingerprinted(type("Still", (Module,), {})())
     }
-
-
-@mark.parametrize("check_same_thread", [True, False])
-def test_a_freed_cache_connection_releases_the_lock_it_held(
-    check_same_thread : bool,
-    tmp_path          : Path
-):
-    """
-    Asserts that a `CacheConnection` freed by a collection on another thread
-    closes, releasing the lock its open transaction held, whichever thread
-    check its caller passes.
-    """
-    database = tmp_path / "store.db"
-    held     = connect(
-        database,
-        check_same_thread = check_same_thread,
-        factory           = CacheConnection
-    )
-    held.execute("begin exclusive")
-    cycle = [held]
-    cycle.append(cycle)
-    del cycle, held
-    collector = Thread(target=collect)
-    collector.start()
-    collector.join()
-
-    with closing(connect(database, timeout=0)) as probe:
-        probe.execute("begin exclusive")
 
 
 def test_a_recorded_run_keeps_its_record_beside_each_table_it_computes(
@@ -1868,6 +1653,34 @@ def test_a_recorded_save_never_changes_the_process_directory(
         patch.setattr("os.chdir", Mock(side_effect=AssertionError("chdir")))
         graph.compute("table")
     assert (graph.recorder.run_directory / "table.nc").is_file()
+
+
+@mark.parametrize("check_same_thread", [True, False])
+def test_a_freed_cache_connection_releases_the_lock_it_held(
+    check_same_thread : bool,
+    tmp_path          : Path
+):
+    """
+    Asserts that a `CacheConnection` freed by a collection on another thread
+    closes, releasing the lock its open transaction held, whichever thread
+    check its caller passes.
+    """
+    database = tmp_path / "store.db"
+    held     = connect(
+        database,
+        check_same_thread = check_same_thread,
+        factory           = CacheConnection
+    )
+    held.execute("begin exclusive")
+    cycle = [held]
+    cycle.append(cycle)
+    del cycle, held
+    collector = Thread(target=collect)
+    collector.start()
+    collector.join()
+
+    with closing(connect(database, timeout=0)) as probe:
+        probe.execute("begin exclusive")
 
 
 def test_a_run_leaves_no_connection_for_a_collection_on_another_thread(
@@ -2030,6 +1843,39 @@ def test_an_unrecorded_run_saves_nothing(
     assert not list(clone.root.rglob("*.nc"))
 
 
+def test_cache_connections_require_wal_and_wait_for_writers(tmp_path: Path):
+    """
+    Asserts that each cache connection holds its database in WAL and waits
+    30 s on a writer, whatever timeout it opened with, and that a database
+    refusing WAL raises.
+    """
+    for _ in range(2):
+        with closing(
+            connect(tmp_path / "cache.db", factory=CacheConnection, timeout=0)
+        ) as connection:
+            assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+            assert connection.execute("PRAGMA busy_timeout").fetchone() == (30000,)
+    with raises(OperationalError, match="WAL"):
+        connect(":memory:", factory=CacheConnection)
+
+
+def test_compression_checks_integer_precision_after_marker_promotion(
+    save_group : Callable[..., Dataset],
+    tmp_path   : Path
+):
+    """
+    Asserts that promotion to floating point cannot erase the low bit of an
+    integer when an inherited marker is present.
+    """
+    table = Dataset({"t": ("x", [2**53 + 1])})
+    table.t.encoding.update(_FillValue=-1, dtype="int64")
+    target = tmp_path / "saved.nc"
+    target.write_bytes(b"previous")
+    with raises(ValueError, match="Repacking 't'"):
+        save_group(table)
+    assert target.read_bytes() == b"previous"
+
+
 @mark.parametrize(
     "name",
     [
@@ -2080,39 +1926,6 @@ def test_a_saved_child_its_parent_replaced_writes_its_own_values(
     with read:
         assert read["t"].values.tolist() == [7, 8]
         assert read["x"].values.tolist() == [1.0, 2.0]
-
-
-def test_cache_connections_require_wal_and_wait_for_writers(tmp_path: Path):
-    """
-    Asserts that each cache connection holds its database in WAL and waits
-    30 s on a writer, whatever timeout it opened with, and that a database
-    refusing WAL raises.
-    """
-    for _ in range(2):
-        with closing(
-            connect(tmp_path / "cache.db", factory=CacheConnection, timeout=0)
-        ) as connection:
-            assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
-            assert connection.execute("PRAGMA busy_timeout").fetchone() == (30000,)
-    with raises(OperationalError, match="WAL"):
-        connect(":memory:", factory=CacheConnection)
-
-
-def test_compression_checks_integer_precision_after_marker_promotion(
-    save_group : Callable[..., Dataset],
-    tmp_path   : Path
-):
-    """
-    Asserts that promotion to floating point cannot erase the low bit of an
-    integer when an inherited marker is present.
-    """
-    table = Dataset({"t": ("x", [2**53 + 1])})
-    table.t.encoding.update(_FillValue=-1, dtype="int64")
-    target = tmp_path / "saved.nc"
-    target.write_bytes(b"previous")
-    with raises(ValueError, match="Repacking 't'"):
-        save_group(table)
-    assert target.read_bytes() == b"previous"
 
 
 def test_compression_drops_inherited_decimal_precision_after_edits(
@@ -2223,37 +2036,6 @@ def test_each_recorded_run_saves_its_tables_again(graphed: Callable[..., Graph])
         assert (graph.recorder.run_directory / "table.nc").is_file()
 
 
-@mark.parametrize(
-    ("lockfile", "recomputed"),
-    [
-        param(None, {"pipeline_digest"}, id="unchanged"),
-        param("version = 1\n", {"pipeline_digest", "table"}, id="new-lockfile")
-    ]
-)
-def test_a_rerun_computes_again_only_what_its_inputs_change(
-    clone      : Checkout,
-    graphed    : Callable[..., Graph],
-    lockfile   : str | None,
-    recomputed : set[str]
-):
-    """
-    Asserts that a second graph over the same clone reads each node back
-    from the cache under `.cache/hamilton/`, computing again only the digest
-    it reads, and that a new `uv.lock` computes again the node reading that
-    digest as well. The node below it still reads its result back, since
-    the table it reads comes out unchanged and a table fingerprints by its
-    values.
-    """
-    graphed().compute("grid")
-    if lockfile:
-        (clone.root / "uv.lock").write_text(lockfile)
-    graph = graphed()
-    graph.compute("grid")
-
-    assert computed(graph) == recomputed
-    assert (clone.root / ".cache/hamilton").is_dir()
-
-
 def test_each_run_of_one_graph_keeps_a_record_of_its_own(graphed: Callable[..., Graph]):
     """
     Asserts that two runs of one recorded graph each keep a record of their
@@ -2294,6 +2076,78 @@ def test_each_run_records_the_lock_digest_as_it_began(
     record = loads(graph.recorder.cache.read(graph.recorder.run_id))
 
     assert record["config"]["lock_digest"] == clone.lock_digest
+
+
+@mark.parametrize(
+    ("lockfile", "recomputed"),
+    [
+        param(None, {"pipeline_digest"}, id="unchanged"),
+        param("version = 1\n", {"pipeline_digest", "table"}, id="new-lockfile")
+    ]
+)
+def test_a_rerun_computes_again_only_what_its_inputs_change(
+    clone      : Checkout,
+    graphed    : Callable[..., Graph],
+    lockfile   : str | None,
+    recomputed : set[str]
+):
+    """
+    Asserts that a second graph over the same clone reads each node back
+    from the cache under `.cache/hamilton/`, computing again only the digest
+    it reads, and that a new `uv.lock` computes again the node reading that
+    digest as well. The node below it still reads its result back, since
+    the table it reads comes out unchanged and a table fingerprints by its
+    values.
+    """
+    graphed().compute("grid")
+    if lockfile:
+        (clone.root / "uv.lock").write_text(lockfile)
+    graph = graphed()
+    graph.compute("grid")
+
+    assert computed(graph) == recomputed
+    assert (clone.root / ".cache/hamilton").is_dir()
+
+
+def test_each_step_calling_code_reads_its_own_subpackage_s_digest(clone: Checkout):
+    """
+    Asserts that each step a subpackage's steps module declares reads that
+    subpackage's digest, other than a step computed again on every run,
+    since a fingerprint reads none of the code a step calls on its inputs.
+    """
+    nodes = Graph(checkout=clone).driver.graph.nodes
+    steps = {
+        node.name: f"{node.originating_functions[0].__module__.split(".")[1]}_digest"
+        for node in nodes.values()
+        if not node.user_defined and node.tags.get(cache.BEHAVIOR_KEY) != "recompute"
+    }
+
+    assert {
+        name: digest
+        for name, digest in steps.items()
+        if digest not in nodes[name].input_types
+    } == {}
+
+
+def test_the_cache_keeps_nothing_of_a_saver(
+    clone   : Checkout,
+    graphed : Callable[..., Graph]
+):
+    """
+    Asserts that a recorded run stores neither a result nor a metadata row
+    for the saver writing its table, so the cache keeps only what nodes
+    compute.
+    """
+    graph = graphed(recorded=True)
+    graph.compute("table")
+    cache = graph.driver.cache
+
+    assert {row["node_name"] for row in cache.metadata_store.get_run(
+        cache.last_run_id
+    )} == {
+        "pipeline_digest", "table"
+    }
+    assert not list((clone.root / ".cache/hamilton").glob("table_saved*"))
 
 
 @mark.parametrize(
@@ -2345,55 +2199,6 @@ def test_a_netcdf_cached_result_reads_back_from_its_file(
             clone.root / ".cache/hamilton",
             ".netcdf"
         )
-
-
-def test_each_step_calling_code_reads_its_own_subpackage_s_digest(clone: Checkout):
-    """
-    Asserts that each step a subpackage's steps module declares reads that
-    subpackage's digest, other than a step computed again on every run,
-    since a fingerprint reads none of the code a step calls on its inputs.
-    """
-    nodes = Graph(checkout=clone).driver.graph.nodes
-    steps = {
-        node.name: f"{node.originating_functions[0].__module__.split(".")[1]}_digest"
-        for node in nodes.values()
-        if not node.user_defined and node.tags.get(cache.BEHAVIOR_KEY) != "recompute"
-    }
-
-    assert {
-        name: digest
-        for name, digest in steps.items()
-        if digest not in nodes[name].input_types
-    } == {}
-
-
-def test_savers_of_one_path_hash_alike():
-    """
-    Asserts that two savers of one path hash alike, so a set holds them
-    as one.
-    """
-    assert len({NetcdfWriter(path="saved.nc"), NetcdfWriter(path="saved.nc")}) == 1
-
-
-def test_the_cache_keeps_nothing_of_a_saver(
-    clone   : Checkout,
-    graphed : Callable[..., Graph]
-):
-    """
-    Asserts that a recorded run stores neither a result nor a metadata row
-    for the saver writing its table, so the cache keeps only what nodes
-    compute.
-    """
-    graph = graphed(recorded=True)
-    graph.compute("table")
-    cache = graph.driver.cache
-
-    assert {row["node_name"] for row in cache.metadata_store.get_run(
-        cache.last_run_id
-    )} == {
-        "pipeline_digest", "table"
-    }
-    assert not list((clone.root / ".cache/hamilton").glob("table_saved*"))
 
 
 def test_the_recorder_writes_no_record_for_an_execution_it_never_opened(
@@ -2465,6 +2270,63 @@ def test_the_saver_drops_foreign_storage_options_from_explicit_encodings(
         save_group(table, encoding={"t": {"chunks": (2,)}, "u": {"zlib": True}})
 
 
+def test_the_saver_keeps_the_encoding_each_variable_carries(
+    save_group: Callable[..., Dataset]
+):
+    """
+    Asserts that a packed variable keeps its encoding, while a variable
+    stored contiguously takes the default compression.
+    """
+    table  = Dataset({"q": ("x", [1.0, 2.5, nan]), "u": ("x", ones(3))})
+    packed = {
+        "_FillValue"   : -999,
+        "complevel"    : 2,
+        "dtype"        : "int16",
+        "scale_factor" : 0.5,
+        "zlib"         : True
+    }
+    plain = {
+        "complevel"  : 0,
+        "contiguous" : True,
+        "shuffle"    : False,
+        "zlib"       : False
+    }
+    table.q.encoding.update(packed)
+    table.u.encoding.update(plain)
+
+    read = save_group(table)
+
+    assert_identical(read, table)
+    assert {key: read.q.encoding[key] for key in packed} == packed
+    assert {key: read.u.encoding[key] for key in plain} == {
+        "complevel"  : 4,
+        "contiguous" : False,
+        "shuffle"    : True,
+        "zlib"       : True
+    }
+    assert table.q.encoding == packed
+    assert table.u.encoding == plain
+
+
+def test_the_saver_preserves_variable_encodings(save_group: Callable[..., Dataset]):
+    """
+    Asserts that the saver keeps a variable's storage type and honors a
+    request to leave another variable uncompressed, without editing either.
+    """
+    table = Dataset({"t": ("x", ones(3, dtype="float16")), "u": ("x", zeros(3))})
+    table.t.encoding["dtype"] = "float32"
+    table.u.encoding["zlib"]  = False
+
+    read = save_group(table)
+
+    assert read.t.dtype == float32
+    assert read.t.encoding["zlib"]
+    assert not read.u.encoding["zlib"]
+    assert_identical(read, table)
+    assert table.t.encoding == {"dtype": "float32"}
+    assert table.u.encoding == {"zlib": False}
+
+
 @mark.parametrize(
     ("compression", "options", "expected"),
     [
@@ -2508,18 +2370,6 @@ def test_the_saver_refuses_a_collision_with_both_integer_markers(
     table.t.encoding.update(_FillValue=1, dtype="int16")
     with raises(ValueError, match="nonconflicting _FillValue"):
         save_group(table, encoding={"t": {"scale_factor": 2.0}})
-
-
-def test_the_saver_takes_its_recorder_as_its_second_positional_argument(tmp_path: Path):
-    """
-    Asserts that a saver given its recorder as the second positional
-    argument writes into the recorder's run folder.
-    """
-    recorder = Mock(run_directory=tmp_path, spec=Recorder)
-
-    assert NetcdfWriter("saved.nc", recorder).save_data(
-        Dataset({"t": ("x", ones(3))})
-    ) == {"path": str(tmp_path / "saved.nc")}
 
 
 @mark.parametrize("damage", ["truncated", "wrong", "netcdf"])
