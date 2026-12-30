@@ -14,18 +14,21 @@ the dataset a parametric threat builds:
   file a cut writes
 """
 
-from common.served  import Served
-from contextlib     import AbstractContextManager, closing, nullcontext
-from itertools      import count
-from netCDF4        import Dataset as NetcdfFile
-from numpy          import arange, array, float32, inf, isfinite, isnan, nan, sqrt, zeros
-from numpy.testing  import assert_allclose
-from pathlib        import Path
-from pytest         import FixtureRequest, MonkeyPatch, fixture, mark, param, raises
-from shutil         import copyfile
-from threading      import Barrier, get_ident
-from xarray         import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
-from xarray.testing import assert_identical
+from collections.abc       import Mapping
+from common.served         import Served
+from contextlib            import AbstractContextManager, closing, nullcontext
+from itertools             import count
+from netCDF4               import Dataset as NetcdfFile
+from numpy                 import arange, array, float32, inf, isfinite, isnan, nan, sqrt, zeros
+from numpy.testing         import assert_allclose
+from pathlib               import Path
+from pytest                import FixtureRequest, MonkeyPatch, fixture, mark, param, raises
+from shutil                import copyfile
+from threading             import Barrier, get_ident
+from xarray                import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
+from xarray.backends       import NetCDF4DataStore
+from xarray.backends.locks import HDF5_LOCK, NETCDFC_LOCK
+from xarray.testing        import assert_identical
 
 from thermur.environment import wrf
 from thermur.environment.schemas import (
@@ -550,6 +553,30 @@ def test_a_local_cut_rejects_replaced_wind_while_the_original_is_open(
                 sample   = sample,
                 settings = Settings(crop=crop)
             )
+
+
+@mark.parametrize("developing", ["NETCDF4"], indirect=True)
+def test_a_local_open_holds_both_library_locks(
+    developing  : Path,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that xarray holds both library locks while reading attributes
+    from the local file.
+    """
+    get_attrs = NetCDF4DataStore.get_attrs
+    held      = set()
+
+    def tracked(store: NetCDF4DataStore) -> Mapping[str, object]:
+        """
+        Records the HDF5 and netCDF-C lock states at each read.
+        """
+        held.add((HDF5_LOCK.locked(), NETCDFC_LOCK.locked()))
+        return get_attrs(store)
+
+    monkeypatch.setattr(NetCDF4DataStore, "get_attrs", tracked)
+    wrf.open_local(developing).close()
+    assert held == {(True, True)}
 
 
 def test_a_sample_is_cut_over_its_window_and_checked(
