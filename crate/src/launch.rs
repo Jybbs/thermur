@@ -3,6 +3,8 @@
 
 use std::f32::consts::PI;
 
+use num_traits::AsPrimitive;
+
 use crate::key::{normal_at, split_array};
 
 /// Each drone draws three coordinates from a stream indexed by a u32.
@@ -34,12 +36,6 @@ fn horizontal(degrees: f32) -> [f32; 3] {
     [angle.cos(), angle.sin(), 0.0_f32]
 }
 
-fn exact_f32(value: u32) -> f32 {
-    let hi = u16::try_from(value >> 16).expect("high 16 bits fit in u16");
-    let lo = u16::try_from(value & 0xFFFF).expect("low 16 bits fit in u16");
-    f32::from(hi) * 65_536.0_f32 + f32::from(lo)
-}
-
 /// Draws `(positions, velocities)` as flat `3 * drones` `f32` vectors,
 /// rounding as XLA's CPU backend does for `Plan.launched`, with each product
 /// and sum rounded once, the two norms fused, and each division by a
@@ -53,7 +49,8 @@ pub(crate) fn launch(launch_key: [u32; 2], spec: LaunchSpec) -> (Vec<f32>, Vec<f
         spec.axes[1] / axes_cbrt,
         spec.axes[2] / axes_cbrt,
     ];
-    let volume_f32 = exact_f32(spec.drones) * 3.0_f32 / (4.0_f32 * PI);
+    let drones: f32 = spec.drones.as_();
+    let volume_f32 = drones * 3.0_f32 / (4.0_f32 * PI);
     let scale = spec.spacing_m * volume_f32.cbrt();
     let course = horizontal(spec.course_deg);
     let cross_axis = horizontal(spec.course_deg + 90.0_f32);

@@ -965,15 +965,35 @@ def test_compression_keeps_a_missing_entry_whose_nan_carries_a_sign(
     assert_identical(save_group(table), table)
 
 
-def test_a_component_s_code_change_computes_the_flight_again(
+@mark.parametrize(
+    ("source", "old", "new"),
+    [
+        param(
+            "src/thermur/controller/components.py",
+            "full(observation.distances.shape, self.coupling_per_s)",
+            "full(observation.distances.shape, 1.0 * self.coupling_per_s)",
+            id = "component"
+        ),
+        param(
+            "crate/src/flight.rs",
+            "commands: velocities.clone(),",
+            "commands: velocities.to_vec(),",
+            id = "core",
+            marks = mark.reads("crate/src/flight.rs")
+        )
+    ]
+)
+def test_a_code_change_computes_the_flight_again(
     clone       : Checkout,
-    monkeypatch : MonkeyPatch
+    monkeypatch : MonkeyPatch,
+    new         : str,
+    old         : str,
+    source      : str
 ):
     """
-    Asserts that an edit to a component's code, leaving every field of the
-    composite unchanged, computes `flight` again rather than reading back
-    the flight the old code flew, with each digest reading the clone's
-    source.
+    Asserts that a second flight reads the cached result until the source
+    of either a component or the compiled flight changes, even before the
+    installed extension is rebuilt.
     """
     monkeypatch.setattr(
         "thermur.pipeline.schemas.files",
@@ -982,12 +1002,11 @@ def test_a_component_s_code_change_computes_the_flight_again(
         )
     )
     Graph(checkout=clone, settings=small()).compute("flight")
-    edit(
-        clone,
-        "src/thermur/controller/components.py",
-        new = "full(observation.distances.shape, 1.0 * self.coupling_per_s)",
-        old = "full(observation.distances.shape, self.coupling_per_s)"
-    )
+    cached = Graph(checkout=clone, settings=small())
+    cached.compute("flight")
+    assert "flight" not in computed(cached)
+
+    edit(clone, source, new=new, old=old)
     graph = Graph(checkout=clone, settings=small())
     graph.compute("flight")
 
