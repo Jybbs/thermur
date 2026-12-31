@@ -2,10 +2,14 @@
 .lookout-page .VPDoc .content.content,
 .lookout-page .VPDoc .content-container.content-container { max-width : 80rem; }
 
+.lookout-page .VPDoc .content.content { padding-inline : 0; }
+
 .lookout {
-  --lookout-rim  : color-mix(in oklab, var(--vp-c-text-1) 14%, transparent);
-  --lookout-tick : color-mix(in oklab, var(--vp-c-text-1) 34%, transparent);
-  container-type : inline-size;
+  --lookout-hot     : light-dark(var(--th-heat-4), var(--th-heat-2));
+  --lookout-redline : light-dark(var(--th-heat-4), var(--th-heat-3));
+  --lookout-rim     : color-mix(in oklab, var(--vp-c-text-1) 14%, transparent);
+  --lookout-tick    : color-mix(in oklab, var(--vp-c-text-1) 34%, transparent);
+  container-type    : inline-size;
 }
 
 .lookout-grid {
@@ -141,10 +145,11 @@
 }
 
 .vp-doc .lookout-caption {
-  color       : var(--vp-c-text-2);
-  font-size   : 0.875rem;
-  line-height : 1.4;
-  margin      : 0;
+  color          : var(--vp-c-text-2);
+  font-size      : 0.875rem;
+  line-height    : 1.4;
+  margin         : 0;
+  min-block-size : 2lh;
 }
 
 .lookout-rail {
@@ -233,25 +238,12 @@
   }
 }
 
-@container (width >= 40rem) {
-  .lookout-field { height : clamp(350px, 46cqi, 460px); }
+@container (width >= 43.75rem) {
+  .lookout-field { height : clamp(350px, 46vw, 460px); }
 }
 
-@container (width >= 48rem) {
-  .lookout-grid {
-    grid-template-areas   : 'plane bench' 'note bench';
-    grid-template-columns : minmax(0, 1.7fr) minmax(300px, 368px);
-    grid-template-rows    : 1fr auto;
-  }
+@container (width >= 63.75rem) {
+  .lookout-grid { grid-template-columns : minmax(0, 1.7fr) minmax(324px, 368px); }
 
-  .lookout-plane {
-    grid-area          : plane;
-    grid-template-rows : minmax(380px, 1fr) auto;
-  }
-
-  .lookout-bench { grid-area : bench; }
-
-  .lookout-note { grid-area : note; }
-
-  .lookout-field { height : 100%; }
+  .lookout-field { height : clamp(460px, 42vw, 520px); }
 }

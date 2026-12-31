@@ -4,10 +4,11 @@ import type { Playing } from '../../../docs/.vitepress/lib/lookout/flight.ts'
 import type { Browser } from './browser.ts'
 
 /**
- * The look a Lookout opens in: no fire, no neighbor lines, the flight at its
- * own speed, and the plume a set fire is drawn as.
+ * The look a Lookout's drawing holds before its controls set it: no updraft
+ * arrows, no fire, no neighbor lines, the flight at its own speed, and the
+ * plume a set fire is drawn as.
  */
-export const LOOK: Look = { lit: false, marked: false, pace: 1, plume: PLUME }
+export const LOOK: Look = { drafts: false, lit: false, marked: false, pace: 1, plume: PLUME }
 
 /**
  * Counts the curves of the flame's licks drawn so far on the stand-in browser.

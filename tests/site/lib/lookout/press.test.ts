@@ -55,10 +55,26 @@ async function pressed(presses: Presses, selector: string, on?: boolean): Promis
 const playing = (selector: string): number => document.querySelector(selector)!.getAnimations().length
 
 /**
+ * Reads the frames of the first animation playing on what `selector` finds.
+ */
+const framed = (selector: string): Keyframe[] =>
+  (document.querySelector(selector)!.getAnimations()[0]!.effect as KeyframeEffect).getKeyframes()
+
+/**
  * Reads the first frame of the animation playing on what `selector` finds.
  */
-const opening = (selector: string): Keyframe =>
-  (document.querySelector(selector)!.getAnimations()[0]!.effect as KeyframeEffect).getKeyframes()[0]!
+const opening = (selector: string): Keyframe => framed(selector)[0]!
+
+/**
+ * Stands what `selector` finds `left` pixels along its row, `width` pixels
+ * across.
+ */
+const rowed = (selector: string, left: number, width = 0): void => {
+  Object.defineProperties(document.querySelector(selector)!, {
+    offsetLeft: { configurable: true, value: left },
+    offsetWidth: { configurable: true, value: width }
+  })
+}
 
 /**
  * Lists the floods spread across the page.
@@ -107,16 +123,18 @@ describe('Presses', () => {
 describe('Presses on the speeds', () => {
   it('answers a speed at the click of its radio, on its label and the thumb beneath, with no flood', async () => {
     const presses = benched(KEYS.pace)
+    rowed('#speed', 120, 110)
     await pressed(presses, '#speed input')
-    expect([playing('#speed'), playing('.kit-radios-thumb'), playing('#pace')]).toEqual([1, 1, 0])
+    expect([playing('#speed'), playing('.kit-radios-thumb'), playing('#pace')]).toEqual([2, 1, 0])
     presses.clear()
   })
 
   it('answers a press of a speed’s words once, at the click its radio sends after them', async () => {
     const animated = vi.spyOn(Element.prototype, 'animate')
     const presses = benched(KEYS.pace)
+    rowed('#speed', 120, 110)
     await pressed(presses, '#words')
-    expect([animated.mock.calls.length, playing('#speed'), playing('.kit-radios-thumb')]).toEqual([2, 1, 1])
+    expect([animated.mock.calls.length, playing('#speed'), playing('.kit-radios-thumb')]).toEqual([3, 2, 1])
     presses.clear()
   })
 
@@ -128,6 +146,32 @@ describe('Presses on the speeds', () => {
     const presses = benched(`${KEYS.pace}<p id="aside"></p><button data-press="other" id="other"></button>`)
     await pressed(presses, selector)
     expect(animated).not.toHaveBeenCalled()
+  })
+})
+
+describe('Presses’ pour between the speeds', () => {
+  it.each([
+    { from: 3, lefts: ['3px', '3px', '125px', '118px', '120px'], way: 'east' },
+    { from: 237, lefts: ['237px', '147.5px', '115px', '122px', '120px'], way: 'west' }
+  ])(
+    'pours the thumb $way from the speed before, stretched across the way and settling under the speed pressed',
+    async ({ from, lefts }) => {
+      const presses = benched(KEYS.pace)
+      rowed('.kit-radios-thumb', from)
+      rowed('#speed', 120, 110)
+      await pressed(presses, '#speed input')
+      const frames = framed('.kit-radios-thumb')
+      expect(frames.map(frame => frame['left'])).toEqual(lefts)
+      expect(frames[1]!['width']).toBe(`${Math.abs(120 - from) + 82.5}px`)
+      presses.clear()
+    }
+  )
+
+  it('pours nothing at a press of the speed the thumb stands under', async () => {
+    const presses = benched(KEYS.pace)
+    await pressed(presses, '#speed input')
+    expect([playing('#speed'), playing('.kit-radios-thumb')]).toEqual([1, 0])
+    presses.clear()
   })
 })
 

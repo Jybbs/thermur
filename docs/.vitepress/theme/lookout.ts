@@ -7,14 +7,19 @@ import { SHAPE, crest, dragged, held, leaned } from '../lib/lookout/crest.ts'
 import { Deck } from '../lib/lookout/deck.ts'
 import * as flocks from '../lib/lookout/flocks.ts'
 import { Presses } from '../lib/lookout/press.ts'
-import { bench, footnote } from './lookout-bench.ts'
+import { bench } from './lookout-bench.ts'
 
 /**
- * The line under the flight saying what the diamond and the Neighbors key do.
+ * The line under the flight: what the diamond does, and what the Neighbors key
+ * does while its lines are hidden and while they are shown.
  */
-const CAPTION =
-  'Drag the diamond or use the Plume Bench to shape the fire above the fixed hearth. Neighbors draws blue lines ' +
-  'from one marked drone to the flockmates it steers by. It only shows them, so the flight stays the same.'
+const CAPTION = {
+  hidden:
+    'Neighbors draws blue lines from one marked drone to the flockmates it steers by. It only shows them. The ' +
+    'flight stays the same.',
+  shape: 'Drag the diamond or use the Plume Bench to shape the fire above the fixed hearth.',
+  shown: 'Blue lines join the marked drone to the flockmates it steers by.'
+} as const
 /**
  * The corners of the diamond's rim and of the core inside it, in a box 44 by
  * 44.
@@ -162,14 +167,13 @@ const renewing = (deck: Deck): Record<string, (event: KeyboardEvent) => void> =>
 /**
  * The Lookout: a flight of the composite seen from the side on a plane fixed
  * on the hearth, the diamond at the crest of a set fire's plume over it, the
- * Plume Bench beside it, the line saying what the bench waits on, and the rail
- * setting the flock's size beneath. A press on the plane stands the crest
+ * Plume Bench beside it, and the rail setting the flock's size beneath. A press on the plane stands the crest
  * there, setting the fire where none is. The flight flies in the page, or
  * through the package's graph where `thermur watch` opened the page. A shape
  * refused is asked for again at the next drag or key press on it. Each key
- * of the bench answers its press with a squash and a spring back, which stand
- * still for a reader who prefers reduced motion and while the page's pause is
- * on.
+ * of the bench answers its press with a squash and a spring back, and the
+ * speeds pour their thumb from one to the next, all of which stand still for a
+ * reader who prefers reduced motion and while the page's pause is on.
  */
 export default defineComponent({
   name: 'LookoutFlight',
@@ -209,10 +213,12 @@ export default defineComponent({
               h('span', { class: 'lookout-hearth' }, `Hearth (0, 0) · ${lit ? 'Anchored' : 'Clear air'}`),
               pin(deck)
             ]),
-            h('p', { class: 'lookout-caption' }, CAPTION)
+            h('p', { class: 'lookout-caption' }, [
+              `${CAPTION.shape} `,
+              h('span', { 'aria-live': 'polite' }, deck.marked.value ? CAPTION.shown : CAPTION.hidden)
+            ])
           ]),
-          bench(deck),
-          footnote()
+          bench(deck)
         ]),
         rail(deck)
       ])

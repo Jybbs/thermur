@@ -12,6 +12,9 @@
   display       : grid;
 }
 
+.lookout-dial,
+.lookout-response { align-content : space-evenly; }
+
 .lookout-dial {
   gap           : 2px;
   justify-items : center;
@@ -46,8 +49,11 @@
 .lookout-dial .lookout-label,
 .lookout-bow .lookout-label {
   font-size   : 0.5625rem;
+  line-height : 1.1;
   white-space : nowrap;
 }
+
+.lookout-bow .lookout-value { line-height : 1.1; }
 
 .lookout-response {
   gap     : 8px;
@@ -79,4 +85,8 @@
 
 .lookout-bow text { font-size : 8.5px; }
 
-.lookout-bow > .lookout-label { text-align : center; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-paused='true']) .lookout-needle {
+    transition : transform calc(var(--th-settle) * 0.75) var(--th-settle-curve);
+  }
+}

@@ -1,5 +1,5 @@
 .lookout-bench {
-  align-content : start;
+  align-content : stretch;
   background    : var(--vp-c-bg-soft);
   border        : 1px solid var(--vp-c-divider);
   border-radius : 10px;
@@ -82,14 +82,33 @@
   left       : calc(100% - 27px);
 }
 
+.lookout-bench > :is(.lookout-pair, .lookout-rule, .lookout-shapers, .lookout-pace, .lookout-keys) {
+  align-self : center;
+}
+
+.lookout-shapers {
+  display : grid;
+  gap     : 7px;
+}
+
 .lookout-shaper {
   display : grid;
   gap     : 3px;
 }
 
+.lookout-shaper :is(.lookout-label, .lookout-value) { line-height : 1.15; }
+
 .lookout-shaper .kit-slider {
   display : flex;
   width   : 100%;
+}
+
+.lookout-shaper .kit-slider-control { height : 1rem; }
+
+.lookout-shaper .kit-slider-track {
+  background : var(--vp-c-bg);
+  box-shadow : inset 0 0 0 1px var(--lookout-tick);
+  height     : 6px;
 }
 
 .lookout-shaper .kit-slider-thumb { background : var(--th-lead); }
@@ -142,13 +161,14 @@
 }
 
 .lookout-key[aria-pressed='true'] {
-  background   : color-mix(in oklab, var(--lookout-reply) 14%, var(--vp-c-bg));
+  background   : color-mix(in oklab, var(--lookout-reply) 16%, var(--vp-c-bg));
   border-color : var(--lookout-reply);
 }
 
+.lookout-key-lines[aria-pressed='true'] { background : color-mix(in oklab, var(--lookout-reply) 12%, var(--vp-c-bg)); }
+
 .lookout-key[aria-disabled='true'] {
-  border-color : var(--lookout-tick);
-  border-style : dashed;
+  border-color : var(--vp-c-divider);
   color        : var(--vp-c-text-2);
   cursor       : not-allowed;
 }
@@ -179,11 +199,6 @@
   left       : 15px;
 }
 
-[aria-disabled='true'] > .lookout-key-track .lookout-mark {
-  background : var(--vp-c-bg);
-  box-shadow : inset 0 0 0 1px var(--lookout-tick);
-}
-
 .lookout-key > .lookout-mark {
   fill            : none;
   height          : 12px;
@@ -210,18 +225,10 @@
   position      : absolute;
 }
 
-.vp-doc .lookout-note {
-  color       : var(--vp-c-text-2);
-  font-size   : 0.875rem;
-  line-height : 1.4;
-  margin      : 0;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-paused='true']) :is(.lookout-fire, .lookout-key, .lookout-pace .kit-radios-item) {
     transition : scale var(--th-spring) var(--th-spring-curve),
-                 border-color var(--th-settle) var(--th-settle-curve),
-                 color var(--th-settle) var(--th-settle-curve);
+                 border-color calc(var(--th-settle) * 5 / 6) var(--th-settle-curve);
   }
 
   :root:not([data-paused='true']) :is(.lookout-fire, .lookout-key, .lookout-pace .kit-radios-item):active {
@@ -236,8 +243,9 @@
                  background-color var(--th-settle) var(--th-settle-curve);
   }
 
-  :root:not([data-paused='true']) .lookout-pace .kit-radios-thumb {
-    --transition-duration        : var(--th-spring);
-    --transition-timing-function : var(--th-spring-curve);
+  :root:not([data-paused='true']) .lookout-key-track .lookout-mark {
+    transition-duration : calc(var(--th-spring) * 0.84), calc(var(--th-settle) * 5 / 6);
   }
+
+  :root:not([data-paused='true']) .lookout-pace .kit-radios-thumb { --transition-duration : 0s; }
 }

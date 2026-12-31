@@ -18,28 +18,31 @@ const alike = (plume: Plume, other: Plume | undefined): boolean =>
 /**
  * What the Lookout's controls hold and do: the flock's size, the fire, whether
  * the flight playing was flown through that fire, the plume's shape, the
- * playback speed, the neighbor lines, whether the flight playing holds the
- * senders those lines join, and the latest reading of the flight, each change
- * carried to the drawing. A size let go, a press of the fire, a shape given to
+ * updraft arrows on it, the playback speed, the neighbor lines, whether the
+ * flight playing holds the senders those lines join, and the latest reading of
+ * the flight, each change carried to the drawing. It opens on a set fire, the
+ * arrows shown, at twice the flight's own speed. A size let go, a press of the
+ * fire, a shape given to
  * a plume not yet set, and a replay each fly the flight again from the same
  * seed, canceling the request for an earlier flight. A refusal leaves the
  * flight playing and restores the size, the fire, and the plume. Where it
  * refused a fire, the deck requests no further flight for that plume's shape
  * until a fire is set or `forget` marks a new drag or key press. If the
  * refused change interrupted the first flight's request, the deck requests the
- * default once more.
+ * flight it opens on once more.
  */
 export class Deck {
-  readonly fire = ref(false)
+  readonly drafts = ref(true)
+  readonly fire = ref(true)
   readonly lit = ref(false)
   readonly marked = ref(false)
-  readonly pace = ref(1)
+  readonly pace = ref(2)
   readonly plume = shallowRef<Plume>(PLUME)
   readonly ranked = ref(false)
   readonly reading = shallowRef<Reading>()
-  readonly size = ref<number>(DRONES.value)
+  readonly size = ref<number>(DRONES.start)
   #drawing: LookoutStage | undefined
-  #flown: number = DRONES.value
+  #flown: number = DRONES.start
   #host: HTMLElement | undefined
   #refused: Plume | undefined
   #request: AbortController | undefined
@@ -51,7 +54,13 @@ export class Deck {
    * through the fire is the one playing.
    */
   get #look(): Look {
-    return { lit: this.lit.value, marked: this.marked.value, pace: this.pace.value, plume: this.plume.value }
+    return {
+      drafts: this.drafts.value,
+      lit: this.lit.value,
+      marked: this.marked.value,
+      pace: this.pace.value,
+      plume: this.plume.value
+    }
   }
 
   /**
@@ -95,7 +104,7 @@ export class Deck {
       this.size.value = this.#flown
       this.fire.value = this.lit.value
       this.plume.value = this.#settled
-      if (retryDefault) await this.fly(this.#flown, this.lit.value)
+      if (retryDefault) await this.fly(this.#flown, true)
       return
     }
     if (signal.aborted) return
@@ -156,6 +165,15 @@ export class Deck {
    */
   trace(marked: boolean): void {
     this.marked.value = marked && this.ranked.value
+    this.#drawing?.dress(this.#look)
+  }
+
+  /**
+   * Shows the updraft arrows on the plume where `drafts` holds, and otherwise
+   * hides them.
+   */
+  waft(drafts: boolean): void {
+    this.drafts.value = drafts
     this.#drawing?.dress(this.#look)
   }
 }

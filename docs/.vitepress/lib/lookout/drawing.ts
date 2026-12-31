@@ -10,11 +10,12 @@ import { Measures } from './measures.ts'
 import { Plane } from './plane.ts'
 
 /**
- * How the Lookout's controls set the drawing: whether a fire is set, whether
- * the neighbor lines show, how many times as fast the flight plays, and the
- * shape the plume is drawn in.
+ * How the Lookout's controls set the drawing: whether the updraft arrows show
+ * on the plume, whether a fire is set, whether the neighbor lines show, how
+ * many times as fast the flight plays, and the shape the plume is drawn in.
  */
 export interface Look {
+  drafts: boolean
   lit: boolean
   marked: boolean
   pace: number
@@ -56,7 +57,7 @@ const kin = { dark: seriesOf(1, 'dark'), light: seriesOf(1, 'light') } as const
 export class Lookout implements Part {
   readonly #blaze: Blaze
   readonly #crest = { x: 0, y: 0 }
-  #look: Look = { lit: false, marked: false, pace: 1, plume: PLUME }
+  #look: Look = { drafts: false, lit: false, marked: false, pace: 1, plume: PLUME }
   readonly #marks: Pick<Marks, 'bird' | 'count'>
   #measures: Measures
   #plane = new Plane(0, 0)
@@ -140,11 +141,11 @@ export class Lookout implements Part {
 
   paint(ctx: CanvasRenderingContext2D, g: Geometry, dpr: number): void {
     const { hearth, positions, velocities } = this.#playing
-    const { lit, plume } = this.#look
+    const { drafts, lit, plume } = this.#look
     const { ox, oy, scale } = this.#plane
     if (g.still) this.#strength = Number(lit)
     this.#plane.paint(ctx, g.scheme, this.#tones)
-    this.#blaze.paint(ctx, this.#plane, plume, g.scheme, this.#strength)
+    this.#blaze.paint(ctx, this.#plane, plume, g.scheme, this.#strength, drafts)
     this.#plane.guide(ctx, g.scheme, this.#strength, this.#crest.x, this.#crest.y)
     this.#trace(ctx, g.scheme)
     const length = common.clamp(scale * VIEW.bird_m, ...VIEW.bird)

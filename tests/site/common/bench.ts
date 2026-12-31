@@ -30,7 +30,8 @@ export const VIEW = new Plane(800, 1200)
 export const counted = (widget: VueWrapper): string => widget.get('.lookout-count').text()
 
 /**
- * Presses the capsule that sets the fire and waits for the flight it flies.
+ * Presses the capsule that sets the fire, which puts out a set one, and waits
+ * for the flight it flies.
  */
 export async function fired(widget: VueWrapper): Promise<void> {
   await widget.get('.lookout-fire').trigger('click')
@@ -94,15 +95,15 @@ export function waiting(): VueWrapper {
 }
 
 /**
- * Mounts the Lookout over the plan's flock as `thermur watch` serves it, once
- * its first flight is in place, beside every address it asks.
+ * Mounts the Lookout over the flock it opens on as `thermur watch` serves it,
+ * once its first flight is in place, beside every address it asks.
  */
 export async function watched(): Promise<{ asked: string[]; widget: VueWrapper }> {
   window.history.replaceState(null, '', OPENED)
   const asked: string[] = []
   vi.stubGlobal('fetch', (address: string) => {
     asked.push(address)
-    return Promise.resolve(served(DRONES.value))
+    return Promise.resolve(served(DRONES.start))
   })
   const { widget } = charted(LookoutFlight, 672)
   await flushPromises()

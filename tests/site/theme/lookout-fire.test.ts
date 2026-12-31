@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Radios } from '@thermur/kit'
 import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -30,8 +31,8 @@ async function keying(breadth: VueWrapper, begins: boolean): Promise<void> {
 }
 
 /**
- * Reads the flock's order with its unit and the flock's groups and time, as
- * the bench shows them.
+ * Reads the flock's order with its unit and the flock's time, as the bench
+ * shows them.
  */
 const read = (widget: VueWrapper): { order: string | undefined; response: string } => ({
   order: widget.get('.lookout-dial[role=meter]').attributes('aria-valuetext'),
@@ -39,9 +40,20 @@ const read = (widget: VueWrapper): { order: string | undefined; response: string
 })
 
 /**
- * Lets go of the rail at its default.
+ * The address the Lookout asks `thermur watch` for the flock it opens on in
+ * clear air.
  */
-const restored = (widget: VueWrapper): Promise<void> => resized(widget, DRONES.value)
+const CLEAR = `/flight?drones=${DRONES.start}`
+/**
+ * The address it asks for the flight it opens on, a set fire beneath that
+ * flock.
+ */
+const OPENING = `${CLEAR}&fire=1`
+
+/**
+ * Lets go of the rail at the size the Lookout opens on.
+ */
+const restored = (widget: VueWrapper): Promise<void> => resized(widget, DRONES.start)
 
 afterEach(() => {
   window.history.replaceState(null, '', '/')
@@ -76,16 +88,9 @@ describe('the Lookout left while a fire is in transit', () => {
 })
 
 describe('the fire capsule', () => {
-  it('is described by the line beside the bench saying the flock reads no heat', () => {
-    vi.stubGlobal('fetch', vi.fn())
-    const { widget } = charted(LookoutFlight, 672)
-    const id = widget.get('.lookout-fire').attributes('aria-describedby')
-    expect(widget.get(`#${id}`).text()).toMatch(/reads no heat.*flies the same with the fire set or not/u)
-  })
-
   it('reverses the first press even when the second arrives before the capsule updates', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
-    const asked = vi.fn<(address: string) => Promise<Response>>(() => Promise.resolve(served(DRONES.value)))
+    const asked = vi.fn<(address: string) => Promise<Response>>(() => Promise.resolve(served(DRONES.start)))
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
@@ -93,17 +98,16 @@ describe('the fire capsule', () => {
     capsule.element.click()
     capsule.element.click()
     await flushPromises()
-    const plan = `/flight?drones=${DRONES.value}`
-    expect(asked.mock.calls.map(([path]) => path)).toEqual([plan, `${plan}&fire=1`, plan])
-    expect(lit(widget)).toBe(false)
+    expect(asked.mock.calls.map(([path]) => path)).toEqual([OPENING, CLEAR, OPENING])
+    expect(lit(widget)).toBe(true)
   })
 })
 
 describe('a change `thermur watch` refuses', () => {
   it.for([
-    { change: 'fire set and unset', changed: `${DRONES.value}&fire=1`, first: fired, second: fired },
-    { change: 'size moved and moved back', changed: `${DRONES.min}`, first: resized, second: restored }
-  ])('requests the default once more where a $change before the first flight fails', async row => {
+    { change: 'fire put out and set', changed: `${DRONES.start}`, first: fired, second: fired },
+    { change: 'size moved and moved back', changed: `${DRONES.min}&fire=1`, first: resized, second: restored }
+  ])('requests the flight it opens on once more where a $change before the first flight fails', async row => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const held = Promise.withResolvers<Response>().promise
     const asked = vi
@@ -111,16 +115,15 @@ describe('a change `thermur watch` refuses', () => {
       .mockReturnValueOnce(held)
       .mockReturnValueOnce(held)
       .mockResolvedValueOnce(refusal())
-      .mockResolvedValue(served(DRONES.value))
+      .mockResolvedValue(served(DRONES.start))
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await row.first(widget)
     await row.second(widget)
     await flushPromises()
-    const plan = `/flight?drones=${DRONES.value}`
     const paths = asked.mock.calls.map(([path]) => path)
-    expect(paths).toEqual([plan, `/flight?drones=${row.changed}`, plan, plan])
-    expect([counted(widget), timed(widget)]).toEqual([DRONES.value.toLocaleString('en-US'), '0.5'])
+    expect(paths).toEqual([OPENING, `/flight?drones=${row.changed}`, OPENING, OPENING])
+    expect([lit(widget), counted(widget), timed(widget)]).toEqual([true, DRONES.start.toLocaleString('en-US'), '0.5'])
   })
 
   it('does not retry a default flight that already failed before the change', async () => {
@@ -140,16 +143,18 @@ describe('a change `thermur watch` refuses', () => {
 })
 
 describe('a fire still in transit', () => {
-  it('reads the order, the groups, and the time of the flight still playing, under “Clear” until the fire’s flight arrives', async () => {
+  it('reads the order and the time of the flight still playing, under “Clear” until the fire’s flight arrives', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const answer = Promise.withResolvers<Response>()
     const asked = vi
       .fn<(address: string) => Promise<Response>>()
-      .mockResolvedValueOnce(served(DRONES.value))
+      .mockResolvedValueOnce(served(DRONES.start))
+      .mockResolvedValueOnce(served(DRONES.start))
       .mockReturnValueOnce(answer.promise)
     vi.stubGlobal('fetch', asked)
     const { stand, widget } = charted(LookoutFlight, 672)
     await flushPromises()
+    await fired(widget)
     stand.see(true)
     stand.frames.run(8, 50)
     await flushPromises()
@@ -171,12 +176,16 @@ describe('a refusal during playback', () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const asked = vi
       .fn<(address: string) => Promise<Response>>()
-      .mockResolvedValueOnce(served(DRONES.value))
+      .mockResolvedValueOnce(served(DRONES.start))
+      .mockResolvedValueOnce(served(DRONES.start))
       .mockResolvedValueOnce(refusal())
-      .mockResolvedValue(served(DRONES.value))
+      .mockResolvedValue(served(DRONES.start))
     vi.stubGlobal('fetch', asked)
     const { stand, widget } = charted(LookoutFlight, 672)
     await flushPromises()
+    await fired(widget)
+    // A served flight two frames long ends within one reading at twice its speed.
+    widget.getComponent(Radios).vm.$emit('change', '1')
     stand.see(true)
     const start = timed(widget)
     stand.frames.run(8, 50)
@@ -184,7 +193,7 @@ describe('a refusal during playback', () => {
     const before = timed(widget)
     expect(before).not.toBe(start)
     await fired(widget)
-    expect(asked).toHaveBeenCalledTimes(2)
+    expect(asked).toHaveBeenCalledTimes(3)
     expect(timed(widget)).toBe(before)
     stand.frames.run(8, 50)
     await flushPromises()
@@ -195,17 +204,19 @@ describe('a refusal during playback', () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const asked = vi
       .fn<(address: string) => Promise<Response>>()
-      .mockResolvedValueOnce(served(DRONES.value))
+      .mockResolvedValueOnce(served(DRONES.start))
+      .mockResolvedValueOnce(served(DRONES.start))
       .mockImplementation(() => Promise.resolve(refusal()))
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
+    await fired(widget)
     const breadth = slider(widget, 'Plume breadth')
     breadth.vm.$emit('change', 440)
     await flushPromises()
     breadth.vm.$emit('change', 440)
     await flushPromises()
-    expect(asked).toHaveBeenCalledTimes(2)
+    expect(asked).toHaveBeenCalledTimes(3)
     expect(lit(widget)).toBe(false)
     expect(breadth.props()).toMatchObject({ value: PLUME.breadth_m })
   })
@@ -219,17 +230,19 @@ describe('a shape refused during playback', () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const asked = vi
       .fn<(address: string) => Promise<Response>>()
-      .mockResolvedValueOnce(served(DRONES.value))
+      .mockResolvedValueOnce(served(DRONES.start))
+      .mockResolvedValueOnce(served(DRONES.start))
       .mockImplementation(() => Promise.resolve(refusal()))
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
+    await fired(widget)
     const breadth = slider(widget, 'Plume breadth')
     await move(breadth, true)
     await move(breadth, false)
     const held = asked.mock.calls.length
     await move(breadth, true)
-    expect([held, asked.mock.calls.length, lit(widget)]).toEqual([2, 3, false])
+    expect([held, asked.mock.calls.length, lit(widget)]).toEqual([3, 4, false])
   })
 })
 
@@ -238,15 +251,13 @@ describe('the fire beneath a served flock', () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const asked = vi
       .fn<(address: string) => Promise<Response>>()
-      .mockResolvedValueOnce(served(DRONES.value))
-      .mockResolvedValueOnce(served(DRONES.value))
+      .mockResolvedValueOnce(served(DRONES.start))
       .mockResolvedValueOnce(refusal())
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
-    await fired(widget)
     await resized(widget)
-    expect(lit(widget)).toBe(true)
+    expect([asked.mock.calls.length, lit(widget)]).toEqual([2, true])
   })
 
   it('keeps the fire and the size last set where the flight before them is canceled', async () => {
@@ -254,7 +265,8 @@ describe('the fire beneath a served flock', () => {
     const canceled = Promise.withResolvers<Response>()
     const asked = vi
       .fn<(address: string, options: RequestInit) => Promise<Response>>()
-      .mockResolvedValueOnce(served(DRONES.value))
+      .mockResolvedValueOnce(served(DRONES.start))
+      .mockResolvedValueOnce(served(DRONES.start))
       .mockImplementationOnce((_, { signal }) => {
         signal!.addEventListener('abort', () => canceled.reject(new Error('canceled')))
         return canceled.promise
@@ -263,6 +275,7 @@ describe('the fire beneath a served flock', () => {
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
+    await fired(widget)
     await fired(widget)
     await resized(widget)
     expect([lit(widget), spoken(widget)]).toEqual([true, `${DRONES.min} drones`])

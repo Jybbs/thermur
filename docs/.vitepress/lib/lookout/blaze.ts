@@ -1,6 +1,7 @@
 import type { Tones } from '../canvas/tones.ts'
 import * as common from '../common.ts'
 import type { Scheme } from '../identity.ts'
+import { type Column, drafted } from './drafts.ts'
 import { type Paints, paintsOf } from './paints.ts'
 import type { Plane } from './plane.ts'
 import { type Tongue, tonguesOf } from './tongues.ts'
@@ -25,7 +26,7 @@ export interface Plume {
 /**
  * The plume a set fire is drawn as.
  */
-export const PLUME: Plume = { breadth_m: 330, height_m: 700, lean_deg: 18 }
+export const PLUME: Plume = { breadth_m: 442, height_m: 935, lean_deg: 10 }
 
 const LICKS = 6
 const MOTES = 72
@@ -37,6 +38,7 @@ const STATIONS = 13
  * reads it.
  */
 export class Blaze {
+  readonly #column: Column = { center: rise => this.#center(rise), width: rise => this.#width(rise) }
   readonly #edges = new Float64Array((STATIONS + 1) * 3)
   readonly #licks: readonly Mote[]
   readonly #motes: readonly Mote[]
@@ -245,9 +247,17 @@ export class Blaze {
 
   /**
    * Paints the plume `plume` shapes over the hearth of `plane`, at `strength`
-   * of full from none to one.
+   * of full from none to one, the updraft arrows over it where `drafts`
+   * holds.
    */
-  paint(ctx: CanvasRenderingContext2D, plane: Plane, plume: Plume, scheme: Scheme, strength: number): void {
+  paint(
+    ctx: CanvasRenderingContext2D,
+    plane: Plane,
+    plume: Plume,
+    scheme: Scheme,
+    strength: number,
+    drafts = false
+  ): void {
     if (strength <= 0 || plane.scale <= 0) return
     this.#ox = plane.ox
     this.#oy = plane.oy
@@ -266,6 +276,11 @@ export class Blaze {
     this.#flecks(ctx, paints.licks)
     this.#shells(ctx, paints.contour)
     this.#sparks(ctx, paints)
+    if (drafts) {
+      ctx.strokeStyle = ctx.fillStyle = paints.contour
+      ctx.globalAlpha = (scheme === 'dark' ? 0.54 : 0.56) * strength
+      drafted(ctx, this.#column, this.#oy, this.#high, this.#slope)
+    }
     ctx.globalAlpha = strength
     this.#blot(ctx, paints.bed, this.#ox, this.#oy, Math.max(14, this.#width(0)), 4.4)
     ctx.restore()

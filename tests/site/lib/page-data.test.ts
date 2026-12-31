@@ -37,10 +37,10 @@ describe('pageData', () => {
     })
   })
 
-  it('drops the outline beside the Lookout’s page and classes it for the theme to widen', async () => {
+  it('drops the outline and the sidebar beside the Lookout’s page and classes it for the theme to widen', async () => {
     const page = { frontmatter: { kept: true }, relativePath: 'methods/lookout.md' }
     expect(await pageData(page, REPOSITORY, DOCS)).toEqual({
-      frontmatter: { aside: false, kept: true, pageClass: 'lookout-page' }
+      frontmatter: { aside: false, kept: true, pageClass: 'lookout-page', sidebar: false }
     })
   })
 

@@ -171,8 +171,9 @@ export class Plane {
     ctx.textAlign = 'right'
     ctx.textBaseline = 'bottom'
     ctx.fillText('WIDTH / LEAN +X', w - 10, oy - 6)
+    ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    ctx.fillText('+Y HEIGHT', w - 10, 10)
+    ctx.fillText('+Y HEIGHT', ox + 7, 10)
     this.#hearth(ctx, scheme, tones)
     ctx.restore()
   }

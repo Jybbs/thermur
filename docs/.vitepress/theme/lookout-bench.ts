@@ -31,10 +31,6 @@ const FLAME =
  */
 const LOOP = 'M3.2 5.2A5.6 5.6 0 1 1 2.6 9.4M2.6 2.4v3.4H6'
 /**
- * The id of the line saying why the fire leaves the flight as it was.
- */
-const NOTE = 'lookout-fire-note'
-/**
  * The speeds the flight plays at, each a multiple of its own.
  */
 const PACES = [
@@ -58,15 +54,6 @@ const SHAPERS = [
   { measure: 'breadth_m', name: 'Plume breadth' },
   { measure: 'lean_deg', name: 'Lateral lean' }
 ] as const
-/**
- * The line the Lookout carries beside the bench, naming why a press of the
- * fire leaves the flight as it was and what the empty gauges and the dashed
- * keys wait on.
- */
-const UNFELT =
-  'The flame is only a picture. The flock reads no heat yet, so it flies the same with the fire set or not. ' +
-  'Heat, Peak ΔT, Heated, Apart, Updrafts, and Twin wait on that heat, and Neighbors shows on a flight flown in ' +
-  'the page.'
 
 /**
  * Draws the box a key's flood spreads in.
@@ -88,7 +75,6 @@ const head = (deck: Deck): VNode => {
     h(
       Toggle,
       {
-        'aria-describedby': NOTE,
         class: 'lookout-fire',
         'data-press': 'fire',
         label: 'Fire beneath the flock',
@@ -108,14 +94,13 @@ const head = (deck: Deck): VNode => {
 }
 
 /**
- * Draws one key of the bench, dashed and inert where it holds nothing to act
- * on, its reason in its title and in the line beside the bench.
+ * Draws one key of the bench, off and inert where it holds nothing to act on,
+ * its reason in its title.
  */
 const key = ({ flip, kind = 'switch', lines = false, name, on, reason }: BenchKey): VNode =>
   h(
     'button',
     {
-      'aria-describedby': reason === undefined ? undefined : NOTE,
       'aria-disabled': reason === undefined ? undefined : 'true',
       'aria-pressed': kind === 'switch' ? (on ?? false) : undefined,
       class: ['lookout-key', { 'lookout-key-lines': lines }],
@@ -148,7 +133,7 @@ const keys = (deck: Deck): VNode[] => {
       onChange: (pace: string) => deck.quicken(Number(pace))
     }),
     h('div', { class: 'lookout-keys' }, [
-      key({ name: 'Updrafts', reason: REASONS.heat }),
+      key({ flip: () => deck.waft(!deck.drafts.value), name: 'Updrafts', on: deck.drafts.value }),
       key({
         flip: () => deck.trace(!marked),
         lines: true,
@@ -163,36 +148,36 @@ const keys = (deck: Deck): VNode[] => {
 }
 
 /**
- * Draws the three dials and the flock's response, its order, its groups, and
- * its time read from the flight playing, the order under the air that flight
- * was flown in, and every reading the fire would give left empty.
+ * Draws the three dials and the flock's response, its order and its time read
+ * from the flight playing, and each gauge the fire's heat or a twin flight
+ * would move standing at rest.
  */
 const readings = (deck: Deck): VNode[] => {
   const reading = deck.reading.value
   const order = reading?.polarization
   return [
     h('div', { class: 'lookout-dials' }, [
-      dial(unread('Heat', 'MW')),
-      dial(unread('Peak ΔT', 'Kelvin')),
-      dial({
-        accent: 'var(--th-lead)',
-        name: 'Order',
-        note: order === undefined ? 'No flight yet' : 'No twin flown',
-        text: order === undefined ? '–' : order.toFixed(2),
-        unit: deck.lit.value ? 'Fire' : 'Clear',
-        ...(order !== undefined && { share: order })
-      })
+      dial({ ...unread('Heat', 'MW'), redline: 0.75 }, '0–1.8k MW'),
+      dial({ ...unread('Peak ΔT', 'Kelvin'), accent: 'var(--lookout-hot)', redline: 0.65 }, '0–45 K'),
+      dial(
+        {
+          accent: 'var(--th-lead)',
+          name: 'Order',
+          text: order === undefined ? '–' : order.toFixed(2),
+          unit: deck.lit.value ? 'Fire' : 'Clear',
+          ...(order !== undefined && { share: order })
+        },
+        'Twin off'
+      )
     ]),
     h('div', { class: 'lookout-response' }, [
       h('span', { class: 'lookout-pair' }, [
         h('span', { class: 'lookout-label' }, 'Flock response'),
-        h('span', { class: 'lookout-value' }, [
-          `Groups ${reading?.groups ?? '–'} · Time ${reading?.seconds.toFixed(1) ?? '–'} s`
-        ])
+        h('span', { class: 'lookout-value' }, `Time ${reading?.seconds.toFixed(1) ?? '–'} s`)
       ]),
       h('div', { class: 'lookout-bows' }, [
-        bowed(unread('Heated'), '100%'),
-        bowed({ ...unread('Apart'), note: 'No twin flown' }, '60 m')
+        bowed({ ...unread('Heated'), accent: 'var(--lookout-hot)' }, '100%'),
+        bowed({ ...unread('Apart'), accent: 'var(--th-series-2)', text: 'Twin off' }, '60 m')
       ])
     ])
   ]
@@ -222,13 +207,12 @@ const shaper = (deck: Deck, measure: keyof Plume, name: string): VNode => {
 }
 
 /**
- * Builds the gauge of a reading the fire would give, which holds no value
- * while the flock reads no heat.
+ * Builds the gauge of a reading the page holds no value for, which stands at
+ * rest.
  */
 const unread = (name: string, unit?: string): Gauge => ({
   accent: 'var(--th-lead)',
   name,
-  note: 'No fire data',
   text: '–',
   ...(unit !== undefined && { unit })
 })
@@ -241,15 +225,12 @@ export const bench = (deck: Deck): VNode =>
   h('aside', { 'aria-label': 'Plume bench', class: 'lookout-bench' }, [
     head(deck),
     h('hr', { class: 'lookout-rule' }),
-    ...SHAPERS.map(({ measure, name }) => shaper(deck, measure, name)),
+    h(
+      'div',
+      { class: 'lookout-shapers' },
+      SHAPERS.map(({ measure, name }) => shaper(deck, measure, name))
+    ),
     ...readings(deck),
     h('hr', { class: 'lookout-rule' }),
     ...keys(deck)
   ])
-
-/**
- * Draws the line saying why the fire leaves the flight as it was and what the
- * bench's empty gauges and dashed keys wait on, which the fire's capsule and
- * each dashed key name as their description.
- */
-export const footnote = (): VNode => h('p', { class: 'lookout-note', id: NOTE }, UNFELT)

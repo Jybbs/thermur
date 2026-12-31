@@ -8,12 +8,11 @@ import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { VIEW, fired, lit, mounted, slider, watched } from '../common/bench.ts'
 
 /**
- * Mounts the Lookout with its fire set, the diamond standing at the crest of
- * the plume a fire opens in.
+ * Mounts the Lookout over the fire it opens on, the diamond standing at the
+ * crest of the plume a fire opens in.
  */
 async function burning(): Promise<{ pin: DOMWrapper<HTMLElement>; widget: VueWrapper }> {
   const { widget } = await mounted()
-  await fired(widget)
   return { pin: widget.find<HTMLElement>('.lookout-pin'), widget }
 }
 
@@ -56,12 +55,13 @@ afterEach(() => {
 describe('the Lookout’s plane', () => {
   it('shows no diamond over a hearth in clear air', async () => {
     const { widget } = await mounted()
+    await fired(widget)
     expect(widget.find('.lookout-pin').exists()).toBe(false)
     expect(widget.get('.lookout-hearth').text()).toBe('Hearth (0, 0) · Clear air')
     expect(widget.get('.lookout-stage').attributes('aria-label')).toBe('The flock seen from the side, in clear air')
   })
 
-  it('stands the diamond at the crest of the plume once a fire is set over the hearth', async () => {
+  it('stands the diamond at the crest of the plume over the fire the Lookout opens on', async () => {
     const { pin, widget } = await burning()
     const { x, y } = crest(PLUME, VIEW)
     const { left, top } = pin.element.style
@@ -75,16 +75,17 @@ describe('the Lookout’s plane', () => {
 
   it('sets the fire and stands the crest where the plane is pressed in clear air', async () => {
     const { asked, widget } = await watched()
+    await fired(widget)
     await placed(widget, 700, 300)
-    expect(asked.at(-1)).toBe(`/flight?drones=${DRONES.value}&fire=1`)
+    const burnt = `/flight?drones=${DRONES.start}&fire=1`
+    expect(asked).toEqual([burnt, `/flight?drones=${DRONES.start}`, burnt])
     expect([lit(widget), spoken(widget)]).toEqual([true, said(dragged(PLUME, VIEW, 700, 300))])
   })
 
   it('moves the crest of a set fire where the plane is pressed, the flight left playing', async () => {
     const { asked, widget } = await watched()
-    await fired(widget)
     await placed(widget, 500, 400)
-    expect(asked).toHaveLength(2)
+    expect(asked).toHaveLength(1)
     expect(spoken(widget)).toBe(said(dragged(PLUME, VIEW, 500, 400)))
   })
 })

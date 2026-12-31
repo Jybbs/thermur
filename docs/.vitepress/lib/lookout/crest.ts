@@ -21,7 +21,7 @@ const BEND = 1.1
  * the plane.
  */
 export const SHAPE = {
-  breadth_m: { max: 700, min: 150, step: 5 },
+  breadth_m: { max: 700, min: 150, step: 1 },
   height_m: { max: 1200, min: 200, step: 5 },
   lean_deg: { max: 35, min: -35, step: 1 }
 } as const

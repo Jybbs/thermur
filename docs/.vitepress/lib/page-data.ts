@@ -28,7 +28,7 @@ export async function pageData(
   docs: string
 ): Promise<Partial<PageData> | undefined> {
   if (page.relativePath === LOOKOUT_PAGE) {
-    return { frontmatter: { ...page.frontmatter, aside: false, pageClass: 'lookout-page' } }
+    return { frontmatter: { ...page.frontmatter, aside: false, pageClass: 'lookout-page', sidebar: false } }
   }
   if (page.relativePath !== FRONT_PAGE) return await kitData(page, docs)
   return {

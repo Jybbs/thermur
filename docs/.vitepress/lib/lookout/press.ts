@@ -17,7 +17,7 @@ export type KeyKind = (typeof KEY_KINDS)[number]
  * way.
  */
 interface Reply {
-  flood: 'always' | 'never' | 'on'
+  flood: 'always' | 'on'
   frames: (on: boolean) => Keyframe[]
   ms: number
 }
@@ -58,9 +58,28 @@ const MARKS = '.lookout-mark, .kit-radios-thumb'
  */
 const ON = '[aria-pressed=true], [data-state=checked]'
 /**
- * What each kind of key plays on its mark: the fire's bead turns over as it
- * crosses, the thumb under the speeds stretches along its way and squashes
- * where it lands, the replay's loop winds once around, and a switch's bead
+ * How the thumb under the speeds pours from one speed to the next: the
+ * milliseconds and the curve it takes, the pixels it overshoots and falls back
+ * by, and the frames the words of the speed it lands under darken on, light
+ * again once the thumb is under them.
+ */
+const POUR = {
+  back: 2,
+  ink: {
+    frames: [
+      { color: 'var(--vp-c-text-1)' },
+      { color: 'var(--vp-c-text-1)', offset: 0.34 },
+      { color: 'var(--th-ground)', offset: 0.6 },
+      { color: 'var(--th-ground)' }
+    ],
+    timing: { duration: 570, easing: 'linear' }
+  },
+  over: 5,
+  timing: { duration: 560, easing: 'ease-in-out' }
+} as const
+/**
+ * What each kind of key but a speed plays on its mark: the fire's bead turns
+ * over as it crosses, the replay's loop winds once around, and a switch's bead
  * stretches and rounds again.
  */
 const REPLIES = {
@@ -72,17 +91,6 @@ const REPLIES = {
       { rotate: '0deg', scale: '1 1' }
     ],
     ms: 620
-  },
-  pace: {
-    flood: 'never',
-    frames: () => [
-      { scale: '1 1' },
-      { offset: 0.36, scale: '1.3 0.66' },
-      { offset: 0.66, scale: '0.9 1.14' },
-      { offset: 0.84, scale: '1.04 0.95' },
-      { scale: '1 1' }
-    ],
-    ms: 560
   },
   replay: {
     flood: 'always',
@@ -96,14 +104,14 @@ const REPLIES = {
   switch: {
     flood: 'on',
     frames: () => [
-      { scale: '1 1' },
-      { offset: 0.3, scale: '1.9 0.7' },
-      { offset: 0.62, scale: '0.8 1.2' },
-      { scale: '1 1' }
+      { height: '10px', width: '10px' },
+      { height: '7px', offset: 0.3, width: '19px' },
+      { height: '12px', offset: 0.62, width: '8px' },
+      { height: '10px', width: '10px' }
     ],
     ms: 520
   }
-} satisfies Record<KeyKind, Reply>
+} satisfies Record<Exclude<KeyKind, 'pace'>, Reply>
 /**
  * The squash a key springs back from once a press lets go, wide and flat
  * first and settling by smaller turns each way.
@@ -167,17 +175,44 @@ export class Presses {
   }
 
   /**
-   * Plays the squash on `key`, a key of `kind` the press left on or off, and
-   * what its kind plays on its `mark`, ending what an earlier press of the key
-   * still plays.
+   * Pours `thumb` from the pixels `from` to under the speed `key`: it
+   * stretches flat across the way between them, gathers narrow and tall past
+   * the key, falls back wide, and settles, the key's words darkening until it
+   * arrives. A press of the speed it already stands under pours nothing.
    */
-  #reply(key: HTMLElement, kind: KeyKind, mark: Element, on: boolean): void {
-    const { flood, frames, ms } = REPLIES[kind]
+  #pour(key: HTMLElement, thumb: Element, from: number): void {
+    const [to, wide] = [key.offsetLeft, key.offsetWidth]
+    const way = Math.sign(to - from)
+    if (!way) return
+    const reach = Math.min(from, to) + (way < 0 ? wide * 0.25 : 0)
+    this.#play(
+      [
+        { left: `${from}px`, scale: '1 1', width: `${wide}px` },
+        { left: `${reach}px`, offset: 0.36, scale: '1 0.66', width: `${Math.abs(to - from) + wide * 0.75}px` },
+        { left: `${to + way * POUR.over}px`, offset: 0.66, scale: '1 1.14', width: `${wide - 9}px` },
+        { left: `${to - way * POUR.back}px`, offset: 0.84, scale: '1 0.95', width: `${wide + 4}px` },
+        { left: `${to}px`, scale: '1 1', width: `${wide}px` }
+      ],
+      key,
+      thumb,
+      POUR.timing
+    )
+    this.#play(POUR.ink.frames, key, key, POUR.ink.timing)
+  }
+
+  /**
+   * Plays the squash on `key`, a key of `kind` the press left on or off, and
+   * what its kind plays on its `mark`, a speed's thumb pouring from the pixels
+   * `from`, ending what an earlier press of the key still plays.
+   */
+  #reply(key: HTMLElement, kind: KeyKind, mark: HTMLElement, on: boolean, from: number): void {
     this.#stop(key)
     if (still()) return
     this.#play(WOBBLE.frames, key, key, WOBBLE.timing)
+    if (kind === 'pace') return this.#pour(key, mark, from)
+    const { flood, frames, ms } = REPLIES[kind]
     this.#play(frames(on), key, mark, { duration: ms })
-    if (flood === 'always' || (flood === 'on' && on)) this.#flood(mark, key)
+    if (flood === 'always' || on) this.#flood(mark, key)
   }
 
   /**
@@ -191,7 +226,9 @@ export class Presses {
    * Answers the click `event` where it pressed a key of the bench, once the
    * page shows what the press set. A key names its kind in `data-press`, and a
    * group of speeds names it for its radios, each answered at the click of its
-   * input, which a press of its words and an arrow key both send.
+   * input, which a press of its words and an arrow key both send. The thumb
+   * under the speeds is measured at the click, while it still stands under the
+   * speed before.
    */
   async answer(event: Event): Promise<void> {
     const target = event.target as Element
@@ -200,8 +237,10 @@ export class Presses {
     if (!pressed || !kind) return
     const key = kind === 'pace' ? target.closest<HTMLElement>('input')?.closest('label') : pressed
     if (!key) return
+    const mark = pressed.querySelector<HTMLElement>(MARKS)!
+    const from = mark.offsetLeft
     await nextTick()
-    this.#reply(key, kind, pressed.querySelector(MARKS)!, key.matches(ON))
+    this.#reply(key, kind, mark, key.matches(ON), from)
   }
 
   clear(): void {
