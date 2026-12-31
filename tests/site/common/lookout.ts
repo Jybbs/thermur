@@ -1,6 +1,7 @@
 import { PLUME } from '../../../docs/.vitepress/lib/lookout/blaze.ts'
 import { type Look, type Reading, VIEW } from '../../../docs/.vitepress/lib/lookout/drawing.ts'
 import type { Playing } from '../../../docs/.vitepress/lib/lookout/flight.ts'
+import { Plane } from '../../../docs/.vitepress/lib/lookout/plane.ts'
 import type { Browser } from './browser.ts'
 
 /**
@@ -78,3 +79,9 @@ export function standing(positions: number[], reach = 45, ranks?: number[]): Pla
   }
   return flight
 }
+
+/**
+ * Builds the plane a drawing `h` by `w` holds for a flock no larger than the
+ * one the Lookout opens on.
+ */
+export const viewed = ({ h, w }: { h: number; w: number }): Plane => new Plane(h, w)

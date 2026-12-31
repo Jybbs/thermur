@@ -9,13 +9,23 @@ import { Lookout, type Reading, VIEW } from '../../../../docs/.vitepress/lib/loo
 import type { Playing } from '../../../../docs/.vitepress/lib/lookout/flight.ts'
 import { type Browser, browser } from '../../common/browser.ts'
 import { geometry } from '../../common/front.ts'
-import { LOOK, logged, standing } from '../../common/lookout.ts'
+import { LOOK, logged, standing, viewed } from '../../common/lookout.ts'
 
 /**
- * A drawing 1,100 pixels across and 682 down, where a meter spans half a pixel
- * and the hearth sits at 550 across and 658 down, already at rest.
+ * A drawing 1,100 pixels across and 682 down, already at rest.
  */
 const DRAWN = geometry({ h: 682, still: true, w: 1100 })
+
+/**
+ * Where the hearth sits in `DRAWN` and the pixels one meter spans there.
+ */
+const { ox, oy, scale } = viewed(DRAWN)
+
+/**
+ * Finds the pixels a drone `east_m` meters east of the hearth and `up_m`
+ * meters high is drawn at in `DRAWN`.
+ */
+const at = (east_m: number, up_m: number): [number, number] => [ox + east_m * scale, oy - up_m * scale]
 
 /**
  * The same drawing while its motion runs.
@@ -94,7 +104,7 @@ describe('Lookout', () => {
 
   it('reads the groups, the polarization, the time, and the view on its fit', () => {
     const { readings } = fitted(standing([0, 0, 100, 10, 0, 100, 500, 0, 100]))
-    const view = expect.objectContaining({ ox: 550, oy: 658, scale: 0.5 }) as unknown
+    const view = expect.objectContaining({ ox, oy, scale }) as unknown
     expect(readings).toEqual([{ groups: 2, polarization: 1, seconds: 0, view }])
   })
 
@@ -127,21 +137,18 @@ describe('Lookout', () => {
 describe('Lookout’s view', () => {
   it('draws every drone as one bird, east of the hearth across and height up', () => {
     const { lookout, marks } = fitted(standing([1000, 0, 0, 1100, 0, 200]))
-    expect(painted(lookout, marks).birds).toEqual([
-      [550, 658],
-      [600, 558]
-    ])
+    expect(painted(lookout, marks).birds).toEqual([at(0, 0), at(100, 200)])
   })
 
   it('holds its view on the hearth while the flock moves and another flight plays', () => {
-    const at = [1000, 0, 200]
-    const flight = standing(at)
+    const flown = [1000, 0, 200]
+    const flight = standing(flown)
     const { lookout, marks } = fitted(flight)
-    at[0] = 1400
+    flown[0] = 1400
     lookout.step(0.1)
-    expect(painted(lookout, marks).birds).toEqual([[750, 558]])
+    expect(painted(lookout, marks).birds).toEqual([at(400, 200)])
     lookout.play(standing([600, 0, 200]))
-    expect(painted(lookout, marks).birds).toEqual([[350, 558]])
+    expect(painted(lookout, marks).birds).toEqual([at(-400, 200)])
   })
 })
 
@@ -195,11 +202,11 @@ describe('Lookout’s guide', () => {
   ])('guides the eye from the crest of the plume $shape to each axis', ({ plume }) => {
     const { lookout, marks } = fitted(standing([1000, 0, 200]))
     lookout.dress({ ...LOOK, lit: true, plume })
-    const { x, y } = crest(plume, { ox: 550, oy: 658, scale: 0.5 })
+    const { x, y } = crest(plume, { ox, oy, scale })
     expect(lines(lookout, marks)).toEqual(
       expect.arrayContaining([
         [x, y],
-        [550, y]
+        [ox, y]
       ])
     )
   })
@@ -219,11 +226,8 @@ describe('Lookout’s neighbor lines', () => {
     const bare = lines(lookout, marks)
     lookout.dress({ ...LOOK, marked: true })
     const { stand } = painted(lookout, marks)
-    expect(stand.context['lineTo']!.mock.calls.slice(bare.length)).toEqual([
-      [600, 558],
-      [550, 458]
-    ])
-    expect(stand.context['arc']!.mock.calls).toContainEqual([550, 558, VIEW.ring, 0, Math.PI * 2])
+    expect(stand.context['lineTo']!.mock.calls.slice(bare.length)).toEqual([at(100, 200), at(0, 400)])
+    expect(stand.context['arc']!.mock.calls).toContainEqual([...at(0, 200), VIEW.ring, 0, Math.PI * 2])
     expect(stand.wrote('strokeStyle')).toContain(seriesOf(1, DRAWN.scheme))
   })
 
