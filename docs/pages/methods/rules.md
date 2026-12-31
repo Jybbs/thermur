@@ -337,6 +337,10 @@ On every replayed flight the composite that flew it ranks first by one-step log-
 
 [^clausen2011]: Clausen et al. 2011. "Mobile Ad Hoc Network (MANET) Neighborhood Discovery Protocol (NHDP)." RFC 6130. <https://doi.org/10.17487/RFC6130>
 
+[^berg1972]: Berg and Brown 1972. "Chemotaxis in *Escherichia coli* analysed by Three-dimensional Tracking." *Nature* 239(5374): 500–504. <https://doi.org/10.1038/239500a0>
+
+[^gautrais2012]: Gautrais et al. 2012. "Deciphering Interactions in Moving Animal Groups." *PLoS Computational Biology* 8(9): e1002678. <https://doi.org/10.1371/journal.pcbi.1002678>
+
 [^hemelrijk2011]: Hemelrijk and Hildenbrandt 2011. "Some causes of the variable shape of flocks of birds." *PLoS ONE* 6(8): e22479. <https://doi.org/10.1371/journal.pone.0022479>
 
 [^cavagna2010]: Cavagna et al. 2010. "Scale-free correlations in starling flocks." *Proceedings of the National Academy of Sciences* 107(26): 11865–11870. <https://doi.org/10.1073/pnas.1005766107>
