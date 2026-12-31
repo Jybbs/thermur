@@ -50,3 +50,11 @@ describe('the Lookout’s plane under a drag', () => {
     expect(declared('user-select', '.lookout-field', plane)).toBe('none')
   })
 })
+
+describe('the bench’s sliders', () => {
+  it('draw a track 8 pixels high under a thumb 16 pixels across, as a browser draws its own range input', () => {
+    expect(declared('height', '.lookout-shaper .kit-slider-track', bench)).toBe('8px')
+    expect(declared('height', '.lookout-shaper .kit-slider-thumb', bench)).toBe('16px')
+    expect(declared('width', '.lookout-shaper .kit-slider-thumb', bench)).toBe('16px')
+  })
+})
