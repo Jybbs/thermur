@@ -4,6 +4,8 @@ type Pose = { at: number; deg: number; scale: number; x: number; y: number }
 
 const TOLERANCE = 1e-6
 const VIEW = { height: 232, width: 900 }
+// The 2 px border in view box units at a phone's 358 px width, where it covers the most.
+const STROKE = (2 * VIEW.width) / 358
 
 export function bounded(points: Point[]): Polygon {
   const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)]
@@ -91,7 +93,9 @@ function violation(a: Pose, b: Pose, ring: Point[], radius: number, fires: Polyg
   const travel = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))
   const pad = (travel + radius * (Math.abs(b.scale - a.scale) + Math.abs(mid.scale) * turn)) / 2 + 1e-9
   const bird = placed(mid, ring)
-  const border = bird.minX <= pad || bird.maxX >= VIEW.width - pad || bird.minY <= pad || bird.maxY >= VIEW.height - pad
+  const room = pad + STROKE
+  const border =
+    bird.minX <= room || bird.maxX >= VIEW.width - room || bird.minY <= room || bird.maxY >= VIEW.height - room
   if (!border && !fires.some(fire => overlaps(bird, fire, pad))) return undefined
   if (pad <= TOLERANCE || mid.at === a.at || mid.at === b.at) return `${mid.at}:${border ? 'border' : 'fire'}`
   return violation(a, mid, ring, radius, fires) ?? violation(mid, b, ring, radius, fires)

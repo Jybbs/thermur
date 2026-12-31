@@ -199,8 +199,8 @@ it('detects a brush with the fire between 35% and 35.5% of the loop', () => {
 
 it('detects a rotating tip crossing the border between two safe poses', () => {
   const poses = [
-    { at: 0, deg: -45, scale: 1, x: 9, y: 100 },
-    { at: 0.5, deg: 45, scale: 1, x: 9, y: 100 }
+    { at: 0, deg: -30, scale: 1, x: 14.5, y: 100 },
+    { at: 0.5, deg: 150, scale: 1, x: 14.5, y: 100 }
   ]
   const [ring] = outlines('M-10,0L0,-1L0,1Z')
   expect(firstViolation(poses, ring!, [])).toMatch(/^0\.[0-4]\d*:border$/u)
