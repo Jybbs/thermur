@@ -1,8 +1,8 @@
 """
 Holds `WrfOutput`, the WRF-SFIRE output a run reads, beside `checked`,
-`destaggered`, `distances`, `extremes`, `open_local`, `spans`, and
-`unfilled`, which open the file and process its fields. The `wrf_output`
-step builds the record and the `air` step reads it, and the
+`destaggered`, `distances`, `extremes`, `open_local`, `spans`,
+and `unfilled`, which open the file and process its fields. The
+`wrf_output` step builds the record and the `air` step reads it, and the
 `held_out_outputs` step builds one for each held-out window.
 """
 

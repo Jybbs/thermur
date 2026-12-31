@@ -221,7 +221,11 @@ def quantiled(name: str, reached: DataArray, values: DataArray) -> dict[str, Dat
         Each seed's median, 90th percentile, and maximum, each under `name`
         with `median`, `p90`, or `max` filling its braces.
     """
-    quantiles = values.where(reached, 0.0).quantile([0.5, 0.9], "drone").where(reached)
+    quantiles = (
+        values.where(reached, 0.0)
+              .quantile([0.5, 0.9], "drone")
+              .where(reached)
+    )
     return {
         name.format("median") : quantiles.isel(drop=True, quantile=0),
         name.format("p90")    : quantiles.isel(drop=True, quantile=1),

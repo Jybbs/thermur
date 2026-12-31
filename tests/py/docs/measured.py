@@ -83,8 +83,8 @@ def test_no_rank_is_inferred_across_missing_data():
 def test_the_fire_scores_keep_their_paths_and_both_kinds_of_spread(tmp_path: Path):
     """
     Asserts that the recorded figures are read by name, the individual
-    drones stay in the run while their summary across each seed is read, a
-    missing error stays blank, and a run on the sample cannot supply the
+    drones stay in the run while their summary across each seed is read,
+    a missing error stays blank, and a run on the sample cannot supply the
     held-out table.
     """
     table = Dataset(

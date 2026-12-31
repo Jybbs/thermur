@@ -8,7 +8,7 @@ fires beside its standard error across the seeds, adding no statistic.
 
 from common.drones  import flock_of, short
 from dataclasses    import fields
-from numpy          import arange, broadcast_to, nan, sqrt, where
+from numpy          import append, arange, broadcast_to, nan, sqrt, where
 from numpy.testing  import assert_allclose, assert_array_equal
 from pydantic       import ValidationError
 from pytest         import MonkeyPatch, fixture, mark, param, raises
@@ -211,9 +211,9 @@ def test_one_fire_under_two_names_flies_the_same_flight_twice():
     assert table.sizes["seed"] == plan.seeds
     assert set(table.data_vars) == set(alone.data_vars) | {
         "above_share", "closest_m", "dose_k_s", "dose_max_k_s", "dose_median_k_s",
-        "dose_p90_k_s", "end_polarization", "end_radius_m", "excess_k", "hot_max_s",
-        "hot_median_s", "hot_p90_s", "hot_s", "hot_share", "hottest_k", "rising_share",
-        "splits"
+        "dose_p90_k_s", "end_polarization", "end_radius_m", "excess_k",
+        "hot_max_s", "hot_median_s", "hot_p90_s", "hot_s",
+        "hot_share", "hottest_k", "rising_share", "splits"
     }
     assert table.condition.values.tolist() == ["fire", "quiet", "fire_quiet"]
     for fire in ("first", "second"):
@@ -365,7 +365,7 @@ def test_the_seconds_above_the_limit_are_summarized_across_each_seeds_drones():
     )
     scores = HeldOut().scored(air, flight)
 
-    assert_allclose(scores.hot_s[0], [*(plan.frame_s * arange(11)), nan])
+    assert_allclose(scores.hot_s[0], append(plan.frame_s * arange(11), nan))
     assert_allclose(scores.hot_median_s, [5 * plan.frame_s, nan])
     assert_allclose(scores.hot_p90_s, [9 * plan.frame_s, nan])
     assert_allclose(scores.hot_max_s, [10 * plan.frame_s, nan])
