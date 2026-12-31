@@ -14,8 +14,8 @@
         "@vue/tsconfig"       : "0.9.1",
         "culori"              : "4.0.2",
         "happy-dom"           : "21.0.4",
-        "katex"               : "0.19.2",
-        "knip"                : "6.58.0",
+        "katex"               : "0.19.4",
+        "knip"                : "6.59.0",
         "oxfmt"               : "0.84.0",
         "oxlint"              : "1.99.0",
         "satori"              : "0.67.1",
@@ -41,7 +41,7 @@
     },
     "overrides"       : {
         "fflate"    : "0.8.4",
-        "glob"      : "15.0.15",
-        "minimatch" : "11.0.27"
+        "glob"      : "15.0.17",
+        "minimatch" : "11.0.28"
     }
 }
