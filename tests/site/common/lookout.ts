@@ -1,12 +1,24 @@
 import { PLUME } from '../../../docs/.vitepress/lib/lookout/blaze.ts'
-import type { Look, Reading } from '../../../docs/.vitepress/lib/lookout/drawing.ts'
+import { type Look, type Reading, VIEW } from '../../../docs/.vitepress/lib/lookout/drawing.ts'
 import type { Playing } from '../../../docs/.vitepress/lib/lookout/flight.ts'
+import type { Browser } from './browser.ts'
 
 /**
  * The look a Lookout opens in: no fire, no neighbor lines, the flight at its
  * own speed, and the plume a set fire is drawn as.
  */
 export const LOOK: Look = { lit: false, marked: false, pace: 1, plume: PLUME }
+
+/**
+ * Counts the curves of the flame's licks drawn so far on the stand-in browser.
+ */
+export const licks = (stand: Browser): number => stand.context['bezierCurveTo']?.mock.calls.length ?? 0
+
+/**
+ * Counts the rings drawn so far about the drone the neighbor lines start at.
+ */
+export const rings = (stand: Browser): number =>
+  stand.context['arc']?.mock.calls.filter(([, , radius]) => radius === VIEW.ring).length ?? 0
 
 /**
  * Keeps a copy of each reading a Lookout reports, the latest last, beside what

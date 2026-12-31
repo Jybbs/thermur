@@ -7,15 +7,25 @@ import { DRONES, played } from './flocks.ts'
 import { LookoutStage } from './stage.ts'
 
 /**
+ * Reports whether `plume` holds the shape of `other`.
+ */
+const alike = (plume: Plume, other: Plume | undefined): boolean =>
+  other !== undefined &&
+  plume.breadth_m === other.breadth_m &&
+  plume.height_m === other.height_m &&
+  plume.lean_deg === other.lean_deg
+
+/**
  * What the Lookout's controls hold and do: the flock's size, the fire, the
  * plume's shape, the playback speed, the neighbor lines, whether the flight
  * playing holds the senders those lines join, and the latest reading of the
  * flight, each change carried to the drawing. A size let go, a press of the
  * fire, a shape given to a plume not yet set, and a replay each fly the flight
  * again from the same seed, canceling the request for an earlier flight. A
- * refusal leaves the flight playing and restores the size and the fire. If the
- * refused change interrupted the first flight's request, the deck requests the
- * default once more.
+ * refusal leaves the flight playing and restores the size, the fire, and the
+ * plume, and the deck requests no further flight for the refused shape until
+ * a fire is set. If the refused change interrupted the first flight's request,
+ * the deck requests the default once more.
  */
 export class Deck {
   readonly fire = ref(false)
@@ -29,8 +39,10 @@ export class Deck {
   #flown: number = DRONES.value
   #host: HTMLElement | undefined
   #lit = false
+  #refused: Plume | undefined
   #request: AbortController | undefined
   #served: string | null = null
+  #settled: Plume = PLUME
 
   /**
    * The look the drawing takes, its flame lit only once the flight flown
@@ -77,8 +89,10 @@ export class Deck {
     } catch {
       if (signal.aborted) return
       this.#request = undefined
+      this.#refused = this.plume.value
       this.size.value = this.#flown
       this.fire.value = this.#lit
+      this.plume.value = this.#settled
       if (retryDefault) await this.fly(this.#flown, this.#lit)
       return
     }
@@ -86,6 +100,8 @@ export class Deck {
     this.#request = undefined
     this.#flown = count
     this.#lit = burning
+    this.#settled = this.plume.value
+    if (burning) this.#refused = undefined
     this.#play(playing)
   }
 
@@ -109,12 +125,18 @@ export class Deck {
 
   /**
    * Draws the plume in the shape `plume`, leaving the flight playing where a
-   * fire is set and setting the fire where none is.
+   * fire is set and setting the fire where none is. A shape whose fire was
+   * refused is left alone, so a drag resting on it requests no further flight.
    */
   shape(plume: Plume): void {
-    this.plume.value = plume
-    if (this.fire.value) this.#drawing?.dress(this.#look)
-    else void this.fly(this.size.value, true)
+    if (this.fire.value) {
+      this.plume.value = plume
+      if (this.#lit) this.#settled = plume
+      this.#drawing?.dress(this.#look)
+    } else if (!alike(plume, this.#refused)) {
+      this.plume.value = plume
+      void this.fly(this.size.value, true)
+    }
   }
 
   /**

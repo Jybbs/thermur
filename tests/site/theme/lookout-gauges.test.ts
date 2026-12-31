@@ -8,7 +8,7 @@ import { type Gauge, bowed, dial } from '../../../docs/.vitepress/theme/lookout-
 /**
  * A gauge of the flock's order reading 0.50, half of its scale.
  */
-const READ: Gauge = { accent: 'ink', name: 'Order', note: 'No clear twin', share: 0.5, text: '0.50', unit: 'Fire' }
+const READ: Gauge = { accent: 'ink', name: 'Order', note: 'No twin flown', share: 0.5, text: '0.50', unit: 'Fire' }
 
 /**
  * A gauge of the fire's heat, which reads no value.

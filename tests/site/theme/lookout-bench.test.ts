@@ -95,6 +95,19 @@ describe('the bench’s sliders', () => {
     ])
   })
 
+  it.each([
+    { air: 'clear air', set: cleared, unset: ', no fire set' },
+    { air: 'a set fire', set: fired, unset: '' }
+  ])('speaks each measure of the plume with “$unset” after it in $air', async ({ set, unset }) => {
+    const { widget } = await mounted()
+    await set(widget)
+    expect(widget.findAll('.lookout-shaper [role=slider]').map(thumb => thumb.attributes('aria-valuetext'))).toEqual([
+      `${PLUME.height_m} meters${unset}`,
+      `${PLUME.breadth_m} meters${unset}`,
+      `${PLUME.lean_deg} degrees${unset}`
+    ])
+  })
+
   it('sets the fire by flying the flock again where a slider moves in clear air', async () => {
     const { asked, widget } = await watched()
     slider(widget, 'Plume breadth').vm.$emit('change', 442)
@@ -204,7 +217,7 @@ describe('the bench’s gauges', () => {
       { label: 'Heat: No fire data', role: 'img' },
       { label: 'Peak ΔT: No fire data', role: 'img' },
       { label: 'Heated: No fire data', role: 'img' },
-      { label: 'Apart: No clear twin', role: 'img' }
+      { label: 'Apart: No twin flown', role: 'img' }
     ])
   })
 

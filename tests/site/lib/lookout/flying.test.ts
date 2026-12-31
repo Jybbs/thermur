@@ -36,6 +36,19 @@ describe('Flying', () => {
     expect(Math.max(...flying.ranks)).toBeLessThan(40)
   })
 
+  it('names the senders the composite ranks for its first drone, and not the next drone’s', () => {
+    const flying = new Flying(40, 2)
+    const flown = new Flown(40, 2)
+    flown.launch()
+    flying.play(model.plan.step_s + 1e-9)
+    flown.advance(new Float64Array(120))
+    const { neighbors } = model.plan
+    const ranked = (drone: number): number[] =>
+      Array.from(flown.composite.ranks.subarray(drone * neighbors, (drone + 1) * neighbors))
+    expect([...flying.ranks]).toEqual(ranked(0))
+    expect([...flying.ranks]).not.toEqual(ranked(1))
+  })
+
   it('flies no more in one frame than the site’s flocks do', () => {
     const flying = new Flying(40, 2)
     flying.play(5)

@@ -177,7 +177,7 @@ const readings = (deck: Deck): VNode[] => {
       dial({
         accent: 'var(--th-lead)',
         name: 'Order',
-        note: order === undefined ? 'No flight yet' : 'No clear twin',
+        note: order === undefined ? 'No flight yet' : 'No twin flown',
         text: order === undefined ? '–' : order.toFixed(2),
         unit: deck.fire.value ? 'Fire' : 'Clear',
         ...(order !== undefined && { share: order })
@@ -192,7 +192,7 @@ const readings = (deck: Deck): VNode[] => {
       ]),
       h('div', { class: 'lookout-bows' }, [
         bowed(unread('Heated'), '100%'),
-        bowed({ ...unread('Apart'), note: 'No clear twin' }, '60 m')
+        bowed({ ...unread('Apart'), note: 'No twin flown' }, '60 m')
       ])
     ])
   ]
@@ -214,7 +214,7 @@ const shaper = (deck: Deck, measure: keyof Plume, name: string): VNode => {
     h(Slider, {
       ...SHAPE[measure],
       label: name,
-      spoken: (set: number) => `${set} ${degrees ? 'degrees' : 'meters'}`,
+      spoken: (set: number) => `${set} ${degrees ? 'degrees' : 'meters'}${deck.fire.value ? '' : ', no fire set'}`,
       value,
       onChange: (set: number) => deck.shape({ ...deck.plume.value, [measure]: held(measure, set) })
     })

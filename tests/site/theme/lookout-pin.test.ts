@@ -3,9 +3,9 @@ import { type DOMWrapper, type VueWrapper, flushPromises } from '@vue/test-utils
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PLUME, type Plume } from '../../../docs/.vitepress/lib/lookout/blaze.ts'
-import { crest, dragged } from '../../../docs/.vitepress/lib/lookout/crest.ts'
+import { SHAPE, crest, dragged } from '../../../docs/.vitepress/lib/lookout/crest.ts'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
-import { VIEW, fired, lit, mounted, watched } from '../common/bench.ts'
+import { VIEW, fired, lit, mounted, slider, watched } from '../common/bench.ts'
 
 /**
  * Mounts the Lookout with its fire set, the diamond standing at the crest of
@@ -117,6 +117,17 @@ describe('the Lookout’s diamond', () => {
     expect(spoken(widget)).toBe(said(dragged(PLUME, VIEW, 700, 300)))
   })
 
+  it('reads the pointer’s place from inside the plane’s border', async () => {
+    const { pin, widget } = await burning()
+    const field = widget.get<HTMLElement>('.lookout-field').element
+    Object.defineProperties(field, { clientLeft: { value: 12 }, clientTop: { value: 8 } })
+    vi.spyOn(field, 'getBoundingClientRect').mockReturnValue({ left: 40, top: 20 } as DOMRect)
+    await pin.trigger('pointerdown', { pointerId: 1 })
+    await pin.trigger('pointermove', { clientX: 752, clientY: 328, pointerId: 1 })
+    await flushPromises()
+    expect(spoken(widget)).toBe(said(dragged(PLUME, VIEW, 700, 300)))
+  })
+
   it.each([
     { left: true, where: 'west of the hearth', x: 400, y: 300 },
     { left: false, where: 'east of the hearth', x: 800, y: 300 },
@@ -146,6 +157,19 @@ describe('the Lookout’s diamond under the keyboard', () => {
       )
     }
   )
+
+  it.each([
+    { bound: 'max', key: 'ArrowUp', measure: 'height_m', name: 'Plume height' },
+    { bound: 'min', key: 'ArrowDown', measure: 'height_m', name: 'Plume height' },
+    { bound: 'max', key: 'ArrowRight', measure: 'lean_deg', name: 'Lateral lean' },
+    { bound: 'min', key: 'ArrowLeft', measure: 'lean_deg', name: 'Lateral lean' }
+  ] as const)('holds the plume at the $bound of its $measure against $key', async ({ bound, key, measure, name }) => {
+    const { widget } = await burning()
+    slider(widget, name).vm.$emit('change', SHAPE[measure][bound])
+    await flushPromises()
+    await nudged(widget, key)
+    expect(spoken(widget)).toBe(said({ ...PLUME, [measure]: SHAPE[measure][bound] }))
+  })
 
   it('returns the plume to the shape a fire opens in at Home', async () => {
     const { widget } = await burning()

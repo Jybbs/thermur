@@ -26,6 +26,7 @@
   height        : clamp(275px, 72cqi, 370px);
   overflow      : hidden;
   position      : relative;
+  user-select   : none;
 }
 
 .lookout-stage {

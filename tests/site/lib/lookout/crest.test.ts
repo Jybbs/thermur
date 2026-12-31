@@ -47,6 +47,13 @@ describe('dragged', () => {
     expect(dragged(PLUME, VIEW, x, 458).lean_deg).toBe(lean_deg)
   })
 
+  it.each([
+    { edge: 'top', height_m: SHAPE.height_m.max, lean_deg: 9, x: 650, y: -400 },
+    { edge: 'bottom', height_m: SHAPE.height_m.min, lean_deg: 24, x: 600, y: 900 }
+  ])('leans a crest dragged past the plane’s $edge by the height it is held to', ({ height_m, lean_deg, x, y }) => {
+    expect(dragged(PLUME, VIEW, x, y)).toEqual({ ...PLUME, height_m, lean_deg })
+  })
+
   it('keeps the breadth the plume held', () => {
     expect(dragged({ ...PLUME, breadth_m: 445 }, VIEW, 600, 300).breadth_m).toBe(445)
   })

@@ -203,6 +203,14 @@ describe('Lookout’s guide', () => {
       ])
     )
   })
+
+  it('guides the eye from where the crest stands once the drawing is fitted to another size', () => {
+    const { lookout, marks, readings } = fitted(standing([1000, 0, 200]))
+    lookout.dress({ ...LOOK, lit: true })
+    lookout.fit({ h: 341, w: 550 })
+    const { x, y } = crest(PLUME, readings.at(-1)!.view)
+    expect(lines(lookout, marks)).toContainEqual([x, y])
+  })
 })
 
 describe('Lookout’s neighbor lines', () => {

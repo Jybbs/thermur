@@ -2,9 +2,10 @@
 import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { PLUME } from '../../../docs/.vitepress/lib/lookout/blaze.ts'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
-import { counted, fired, lit, resized, spoken, timed } from '../common/bench.ts'
+import { counted, fired, lit, resized, slider, spoken, timed } from '../common/bench.ts'
 import { RELEASED } from '../common/browser.ts'
 import { refusal, served } from '../common/lookout.ts'
 import { charted } from '../common/rules.ts'
@@ -129,6 +130,25 @@ describe('a refusal during playback', () => {
     stand.frames.run(8, 50)
     await flushPromises()
     expect(timed(widget)).not.toBe(before)
+  })
+
+  it('puts a slider back where it refuses the fire the slider sets, asking no more while the slider rests there', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const asked = vi
+      .fn<(address: string) => Promise<Response>>()
+      .mockResolvedValueOnce(served(DRONES.value))
+      .mockImplementation(() => Promise.resolve(refusal()))
+    vi.stubGlobal('fetch', asked)
+    const { widget } = charted(LookoutFlight, 672)
+    await flushPromises()
+    const breadth = slider(widget, 'Plume breadth')
+    breadth.vm.$emit('change', 440)
+    await flushPromises()
+    breadth.vm.$emit('change', 440)
+    await flushPromises()
+    expect(asked).toHaveBeenCalledTimes(2)
+    expect(lit(widget)).toBe(false)
+    expect(breadth.props()).toMatchObject({ value: PLUME.breadth_m })
   })
 })
 
