@@ -92,6 +92,8 @@
   width   : 100%;
 }
 
+.lookout-shaper .kit-slider-thumb { background : var(--th-lead); }
+
 .lookout-pace {
   background : var(--vp-c-bg);
   display    : grid;
@@ -210,7 +212,7 @@
 
 .vp-doc .lookout-note {
   color       : var(--vp-c-text-2);
-  font-size   : 0.8125rem;
+  font-size   : 0.875rem;
   line-height : 1.4;
   margin      : 0;
 }

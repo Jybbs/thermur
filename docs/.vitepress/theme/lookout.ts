@@ -7,7 +7,7 @@ import { SHAPE, crest, dragged, held, leaned } from '../lib/lookout/crest.ts'
 import { Deck } from '../lib/lookout/deck.ts'
 import * as flocks from '../lib/lookout/flocks.ts'
 import { Presses } from '../lib/lookout/press.ts'
-import { bench } from './lookout-bench.ts'
+import { bench, footnote } from './lookout-bench.ts'
 
 /**
  * The line under the flight saying what the diamond and the Neighbors key do.
@@ -150,12 +150,13 @@ const rail = (deck: Deck): VNode => {
 /**
  * The Lookout: a flight of the composite seen from the side on a plane fixed
  * on the hearth, the diamond at the crest of a set fire's plume over it, the
- * Plume Bench beside it, and the rail setting the flock's size beneath. A
- * press on the plane stands the crest there, setting the fire where none is.
- * The flight flies in the page, or through the package's graph where `thermur
- * watch` opened the page. Each key of the bench answers its press with a
- * squash and a spring back, which stand still for a reader who prefers reduced
- * motion and while the page's pause is on.
+ * Plume Bench beside it, the line saying what the bench waits on, and the rail
+ * setting the flock's size beneath. A press on the plane stands the crest
+ * there, setting the fire where none is. The flight flies in the page, or
+ * through the package's graph where `thermur watch` opened the page. Each key
+ * of the bench answers its press with a squash and a spring back, which stand
+ * still for a reader who prefers reduced motion and while the page's pause is
+ * on.
  */
 export default defineComponent({
   name: 'LookoutFlight',
@@ -196,7 +197,8 @@ export default defineComponent({
             ]),
             h('p', { class: 'lookout-caption' }, CAPTION)
           ]),
-          bench(deck)
+          bench(deck),
+          footnote()
         ]),
         rail(deck)
       ])

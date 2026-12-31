@@ -59,8 +59,9 @@ const SHAPERS = [
   { measure: 'lean_deg', name: 'Lateral lean' }
 ] as const
 /**
- * The line under the bench, naming why a press of the fire leaves the flight
- * as it was and what the empty gauges and the dashed keys wait on.
+ * The line the Lookout carries beside the bench, naming why a press of the
+ * fire leaves the flight as it was and what the empty gauges and the dashed
+ * keys wait on.
  */
 const UNFELT =
   'The flame is only a picture. The flock reads no heat yet, so it flies the same with the fire set or not. ' +
@@ -108,7 +109,7 @@ const head = (deck: Deck): VNode => {
 
 /**
  * Draws one key of the bench, dashed and inert where it holds nothing to act
- * on, its reason in its title and in the line under the bench.
+ * on, its reason in its title and in the line beside the bench.
  */
 const key = ({ flip, kind = 'switch', lines = false, name, on, reason }: BenchKey): VNode =>
   h(
@@ -234,7 +235,7 @@ const unread = (name: string, unit?: string): Gauge => ({
 
 /**
  * Draws the Plume Bench: the fire, the plume's shape, the gauges, the playback
- * speeds, the keys, and why some of them hold nothing.
+ * speeds, and the keys.
  */
 export const bench = (deck: Deck): VNode =>
   h('aside', { 'aria-label': 'Plume bench', class: 'lookout-bench' }, [
@@ -243,6 +244,12 @@ export const bench = (deck: Deck): VNode =>
     ...SHAPERS.map(({ measure, name }) => shaper(deck, measure, name)),
     ...readings(deck),
     h('hr', { class: 'lookout-rule' }),
-    ...keys(deck),
-    h('p', { class: 'lookout-note', id: NOTE }, UNFELT)
+    ...keys(deck)
   ])
+
+/**
+ * Draws the line saying why the fire leaves the flight as it was and what the
+ * bench's empty gauges and dashed keys wait on, which the fire's capsule and
+ * each dashed key name as their description.
+ */
+export const footnote = (): VNode => h('p', { class: 'lookout-note', id: NOTE }, UNFELT)

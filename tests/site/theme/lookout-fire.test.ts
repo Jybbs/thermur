@@ -47,7 +47,7 @@ describe('the Lookout left while a fire is in transit', () => {
 })
 
 describe('the fire capsule', () => {
-  it('is described by the line under the bench saying the flock reads no heat', () => {
+  it('is described by the line beside the bench saying the flock reads no heat', () => {
     vi.stubGlobal('fetch', vi.fn())
     const { widget } = charted(LookoutFlight, 672)
     const id = widget.get('.lookout-fire').attributes('aria-describedby')

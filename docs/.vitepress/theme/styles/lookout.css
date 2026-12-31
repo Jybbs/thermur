@@ -237,9 +237,20 @@
 }
 
 @container (width >= 48rem) {
-  .lookout-grid { grid-template-columns : minmax(0, 1.7fr) minmax(300px, 368px); }
+  .lookout-grid {
+    grid-template-areas   : 'plane bench' 'note bench';
+    grid-template-columns : minmax(0, 1.7fr) minmax(300px, 368px);
+    grid-template-rows    : 1fr auto;
+  }
 
-  .lookout-plane { grid-template-rows : minmax(460px, 1fr) auto; }
+  .lookout-plane {
+    grid-area          : plane;
+    grid-template-rows : minmax(380px, 1fr) auto;
+  }
+
+  .lookout-bench { grid-area : bench; }
+
+  .lookout-note { grid-area : note; }
 
   .lookout-field { height : 100%; }
 }

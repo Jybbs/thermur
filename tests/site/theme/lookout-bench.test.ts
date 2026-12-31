@@ -68,9 +68,9 @@ describe('the Plume Bench', () => {
     expect(head()).toBe(`Plume benchH ${PLUME.height_m} m · W ${PLUME.breadth_m} m`)
   })
 
-  it('says under its keys that the flock flies the same with the fire set or not, and what waits on its heat', async () => {
+  it('is followed by the line saying the flock flies the same with the fire set or not, and what waits on its heat', async () => {
     const { widget } = await mounted()
-    const note = widget.get('.lookout-note').text()
+    const note = widget.get('.lookout-bench + .lookout-note').text()
     expect(note).toMatch(/flies the same with the fire set or not/u)
     expect(note).toMatch(/Heat, Peak ΔT, Heated, Apart, Updrafts, and Twin wait on that heat/u)
     expect(note).toReadAsPublished()
