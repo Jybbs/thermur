@@ -1,6 +1,7 @@
 import { FLIGHT } from '../front/flock.ts'
 import { Flown } from '../front/flown.ts'
-import { cresting } from '../front/slots.ts'
+import { type Model, cresting } from '../front/slots.ts'
+import source from '../rendered/composite.json' with { type: 'json' }
 import type { Playing } from './flight.ts'
 
 /**
@@ -20,29 +21,46 @@ const CREST = 0.55
 export class Flying implements Playing {
   readonly count: number
   readonly hearth: number
-  readonly positions: Float64Array
-  readonly ranks: Int32Array
   readonly reach: number
-  readonly velocities: Float64Array
   #clock = 0
-  readonly #flown: Flown
+  #flown: Flown
+  readonly #seed: number
   readonly #still: Float64Array
 
   constructor(count: number, seed: number) {
     this.count = count
-    this.#flown = new Flown(count, seed)
+    this.#seed = seed
     this.#still = new Float64Array(count * 3)
-    this.hearth = this.#flown.composite.model.roost.center_m[0]!
-    this.positions = this.#flown.composite.positions
-    this.ranks = this.#flown.composite.ranks.subarray(0, this.#flown.composite.model.plan.neighbors)
-    this.reach = 3 * this.#flown.composite.model.plan.spacing_m
-    this.velocities = this.#flown.composite.velocities
-    this.#flown.launch()
-    this.#flown.composite.rank(0)
+    this.hearth = source.roost.center_m[0]!
+    this.reach = 3 * source.plan.spacing_m
+    this.#flown = this.#launched(source)
+  }
+
+  get positions(): Float64Array {
+    return this.#flown.composite.positions
+  }
+
+  get ranks(): Int32Array {
+    return this.#flown.composite.ranks.subarray(0, source.plan.neighbors)
   }
 
   get seconds(): number {
     return this.#flown.seconds
+  }
+
+  get velocities(): Float64Array {
+    return this.#flown.composite.velocities
+  }
+
+  /**
+   * Launches the flight of `model` from the seed, its first drone ranking its
+   * senders where the flock opens.
+   */
+  #launched(model: Model): Flown {
+    const flown = new Flown(this.count, this.#seed, model)
+    flown.launch()
+    flown.composite.rank(0)
+    return flown
   }
 
   /**
@@ -55,8 +73,27 @@ export class Flying implements Playing {
   }
 
   play(dt: number): void {
-    const step = this.#flown.composite.model.plan.step_s
+    const step = source.plan.step_s
     this.#clock += Math.min(dt, FLIGHT.stretch)
     for (; this.#clock >= step; this.#clock -= step) this.#flown.advance(this.#still)
+  }
+
+  /**
+   * Stands the roost `height_m` above the ground on a disk of `radius_m`. A
+   * flight that has flown no step launches again from its seed with the plan's
+   * center at that height, and one under way keeps flying as the composite's
+   * roost draws it there.
+   */
+  roost(height_m: number, radius_m: number): void {
+    if (this.#flown.seconds > 0) {
+      Object.assign(this.#flown.composite.roost, { height_m, radius_m })
+      return
+    }
+    const [east, north] = source.plan.center_m
+    this.#flown = this.#launched({
+      ...source,
+      plan: { ...source.plan, center_m: [east!, north!, height_m] },
+      roost: { ...source.roost, height_m, radius_m }
+    })
   }
 }

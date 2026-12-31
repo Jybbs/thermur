@@ -84,6 +84,26 @@ describe('Plane', () => {
   })
 })
 
+describe('Plane’s roost', () => {
+  it.each([
+    { count: DRONES.start, h: 520, height: 752.02, radius: 904.62, w: 836 },
+    { count: DRONES.value, h: 520, height: 1117.29, radius: 1344, w: 836 }
+  ])(
+    'stands the roost $height meters up on a disk of $radius for $count drones, $w by $h',
+    ({ count, h, height, radius, w }) => {
+      const { roost } = new Plane(h, w, count)
+      expect(roost).toEqual({
+        height_m: expect.closeTo(height, 2) as unknown,
+        radius_m: expect.closeTo(radius, 2) as unknown
+      })
+    }
+  )
+
+  it('stands no roost in a drawing with no room', () => {
+    expect(new Plane(0, 0).roost).toBeUndefined()
+  })
+})
+
 describe('Plane’s meters', () => {
   it('leaves off the meters that would crowd the hearth’s name', () => {
     const texts = written(300, 600)

@@ -93,6 +93,15 @@ export class Lookout implements Part {
   }
 
   /**
+   * Stands the flight's roost where the plane holds it, for a flight that
+   * takes one.
+   */
+  #perch(): void {
+    const { roost } = this.#plane
+    if (roost) this.#playing.roost?.(roost.height_m, roost.radius_m)
+  }
+
+  /**
    * Reports the measures, the time flown, and the view.
    */
   #read(): void {
@@ -140,6 +149,7 @@ export class Lookout implements Part {
     this.#plane = new Plane(g.h, g.w, this.#playing.count)
     this.#blaze.fit(g)
     this.#place()
+    this.#perch()
     this.#read()
   }
 
@@ -179,6 +189,7 @@ export class Lookout implements Part {
     this.#plane = new Plane(this.#plane.h, this.#plane.w, playing.count)
     this.#blaze.restart()
     this.#place()
+    this.#perch()
     this.#since = Infinity
     this.#read()
   }

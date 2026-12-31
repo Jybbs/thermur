@@ -27,6 +27,15 @@ function nearest(positions: ArrayLike<number>): number[] {
   return [...into]
 }
 
+/**
+ * Finds the mean height the drones of `flying` fly at, in meters.
+ */
+function height(flying: Flying): number {
+  let sum = 0
+  for (let at = 2; at < flying.positions.length; at += 3) sum += flying.positions[at]!
+  return sum / flying.count
+}
+
 describe('Flying', () => {
   it('flies the package composite from the seed it is given under no push', () => {
     const flying = new Flying(40, 2)
@@ -118,5 +127,45 @@ describe('Flying as it launches', () => {
     }
     expect(unranked).toEqual(Array.from({ length: model.plan.neighbors }, () => -1))
     expect(frames.ranked).toEqual(frames.unranked)
+  })
+})
+
+describe('Flying’s roost', () => {
+  it('launches a flight with no step flown as the plan launches one about the roost’s height', () => {
+    const [east, north] = model.plan.center_m
+    const flying = new Flying(40, 2)
+    const flown = new Flown(40, 2, {
+      ...model,
+      plan: { ...model.plan, center_m: [east!, north!, 800] },
+      roost: { ...model.roost, height_m: 800, radius_m: 900 }
+    })
+    flying.roost(800, 900)
+    flown.launch()
+    expect([flying.seconds, ...flying.positions]).toEqual([0, ...flown.composite.positions])
+    for (let step = 0; step < 10; step++) {
+      flying.play(model.plan.step_s + 1e-9)
+      flown.advance(new Float64Array(120))
+    }
+    expect([...flying.positions]).toEqual([...flown.composite.positions])
+    expect([...flying.ranks].filter(sender => sender >= 0)).not.toHaveLength(0)
+  })
+
+  it('leaves a flight under way where it flies', () => {
+    const flying = new Flying(40, 2)
+    flying.play(model.plan.step_s + 1e-9)
+    const before = [...flying.positions]
+    flying.roost(800, 900)
+    expect([...flying.positions]).toEqual(before)
+    expect(flying.seconds).toBeCloseTo(model.plan.step_s, 9)
+  })
+
+  it('draws a flight under way up to the height its roost moves to', () => {
+    const [low, high] = [new Flying(40, 2), new Flying(40, 2)]
+    for (const flying of [low, high]) flying.play(model.plan.step_s + 1e-9)
+    high.roost(800, model.roost.radius_m)
+    for (let step = 0; step < 200; step++) {
+      for (const flying of [low, high]) flying.play(model.plan.step_s + 1e-9)
+    }
+    expect(height(high)).toBeGreaterThan(height(low))
   })
 })

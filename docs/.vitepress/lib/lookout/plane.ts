@@ -16,7 +16,8 @@ interface Tick {
  * the most pixels that takes, the pixels under the drawing's top its highest
  * meter label stays, the share of its width kept clear at each side and the
  * most pixels that takes, the pixels across under which a drawing counts as
- * narrow, the least share of the site's bird lengths a plane drawn small
+ * narrow, the share of the sky's height the roost stands above the ground, the
+ * least share of the site's bird lengths a plane drawn small
  * keeps, the fewest pixels the launch spacing is drawn long, the grid lines
  * a narrow drawing and a wider one aim to hold across the shorter of the
  * sky's two spans, and the launch spacings the sky spans at the flock the
@@ -29,6 +30,7 @@ const PLANE = {
   highest: 18,
   margin: [0.045, 26],
   narrow: 500,
+  roost: 0.55,
   shrink: 0.62,
   spacing: 3,
   ticks: [3, 5],
@@ -99,7 +101,10 @@ function stepped(span_m: number, ticks: number): number {
  * it shorter by the cube root of how many times as large it is, to a tenth of
  * a pixel, so the plane holds more meters the larger its flock. Its grid
  * steps by the round number of meters that sets about `PLANE.ticks` lines
- * across the shorter of the sky's two spans.
+ * across the shorter of the sky's two spans. Its `roost` is where a flight
+ * flown for it circles, in meters: `PLANE.roost` of the sky's height above the
+ * ground, on a disk spanning the site's `FLIGHT.reach` of half the sky's
+ * width, left out of a drawing with no room.
  */
 export class Plane {
   readonly bird: readonly [number, number]
@@ -108,6 +113,7 @@ export class Plane {
   readonly ox: number
   readonly oy: number
   readonly right: number
+  readonly roost?: { height_m: number; radius_m: number }
   readonly scale: number
   readonly spacing: number
   readonly top: number
@@ -134,6 +140,10 @@ export class Plane {
     if (this.scale <= 0) {
       this.#gap = 0
       return
+    }
+    this.roost = {
+      height_m: (PLANE.roost * (this.oy - this.top)) / this.scale,
+      radius_m: (FLIGHT.reach * (this.right - this.left)) / 2 / this.scale
     }
     const span = Math.min(this.right - this.left, this.oy - this.top) / this.scale
     const step = stepped(span * 0.95, PLANE.ticks[Number(w >= PLANE.narrow)]!)

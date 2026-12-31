@@ -31,7 +31,9 @@ export function cast(count: number, glyphs: number): { glyphs: Uint8Array; lengt
  * the package's `Flight.grouped` sets it. Its `ranks` are the senders its first
  * drone ranks, `-1` past the last, left out where a flight does not hold them.
  * Its `cresting` tells whether a drone is early in a zig's push to its side,
- * left out where a flight does not hold its drones' zigs.
+ * left out where a flight does not hold its drones' zigs. Its `roost` sets the
+ * roost it circles `height_m` above the ground on a disk of `radius_m`, left
+ * out where a flight was flown elsewhere and its roost stands as flown.
  */
 export interface Playing {
   readonly count: number
@@ -43,6 +45,7 @@ export interface Playing {
   readonly velocities: ArrayLike<number>
   play: (dt: number) => void
   readonly ranks?: ArrayLike<number>
+  roost?: (height_m: number, radius_m: number) => void
 }
 
 /**

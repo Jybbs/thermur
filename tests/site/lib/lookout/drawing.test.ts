@@ -252,6 +252,15 @@ describe('Lookout’s plane', () => {
     lookout.play(standing(Array.from({ length: DRONES.start * 8 * 3 }, () => 0)))
     expect(readings.at(-1)!.view).toMatchObject({ ox, oy, scale: expect.closeTo(scale / 2, 12) as unknown })
   })
+
+  it('stands the roost of a flight that takes one where its plane holds it, on its fit and as it plays', () => {
+    const [first, next] = [vi.fn<NonNullable<Playing['roost']>>(), vi.fn<NonNullable<Playing['roost']>>()]
+    const { lookout } = fitted({ ...standing([1000, 0, 200]), roost: first })
+    lookout.play({ ...standing(Array.from({ length: DRONES.start * 8 * 3 }, () => 0)), roost: next })
+    const { height_m, radius_m } = PLANE.roost!
+    expect(first.mock.calls).toEqual([[height_m, radius_m]])
+    expect(next.mock.calls).toEqual([[expect.closeTo(height_m * 2, 9), expect.closeTo(radius_m * 2, 9)]])
+  })
 })
 
 describe('Lookout’s neighbor lines', () => {
