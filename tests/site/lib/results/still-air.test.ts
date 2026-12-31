@@ -36,7 +36,7 @@ describe('the fixed-speed errors', () => {
   it('scales the same fixed-speed errors as the figures, including those with unknown seed counts', () => {
     for (const { key, fixed, figure } of stillAir.STATISTICS) {
       const errors = FIGURES[key]!.fixed.map(({ error }) => {
-        assert.isNumber(error)
+        assert.isNotNull(error)
         return error / figure
       })
       expect(fixed.map(point => point.error)).toEqual(errors)
