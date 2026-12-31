@@ -14,7 +14,7 @@ import { bench } from './lookout-bench.ts'
  */
 const CAPTION = {
   hidden:
-    'Neighbors draws blue lines from one marked drone to the flockmates it steers by. It only shows them. The ' +
+    'Neighbors draws blue lines from one marked drone to the flockmates it steers by. It only shows them; the ' +
     'flight stays the same.',
   shape: 'Drag the diamond or use the Plume Bench to shape the fire above the fixed hearth.',
   shown: 'Blue lines join the marked drone to the flockmates it steers by.'

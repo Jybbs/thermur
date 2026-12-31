@@ -146,7 +146,9 @@
 .lookout-pace .kit-radios-item {
   color       : var(--vp-c-text-1);
   font-size   : 0.62rem;
+  line-height : 1;
   min-height  : 28px;
+  padding     : 4px 6px;
   white-space : nowrap;
 }
 

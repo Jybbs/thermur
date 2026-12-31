@@ -10,8 +10,7 @@ interface Tick {
 }
 
 /**
- * The view the Lookout holds: the pixels either side of the hearth its name
- * keeps clear of meter labels, the pixels under the ground line its labels
+ * The view the Lookout holds: the pixels under the ground line its labels
  * stand in, the share of the drawing's height kept clear above the sky and
  * the most pixels that takes, the pixels under the drawing's top its highest
  * meter label stays, the share of its width kept clear at each side and the
@@ -24,7 +23,6 @@ interface Tick {
  * Lookout opens on.
  */
 const PLANE = {
-  clear: 60,
   foot: 24,
   head: [0.055, 22],
   highest: 18,
@@ -149,7 +147,6 @@ export class Plane {
     const step = stepped(span * 0.95, PLANE.ticks[Number(w >= PLANE.narrow)]!)
     this.#gap = step * this.scale
     for (let m = step; m * this.scale < this.ox - 30; m += step) {
-      if (m * this.scale < PLANE.clear) continue
       this.#across.push({ at: this.ox - m * this.scale, label: `−${m}m` })
       this.#across.push({ at: this.ox + m * this.scale, label: `+${m}m` })
     }

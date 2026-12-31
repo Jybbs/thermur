@@ -65,7 +65,7 @@ describe('the Lookout', () => {
     await widget.findAll('.lookout-key')[1]!.trigger('click')
     expect(hidden).toBe(
       'Drag the diamond or use the Plume Bench to shape the fire above the fixed hearth. Neighbors draws blue ' +
-        'lines from one marked drone to the flockmates it steers by. It only shows them. The flight stays the same.'
+        'lines from one marked drone to the flockmates it steers by. It only shows them; the flight stays the same.'
     )
     expect(caption()).toBe(
       'Drag the diamond or use the Plume Bench to shape the fire above the fixed hearth. Blue lines join the ' +

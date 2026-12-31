@@ -27,7 +27,7 @@
   background    : var(--vp-c-bg-soft);
   border        : 1px solid var(--vp-c-divider);
   border-radius : 8px;
-  height        : clamp(275px, 72cqi, 370px);
+  height        : clamp(275px, 72vw, 370px);
   overflow      : hidden;
   position      : relative;
   user-select   : none;

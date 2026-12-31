@@ -105,10 +105,8 @@ describe('Plane’s roost', () => {
 })
 
 describe('Plane’s meters', () => {
-  it('leaves off the meters that would crowd the hearth’s name', () => {
-    const texts = written(300, 600)
-    expect(texts).toContain('−400m')
-    expect(texts).not.toContain('−200m')
+  it('writes the meters at the grid line nearest the hearth’s name, as at every one east and west of it', () => {
+    expect(written(300, 600)).toEqual(expect.arrayContaining(['−200m', '+200m', '−400m', '+400m']))
   })
 
   it.each([
