@@ -161,6 +161,16 @@ it.for(KINDS)('lays %s on the dark scheme’s ground in its ink and the body fac
   })
 })
 
+it.for([
+  ['the main card’s ground', 0.22, 'rect', undefined],
+  ['a section card’s flock', 0.42, 'use', SECTION],
+  ['a section card’s ridge', 0.52, 'path', SECTION],
+  ['a section card’s sky', 0.17, 'rect', SECTION]
+] as const)('draws %s by mixing the dark ground toward black by %d', ([, share, tag, card]) => {
+  const tone = mix(colorOf(source.palette.ground.dark), '#000000', share)
+  expect(sky(card)).toMatch(new RegExp(`<${tag} [^>]*fill="${tone}"`, 'u'))
+})
+
 it.for(KINDS)('defines each traced bird of the dark scheme’s mark in %s', ([, card]) => {
   const mark = fs.readFileSync(path.join(paths.publicDir(import.meta.url), source.marks.mark.dark), 'utf8')
   expect(sky(card).match(/<path id="g\d+"/gu)).toHaveLength(mark.match(/<path\b/gu)!.length)

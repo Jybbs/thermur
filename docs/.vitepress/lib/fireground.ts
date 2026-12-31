@@ -1,6 +1,6 @@
 import * as common from './common.ts'
 import { type Identity, heatRamp } from './identity.ts'
-import { CANVAS } from './layout.ts'
+import { CANVAS, nightOf } from './layout.ts'
 import * as scene from './scene.ts'
 
 /**
@@ -57,11 +57,6 @@ interface Puff {
   y: number
 }
 
-/**
- * The tones a fire seen from above draws in that the palette names no color
- * for, the shadow at the middle of the scar and the smoke.
- */
-const SHADE = { scar: '#0b090a', smoke: '#3b3437' } as const
 /**
  * The terrain under the fire, `count` contour lines from `top` pixels down,
  * `spacing` pixels apart, every fourth line brighter than the rest.
@@ -172,6 +167,7 @@ export function contours(color: string, terrain: typeof TERRAIN = TERRAIN): stri
  */
 export function fireground(fire: Fire, identity: Identity): Fireground {
   const heat = heatRamp(identity)
+  const night = nightOf(identity)
   const smoke = puffsOf(fire)
   const plumes = smoke.slice(0, Math.ceil(fire.puffs * 0.7))
   const edge = frontPath(fire, { from: -1.05, steps: 150, to: 1.25 })
@@ -180,7 +176,7 @@ export function fireground(fire: Fire, identity: Identity): Fireground {
   const puffs = smoke.map(
     ({ rx, ry, x, y }, index) =>
       `<ellipse cx="${scene.tenths(x)}" cy="${scene.tenths(y)}" rx="${scene.tenths(rx)}" ` +
-      `ry="${scene.tenths(ry)}" fill="${SHADE.smoke}" ` +
+      `ry="${scene.tenths(ry)}" fill="${night.smoke}" ` +
       `fill-opacity="${scene.tenths((0.24 - index * 0.016) * 100) / 100}"/>`
   )
 
@@ -203,7 +199,7 @@ export function fireground(fire: Fire, identity: Identity): Fireground {
 
     svg: [
       `<path d="${frontPath(fire)}Z" fill="${heat[5]}" fill-opacity="0.5"/>`,
-      `<path d="${frontPath(fire, { share: 0.62, shift: -26 * fire.scale })}Z" fill="${SHADE.scar}" ` +
+      `<path d="${frontPath(fire, { share: 0.62, shift: -26 * fire.scale })}Z" fill="${night.scar}" ` +
         'fill-opacity="0.55" filter="url(#b12)"/>',
       embers(fire, heat),
       `<g filter="url(#b12)">${puffs.join('')}</g>`,

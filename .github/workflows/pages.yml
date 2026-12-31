@@ -5,9 +5,65 @@ concurrency:
   group              : ${{ github.workflow }}
 
 jobs:
+  measure:
+    name    : ☂️ Coverage of ${{ matrix.domain }}
+    runs-on : &image ubuntu-26.04
+
+    steps:
+      - name : Provision the package environment
+        uses : $/.github/actions/provision
+        with : { jax: 'true', tools: &package python ripgrep uv }
+
+      - name : Measure the domain's coverage
+        env  : { DOMAIN: "${{ matrix.domain }}" }
+        run  : mise run --report-file "$RUNNER_TEMP/report.json" py:coverage --domain="$DOMAIN"
+
+      - name : Summarize the tasks the run scheduled
+        if   : ${{ always() }}
+        run  : ./.mise/tasks/gha/report.py "$RUNNER_TEMP/report.json"
+
+      - name : Hand the domain's coverage data to the combining job
+        uses : actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with : { if-no-files-found: error, name: "coverage-data-${{ matrix.domain }}", overwrite: true, path: .cache/coverage/domains, retention-days: 1 }
+
+    strategy:
+      fail-fast : false
+      matrix    : { domain: [flight, metrics, scale, tooling] }
+
+    timeout-minutes : &timeout 15
+
+  coverage:
+    name    : ☂️ Package coverage
+    needs   : [measure]
+    outputs : { percent: "${{ steps.combine.outputs.percent }}" }
+    runs-on : *image
+
+    steps:
+      - name : Provision the tools the data is combined with
+        uses : $/.github/actions/provision
+        with : { tools: *package }
+
+      - name : Fetch each domain's coverage data
+        uses : actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with : { path: .cache/coverage/domains, pattern: coverage-data-* }
+
+      - name : Combine the data into the package's coverage
+        id   : combine
+        run  : |
+          mise run --report-file "$RUNNER_TEMP/report.json" py:combine flight metrics scale tooling
+          percent=$(mise x -- coverage report --format=total)
+          echo "percent=$percent" >> "$GITHUB_OUTPUT"
+
+      - name : Summarize the tasks the run scheduled
+        if   : ${{ always() }}
+        run  : ./.mise/tasks/gha/report.py "$RUNNER_TEMP/report.json"
+
+    timeout-minutes : *timeout
+
   press:
     name    : 🪁 Press
-    runs-on : &image ubuntu-26.04
+    needs   : [coverage]
+    runs-on : *image
 
     steps:
       - name : Provision the tools the site is pressed with
@@ -21,11 +77,15 @@ jobs:
         if   : ${{ always() }}
         run  : ./.mise/tasks/gha/report.py "$RUNNER_TEMP/report.json"
 
+      - name : Include the measured percentage in the site
+        env  : { PERCENT: "${{ needs.coverage.outputs.percent }}" }
+        run  : jq -n --argjson percent "$PERCENT" '{percent:$percent}' > docs/.vitepress/dist/coverage.json
+
       - name : Upload the pressed site
         uses : actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with : { if-no-files-found: error, name: site, path: docs/.vitepress/dist, retention-days: 1 }
 
-    timeout-minutes : &timeout 15
+    timeout-minutes : *timeout
 
   deploy:
     name    : 🪂 Deploy
@@ -54,7 +114,7 @@ jobs:
   gate:
     name    : 📡 Readout
     if      : ${{ always() }}
-    needs   : [press, deploy]
+    needs   : [measure, coverage, press, deploy]
     runs-on : *image
 
     steps:
@@ -71,7 +131,7 @@ jobs:
 on:
   push:
     branches : [main]
-    paths    : [.github/actions/provision/**, .github/workflows/pages.yml, .mise/config.toml, .mise/mise.lock, .mise/tasks/site/**, docs/**, pyproject.toml, src/thermur/identity/fonts/**]
+    paths    : [.github/actions/provision/**, .github/workflows/ci.yml, .github/workflows/pages.yml, .mise/config.toml, .mise/mise.lock, .mise/tasks/site/**, docs/**, pyproject.toml, src/thermur/**/*.py, tests/py/**, uv.lock, .mise/tasks/py/**, src/thermur/identity/fonts/**]
 
   workflow_dispatch:
 

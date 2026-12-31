@@ -1,17 +1,21 @@
 """
-Holds the patterns a `reads` mark passes so a case's checkout copies
-only the files a check or a task reads. `DECLARED` matches every tracked
-file outside the package's code, its tests, and the site's code, such as
-the manifests, the lockfiles, the workflows, the tasks, and the pages.
-`PACKAGED` adds the package's code, and `RENDERED` adds the records the
-render writes and the kit's source beside them.
+Holds the patterns a `reads` mark passes so a case's checkout copies only
+the files a check or a task reads. `DECLARED` matches every tracked file
+outside the package's code, its tests, and the site's code, such as the
+manifests, the lockfiles, the workflows, the tasks, and the pages, with the
+sources the README's flight recordings are made from. `PACKAGED` adds the
+package's code, and `RENDERED` adds the records the render writes and the
+kit's source beside them.
 """
+
+from thermur.repo.checks import RecordingCheck
 
 DECLARED = (
     ".*", "*.*", ".github/**",
     ".mise/**", "LICENSE",
     "docs/*", "docs/kit/package.json",
-    "docs/pages/**", "docs/.vitepress/lib/measured/still-air.json"
+    "docs/pages/**", "docs/.vitepress/lib/measured/still-air.json",
+    *RecordingCheck.SOURCES
 )
 
 PACKAGED = (*DECLARED, "src/**")

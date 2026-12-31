@@ -107,6 +107,13 @@ export class Flock {
   }
 
   /**
+   * Time in seconds since launch, including the steps flown while settling.
+   */
+  get seconds(): number {
+    return this.#flown.seconds
+  }
+
+  /**
    * Flies the composite one step through the heat `field` gives off where each
    * bird is drawn.
    */

@@ -4,7 +4,13 @@ Each drone in *Thermur* steers by the sum of a few rules, and each rule reads on
 
 ## The Neighbors a Drone Senses
 
-A drone senses its seven nearest neighbors by rank rather than within a fixed range, the topological interaction measured in starling flocks[^ballerini2008a]. For each neighbor it reads the offset, the distance, and the velocity as its radio last heard them, together with the velocity a neighbor held half a second before that for the rule that reads a delay, and it reads its own position, its own command, and the excess temperature and the wind of the air at its position. A rule receives that view and nothing else.
+A drone senses its seven nearest neighbors by rank rather than within a fixed range, the topological interaction measured in starling flocks[^ballerini2008a]:
+
+```math
+\mathcal{N}_k(i) = \bigl\{j : \operatorname{rank}(\lVert \mathbf{x}_j - \mathbf{x}_i \rVert) \leq k\bigr\}, \qquad k = 7
+```
+
+For each neighbor it reads the offset, the distance, and the velocity as its radio last heard them, together with the velocity a neighbor held half a second before that for the rule that reads a delay, and it reads its own position, its own command, and the excess temperature and the wind of the air at its position. A rule receives that view and nothing else.
 
 By rank a drone senses the seven nearest of the senders its radio holds, fewer only where it holds fewer than seven, whereas the number within a fixed range swings as a flock gathers and splits. The drawing below flies the front page's flock under a TypeScript copy of the default composite, whose step and radio the site's suite checks against the package's own from the same states and draws. The pointer acts as a falcon through a push the drawing adds beside the composite, whose default slots read no air. The marked bird's lines run to the nearest seven of the senders its radio holds, ranked by where the radio last heard them, and the upper strip counts them, whereas the ring counts the birds within the fixed range by the distance between the drones the drawing flies.
 
@@ -111,7 +117,13 @@ The roost slot keeps the flock flat through the vertical part of the starling mo
 
 ## The Speed
 
-The default speed rule is the starling model's speed control[^hildenbrandt2010], which relaxes a drone's speed along its command toward the cruise speed, so a drone left behind in a turn catches up and one pushed ahead falls back, over 1 s toward 10 m/s at a starling's scale, the model's own values, which a later study of that model flies as well[^hemelrijk2011], and which the starling scale carries to 34.4 s. It drives no random increment along the command, so the speed changes only through the relaxation and the plant's bounds. A setting holds every drone at the cruise speed instead, the control under which no speed fluctuates[^cavagna2010], removing the part of every acceleration along the command, and the settings refuse a speed rule whose stiffness at any speed between 6.9 and 15.2 m/s, the range of the mean speeds measured on starling flocks[^ballerini2008b], times the step exceeds two, past which one step widens the gap between two nearly equal speeds there rather than narrowing it. The candidate gives the speed a channel of its own. A drone imitates its neighbors' speeds at the rates the coupling sets, accelerating along its command by the weighted differences between their speeds and its own[^bialek2014], and a marginal potential $`V = \lambda (\lVert v \rVert^2 - v_0^2)^4 / v_0^6`$ holds it about the cruise speed $`v_0`$, its force the gradient of $`-V`$ with respect to the command, whose curvature at $`v_0`$ is zero, so the confinement leaves a small departure from the cruise speed free and restores a large one[^cavagna2022]. A random increment along the command drives the speed at an amplitude of its own, and the starling scale carries its confinement from 0.2 to 0.0058 per second and divides its Brownian amplitude of 1.0 by the square root of the similarity factor to 0.17. At its defaults one step stays within the same bound at every speed from 6.9 to 15.2 m/s. A control flies the default holding every drone at the cruise speed. The trial flies 30, 100, and 200 drones and measures the polarization against the flock's size. The table is written from each rule's record, set under `[tool.thermur.speed]` or through a `--speed.` flag of `thermur fly`, and `mise render` rewrites it.
+The default speed rule is the starling model's speed control[^hildenbrandt2010], which relaxes a drone's speed along its command toward the cruise speed, so a drone left behind in a turn catches up and one pushed ahead falls back, over 1 s toward 10 m/s at a starling's scale, the model's own values, which a later study of that model flies as well[^hemelrijk2011], and which the starling scale carries to 34.4 s. It drives no random increment along the command, so the speed changes only through the relaxation and the plant's bounds. A setting holds every drone at the cruise speed instead, the control under which no speed fluctuates[^cavagna2010], removing the part of every acceleration along the command, and the settings refuse a speed rule whose stiffness at any speed between 6.9 and 15.2 m/s, the range of the mean speeds measured on starling flocks[^ballerini2008b], times the step exceeds two, past which one step widens the gap between two nearly equal speeds there rather than narrowing it. The candidate gives the speed a channel of its own. A drone imitates its neighbors' speeds at the rates the coupling sets, accelerating along its command by the weighted differences between their speeds and its own[^bialek2014], and a marginal potential $`V(\mathbf{v}_i) = \frac{\lambda}{v_0^6} (\lVert \mathbf{v}_i \rVert^2 - v_0^2)^4`$ holds it about the cruise speed $`v_0`$, its force the gradient of $`-V`$ with respect to the command, whose curvature at $`v_0`$ is zero, so the confinement leaves a small departure from the cruise speed free and restores a large one[^cavagna2022]:
+
+```math
+-\nabla_{\mathbf{v}_i} V(\mathbf{v}_i) = \frac{8\lambda}{v_0^6}\bigl(v_0^2 - \lVert \mathbf{v}_i \rVert^2\bigr)^3 \mathbf{v}_i = 8\lambda\bigl(1 - s_i^2\bigr)^3 s_i v_0 \hat{\mathbf{v}}_i
+```
+
+where $`s_i = \lVert \mathbf{v}_i \rVert / v_0`$ is the normalized speed and $`\hat{\mathbf{v}}_i = \mathbf{v}_i / \lVert \mathbf{v}_i \rVert`$ is the unit heading. Near $`s_i = 1`$ the cubic factor vanishes, leaving small fluctuations about $`v_0`$ unopposed, while large excursions grow as the seventh power of speed deviation, and expressing the gradient in $`s_i`$ avoids dividing by $`v_0^6`$ directly. A random increment along the command drives the speed at an amplitude of its own, and the starling scale carries its confinement from 0.2 to 0.0058 per second and divides its Brownian amplitude of 1.0 by the square root of the similarity factor to 0.17. At its defaults one step stays within the same bound at every speed from 6.9 to 15.2 m/s. A control flies the default holding every drone at the cruise speed. The trial flies 30, 100, and 200 drones and measures the polarization against the flock's size. The table is written from each rule's record, set under `[tool.thermur.speed]` or through a `--speed.` flag of `thermur fly`, and `mise render` rewrites it.
 
 <!-- speed -->
 
@@ -203,6 +215,29 @@ The chart below reads the polarization each coupling rule held at each launch sp
 
 The constant rule holds the polarization at 0.980 at the densest launch and 0.971 at the middle, falling to 0.936 at the sparsest, below the 0.96 of starling flocks. The anisotropic rule holds 0.998, 0.995, and 0.978 and the distance-weighted rule 0.997, 0.994, and 0.969, whereas the metric rule, dropping every neighbor past 25 m, falls from 0.993 to 0.928 as the flock thins. The salience rule holds 0.985, 0.973, and 0.952, nearer the 0.96 of starling flocks than the constant rule at the sparsest launch. Between two measured spacings the chart draws the straight line between them, which no flight measured, and three spacings over four seeds leave each rule's curve coarse.
 
+### Maximum-Entropy Alignment
+
+Maximum-entropy inference treats a starling flock as the least structured probability distribution over normalized flight directions, or spins, $`\mathbf{s}_i = \mathbf{v}_i / \lVert \mathbf{v}_i \rVert`$, that reproduces the observed local velocity correlations[^bialek2012]. That inferred distribution takes the effective Heisenberg energy functional[^heisenberg1928]:
+
+```math
+E = -\sum_{i < j} J_{ij}\, \mathbf{s}_i \cdot \mathbf{s}_j - \sum_i \mathbf{h}_i \cdot \mathbf{s}_i
+```
+
+where the pairwise sum aligns neighboring flight directions and the external field $`\mathbf{h}_i`$ represents directional drives such as a thermal gradient. Under a uniform baseline coupling $`J_0`$ decaying over topological hop distance $`d_{ij}`$, or held constant across the immediate topological shell $`\mathcal{N}_k(i)`$ where $`d_{ij} = 1`$, the coupling and the force the energy's gradient exerts on a direction, which keeps unit length and so feels only the part of that gradient across itself, read:
+
+```math
+J_{ij} = J_0 \exp\!\left(-\frac{d_{ij}}{\lambda}\right), \qquad
+\mathbf{F}_i^{\perp} = \left(\mathbf{I} - \mathbf{s}_i \mathbf{s}_i^{\top}\right)\Bigl(\sum_{j \neq i} J_{ij}\,\mathbf{s}_j + \mathbf{h}_i\Bigr)
+```
+
+That force turns a direction toward its neighbors' and reads no speed, so two birds flying parallel at different speeds exert none on each other. *Thermur*'s `Consensus` heading rule is a separate term, and no gradient of $`E`$. It sums each neighbor's difference in velocity at the rate $`w_{ij}`$ the coupling slot sets, beside a relaxation toward the mean of those differences at `centering`, written $`\gamma`$, times the mean rate $`\bar{w}_i`$:
+
+```math
+\mathbf{F}_{\text{consensus}} = \sum_{j \in \mathcal{N}_k(i)} w_{ij}\,(\mathbf{v}_j - \mathbf{v}_i) + \gamma\,\bar{w}_i\,\overline{\mathbf{v}_j - \mathbf{v}_i}
+```
+
+Two drones flying parallel at 1 m/s and 2 m/s therefore change each other's speed under the consensus, where the spin energy exerts no force on either. In the coupling slot that sets those rates, the default `Constant` rule applies one uniform rate across each drone's seven topological neighbors, `Weighted` substitutes physical distance for hop count in the exponential decay, and `Salient` redistributes the same total alignment rate across the seven neighbors by angular motion salience.
+
 ## Noise
 
 The default noise drives every drone's command with one amplitude, and the polarization it is measured against is the $`0.96 \pm 0.03`$ of starling flocks[^cavagna2010]. At a starling's scale the amplitude is $`10\sqrt{2T}`$ m/s per root second at 10 m/s, where the temperature $`T`$ of 0.0301 is the relaxation rate $`1 / 0.158`$ over the product of 12.13 and 17.31, the medians of the interaction range and of the coupling over the temperature inferred from starling flocks[^mora2016], which gives 2.455 and at the starling scale 0.419.
@@ -230,6 +265,39 @@ Beside that noise the default holds the zig of a starling model's waves of agita
 
 <!-- /noise -->
 
+### Heterogeneous Noise
+
+One route to continuous phase transitions in self-propelled flocks replaces a single noise amplitude with one amplitude per agent, drawn once from a normal distribution[^guisandez2017]:
+
+```math
+\eta_i \sim \mathcal{N}(\mu_\eta, \sigma_\eta^2)
+```
+
+Each agent keeps its amplitude $`\eta_i`$ at every step, while the direction of its noise vector is drawn anew at each one. With uniform coupling, varying $`\eta_i`$ across individuals creates a continuous spectrum between strongly aligned agents at low $`\eta_i`$ and more independent ones at high $`\eta_i`$. In the heterogeneous vectorial-noise Vicsek study, the transition changes character with the spread $`\sigma_\eta`$[^guisandez2017]:
+
+- For $`0 \leq \sigma_\eta < \sigma_{\text{tri}} \approx 0.11`$, the onset of order remains a discontinuous first-order transition with traveling bands, as in homogeneous metric flocks[^chate2008]
+- For larger heterogeneity across $`0.15 \leq \sigma_\eta \leq 0.30`$, such as $`\sigma_\eta = 0.20`$, the transition becomes continuous and second-order, where finite-size scaling extracts critical exponents
+
+*Thermur*'s current noise slot does not draw per-drone normal amplitudes $`\eta_i`$. Instead, it flies a single white-noise amplitude beside the excitable zig relay (`Zig`) and evaluates state-dependent candidates (`Intrinsic`, `Persistent`, `Vectorial`), and the suite has not measured phase-transition exponents on the composite.
+
+### Density Waves and Agitation Waves
+
+Predator attacks on starling flocks trigger waves of agitation that travel faster than individual birds fly, measured at 3.66 to 25.24 m/s in hunting sequences[^procaccini2011], while collective turns cross flocks at 20 to 40 m/s[^attanasi2014]. A continuum reaction-diffusion formulation models such waves through a local density field $`\rho(\mathbf{x}, t)`$ driven by advection, diffusion, and a threat-dependent source $`S(\theta)`$:
+
+```math
+\frac{\partial \rho}{\partial t} + \nabla \cdot (\rho \mathbf{v}) = D \nabla^2 \rho + S(\theta)
+```
+
+Paired with a Gaussian kernel density estimate of bandwidth $`\sigma`$, each agent experiences a dispersive force opposing local density gradients that strengthens with threat level $`\theta_i`$:
+
+```math
+\mathbf{F}_{\text{density}} = -D\,\nabla \rho(\mathbf{x}_i)\,(1 + 2\theta_i), \qquad
+\rho(\mathbf{x}_i) = \sum_j K(\lVert \mathbf{x}_i - \mathbf{x}_j \rVert; \sigma), \qquad
+K(r; \sigma) = \exp\!\left(-\frac{r^2}{2\sigma^2}\right)
+```
+
+Simulations of starling flocks under attack, however, reproduce observed agitation wave speeds through a copied roll maneuver whose dark bands arise from orientation changes rather than local compression, showing no bands when birds are drawn as spheres[^hemelrijk2015]. *Thermur* therefore carries agitation waves through the excitable `Zig` relay across radio neighbors rather than through a continuum density-gradient force.
+
 ## Cohesion
 
 The default cohesion is the starling model's[^hildenbrandt2010], a pull along the bearings of the neighbors outside the hard sphere and outside a blind angle of 90° behind the drone, summed and divided by the count of the heard neighbors outside the blind angle, those inside the hard sphere among them, and scaled by the drone's centrality, the length of the mean bearing of every sender the drone's radio holds, so a drone at the flock's edge pulls hardest and one inside it hardly at all. The model reads centrality over every bird within twice its interaction range, a set its authors call arbitrary, and the rule reads it over the senders the drone's radio holds, at most the 16 nearest it still hears within the radio's 50 m range. At a starling's scale its hard sphere is the contact's 0.2 m and its pull at a centrality of one is the model's 1 N over 80 g, which the starling scale carries to 6.9 m and 0.36 m/s². The candidates are linear springs of nonzero rest length to each neighbor, from active elastic matter[^ferrante2013], a spring toward the neighbors' centroid, the cohesion a vision-based drone flock flies[^schilling2021], an attraction that depends on a neighbor's distance and bearing, as fitted to pairs of fish[^calovi2018], and optical-depth projection cohesion (`Projection`), after the visual-projection model of starling flocks[^pearce2014]. `Projection` evaluates Beer-Lambert radiative-transfer optical depth across an antipodally symmetric 64-direction Fibonacci sphere from the bearings and distances of every sender the drone's `Observation` holds, assigning each heard sender angular radius $`\arctan(\text{radius\_m} / d)`$ and peak on-axis optical depth `opacity_scale` (3.0, giving 95% on-axis opacity). From the resulting sky transmittance $`T_m = \exp(-\tau_m)`$ and silhouette opacity $`O_m = 1 - T_m`$, it combines silhouette edge-contrast steering along the discrete spherical contrast gradient with homeostatic gradient descent on the radiative-transfer sky visibility toward `target_visibility` near marginal opacity, pulling sparse peripheral drones inward and pushing overly occluded interior drones outward toward the border shell. Under `.scaled(factor)`, `Projection` multiplies `radius_m` by `factor` and divides both `edge_m_s2` and `homeostasis_m_s2` by `factor`, keeping angular cross-sections invariant across scale while remaining strictly local to `Observation`. Under the default 50 m radio horizon (`Radio.range_m = 50 m`), silhouettes beyond 50 m are truncated and peripheral drones launched past 50 m start out of contact, whereas onboard omnidirectional vision with a 150 m silhouette range[^schilling2021] keeps every drone in sight and holds 100 to 400 drones over 120 s at `giant_fraction` of 0.995 to 1.000, `border_density` of 1.60 to 12.37, `sky_visibility` of 0.261 to 0.378, and `group_aspect_ratios[2]` of 4.05 to 4.49 across four seeds. A control flies the default with the coupling off, since attraction alone can order a flock[^caprini2023]. The trial flies 30, 100, and 200 drones and measures the nearest-neighbor distance against the flock's size, the density at the flock's border over that at its center, the height of the first peak of the pair distribution $`g(r)`$, the number of groups a small flock splits into, the share of drones in the largest connected component (`giant_fraction`), and the mean unoccluded sky fraction (`sky_visibility`) over the 64-direction sphere. The table is written from each rule's record, and `mise render` rewrites it.
@@ -255,6 +323,46 @@ The default cohesion is the starling model's[^hildenbrandt2010], a pull along th
 | `projection.target_visibility` | `0.5` | above 0 and below 1 | The target local unoccluded sky fraction evaluated over the senders in `Observation`, holding global flock visibility near marginal opacity |
 
 <!-- /cohesion -->
+
+## Thermal Safety and Soft Penalties
+
+*Thermur*'s current default composite reads only each drone's scalar excess air temperature and local wind, and none of its active slots yet enforces a temperature ceiling. Where a controller does have access to the local temperature gradient $`\nabla T(\mathbf{x})`$, thermal evasion and smooth constraint enforcement can be formulated together as an escalating gradient repulsion paired with a Kreisselmeier-Steinhauser (KS) soft penalty[^kreisselmeier1979].
+
+Under thermal gradient navigation, an agent accelerates down the temperature gradient with a gain that doubles as its clipped threat level $`\theta_i \in [0, 1]`$ rises from $`0.7\,T_{\text{max}}`$ toward a ceiling $`T_{\text{max}}`$:
+
+```math
+\mathbf{F}_{\text{thermal}} = -\beta\,\nabla T(\mathbf{x}_i)\,(1 + \theta_i), \qquad
+\theta_i = \operatorname{clip}\!\left(\frac{T_i - 0.7\,T_{\text{max}}}{0.3\,T_{\text{max}}},\, 0,\, 1\right)
+```
+
+To keep trajectories below $`T_{\text{max}}`$ without discontinuous control jumps, a barrier constraint pairs the rate of temperature change along control $`\mathbf{u}`$ with the remaining thermal margin, scaled by a convergence rate $`\alpha > 0`$:
+
+```math
+c(\mathbf{x}, \mathbf{u}) = -\nabla T(\mathbf{x}) \cdot \mathbf{u} + \alpha\bigl(T_{\text{max}} - T(\mathbf{x})\bigr)
+```
+
+For a drone whose velocity is the control, $`\dot{\mathbf{x}} = \mathbf{u}`$, in a steady temperature field, the clearance $`h = T_{\text{max}} - T(\mathbf{x})`$ changes at the rate $`\dot{h} = -\nabla T(\mathbf{x}) \cdot \mathbf{u}`$, so $`c(\mathbf{x}, \mathbf{u}) \geq 0`$ is the bound $`\dot{h} \geq -\alpha h`$. The constraint therefore permits the clearance to shrink, at no more than $`\alpha`$ times what remains of it, and a control meeting it at every instant holds $`h(t) \geq h(0)\,e^{-\alpha t}`$, which stays above zero from any start below the ceiling, while a larger $`\alpha`$ permits a faster approach to it. The KS formulation replaces the hard inequality with a smooth, differentiable penalty parameterized by weight $`\kappa > 0`$ and sharpness $`\rho > 0`$[^kreisselmeier1979]:
+
+```math
+p(c) = \frac{\kappa}{\rho}\ln\!\left(1 + e^{-\rho c}\right)
+```
+
+Differentiating with respect to $`\mathbf{u}`$ yields a smooth gradient correction governed by the logistic sigmoid $`\sigma(z) = (1 + e^{-z})^{-1}`$:
+
+```math
+\nabla_{\mathbf{u}} p = \kappa\,\sigma(-\rho c)\,\nabla T(\mathbf{x}), \qquad
+\mathbf{u}_{\text{safe}} = \mathbf{u}_{\text{nom}} - \kappa\,\sigma(-\rho c)\,\nabla T(\mathbf{x})
+```
+
+The sigmoid factor separates the response into three smooth regimes:
+
+- Under deep violation, where $`c \ll 0`$, $`\sigma(-\rho c) \approx 1`$ and the full correction $`-\kappa\,\nabla T(\mathbf{x})`$ steers away from hotter air
+- Near the boundary, where $`c \approx 0`$, $`\sigma(-\rho c) \approx 0.5`$ and a moderate correction applies without discontinuous switching
+- Well inside the constraint, where $`c \gg 0`$, $`\sigma(-\rho c) \approx 0`$ and the nominal control $`\mathbf{u}_{\text{nom}}`$ stays nearly unaltered
+
+The penalty is soft, in that the correction lowers $`p`$ without enforcing $`c \geq 0`$. Its length never exceeds $`\kappa \lVert \nabla T(\mathbf{x}) \rVert`$, so it lowers the rate of warming $`\nabla T(\mathbf{x}) \cdot \mathbf{u}`$ by at most $`\kappa \lVert \nabla T(\mathbf{x}) \rVert^2`$, a nominal control warming the drone faster than $`\alpha h`$ by more than that still leaves $`c < 0`$, and the bound on the clearance holds only where the constraint is enforced as a hard inequality.
+
+Because *Thermur*'s locality rule restricts each drone to its own state, the neighbors its radio hears, and the point air sample at its position, a drone does not read $`\nabla T(\mathbf{x})`$ directly. Applying a gradient penalty within that locality constraint therefore requires either estimating $`\nabla T`$ across radio neighbors or pairing scalar temperature sensing with an excitable escape slot rather than a direct gradient barrier.
 
 ## Choosing Among Candidates
 
@@ -355,6 +463,8 @@ On every replayed flight the composite that flew it ranks first by one-step log-
 
 [^ginelli2010]: Ginelli and Chaté 2010. "Relevance of Metric-Free Interactions in Flocking Phenomena." *Physical Review Letters* 105(16): 168103. <https://doi.org/10.1103/PhysRevLett.105.168103>
 
+[^heisenberg1928]: Heisenberg 1928. "Zur Theorie des Ferromagnetismus." *Zeitschrift für Physik* 49(9–10): 619–636. <https://doi.org/10.1007/BF01328601>
+
 [^hemelrijk2015]: Hemelrijk et al. 2015. "What underlies waves of agitation in starling flocks." *Behavioral Ecology and Sociobiology* 69(5): 755–764. <https://doi.org/10.1007/s00265-015-1891-3>
 
 [^procaccini2011]: Procaccini et al. 2011. "Propagating waves in starling, *Sturnus vulgaris*, flocks under predation." *Animal Behaviour* 82(4): 759–765. <https://doi.org/10.1016/j.anbehav.2011.07.006>
@@ -373,6 +483,8 @@ On every replayed flight the composite that flew it ranks first by one-step log-
 
 [^chate2008]: Chaté et al. 2008. "Collective motion of self-propelled particles interacting without cohesion." *Physical Review E* 77(4): 046113. <https://doi.org/10.1103/PhysRevE.77.046113>
 
+[^guisandez2017]: Guisandez et al. 2017. "Heterogeneity promotes first to second order phase transition on flocking systems." arXiv:1711.11531 [cond-mat.soft]. <https://doi.org/10.48550/arXiv.1711.11531>
+
 [^ferrante2013]: Ferrante et al. 2013. "Elasticity-Based Mechanism for the Collective Motion of Self-Propelled Particles with Springlike Interactions: A Model System for Natural and Artificial Swarms." *Physical Review Letters* 111(26): 268302. <https://doi.org/10.1103/PhysRevLett.111.268302>
 
 [^schilling2021]: Schilling et al. 2021. "Vision-Based Drone Flocking in Outdoor Environments." *IEEE Robotics and Automation Letters* 6(2): 2954–2961. <https://doi.org/10.1109/LRA.2021.3062298>
@@ -382,6 +494,8 @@ On every replayed flight the composite that flew it ranks first by one-step log-
 [^pearce2014]: Pearce et al. 2014. "Role of projection in the control of bird flocks." *Proceedings of the National Academy of Sciences* 111(29): 10422–10426. <https://doi.org/10.1073/pnas.1402202111>
 
 [^caprini2023]: Caprini and Löwen 2023. "Flocking without Alignment Interactions in Attractive Active Brownian Particles." *Physical Review Letters* 130(14): 148202. <https://doi.org/10.1103/PhysRevLett.130.148202>
+
+[^kreisselmeier1979]: Kreisselmeier and Steinhauser 1979. "Systematic Control Design by Optimizing a Vector Performance Index." *IFAC Proceedings Volumes* 12(7): 113–117. <https://doi.org/10.1016/S1474-6670(17)65584-8>
 
 [^torney2018]: Torney et al. 2018. "Inferring the rules of social interaction in migrating caribou." *Philosophical Transactions of the Royal Society B: Biological Sciences* 373(1746): 20170385. <https://doi.org/10.1098/rstb.2017.0385>
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { contours, fireground } from '../../../docs/.vitepress/lib/fireground.ts'
+import { nightOf } from '../../../docs/.vitepress/lib/layout.ts'
 import source from '../../../docs/.vitepress/lib/rendered/identity.json' with { type: 'json' }
 
 /**
@@ -26,6 +27,12 @@ describe('fireground', () => {
     expect(fire.svg.match(/<circle /gu)).toHaveLength(160)
     expect(fire.svg.match(/<ellipse /gu)).toHaveLength(1)
     expect(fire.svg).toContain(source.palette.colors['burnt-crimson'])
+  })
+
+  it('shades the middle of the scar and the smoke in the night’s own tones', () => {
+    const night = nightOf(source)
+    expect(fire.svg).toMatch(new RegExp(`<path [^>]*fill="${night.scar}"`, 'u'))
+    expect(fire.svg).toMatch(new RegExp(`<ellipse [^>]*fill="${night.smoke}"`, 'u'))
   })
 
   it('draws the same fire on every run from its seed', () => {

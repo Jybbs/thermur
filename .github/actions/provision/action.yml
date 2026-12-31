@@ -1,10 +1,10 @@
 name        : Provision
-description : Check the repository out and, where `tools` names any, install mise at the `min_version` floor `.mise/config.toml` sets and then those tools, restoring their archive and saving it again only where `save` is `'true'`.
+description : Check the repository out and, where `tools` names any, install mise at the `min_version` floor `.mise/config.toml` sets and then those tools, restoring their archive unless `cache` is `'false'`, and saving it again only where `save` is `'true'`.
 
 inputs:
   cache:
     default     : 'true'
-    description : Whether the mise action restores or saves a tool archive, set to `'false'` by a job holding a write permission so it restores no cache.
+    description : Whether the mise action restores or saves a tool archive, set to `'false'` by a job holding a write permission and by one whose subset no Kit job of `🐦‍⬛ Warm` saves.
 
   jax:
     default     : 'false'
