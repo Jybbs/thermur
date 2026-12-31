@@ -104,22 +104,6 @@ export class Plane {
   }
 
   /**
-   * Draws the hearth's cold bed and its name under the ground line.
-   */
-  #hearth(ctx: CanvasRenderingContext2D, scheme: Scheme, tones: Tones): void {
-    ctx.fillStyle = tones.ink(scheme, 0.25)
-    ctx.strokeStyle = lead[scheme]
-    ctx.beginPath()
-    ctx.ellipse(this.ox, this.oy, 12, 3.5, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.stroke()
-    ctx.fillStyle = lead[scheme]
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'top'
-    ctx.fillText('0,0 HEARTH', this.ox, this.oy + 6)
-  }
-
-  /**
    * Draws a dashed guide from the pixels `x` and `y` down to the ground line
    * and across to the vertical through the hearth, a dot where each lands, at
    * `strength` of full from none to one.
@@ -151,7 +135,7 @@ export class Plane {
   /**
    * Paints the plane beneath the flight: its grid, the ground line and the
    * vertical through the hearth, a tick and its meters at each grid line, the
-   * names of the two axes, and the hearth's cold bed.
+   * names of the two axes, and the hearth's name under the ground line.
    */
   paint(ctx: CanvasRenderingContext2D, scheme: Scheme, tones: Tones): void {
     if (this.#gap <= 0) return
@@ -194,7 +178,9 @@ export class Plane {
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
     ctx.fillText('+Y HEIGHT', ox + 7, 10)
-    this.#hearth(ctx, scheme, tones)
+    ctx.fillStyle = lead[scheme]
+    ctx.textAlign = 'center'
+    ctx.fillText('0,0 HEARTH', ox, oy + 6)
     ctx.restore()
   }
 }

@@ -155,45 +155,35 @@ describe('Lookout’s view', () => {
 })
 
 describe('Lookout’s flame', () => {
-  it('draws the flame only while a fire is set, at once where the page holds still', () => {
+  it.each([
+    { g: DRAWN, page: 'holds still' },
+    { g: MOVING, page: 'moves' }
+  ])('draws the flame only while a fire is set, at once where the page $page', ({ g }) => {
     const { lookout, marks } = fitted(standing([1000, 0, 200]))
     const drawn = [false, true, false].map(lit => {
       lookout.dress({ ...LOOK, lit })
-      return painted(lookout, marks).curves > 0
+      return painted(lookout, marks, g).curves > 0
     })
     expect(drawn).toEqual([false, true, false])
   })
 
-  it('raises the flame on the frames after a fire is set where the page moves', () => {
+  it('roots the line up the plume’s middle at the hearth and ends it over the diamond', () => {
     const { lookout, marks } = fitted(standing([1000, 0, 200]))
     lookout.dress({ ...LOOK, lit: true })
-    expect(painted(lookout, marks, MOVING).curves).toBe(0)
-    lookout.step(0.1)
-    expect(painted(lookout, marks, MOVING).curves).toBeGreaterThan(0)
+    const { high, y } = shaped(PLUME, PLANE)
+    const { stand } = painted(lookout, marks)
+    expect(stand.context['moveTo']!.mock.calls).toContainEqual([ox, oy])
+    expect(stand.context['lineTo']!.mock.calls).toContainEqual([expect.any(Number), oy - high])
+    expect(oy - high).toBeLessThan(y)
   })
 
   it.each([
-    { drawn: false, lit: false },
-    { drawn: true, lit: true }
-  ])('holds a fire set to $lit on a still page once its motion runs again', ({ drawn, lit }) => {
+    { lit: false, ovals: 1, what: 'the cold ash on its hearth' },
+    { lit: true, ovals: 2, what: 'the flame’s two shells, with no ash' }
+  ])('draws $what as its only ovals where a fire set is $lit', ({ lit, ovals }) => {
     const { lookout, marks } = fitted(standing([1000, 0, 200]))
-    lookout.dress({ ...LOOK, lit: !lit })
-    lookout.step(1)
     lookout.dress({ ...LOOK, lit })
-    painted(lookout, marks)
-    expect(painted(lookout, marks, MOVING).curves > 0).toBe(drawn)
-  })
-
-  it.each([
-    { drawn: true, halvings: 7 },
-    { drawn: false, halvings: 8 }
-  ])('puts a falling flame out under its faintest strength, $halvings halvings on', ({ drawn, halvings }) => {
-    const { lookout, marks } = fitted(standing([1000, 0, 200]))
-    lookout.dress({ ...LOOK, lit: true })
-    lookout.step(1)
-    lookout.dress({ ...LOOK, lit: false })
-    for (let k = 0; k < halvings; k++) lookout.step(0.5 / VIEW.ease)
-    expect(painted(lookout, marks, MOVING).curves > 0).toBe(drawn)
+    expect(painted(lookout, marks).stand.context['ellipse']!.mock.calls).toHaveLength(ovals)
   })
 })
 

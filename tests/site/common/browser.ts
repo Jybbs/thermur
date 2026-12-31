@@ -110,10 +110,10 @@ const aborted = (options: unknown): boolean =>
 
 /**
  * Installs a 2D context whose every method is a spy, measuring any text at
- * `METRICS`, and whose every property set is written down in order, a `Path2D`
- * stand-in, and a canvas measuring 1200 by 800 pixels on the page until a case
- * resizes it and nothing once off the page, counting each element, gradient,
- * and path built.
+ * `METRICS`, handing out blank image data, and writing down every property
+ * set in order, a `Path2D` stand-in, and a canvas measuring 1200 by 800 pixels
+ * on the page until a case resizes it and nothing once off the page, counting
+ * each element, gradient, and path built.
  */
 function canvas(): Pick<Browser, 'built' | 'context' | 'pen' | 'resize' | 'wrote'> {
   let gradients = 0
@@ -125,6 +125,9 @@ function canvas(): Pick<Browser, 'built' | 'context' | 'pen' | 'resize' | 'wrote
     return { addColorStop: vi.fn<() => void>() }
   }
   const context: Record<string, Mock> = {
+    createImageData: vi.fn<(across: number, down: number) => object>((across, down) => ({
+      data: new Uint8ClampedArray(across * down * 4)
+    })),
     createLinearGradient: vi.fn<typeof gradient>(gradient),
     createRadialGradient: vi.fn<typeof gradient>(gradient),
     measureText: vi.fn<() => Partial<TextMetrics>>(() => METRICS)

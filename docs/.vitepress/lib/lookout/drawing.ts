@@ -35,13 +35,11 @@ export interface Reading {
 
 /**
  * How the Lookout draws a flight: the pixels a bird is long at least and at
- * most, the meters it is drawn long between them, the rate per second the
- * flame rises and falls at, the gap to full or to none under which the flame's
- * strength settles there, the pixels wide a neighbor line and the ring about
- * its drone are drawn, the pixels that ring spans, and the seconds between two
- * readings.
+ * most, the meters it is drawn long between them, the pixels wide a neighbor
+ * line and the ring about its drone are drawn, the pixels that ring spans, and
+ * the seconds between two readings.
  */
-export const VIEW = { bird: [3.5, 6.6], bird_m: 18, ease: 10, faint: 0.004, line: 1.2, read: 0.25, ring: 6 } as const
+export const VIEW = { bird: [3.5, 6.6], bird_m: 18, line: 1.2, read: 0.25, ring: 6 } as const
 
 const kin = { dark: seriesOf(1, 'dark'), light: seriesOf(1, 'light') } as const
 
@@ -66,7 +64,6 @@ export class Lookout implements Part {
   readonly #report: (reading: Reading) => void
   #since = Infinity
   #standing: Column = shaped(PLUME, this.#plane)
-  #strength = 0
   readonly #tones: Tones
 
   constructor(
@@ -136,6 +133,7 @@ export class Lookout implements Part {
 
   fit(g: Pick<Geometry, 'h' | 'w'>): void {
     this.#plane = new Plane(g.h, g.w, this.#playing.count)
+    this.#blaze.fit(g)
     this.#place()
     this.#read()
   }
@@ -144,10 +142,9 @@ export class Lookout implements Part {
     const { hearth, positions, velocities } = this.#playing
     const { drafts, lit } = this.#look
     const { ox, oy, scale } = this.#plane
-    if (g.still) this.#strength = Number(lit)
     this.#plane.paint(ctx, g.scheme, this.#tones)
-    this.#blaze.paint(ctx, this.#plane, this.#standing, g.scheme, this.#strength, drafts)
-    this.#plane.guide(ctx, g.scheme, this.#strength, this.#standing.x, this.#standing.y)
+    this.#plane.guide(ctx, g.scheme, Number(lit), this.#standing.x, this.#standing.y)
+    this.#blaze.paint(ctx, this.#plane, this.#standing, g.scheme, lit, drafts)
     this.#trace(ctx, g.scheme)
     const length = common.clamp(scale * VIEW.bird_m, ...VIEW.bird)
     const ink = this.#tones.ink(g.scheme, 0.72)
@@ -174,6 +171,7 @@ export class Lookout implements Part {
     this.#playing = playing
     this.#measures = new Measures(playing.count, playing.reach)
     this.#plane = new Plane(this.#plane.h, this.#plane.w, playing.count)
+    this.#blaze.restart()
     this.#place()
     this.#since = Infinity
     this.#read()
@@ -182,10 +180,7 @@ export class Lookout implements Part {
   step(dt: number): void {
     const { pace } = this.#look
     for (let turn = 0; turn < pace; turn++) this.#playing.play(dt)
-    const lit = Number(this.#look.lit)
-    const eased = common.lerp(this.#strength, lit, Math.min(1, dt * VIEW.ease))
-    this.#strength = Math.abs(lit - eased) < VIEW.faint ? lit : eased
-    this.#blaze.step(dt)
+    this.#blaze.step(dt * pace)
     this.#since += dt
     if (this.#since < VIEW.read) return
     this.#since = 0

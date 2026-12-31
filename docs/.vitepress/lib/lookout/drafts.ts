@@ -1,20 +1,67 @@
 /**
- * A plume as its updraft arrows read it: its middle and its half-width, both
- * in pixels, at a rise in pixels above the hearth.
+ * A plume as what rises through it reads it, in pixels: its middle and its
+ * half-width at a rise above the hearth, how tall it stands, how far down the
+ * canvas its hearth lies, and how far east its middle leans per pixel of rise.
  */
 export interface Updraft {
   center: (rise: number) => number
+  high: number
+  oy: number
+  slope: number
   width: (rise: number) => number
 }
 
 /**
- * Draws the updraft arrows up `column` in the color the canvas holds: three
- * rows of three, each pointing along the lean's `slope`, the middle one longer
- * and the top row's outer two spread apart. The hearth lies `oy` pixels down
- * the canvas under a plume `high` pixels tall, and a plume too short to hold
- * the arrows draws none.
+ * Draws the two dashed shells about `column` in the color the canvas holds,
+ * the inner one first, each at its own of `alphas`, tilted with the plume's
+ * lean and open at the hearth.
  */
-export function drafted(ctx: CanvasRenderingContext2D, column: Updraft, oy: number, high: number, slope: number): void {
+export function shelled(ctx: CanvasRenderingContext2D, column: Updraft, alphas: readonly [number, number]): void {
+  ctx.lineWidth = 1
+  ctx.setLineDash([4, 5])
+  for (let shell = 0; shell < 2; shell++) {
+    const rise = column.high * (shell ? 0.96 : 0.65)
+    ctx.globalAlpha = alphas[shell]!
+    ctx.beginPath()
+    ctx.ellipse(
+      column.center(rise * 0.55),
+      column.oy - rise * 0.52,
+      Math.max(12, column.width(rise * 0.55) * (shell ? 1.28 : 0.95)),
+      Math.max(16, rise * 0.56),
+      Math.atan(column.slope) * 0.55,
+      Math.PI * 0.95,
+      Math.PI * 2.05
+    )
+    ctx.stroke()
+  }
+  ctx.setLineDash([])
+}
+
+/**
+ * Draws the dashed line up the middle of `column` in the color the canvas
+ * holds, from the hearth `ox` pixels across to the plume's top.
+ */
+export function spined(ctx: CanvasRenderingContext2D, column: Updraft, ox: number): void {
+  ctx.lineWidth = 1.15
+  ctx.setLineDash([5, 4])
+  ctx.beginPath()
+  ctx.moveTo(ox, column.oy)
+  for (let step = 1; step <= 16; step++) {
+    const rise = (step / 16) * column.high
+    ctx.lineTo(column.center(rise), column.oy - rise)
+  }
+  ctx.stroke()
+  ctx.setLineDash([])
+}
+
+/**
+ * Draws the updraft arrows up `column` in the color the canvas holds: three
+ * rows of three, each pointing along the plume's lean, the middle one longer
+ * and the top row's outer two spread apart. A plume too short to hold the
+ * arrows draws none.
+ */
+export function drafted(ctx: CanvasRenderingContext2D, column: Updraft): void {
+  const { high, oy, slope } = column
   const reach = Math.min(oy - 18, high * 0.96)
   if (reach < 34) return
   const long = Math.hypot(slope, 1)

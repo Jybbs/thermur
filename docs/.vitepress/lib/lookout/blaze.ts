@@ -1,22 +1,30 @@
 import type { Tones } from '../canvas/tones.ts'
 import * as common from '../common.ts'
 import type { Scheme } from '../identity.ts'
-import { type Column, breadthAt } from './crest.ts'
-import { type Updraft, drafted } from './drafts.ts'
-import { type Paints, paintsOf } from './paints.ts'
-import type { Plane } from './plane.ts'
-import { type Tongue, tonguesOf } from './tongues.ts'
+import { type Column, type View, breadthAt } from './crest.ts'
+import { type Updraft, drafted, shelled, spined } from './drafts.ts'
+import { Haze } from './haze.ts'
+import { hearthed } from './hearth.ts'
+import { Motes, curled } from './motes.ts'
+import { type Paints, LIFT, paintsOf } from './paints.ts'
+import { type Lick, type Tongue, licked, licksOf, tonguesOf } from './tongues.ts'
 
-interface Mote {
-  drift: number
-  offset: number
-  smoke: boolean
-  span: number
-}
-
-const LICKS = 6
-const MOTES = 72
-const STATIONS = 13
+/**
+ * How the flame is drawn: the seconds its clock stands at when a flight
+ * starts, the seed its tongues, licks, and motes are drawn from, the stations
+ * a tongue's sides are traced at, and in each scheme the opacity of its
+ * updraft arrows, of a lick at its brightest, of its inner and outer shells,
+ * of its smoke, and of the line up its middle.
+ */
+const FLAME = {
+  clock: 5.8,
+  seed: 109,
+  shown: {
+    dark: { arrows: 0.54, lick: 0.42, shells: [0.32, 0.18], smoke: 0.14, spine: 0.45 },
+    light: { arrows: 0.56, lick: 0.46, shells: [0.3, 0.2], smoke: 0.16, spine: 0.5 }
+  },
+  stations: 13
+} as const
 
 /**
  * The flame drawn over a set fire's hearth, its shape taken from the plume's
@@ -24,69 +32,67 @@ const STATIONS = 13
  * and no drone reads it.
  */
 export class Blaze {
-  readonly #column: Updraft = { center: rise => this.#center(rise), width: rise => this.#width(rise) }
-  readonly #edges = new Float64Array((STATIONS + 1) * 3)
-  readonly #licks: readonly Mote[]
-  readonly #motes: readonly Mote[]
+  #burn = 0
+  readonly #edges = new Float64Array((FLAME.stations + 1) * 3)
+  readonly #flue: Updraft = {
+    center: rise => this.#center(rise),
+    high: 0,
+    oy: 0,
+    slope: 0,
+    width: rise => breadthAt(this.#shape, rise)
+  }
+  readonly #haze: Haze
+  readonly #licks: readonly Lick[]
+  readonly #motes: Motes
+  #ox = 0
   readonly #paints = new Map<Scheme, Paints>()
+  #shape: Pick<Column, 'flare' | 'foot' | 'girth' | 'high'> = { flare: 0, foot: 0, girth: 0, high: 0 }
+  #t: number = FLAME.clock
   readonly #tones: Tones
   readonly #tongues: readonly Tongue[]
-  #half = 0
-  #high = 0
-  #ox = 0
-  #oy = 0
-  #slope = 0
-  #strength = 0
-  #t = 0
 
-  constructor(tones: Tones, seed = 0) {
-    const random = common.mulberry(seed)
-    const mote = (): Mote => ({
-      drift: random() * 2 - 1,
-      offset: random(),
-      smoke: random() < 0.34,
-      span: 1.4 + random() * 2.1
-    })
+  constructor(tones: Tones) {
+    const random = common.mulberry(FLAME.seed)
     this.#tones = tones
-    this.#licks = Array.from({ length: LICKS }, mote)
-    this.#motes = Array.from({ length: MOTES }, mote)
     this.#tongues = tonguesOf(random)
+    this.#licks = licksOf(random)
+    this.#motes = new Motes(random)
+    this.#haze = new Haze(tones)
   }
 
   /**
-   * The plume's middle, in pixels across, `rise` pixels above the hearth.
+   * The plume's middle, in pixels across, `rise` pixels above the hearth: bent
+   * by its lean more the higher it rises, and swaying on two waves that a
+   * broader plume and a harder burn widen.
    */
   #center(rise: number): number {
-    const u = rise / this.#high
-    const bend = this.#slope * rise * (0.55 + 0.55 * Math.min(1.15, u))
+    const { girth, high } = this.#shape
+    const u = Math.min(1.2, rise / Math.max(36, high))
+    const bend = this.#flue.slope * rise * (0.55 + 0.55 * Math.min(1.15, u))
     const sway =
-      0.16 * Math.sin(u * 7.5 - this.#t * 2.35) * Math.min(1, u * 1.6) +
-      0.08 * Math.sin(u * 14.3 - this.#t * 3.85 + 1.3) * u
-    return this.#ox + bend + sway * this.#half
+      (4.5 + 7.5 * girth) * Math.sin(rise / 44 - this.#t * 2.35) * Math.min(1, u * 1.6) +
+      (2.2 + 3.4 * girth) * Math.sin(rise / 23 - this.#t * 3.85 + 1.3) * u
+    return this.#ox + bend + sway * Math.min(1.1, this.#burn)
   }
 
   /**
-   * The plume's half-width in pixels `rise` pixels above the hearth, the
-   * breadth's half at 0.58 of its height.
+   * The share of full heat the haze shows at `x` pixels across and `y` down:
+   * the hotter of the coals' glow about the hearth and the plume's, which
+   * falls off from its middle and thins out past its crest.
    */
-  #width(rise: number): number {
-    const u = Math.min(1.25, rise / this.#high)
-    const bulge = (1 + 0.18 * Math.sin(Math.PI * Math.min(1, u * 1.1))) / 1.163
-    return this.#half * (0.35 + 1.12 * u) * bulge
-  }
-
-  /**
-   * Fills an ellipse `rx` by `ry` about `x` and `y` with a unit `gradient`.
-   */
-  #blot(ctx: CanvasRenderingContext2D, gradient: CanvasGradient, x: number, y: number, rx: number, ry: number): void {
-    ctx.save()
-    ctx.translate(x, y)
-    ctx.scale(rx, ry)
-    ctx.fillStyle = gradient
-    ctx.beginPath()
-    ctx.arc(0, 0, 1, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.restore()
+  readonly #heat = (x: number, y: number): number => {
+    const { foot, girth, high } = this.#shape
+    const { oy } = this.#flue
+    const rise = Math.max(0, oy - y)
+    const u = rise / Math.max(32, high)
+    if (y > oy + 14 || u > 1.28) return 0
+    const bed = Math.max(16, foot * 1.15)
+    const off = ((x - this.#ox) ** 2 + (y - oy) ** 2 / 0.42) / (bed * bed)
+    const wide = Math.max(12, this.#flue.width(rise))
+    const core = Math.exp(-((x - this.#center(rise)) ** 2) / (2 * wide * wide))
+    const thin = (1 - common.smoothstep(0.72, 1.24, u)) * Math.exp(-0.52 * u) * Math.sqrt(Math.max(14, foot) / wide)
+    const plume = 44 * (0.72 + 0.36 * Math.min(1.5, girth)) * core * thin
+    return Math.min(1, (this.#burn * Math.max(off < 8 ? 46 * Math.exp(-off * 0.6) : 0, plume)) / 32)
   }
 
   /**
@@ -96,13 +102,13 @@ export class Blaze {
   #edge(tongue: Tongue, reach: number): void {
     const { curl, offset, phase, rate, width } = tongue
     const t = this.#t
-    const base = this.#width(0)
-    const edges = this.#edges
-    for (let k = 0; k <= STATIONS; k++) {
-      const s = k / STATIONS
+    const base = this.#shape.foot
+    for (let k = 0; k <= FLAME.stations; k++) {
+      const s = k / FLAME.stations
       const rise = s * reach
-      const envelope = this.#width(rise)
-      const eddy = Math.sin(s * 6.8 - t * rate + phase) * envelope * 0.16 * Math.sin(Math.PI * Math.min(1, s * 0.92))
+      const envelope = this.#flue.width(rise)
+      const eddy =
+        Math.sin(s * 6.8 - t * rate + phase) * (2.6 + envelope * 0.13) * Math.sin(Math.PI * Math.min(1, s * 0.92))
       const x =
         this.#center(rise) +
         offset * (base * (1 - 0.25 * s) + (envelope - base) * 0.46 * s) +
@@ -111,24 +117,25 @@ export class Blaze {
       const belly = (1 - s) ** 0.72 * (0.48 + 0.72 * Math.sin(Math.PI * s ** 0.52))
       const ripple = 1 + 0.16 * Math.sin(s * 9.5 - t * rate * 1.15 + phase) * s
       const half = Math.max(0.8, envelope * width * belly * ripple)
-      edges[k * 3] = x - half
-      edges[k * 3 + 1] = x + half
-      edges[k * 3 + 2] = this.#oy - rise
+      this.#edges[k * 3] = x - half
+      this.#edges[k * 3 + 1] = x + half
+      this.#edges[k * 3 + 2] = this.#flue.oy - rise
     }
   }
 
+  /**
+   * Fills `tongue` with `gradient`, run from its root on the hearth to its tip.
+   */
   #tongue(ctx: CanvasRenderingContext2D, tongue: Tongue, gradient: CanvasGradient): void {
-    const { phase, rate } = tongue
-    const t = this.#t
-    const breath = 1 + 0.075 * Math.sin(t * rate + phase) + 0.045 * Math.sin(t * rate * 1.7 + phase * 2.1)
-    const reach = this.#high * tongue.reach * breath
+    const { offset, phase, rate } = tongue
+    const breath = 1 + 0.075 * Math.sin(this.#t * rate + phase) + 0.045 * Math.sin(this.#t * rate * 1.7 + phase * 2.1)
     const edges = this.#edges
-    this.#edge(tongue, reach)
-    const top = STATIONS * 3
+    const top = FLAME.stations * 3
+    this.#edge(tongue, Math.max(22, this.#shape.high * tongue.reach * breath))
+    const tip = (edges[top]! + edges[top + 1]!) / 2
     ctx.beginPath()
     ctx.moveTo(edges[0]!, edges[2]!)
-    for (let k = 1; k < STATIONS; k++) {
-      const at = k * 3
+    for (let at = 3; at < top; at += 3) {
       ctx.quadraticCurveTo(
         edges[at]!,
         edges[at + 2]!,
@@ -136,9 +143,8 @@ export class Blaze {
         (edges[at + 2]! + edges[at + 5]!) / 2
       )
     }
-    ctx.quadraticCurveTo((edges[top]! + edges[top + 1]!) / 2, edges[top + 2]! - 3, edges[top - 2]!, edges[top - 1]!)
-    for (let k = STATIONS - 1; k > 0; k--) {
-      const at = k * 3
+    ctx.quadraticCurveTo(tip, edges[top + 2]! - 3, edges[top - 2]!, edges[top - 1]!)
+    for (let at = top - 3; at > 0; at -= 3) {
       ctx.quadraticCurveTo(
         edges[at + 1]!,
         edges[at + 2]!,
@@ -147,135 +153,83 @@ export class Blaze {
       )
     }
     ctx.closePath()
+    const root = this.#ox + offset * this.#shape.foot * 0.5
+    const long = Math.hypot(tip - root, edges[top + 2]! - this.#flue.oy)
     ctx.save()
-    ctx.translate(this.#ox, this.#oy)
-    ctx.scale(1, reach)
+    ctx.translate(root, this.#flue.oy)
+    ctx.rotate(Math.atan2(tip - root, this.#flue.oy - edges[top + 2]!))
+    ctx.scale(long, long)
     ctx.fillStyle = gradient
     ctx.fill()
     ctx.restore()
   }
 
-  #smoke(ctx: CanvasRenderingContext2D, puff: CanvasGradient): void {
-    for (let i = 0; i < 9; i++) {
-      const cycle = (this.#t * (0.28 + (i % 3) * 0.06) + i * 0.37) % 1
-      const rise = (0.48 + cycle * 0.62) * this.#high
-      const wide = this.#width(rise)
-      const x = this.#center(rise) + ((i % 2) * 2 - 1) * (0.25 + 0.45 * cycle) * wide
-      const radius = Math.max(4, wide * (0.34 + 0.45 * cycle))
-      ctx.globalAlpha = 0.18 * Math.sin(Math.PI * cycle) * this.#strength
-      this.#blot(ctx, puff, x, this.#oy - rise, radius, radius)
-    }
-  }
-
-  #flecks(ctx: CanvasRenderingContext2D, gradient: CanvasGradient): void {
-    for (const { drift, offset, span } of this.#licks) {
-      const cycle = (this.#t / span + offset) % 1
-      const rise = (0.58 + cycle * 0.44) * this.#high
-      const wide = this.#width(rise)
-      const rx = Math.max(1.5, wide * 0.1 * (1 - 0.55 * cycle))
-      ctx.save()
-      ctx.globalAlpha = Math.sin(Math.PI * cycle) * this.#strength
-      ctx.translate(this.#center(rise) + drift * wide * (0.38 + 0.32 * cycle), this.#oy - rise)
-      ctx.rotate(Math.atan(this.#slope) * 0.72 + Math.sin(this.#t * 4.2 + offset * 7) * 0.22)
-      ctx.scale(rx, rx * (2.1 + 0.65 * (1 - cycle)))
-      ctx.translate(0, 0.8)
-      ctx.scale(1, 1.8)
-      ctx.fillStyle = gradient
-      ctx.beginPath()
-      ctx.moveTo(0, -1)
-      ctx.bezierCurveTo(0.95, -0.55, 0.8, -0.08, 0, 0)
-      ctx.bezierCurveTo(-0.8, -0.08, -0.95, -0.55, 0, -1)
-      ctx.fill()
-      ctx.restore()
-    }
-  }
-
-  #shells(ctx: CanvasRenderingContext2D, color: string): void {
-    ctx.strokeStyle = color
-    ctx.lineWidth = 1
-    ctx.setLineDash([4, 5])
-    for (let shell = 0; shell < 2; shell++) {
-      const rise = this.#high * (shell ? 0.96 : 0.65)
-      ctx.globalAlpha = (shell ? 0.2 : 0.32) * this.#strength
-      ctx.beginPath()
-      ctx.ellipse(
-        this.#center(rise * 0.55),
-        this.#oy - rise * 0.52,
-        this.#width(rise * 0.55) * (shell ? 1.28 : 0.95),
-        rise * 0.56,
-        Math.atan(this.#slope) * 0.55,
-        Math.PI * 0.95,
-        Math.PI * 2.05
-      )
-      ctx.stroke()
-    }
-  }
-
-  #sparks(ctx: CanvasRenderingContext2D, { puff, sparks }: Paints): void {
-    for (let i = 0; i < this.#motes.length; i++) {
-      const { drift, offset, smoke, span } = this.#motes[i]!
-      const u = (this.#t / span + offset) % 1
-      const rise = u * (smoke ? 1.2 : 1.05) * this.#high
-      const x = this.#center(rise) + drift * this.#width(rise) * 0.7 + Math.sin(u * 8 + i) * 6 * u
-      if (smoke) {
-        const radius = this.#half * (0.12 + 0.34 * u)
-        ctx.globalAlpha = 0.15 * (1 - u) * this.#strength
-        this.#blot(ctx, puff, x, this.#oy - rise, radius, radius)
-        continue
-      }
-      ctx.globalAlpha = 0.92 * (1 - u * 0.85) * this.#strength
-      ctx.fillStyle = sparks[i % sparks.length]!
-      ctx.beginPath()
-      ctx.arc(x, this.#oy - rise, u < 0.35 ? 1.6 : 1.15, 0, Math.PI * 2)
-      ctx.fill()
-    }
+  /**
+   * Draws the flame of a fire burning at `#burn` of full in the scheme's
+   * `paints`: the line up its middle, its haze, its smoke, its tongues from
+   * the sheath in, its licks, its shells, its updraft arrows where `drafts`
+   * holds, and its motes.
+   */
+  #flame(ctx: CanvasRenderingContext2D, paints: Paints, scheme: Scheme, drafts: boolean): void {
+    const shown = FLAME.shown[scheme]
+    const burnt = Math.min(1, this.#burn)
+    ctx.strokeStyle = paints.lead
+    ctx.globalAlpha = shown.spine
+    spined(ctx, this.#flue, this.#ox)
+    ctx.globalAlpha = 1
+    this.#haze.paint(ctx, scheme, this.#heat)
+    curled(ctx, paints.puff, this.#flue, this.#t, shown.smoke * burnt)
+    ctx.globalAlpha = Math.min(LIFT, 0.78 + 0.24 * this.#burn) / LIFT
+    for (const tongue of this.#tongues) this.#tongue(ctx, tongue, paints.tongues[tongue.layer]!)
+    ctx.fillStyle = paints.licks
+    for (const lick of this.#licks) licked(ctx, lick, this.#flue, this.#t, shown.lick * burnt)
+    ctx.strokeStyle = ctx.fillStyle = paints.contour
+    shelled(ctx, this.#flue, shown.shells)
+    ctx.globalAlpha = shown.arrows
+    if (drafts) drafted(ctx, this.#flue)
+    this.#motes.paint(ctx, paints, scheme, this.#flue, burnt)
   }
 
   /**
-   * Paints the plume standing as `column` over the hearth of `plane`, at
-   * `strength` of full from none to one, the updraft arrows over it where
-   * `drafts` holds.
+   * Sizes the flame's haze to a drawing `w` pixels across and `h` down.
    */
-  paint(
-    ctx: CanvasRenderingContext2D,
-    plane: Plane,
-    column: Column,
-    scheme: Scheme,
-    strength: number,
-    drafts = false
-  ): void {
-    if (strength <= 0 || plane.scale <= 0) return
-    this.#ox = plane.ox
-    this.#oy = plane.oy
-    this.#high = column.high
-    this.#half = breadthAt(column, column.high * 0.58)
-    this.#slope = column.slope
-    this.#strength = strength
+  fit(g: { h: number; w: number }): void {
+    this.#haze.fit(g.h, g.w)
+  }
+
+  /**
+   * Paints the hearth of `view`, and over it the plume standing as `column`
+   * while a fire is `lit`, the updraft arrows on it where `drafts` holds.
+   */
+  paint(ctx: CanvasRenderingContext2D, view: View, column: Column, scheme: Scheme, lit: boolean, drafts = false): void {
+    if (view.scale <= 0) return
     const paints = common.cached(this.#paints, scheme, () => paintsOf(ctx, scheme, this.#tones))
-    const crest = this.#high * 0.45
+    this.#ox = view.ox
+    this.#shape = column
+    this.#burn = lit ? column.burn : 0
+    this.#flue.high = column.high
+    this.#flue.oy = view.oy
+    this.#flue.slope = column.slope
     ctx.save()
-    ctx.globalAlpha = strength
-    this.#blot(ctx, paints.glow, this.#center(crest), this.#oy - crest, this.#half * 2.1, this.#high * 0.72)
-    this.#smoke(ctx, paints.puff)
-    ctx.globalAlpha = strength
-    for (const tongue of this.#tongues) this.#tongue(ctx, tongue, paints.tongues[tongue.layer]!)
-    this.#flecks(ctx, paints.licks)
-    this.#shells(ctx, paints.contour)
-    this.#sparks(ctx, paints)
-    if (drafts) {
-      ctx.strokeStyle = ctx.fillStyle = paints.contour
-      ctx.globalAlpha = (scheme === 'dark' ? 0.54 : 0.56) * strength
-      drafted(ctx, this.#column, this.#oy, this.#high, this.#slope)
-    }
-    ctx.globalAlpha = strength
-    this.#blot(ctx, paints.bed, this.#ox, this.#oy, Math.max(14, this.#width(0)), 4.4)
+    if (lit) this.#flame(ctx, paints, scheme, drafts)
+    ctx.globalAlpha = 1
+    hearthed(ctx, paints, view.ox, view.oy, lit ? column.foot : undefined)
     ctx.restore()
   }
 
   /**
-   * Moves the flame's motion on by `dt` seconds.
+   * Sets the flame's clock back to where it stands when a flight starts.
+   */
+  restart(): void {
+    this.#t = FLAME.clock
+  }
+
+  /**
+   * Moves the flame's motion on by `dt` seconds of the flight, its motes only
+   * while the fire burns.
    */
   step(dt: number): void {
     this.#t += dt
+    if (this.#burn > 0) this.#motes.step(dt, this.#burn)
   }
 }
