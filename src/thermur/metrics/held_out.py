@@ -109,7 +109,8 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         Scores each seed on the saved frames, each standing for the time
         since the previous one. A drone outside the grid contributes no
         reading of the air. A drone never inside it has no dose and no count
-        of seconds above the limit.
+        of seconds above the limit, and `quantiled` summarizes both across
+        each seed's drones.
         """
         plan   = flight.plan
         spots  = asarray(flight.frames.positions)
@@ -136,12 +137,10 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             name: DataArray(asarray(value), dims=inside.dims).where(inside)
             for name, value in sampled_path(bounded, spots, plan.times).items()
         }
-        dose      = read["excess"].sum("frame", min_count=1) * plan.frame_s
-        reached   = seen.any("drone")
-        quantiles = dose.where(reached, 0.0).quantile(
-            [0.5, 0.9], "drone"
-        ).where(reached)
+        dose     = read["excess"].sum("frame", min_count=1) * plan.frame_s
+        reached  = seen.any("drone")
         hot      = read["temperature"] > 0
+        hot_s    = (hot.sum("frame") * plan.frame_s).where(seen)
         closest  = read["front"].min(("frame", "drone"))
         diagonal = linalg.norm(span[-2:]) * (1 + finfo(air.channels.dtype).resolution)
         offsets  = spots[:, -1] - spots[:, -1].mean(1, keepdims=True)
@@ -155,9 +154,7 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "above_share"      : ("seed", (spots[..., 2] > last[1]).mean((1, 2))),
                 "closest_m"        : closest.where(closest <= diagonal),
                 "dose_k_s"         : dose,
-                "dose_median_k_s"  : quantiles.isel(drop=True, quantile=0),
-                "dose_p90_k_s"     : quantiles.isel(drop=True, quantile=1),
-                "dose_max_k_s"     : dose.max("drone"),
+                **quantiled("dose_{}_k_s", reached, dose),
                 "end_polarization" : (
                     "seed",
                     asarray(flight.frames.polarization)[:, late].mean(1)
@@ -165,7 +162,8 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "end_radius_m"     : ("seed", sqrt((offsets**2).sum(-1).mean(-1))),
                 "excess_k"         : read["excess"].mean(("frame", "drone")),
                 "giant_fraction"   : ("seed", flight.giant_fraction),
-                "hot_s"            : (hot.sum("frame") * plan.frame_s).where(seen),
+                "hot_s"            : hot_s,
+                **quantiled("hot_{}_s", reached, hot_s),
                 "hot_share"        : (
                     hot.any("frame")
                        .where(seen)
@@ -211,6 +209,24 @@ class HeldOut(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             ],
             DataArray(["mean", "deviation", "error"], dims="figure")
         ).assign_attrs(table.attrs)
+
+
+def quantiled(name: str, reached: DataArray, values: DataArray) -> dict[str, DataArray]:
+    """
+    Summarizes `values`, which hold one figure for each drone, across the
+    drones of each seed. A seed `reached` marks as never inside the grid has
+    no summary.
+
+    Returns:
+        Each seed's median, 90th percentile, and maximum, each under `name`
+        with `median`, `p90`, or `max` filling its braces.
+    """
+    quantiles = values.where(reached, 0.0).quantile([0.5, 0.9], "drone").where(reached)
+    return {
+        name.format("median") : quantiles.isel(drop=True, quantile=0),
+        name.format("p90")    : quantiles.isel(drop=True, quantile=1),
+        name.format("max")    : values.max("drone")
+    }
 
 
 @jit

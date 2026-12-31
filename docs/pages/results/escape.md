@@ -8,7 +8,7 @@ The flock flies twice from the same launch with the same wind and random draws. 
 
 The default [interaction rules](../methods/rules.md) respond to wind alone among those air readings. The paired flights therefore give a baseline for exposure. The flock has no alarm state, so these flights cannot measure escape events, compaction under alarm, or the speed of an alarm wave. A comparison with a flock that responds to heat alone also requires a thermal response.
 
-Only readings inside the grid count toward heat, wind, and distance to the front. The `above_share` score gives the share of drone-time above the grid. Each drone's dose sums its excess temperature over time in kelvin-seconds. The median, 90th percentile, and maximum describe doses across drones within each seed. A drone that never enters the grid has no measured dose. The recorded table also holds each drone's dose and seconds above 50 °C.
+Only readings inside the grid count toward heat, wind, and distance to the front. The `above_share` score gives the share of drone-time above the grid. Each drone's dose sums its excess temperature over time in kelvin-seconds, and its `hot_s` counts the seconds it flies above 50 °C. The median, 90th percentile, and maximum describe both across drones within each seed. A drone that never enters the grid has neither. The recorded table also holds each drone's own dose and seconds.
 
 | **Score** | **Reading** |
 |---|---|

@@ -8,7 +8,7 @@ fires beside its standard error across the seeds, adding no statistic.
 
 from common.drones  import flock_of, short
 from dataclasses    import fields
-from numpy          import broadcast_to, nan, sqrt
+from numpy          import arange, broadcast_to, nan, sqrt, where
 from numpy.testing  import assert_allclose, assert_array_equal
 from pydantic       import ValidationError
 from pytest         import MonkeyPatch, fixture, mark, param, raises
@@ -211,8 +211,9 @@ def test_one_fire_under_two_names_flies_the_same_flight_twice():
     assert table.sizes["seed"] == plan.seeds
     assert set(table.data_vars) == set(alone.data_vars) | {
         "above_share", "closest_m", "dose_k_s", "dose_max_k_s", "dose_median_k_s",
-        "dose_p90_k_s", "end_polarization", "end_radius_m", "excess_k", "hot_s",
-        "hot_share", "hottest_k", "rising_share", "splits"
+        "dose_p90_k_s", "end_polarization", "end_radius_m", "excess_k", "hot_max_s",
+        "hot_median_s", "hot_p90_s", "hot_s", "hot_share", "hottest_k", "rising_share",
+        "splits"
     }
     assert table.condition.values.tolist() == ["fire", "quiet", "fire_quiet"]
     for fire in ("first", "second"):
@@ -330,6 +331,47 @@ def test_the_scores_count_only_the_air_inside_the_grid():
     assert_allclose(scores.splits, [0, 1])
     assert_allclose(scores.giant_fraction[1], 0.5)
     assert_allclose(scores.end_radius_m[1], 500.0)
+
+
+def test_the_seconds_above_the_limit_are_summarized_across_each_seeds_drones():
+    """
+    Asserts that each seed's median, 90th percentile, and maximum of the
+    seconds above 50 °C and of the dose are taken across the drones inside
+    the grid, 11 of them held in hot air for 0 to 10 frames beside one above
+    the band, and that a seed flown entirely above the band has none.
+    """
+    plan   = short()
+    output = advancing(10.0)
+    grid   = output.aloft
+    hot    = grid.west_east == 20.0
+    air    = Air.from_dataset(
+        grid.assign(
+            excess      = full_like(grid.temperature, 2.0).where(hot, 0.0),
+            front       = output.front,
+            temperature = full_like(grid.temperature, 325.15).where(hot, 323.15)
+        )
+    )
+    spots = broadcast_to(
+        [60.0, 60.0, 60.0],
+        (plan.seeds, plan.frames, plan.drones, 3)
+    ).copy()
+    spots[0, :, :11, 0] = where(arange(plan.frames)[:, None] < arange(11), 20.0, 60.0)
+    spots[0, :, 11, 2]  = 101.0
+    spots[1, ..., 2]    = 101.0
+    flight              = Flight(
+        composite = Composite.from_settings(Settings(plan=plan)),
+        frames    = flock_of(spots, broadcast_to([1.0, 0.0, 0.0], spots.shape)),
+        plan      = plan
+    )
+    scores = HeldOut().scored(air, flight)
+
+    assert_allclose(scores.hot_s[0], [*(plan.frame_s * arange(11)), nan])
+    assert_allclose(scores.hot_median_s, [5 * plan.frame_s, nan])
+    assert_allclose(scores.hot_p90_s, [9 * plan.frame_s, nan])
+    assert_allclose(scores.hot_max_s, [10 * plan.frame_s, nan])
+    assert_allclose(scores.dose_median_k_s, [10 * plan.frame_s, nan])
+    assert_allclose(scores.dose_p90_k_s, [18 * plan.frame_s, nan])
+    assert_allclose(scores.dose_max_k_s, [20 * plan.frame_s, nan])
 
 
 @mark.parametrize(

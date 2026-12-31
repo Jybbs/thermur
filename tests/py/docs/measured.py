@@ -83,12 +83,14 @@ def test_no_rank_is_inferred_across_missing_data():
 def test_the_fire_scores_keep_their_paths_and_both_kinds_of_spread(tmp_path: Path):
     """
     Asserts that the recorded figures are read by name, the individual
-    drones stay in the run, a missing error stays blank, and a run on the
-    sample cannot supply the held-out table.
+    drones stay in the run while their summary across each seed is read, a
+    missing error stays blank, and a run on the sample cannot supply the
+    held-out table.
     """
     table = Dataset(
         {
             "excess_k"  : (("condition", "figure"), [[1.0, 2.0, 3.0], [nan, 1.0, 2.0]]),
+            "hot_max_s" : (("condition", "figure"), [[0.5, 4.0, 1.5], [0.0, 0.0, 0.0]]),
             "hot_s"     : (("condition", "figure", "drone"), [[[0.0]] * 3] * 2),
             "spacing_m" : ("figure", [4.0, 5.0, 6.0])
         },
@@ -113,7 +115,8 @@ def test_the_fire_scores_keep_their_paths_and_both_kinds_of_spread(tmp_path: Pat
         "seeds"      : 4,
         "duration_s" : 120.0,
         "scores"     : {
-            "excess_k": {"fire": [2.0, 3.0, 1.0], "quiet": [1.0, 2.0, None]}
+            "excess_k"  : {"fire": [2.0, 3.0, 1.0], "quiet": [1.0, 2.0, None]},
+            "hot_max_s" : {"fire": [4.0, 1.5, 0.5], "quiet": [0.0, 0.0, 0.0]}
         }
     }
     table.assign_attrs(fires=[Fires().sample.simulation]).to_netcdf(path)
