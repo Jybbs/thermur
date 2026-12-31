@@ -598,7 +598,7 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
     the odd ones west, each velocity scattered 1.5 m/s on every axis and
     its third drone flying on its second, and the curve orders 340 drones
     scattered the same way, its third drone on its second, each value drawn
-    in double precision and rounded to four decimals. Two launches of 24
+    in double precision and rounded to four decimals. Two launches of 20
     drones, one from the Gaussian cloud and one uniform, each at a reference
     spacing of 280 m and a clearance of 0.8 deviations, raise their centers
     past `center_m` and set drones on the ground, as `raised` lays them out.
@@ -706,7 +706,7 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
             kind: raised(
                 plan = plan.changed(
                     clearance_sd = 0.8,
-                    drones       = 24,
+                    drones       = 20,
                     spacing_m    = 280.0,
                     uniform      = uniform
                 )
