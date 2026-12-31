@@ -107,7 +107,7 @@ jobs:
           accountId       : ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           apiToken        : ${{ secrets.CLOUDFLARE_TOKEN }}
           command         : pages deploy site --project-name=thermur --branch=main
-          wranglerVersion : 4.164.0
+          wranglerVersion : 4.177.0
 
     timeout-minutes : *timeout
 

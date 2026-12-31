@@ -10,8 +10,8 @@ and the values of each array, xarray object, record, component, and path. It
 runs once a line first reads a name it defines.
 """
 
-from collections.abc import Callable, Mapping, Sequence, Set
-from dataclasses     import dataclass
+from collections.abc import Callable, Hashable, Mapping, Sequence, Set
+from dataclasses     import dataclass, field
 from decimal         import Decimal
 from equinox         import Module
 from functools       import cached_property, wraps
@@ -44,7 +44,15 @@ from sqlite3   import Connection, OperationalError
 from uuid      import UUID
 from xarray    import DataArray, DataTree, Dataset, open_dataset, open_datatree
 
-from thermur.pipeline.files    import staged
+from thermur.pipeline.files import (
+    NETCDF_ENCODING,
+    compressed,
+    merge_unnamed_groups,
+    merged_encoding,
+    set_unlimited_dimensions,
+    source_encoding,
+    staged
+)
 from thermur.pipeline.schemas  import Run, Subpackage
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
@@ -487,6 +495,17 @@ class NetcdfWriter(NetcdfFile, DataSaver):
     through netCDF4.
     """
 
+    encoding: Mapping[Hashable, Mapping[Hashable, object]] = field(
+        default_factory = dict,
+        hash            = False,
+        kw_only         = True
+    )
+    """
+    The encoding the caller sets on any variable, keyed as `to_netcdf` reads
+    it, by variable name for a `Dataset` and by group path, then variable
+    name, for a `DataTree`, given by keyword alone and left out of the hash.
+    """
+
     recorder: Recorder | None = None
     """
     The run owning this save, absent for cache entries and standalone saves.
@@ -499,9 +518,108 @@ class NetcdfWriter(NetcdfFile, DataSaver):
         """
         return [Dataset, DataTree]
 
+    def encoded(
+        self,
+        data: Dataset | DataTree
+    ) -> tuple[Dataset | DataTree, dict[str, object]]:
+        """
+        Copies `data` with compression defaults for each data variable and
+        builds the explicit encoding mapping `to_netcdf` validates. The
+        writer's `encoding` overrides the encoding in its file options key
+        by key, and both take precedence over the defaults.
+
+        Variables named in either explicit encoding stay in the returned
+        encoding mapping so `to_netcdf` validates every caller key and keeps
+        explicit chunk sizes even after a slice changes a variable's shape,
+        while read-only source metadata and stale source chunk sizes are
+        pruned before merging.
+
+        A tree is copied from `data` itself, beside the coordinates it
+        inherits, and hung below empty ancestors carrying the names of
+        its own, so each group keeps the path it has in `data`. The values
+        come from `data` even where its parent has since replaced it
+        with another child of the same name, because `xarray` leaves a
+        replaced child linked to its old parent. Each group holds only the
+        variables `to_netcdf` writes there, which are its own, plus the
+        coordinates it inherits at the top of `data` or in every group when
+        `write_inherited_coords` is set.
+
+        Returns:
+            The copy `save_data` writes, leaving the encoding of `data` as
+            it was, beside the file options `to_netcdf` takes.
+
+        Raises:
+            ValueError: Where either encoding names a group that `data`
+                        lacks or a variable that the group does not write.
+        """
+        options                = dict(self.options)
+        supplied               = options.get("encoding") or {}
+        write_inherited_coords = options.get("write_inherited_coords", False)
+        copy = data.copy()
+        if isinstance(copy, DataTree):
+            merge_unnamed_groups(copy)
+            above = copy
+            for node in (data, *data.parents)[:-1]:
+                ancestor          = DataTree()
+                ancestor.children = {node.name: above}
+                above             = ancestor
+        set_unlimited_dimensions(
+            copy,
+            options.get("unlimited_dims"),
+            write_inherited_coords = write_inherited_coords
+        )
+        if isinstance(copy, DataTree):
+            groups = {
+                node.path: node.to_dataset(
+                    inherit = write_inherited_coords or node is copy
+                )
+                for node in copy.subtree
+            }
+            overrides                 = self.encoding
+            options["unlimited_dims"] = {
+                path: group.encoding["unlimited_dims"] for path, group in groups.items()
+            }
+        else:
+            overrides = {"/": self.encoding}
+            supplied  = {"/": supplied}
+            groups    = {"/": copy}
+            options["unlimited_dims"] = copy.encoding["unlimited_dims"]
+        if missing := (supplied.keys() | overrides.keys()) - groups.keys():
+            raise ValueError(f"No group in the data at {sorted(missing)}")
+
+        explicit: dict[Hashable, dict[Hashable, dict[str, object]]] = {}
+        for path, group in groups.items():
+            base     = supplied.get(path, {})
+            encoding = overrides.get(path, {})
+            if missing := (base.keys() | encoding.keys()) - group.variables.keys():
+                raise ValueError(f"No variable in {path} named {sorted(missing)}")
+            unlimited = frozenset(group.encoding["unlimited_dims"])
+            group_explicit: dict[Hashable, dict[str, object]] = {}
+            for name, variable in group.variables.items():
+                merged = merged_encoding(base.get(name, {}), encoding.get(name, {}))
+                layout = compressed(
+                    source_encoding(name, merged, unlimited, variable),
+                    merged,
+                    default = name in group.data_vars
+                )
+                if name in base or name in encoding:
+                    group_explicit[name] = {
+                        key: value for key, value in layout.items()
+                        if key in NETCDF_ENCODING or key in merged
+                    }
+                else:
+                    variable.encoding = layout
+            if group_explicit:
+                explicit[path] = group_explicit
+        options["encoding"] = (
+            explicit if isinstance(data, DataTree) else explicit.get("/", {})
+        )
+        return copy, options
+
     def save_data(self, data: Dataset | DataTree) -> dict[str, str]:
         """
-        Writes `data` into the file at `path`.
+        Writes `data` into the file at `path`, each data variable encoded as
+        `encoded` gives.
 
         Returns:
             The `path` the experiment tracker records, in place of the
@@ -514,7 +632,8 @@ class NetcdfWriter(NetcdfFile, DataSaver):
             else self.recorder.run_directory / self.path
         )
         with staged(path) as temporary:
-            data.to_netcdf(temporary, **self.options)
+            output, options = self.encoded(data)
+            output.to_netcdf(temporary, **options)
         return {"path": str(path)}
 
 
