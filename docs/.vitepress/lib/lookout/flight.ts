@@ -2,6 +2,12 @@ import * as common from '../common.ts'
 import { FLIGHT } from '../front/flock.ts'
 
 /**
+ * The seconds a flight flies ahead of the first frame the Lookout draws of it,
+ * which shows a flock already spread about its roost.
+ */
+export const OPENING = 4.6
+
+/**
  * The power that leans each bird's draw toward the shorter length.
  */
 const SKEW = 1.6

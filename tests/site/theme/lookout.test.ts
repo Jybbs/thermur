@@ -2,7 +2,9 @@
 import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import * as flight from '../../../docs/.vitepress/lib/lookout/flight.ts'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
+import { Flying } from '../../../docs/.vitepress/lib/lookout/flying.ts'
 import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
 import { counted, fired, lit, mounted, railing, resized, spoken, timed } from '../common/bench.ts'
 import { RELEASED } from '../common/browser.ts'
@@ -103,13 +105,13 @@ describe('the Lookout’s rail', () => {
     )
   })
 
-  it('flies a size let go from its start', async () => {
+  it('flies a size let go from its opening', async () => {
     const { stand, widget } = await mounted()
     railing(widget, 40)
     await flushPromises()
     expect([counted(widget), spoken(widget)]).toEqual(['40', '40 drones'])
     await resized(widget, 40)
-    expect(timed(widget)).toBe('0.0')
+    expect(timed(widget)).toBe(flight.OPENING.toFixed(1))
     stand.frames.run(10, 50)
     await flushPromises()
     expect(timed(widget)).not.toBe('0.0')
@@ -143,13 +145,13 @@ describe('the Lookout’s fire', () => {
     expect(capsule.text()).toBe('Fire on')
   })
 
-  it('flies the flock again from its start at each press, the size kept', async () => {
+  it('flies the flock again from its opening at each press, the size kept', async () => {
     const { stand, widget } = await mounted()
     await resized(widget, 40)
     stand.frames.run(10, 50)
     await fired(widget)
     expect([lit(widget), widget.get('.lookout-fire').text()]).toEqual([false, 'Fire off'])
-    expect([counted(widget), timed(widget)]).toEqual(['40', '0.0'])
+    expect([counted(widget), timed(widget)]).toEqual(['40', flight.OPENING.toFixed(1)])
   })
 })
 
@@ -284,5 +286,15 @@ describe('the Lookout’s teardown', () => {
     widget.unmount()
     await flushPromises()
     expect(stand.held()).toEqual(RELEASED)
+  })
+})
+
+describe('the Lookout’s opening', () => {
+  it('first shows its flight with the opening flown, about the one roost its plane holds', async () => {
+    const perched = vi.spyOn(Flying.prototype, 'roost')
+    const { widget } = await mounted()
+    expect(Number(timed(widget))).toBeGreaterThanOrEqual(flight.OPENING)
+    expect(new Set(perched.mock.calls.map(String)).size).toBe(1)
+    perched.mockRestore()
   })
 })

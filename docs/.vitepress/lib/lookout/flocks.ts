@@ -26,20 +26,28 @@ export const DRONES = {
  * where that address answers with an error. A set `fire` adds `fire=1` to the
  * request, and the flight is the same with it or without, in the page and under
  * `thermur watch` alike, since the composite reads no heat from the air. A
- * canceled `signal` stops the transfer and discards a late answer before
- * decoding or replaying it.
+ * flight flown in the page launches about `roost` where one is given and
+ * arrives with its opening flown, so its first frame shows the flock spread.
+ * A canceled `signal` stops the transfer or the opening and discards a late
+ * answer before decoding or replaying it.
  */
 export async function played(
   count: number,
   served: string | null,
   fire = false,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  roost?: { height_m: number; radius_m: number }
 ): Promise<Playing> {
   if (!Number.isInteger(count) || count < DRONES.min || count > DRONES.max) {
     throw new RangeError(`Expected a flock of ${DRONES.min} to ${DRONES.max} drones`)
   }
   signal?.throwIfAborted()
-  if (served === null) return new Flying(count, source.plan.seed)
+  if (served === null) {
+    const flying = new Flying(count, source.plan.seed)
+    if (roost) flying.roost(roost.height_m, roost.radius_m)
+    await flying.open(signal)
+    return flying
+  }
   const asked = new URLSearchParams({ drones: String(count), ...(fire && { fire: '1' }) })
   const answer = await fetch(`${served}?${asked}`, { signal })
   signal?.throwIfAborted()

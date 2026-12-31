@@ -5,6 +5,7 @@ import { watch } from 'vue'
 
 import { PLUME, shaped } from '../../../../docs/.vitepress/lib/lookout/crest.ts'
 import { Deck } from '../../../../docs/.vitepress/lib/lookout/deck.ts'
+import { OPENING } from '../../../../docs/.vitepress/lib/lookout/flight.ts'
 import { DRONES } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { RELEASED, box } from '../../common/browser.ts'
 import { FRAMES, SHAPED, STEP_S, UPRIGHT, cleared, decked, mounted, watching } from '../../common/deck.ts'
@@ -33,7 +34,7 @@ describe('Deck', () => {
     watch(deck.reading, reading => seen.push(reading!.seconds), { flush: 'sync' })
     stand.frames.run(FRAMES, STEP_S * 1000)
     expect(seen).toHaveLength(3)
-    expect(seen.at(-1)).toBeCloseTo(FRAMES * STEP_S * deck.pace.value, 9)
+    expect(seen.at(-1)).toBeCloseTo(OPENING + FRAMES * STEP_S * deck.pace.value, 9)
   })
 
   it('releases every listener, observer, frame, and canvas once destroyed', async () => {
@@ -49,7 +50,7 @@ describe('Deck’s speed', () => {
     const { deck, stand } = await mounted()
     deck.quicken(pace)
     stand.frames.run(FRAMES, STEP_S * 1000)
-    expect(deck.reading.value!.seconds).toBeCloseTo(FRAMES * STEP_S * pace, 9)
+    expect(deck.reading.value!.seconds).toBeCloseTo(OPENING + FRAMES * STEP_S * pace, 9)
   })
 
   it('plays the first flight at a speed set before it arrives', async () => {
@@ -59,7 +60,7 @@ describe('Deck’s speed', () => {
     await flushPromises()
     stand.see(true)
     stand.frames.run(FRAMES, STEP_S * 1000)
-    expect(deck.reading.value!.seconds).toBeCloseTo(FRAMES * STEP_S * 2, 9)
+    expect(deck.reading.value!.seconds).toBeCloseTo(OPENING + FRAMES * STEP_S * 2, 9)
   })
 })
 

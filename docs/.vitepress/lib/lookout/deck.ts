@@ -4,6 +4,7 @@ import { type Column, type Plume, PLUME, shaped } from './crest.ts'
 import type { Look, Reading } from './drawing.ts'
 import type { Playing } from './flight.ts'
 import { DRONES, played } from './flocks.ts'
+import { Plane } from './plane.ts'
 import { LookoutStage } from './stage.ts'
 
 /**
@@ -21,7 +22,9 @@ const alike = (plume: Plume, other: Plume | undefined): boolean =>
  * arrows shown, at twice the flight's own speed. A size let go, a press of the
  * fire, a shape given to
  * a plume not yet set, and a replay each fly the flight again from the same
- * seed, canceling the request for an earlier flight. A refusal leaves the
+ * seed, canceling the request for an earlier flight. A flight flown in the
+ * page launches about the roost its plane holds and first shows with its
+ * opening flown. A refusal leaves the
  * flight playing and restores the size, the fire, and the plume. Where it
  * refused a fire, the deck requests no further flight for that plume's shape
  * until a fire is set or `forget` marks a new drag or key press. If the
@@ -77,6 +80,15 @@ export class Deck {
   }
 
   /**
+   * The roost the plane of a flock of `count` drones holds in the host's box,
+   * where a flight flown in the page launches ahead of its first frame.
+   */
+  #roost(count: number): Plane['roost'] {
+    const { height, width } = this.#host!.getBoundingClientRect()
+    return new Plane(Math.round(height), Math.round(width), count).roost
+  }
+
+  /**
    * The plume as it stands on the plane the flight playing is drawn on, once
    * a reading names that plane. Its meters follow the plane's scale, so a
    * larger flock reads a taller and broader plume under the same diamond.
@@ -103,7 +115,7 @@ export class Deck {
     this.fire.value = burning
     let playing: Playing
     try {
-      playing = await played(count, this.#served, burning, signal)
+      playing = await played(count, this.#served, burning, signal, this.#roost(count))
     } catch {
       if (signal.aborted) return
       this.#request = undefined

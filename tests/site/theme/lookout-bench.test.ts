@@ -4,6 +4,7 @@ import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { PLUME, leaned } from '../../../docs/.vitepress/lib/lookout/crest.ts'
+import { OPENING } from '../../../docs/.vitepress/lib/lookout/flight.ts'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import model from '../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 import { OPEN, fired, gauged, key, lit, mounted, slider, stood, timed, waiting, watched } from '../common/bench.ts'
@@ -203,14 +204,14 @@ describe('the bench’s Neighbors key', () => {
   it.for([
     { paused: false, reduced: true, still: 'for a reader who prefers reduced motion' },
     { paused: true, reduced: false, still: 'on a page paused before the first step' }
-  ])('draws a line to each flockmate $still, the flight standing at its start', async ({ paused, reduced }) => {
+  ])('draws a line to each flockmate $still, the flight standing at its opening', async ({ paused, reduced }) => {
     pause(paused)
     const { stand, widget } = await mounted(reduced)
     const neighbors = key(widget, 'Neighbors').element
     const shown = lined(stand, () => neighbors.click())
     await widget.vm.$nextTick()
     const hidden = lined(stand, () => neighbors.click())
-    expect([timed(widget), shown - hidden]).toEqual(['0.0', model.plan.neighbors])
+    expect([timed(widget), shown - hidden]).toEqual([OPENING.toFixed(1), model.plan.neighbors])
   })
 
   it('holds Neighbors inert with its reason in its title over a flight `thermur watch` serves', async () => {

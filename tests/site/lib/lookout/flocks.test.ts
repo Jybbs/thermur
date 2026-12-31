@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Deck } from '../../../../docs/.vitepress/lib/lookout/deck.ts'
+import { OPENING } from '../../../../docs/.vitepress/lib/lookout/flight.ts'
 import { DRONES, played, railed, sized, spoken } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { Flying } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
 import { Replayed } from '../../../../docs/.vitepress/lib/lookout/replayed.ts'
@@ -68,14 +69,6 @@ describe('played', () => {
     expect(flight.count).toBe(30)
   })
 
-  it('flies the flock in the page from the plan’s seed, whatever its size', async () => {
-    const flight = await played(30, null)
-    const twin = new Flying(30, model.plan.seed)
-    flight.play(1)
-    twin.play(1)
-    expect(Array.from(flight.positions)).toEqual(Array.from(twin.positions))
-  })
-
   it('asks the served address for the flight of the size given and replays it', async () => {
     const fetched = serving()
     vi.stubGlobal('fetch', fetched)
@@ -100,6 +93,26 @@ describe('played', () => {
   it('rejects where the served address answers with an error', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('no', { status: 400 })))
     await expect(played(20, '/flight')).rejects.toThrow('/flight answered 400 for 20 drones')
+  })
+})
+
+describe('a flight flown in the page', () => {
+  it('flies from the plan’s seed, whatever its size', async () => {
+    const flight = await played(30, null)
+    const twin = new Flying(30, model.plan.seed)
+    await twin.open()
+    flight.play(1)
+    twin.play(1)
+    expect(Array.from(flight.positions)).toEqual(Array.from(twin.positions))
+  })
+
+  it('arrives on its opening moment, about the roost given', async () => {
+    const flight = await played(30, null, false, undefined, { height_m: 800, radius_m: 900 })
+    const twin = new Flying(30, model.plan.seed)
+    twin.roost(800, 900)
+    await twin.open()
+    expect(flight.seconds).toBeCloseTo(OPENING, 9)
+    expect(Array.from(flight.positions)).toEqual(Array.from(twin.positions))
   })
 })
 

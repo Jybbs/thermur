@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import * as common from '../../../../docs/.vitepress/lib/common.ts'
 import { FLIGHT } from '../../../../docs/.vitepress/lib/front/flock.ts'
 import { Flown } from '../../../../docs/.vitepress/lib/front/flown.ts'
 import { cresting } from '../../../../docs/.vitepress/lib/front/slots.ts'
-import { Flying } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
+import { OPENING } from '../../../../docs/.vitepress/lib/lookout/flight.ts'
+import { Flying, SLICE } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
 import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 
 /**
@@ -167,5 +168,59 @@ describe('Flying’s roost', () => {
       for (const flying of [low, high]) flying.play(model.plan.step_s + 1e-9)
     }
     expect(height(high)).toBeGreaterThan(height(low))
+  })
+})
+
+describe('Flying’s opening', () => {
+  const steps = Math.round(OPENING / model.plan.step_s)
+
+  it('flies the opening’s seconds under no push ahead of its first frame', async () => {
+    const flying = new Flying(40, 2)
+    const flown = new Flown(40, 2)
+    flown.launch()
+    await flying.open()
+    for (let step = 0; step < steps; step++) flown.advance(new Float64Array(120))
+    expect(flying.seconds).toBeCloseTo(OPENING, 9)
+    expect([...flying.positions]).toEqual([...flown.composite.positions])
+  })
+
+  it.each([300, 1000])('rests between the slices a flock of %s drones flies its opening in', async count => {
+    const rest = vi.fn<() => Promise<void>>(() => Promise.resolve())
+    const flying = new Flying(count, 2)
+    await flying.open(undefined, rest)
+    expect(rest).toHaveBeenCalledTimes(Math.ceil(steps / Math.max(1, Math.floor(SLICE / count))) - 1)
+    expect(flying.seconds).toBeCloseTo(OPENING, 9)
+  })
+
+  it('stops flying its opening once its request is canceled', async () => {
+    const request = new AbortController()
+    const flying = new Flying(1000, 2)
+    const canceled = flying.open(request.signal, () => {
+      request.abort()
+      return Promise.resolve()
+    })
+    await expect(canceled).rejects.toMatchObject({ name: 'AbortError' })
+    expect(flying.seconds).toBeLessThan(OPENING)
+  })
+})
+
+describe('an opened Flying’s roost', () => {
+  it('launches an opened flight not yet played again about a new roost, opened as before', async () => {
+    const [moved, twin] = [new Flying(40, 2), new Flying(40, 2)]
+    await moved.open()
+    moved.roost(800, 900)
+    twin.roost(800, 900)
+    await twin.open()
+    expect([moved.seconds, ...moved.positions]).toEqual([twin.seconds, ...twin.positions])
+  })
+
+  it('leaves an opened flight where it stands at the roost it was opened about', async () => {
+    const flying = new Flying(40, 2)
+    flying.roost(800, 900)
+    await flying.open()
+    const before = [...flying.positions]
+    flying.roost(800, 900)
+    expect([flying.seconds, ...flying.positions]).toEqual([flying.seconds, ...before])
+    expect(flying.seconds).toBeCloseTo(OPENING, 9)
   })
 })

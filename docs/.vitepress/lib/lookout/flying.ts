@@ -2,13 +2,28 @@ import { FLIGHT } from '../front/flock.ts'
 import { Flown } from '../front/flown.ts'
 import { type Model, cresting } from '../front/slots.ts'
 import source from '../rendered/composite.json' with { type: 'json' }
-import type { Playing } from './flight.ts'
+import { type Playing, OPENING } from './flight.ts'
 
 /**
  * The share of a zig's push to the side, from its start, a drone counts as
  * cresting for.
  */
 const CREST = 0.55
+
+/**
+ * The most steps of one drone a flight flies of its opening before the page
+ * takes its turn, a flock of more drones flying fewer steps in each slice. It
+ * holds the whole opening of a flock of 300 drones.
+ */
+export const SLICE = 72_000
+
+/**
+ * Hands the page its turn, resolving at its next task.
+ */
+const rested = (): Promise<void> =>
+  new Promise(resolve => {
+    setTimeout(resolve)
+  })
 
 /**
  * A flight of the package's composite flown in the page from the plan's seed,
@@ -24,6 +39,8 @@ export class Flying implements Playing {
   readonly reach: number
   #clock = 0
   #flown: Flown
+  #opened = false
+  #played = false
   readonly #seed: number
   readonly #still: Float64Array
 
@@ -53,6 +70,20 @@ export class Flying implements Playing {
   }
 
   /**
+   * The steps of its opening the flight has yet to fly.
+   */
+  get #unopened(): number {
+    return Math.round((OPENING - this.#flown.seconds) / source.plan.step_s)
+  }
+
+  /**
+   * Flies `steps` steps under no push.
+   */
+  #fly(steps: number): void {
+    for (let step = 0; step < steps; step++) this.#flown.advance(this.#still)
+  }
+
+  /**
    * Launches the flight of `model` from the seed, its first drone ranking its
    * senders where the flock opens.
    */
@@ -72,21 +103,43 @@ export class Flying implements Playing {
     return cresting(model.noise, forces[drone * 3]!, CREST)
   }
 
+  /**
+   * Flies the steps left of the flight's `OPENING` seconds ahead of its first
+   * frame, `SLICE` steps of one drone at a time with a `rest` between two
+   * slices, and rejects once `signal` is canceled.
+   */
+  async open(signal?: AbortSignal, rest: () => Promise<void> = rested): Promise<void> {
+    const slice = Math.max(1, Math.floor(SLICE / this.count))
+    const left = this.#unopened
+    this.#opened = true
+    this.#fly(Math.min(slice, left))
+    if (left <= slice) return
+    await rest()
+    signal?.throwIfAborted()
+    await this.open(signal, rest)
+  }
+
   play(dt: number): void {
     const step = source.plan.step_s
     this.#clock += Math.min(dt, FLIGHT.stretch)
-    for (; this.#clock >= step; this.#clock -= step) this.#flown.advance(this.#still)
+    for (; this.#clock >= step; this.#clock -= step) {
+      this.#flown.advance(this.#still)
+      this.#played = true
+    }
   }
 
   /**
    * Stands the roost `height_m` above the ground on a disk of `radius_m`. A
-   * flight that has flown no step launches again from its seed with the plan's
-   * center at that height, and one under way keeps flying as the composite's
-   * roost draws it there.
+   * flight none of whose frames has played launches again from its seed with
+   * the plan's center at that height, flying its opening again where it had
+   * flown one, and stands as it is where that roost is its own. A flight under
+   * way keeps flying as the composite's roost draws it there.
    */
   roost(height_m: number, radius_m: number): void {
-    if (this.#flown.seconds > 0) {
-      Object.assign(this.#flown.composite.roost, { height_m, radius_m })
+    const { roost } = this.#flown.composite
+    if (roost.height_m === height_m && roost.radius_m === radius_m) return
+    if (this.#played) {
+      Object.assign(roost, { height_m, radius_m })
       return
     }
     const [east, north] = source.plan.center_m
@@ -95,5 +148,6 @@ export class Flying implements Playing {
       plan: { ...source.plan, center_m: [east!, north!, height_m] },
       roost: { ...source.roost, height_m, radius_m }
     })
+    if (this.#opened) this.#fly(this.#unopened)
   }
 }
