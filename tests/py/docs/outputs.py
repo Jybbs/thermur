@@ -56,18 +56,20 @@ from thermur.environment.schemas import (
     Ranges,
     Sample
 )
-from thermur.identity.schemas  import Identity
-from thermur.metrics.norms     import Norm, Norms, Spread
-from thermur.metrics.schemas   import Plan
-from thermur.metrics.trials    import Trial
-from thermur.pipeline.settings import Settings
-from thermur.repo.checkout     import Checkout
-from thermur.repo.schemas      import Finding
+from thermur.identity.schemas    import Identity
+from thermur.metrics.calibration import Calibration
+from thermur.metrics.norms       import Norm, Norms, Spread
+from thermur.metrics.schemas     import Plan
+from thermur.metrics.trials      import Trial
+from thermur.pipeline.settings   import Settings
+from thermur.repo.checkout       import Checkout
+from thermur.repo.schemas        import Finding
 
-# `DATA`, `IDENTITY`, `KIT`, and `RULES` hold the pages whose regions the
-# render writes, from the fire data's records, the identity's, the kit's,
-# and the flight's.
+# `DATA`, `FIT`, `IDENTITY`, `KIT`, and `RULES` hold the pages whose regions
+# the render writes, from the fire data's records, the calibration's, the
+# identity's, the kit's, and the flight's.
 DATA     = Path("docs/pages/data/index.md")
+FIT      = Path("docs/pages/methods/fit.md")
 IDENTITY = Path("docs/pages/reference/identity.md")
 KIT      = Path("docs/pages/reference/kit.md")
 RULES    = Path("docs/pages/methods/rules.md")
@@ -441,7 +443,8 @@ def test_each_region_is_written_from_its_record(checked: Checkout, subtests: Sub
         "sample"  : tabled(Sample),
         "threat"  : tabled(ParametricThreat)
     }
-    assert not {DATA, IDENTITY, RULES} & set(outputs.drifted)
+    assert outputs.regions[FIT] == {"calibration": tabled(Calibration)}
+    assert not {DATA, FIT, IDENTITY, RULES} & set(outputs.drifted)
     for page, regions in outputs.regions.items():
         for name, body in regions.items():
             with subtests.test(page=str(page), region=name):

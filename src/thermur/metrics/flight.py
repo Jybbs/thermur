@@ -252,10 +252,18 @@ class Flight(Module):
         frames, `nan` for a seed any of whose last frames holds no drone
         inside the shape.
         """
-        return asarray(
+        return self.border_statistics["border_density"]
+
+    @property
+    def border_statistics(self) -> dict[str, ndarray]:
+        """
+        Averages the density ratio and the difference in mean spacing across
+        the last frames of each seed, using one α-shape per frame.
+        """
+        density, difference = asarray(
             [
                 [
-                    ratio_on_border(cloud, self.reach_m, spacing)
+                    border_measures(cloud, self.reach_m, spacing)
                     for cloud, spacing in zip(frames, spacings, strict=True)
                 ]
                 for frames, spacings in zip(
@@ -264,7 +272,8 @@ class Flight(Module):
                     strict = True
                 )
             ]
-        ).mean(1)
+        ).mean(1).T
+        return {"border_density": density, "spacing_difference_m": difference}
 
     @property
     def centers(self) -> ndarray:
@@ -603,8 +612,9 @@ class Flight(Module):
             By seed, the curve averaged over the frames by the share of the
             extent at each bin's center, and over the frames the extent,
             the largest distance between two drones, in meters, and the
-            first zero of the curve over the extent, `nan` for a seed whose
-            curve stays positive throughout.
+            first zero of the curve both in meters and as a share of the
+            extent, averaging the two readings separately over the frames
+            with a zero.
         """
         picked = self.plan.shape_frames
         shares = self.shares
@@ -630,6 +640,7 @@ class Flight(Module):
 
         read    = asarray(rows, dtype=object)
         extents = read[..., 1].astype(float)
+        lengths = read[..., 2].astype(float)
         return Dataset(
             {
                 "extent_m"                : (("seed", "frame"), extents),
@@ -637,9 +648,10 @@ class Flight(Module):
                     ("seed", "frame", "share"),
                     stack(read[..., 0].tolist())
                 ),
+                "speed_correlation_m"     : (("seed", "frame"), lengths),
                 "speed_correlation_ratio" : (
                     ("seed", "frame"),
-                    read[..., 2].astype(float) / extents
+                    lengths / extents
                 )
             },
             coords = {"share": (shares[1:] + shares[:-1]) / 2}
@@ -696,9 +708,12 @@ class Flight(Module):
         """
         return self.speed_correlation.assign(
             self.ranked | {
+                name: ("seed", values)
+                for name, values in self.border_statistics.items()
+            } | {
                 name: ("seed", getattr(self, name))
                 for name in (
-                    "aspect_ratio", "autocorrelation_s", "border_density", "connected",
+                    "aspect_ratio", "autocorrelation_s", "connected",
                     "group_speed_m_s", "middle_aspect_ratio", "polarization",
                     "rearrangement_s", "spacing_m", "wave_speed_m_s"
                 )
@@ -1102,6 +1117,25 @@ def alpha_simplices(
     row, opposite = ((adjacent < 0) | ~held[adjacent]).nonzero()
     faces         = cells[row][arange(4) != opposite[:, newaxis]].reshape(-1, 3)
     return cells, faces, volumes[held]
+
+
+def border_measures(
+    cloud    : ndarray,
+    reach_m  : float,
+    spacings : ndarray
+) -> tuple[float, float]:
+    """
+    Compares the α-shape's border with its interior. The first reading
+    divides the mean inverse cube of nearest-neighbor distance on the border
+    by that inside. The second subtracts the mean distance on the border
+    from that inside, in meters. Both are undefined without an interior.
+    """
+    border, inside, _ = alpha_shape(cloud, reach_m)
+    if not inside.any():
+        return nan, nan
+    outer = spacings[border]
+    inner = spacings[inside]
+    return (outer**-3.0).mean() / (inner**-3.0).mean(), inner.mean() - outer.mean()
 
 
 def clearance(points: ndarray, triangles: ndarray) -> ndarray:
@@ -1722,21 +1756,6 @@ def ranked_frame(
         )
 
     return frames, mask, motion
-
-
-def ratio_on_border(cloud: ndarray, reach_m: float, spacings: ndarray) -> float:
-    """
-    Divides the mean density of the drones on the border of the α-shape of
-    `cloud` at `reach_m` by that of the drones inside it, each from the cube
-    of its distance in `spacings` to its nearest neighbor, `nan` where no
-    drone sits inside it.
-    """
-    border, inside, _ = alpha_shape(cloud, reach_m)
-    density           = spacings**-3.0
-    return (
-        density[border].mean() / density[inside].mean()
-        if inside.any() else nan
-    )
 
 
 @filter_jit

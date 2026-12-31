@@ -74,6 +74,7 @@ from thermur.metrics.flight     import (
     Turn,
     alpha_shape,
     alpha_simplices,
+    border_measures,
     clearance,
     correlated,
     crossed,
@@ -88,7 +89,6 @@ from thermur.metrics.flight     import (
     pair_counts,
     pooled,
     ranked_frame,
-    ratio_on_border,
     response,
     stepped,
     turning_radius_cv,
@@ -274,6 +274,23 @@ def test_a_batched_border_search_agrees_with_every_triangle(monkeypatch: MonkeyP
     )
 
 
+def test_a_close_pair_on_the_border_can_raise_density_despite_wider_spacing():
+    """
+    Asserts that short distances dominate inverse cubes even when mean
+    border spacing exceeds mean interior spacing.
+    """
+    lattice     = gridded(*[linspace(0.0, 4.0, 5)] * 3)
+    inside      = (abs(lattice - 2.0) < 2.0).all(-1)
+    spacing     = where(inside, 1.0, 2.0)
+    spacing[:2] = 0.1
+
+    density, difference = border_measures(lattice, 1.5, spacing)
+
+    assert density > 1.0
+    assert difference < 0.0
+    assert_allclose(difference, 1.0 - spacing[~inside].mean())
+
+
 def test_a_closest_point_can_lie_on_a_face_an_edge_or_a_corner():
     """
     Asserts that a triangle's plane sets the distance only over its face,
@@ -284,25 +301,6 @@ def test_a_closest_point_can_lie_on_a_face_an_edge_or_a_corner():
     points   = asarray([[0.5, 0.5, 1.], [2., 2., 0.], [-3., -4., 0.]])
 
     assert_allclose(clearance(points, stack([triangle] * 3)), [1., sqrt(2), 5.])
-
-
-def test_a_cloud_lying_wholly_on_its_border_reads_no_border_density():
-    """
-    Asserts that five drones in general position, each a corner of the
-    α-shape, read `nan` for their border density, which leaves no inside to
-    divide by.
-    """
-    cloud = array(
-        [
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [1.0, 1.0, 1.0]
-        ]
-    )
-
-    assert isnan(ratio_on_border(asarray(cloud), 10.0, ones(5)))
 
 
 @mark.parametrize(
@@ -458,6 +456,25 @@ def test_a_flight_of_100_drones_keeps_every_drone_over_the_roost(hundred: Flight
     assert (spots[..., 2] >= 0).all()
 
 
+def test_a_cloud_lying_wholly_on_its_border_reads_no_border_density():
+    """
+    Asserts that five drones in general position, each a corner of the
+    α-shape, read `nan` for their border density, which leaves no inside to
+    divide by.
+    """
+    cloud = array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0]
+        ]
+    )
+
+    assert isnan(border_measures(asarray(cloud), 10.0, ones(5))).all()
+
+
 def test_a_cloud_on_its_axes_reads_its_longest_axis_over_its_thinnest():
     """
     Asserts that drones in pairs on each axis at 30, 20, and 10 m from the
@@ -545,25 +562,6 @@ def test_a_field_only_the_host_reads_compiles_nothing(
     assert traces == ["launch", "scan"]
 
 
-def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
-    """
-    Asserts that noise strong enough to carry a command past the plant's
-    speed bounds within a step leaves every command at every kept frame
-    within them, some at a bound, so the command stops at the speed the
-    plant can fly rather than integrating past it.
-    """
-    plant    = Plant()
-    commands = Flight.flown(
-        AIR,
-        replace(STILL, heading=Consensus(), noise=White(amplitude=30.0)),
-        short(turn_deg=0.0)
-    ).frames.commands
-    assert (linalg.norm(commands[..., :2], axis=-1) <= plant.level_m_s + 1e-4).all()
-    assert (commands[..., 2] <= plant.climb_m_s + 1e-4).all()
-    assert (commands[..., 2] >= -plant.descent_m_s - 1e-4).all()
-    assert allclose(abs(commands[..., 2]).max(), plant.climb_m_s)
-
-
 @mark.parametrize("speed_m_s", [10.0, 20.0, 40.0])
 def test_a_turn_spreading_from_the_center_reads_a_speed_in_proportion(speed_m_s: float):
     """
@@ -590,6 +588,25 @@ def test_a_turn_spreading_from_the_center_reads_a_speed_in_proportion(speed_m_s:
         speed_m_s * (4 * pi / 3 * 512 / 729) ** (1 / 3),
         rtol = 0.05
     )
+
+
+def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
+    """
+    Asserts that noise strong enough to carry a command past the plant's
+    speed bounds within a step leaves every command at every kept frame
+    within them, some at a bound, so the command stops at the speed the
+    plant can fly rather than integrating past it.
+    """
+    plant    = Plant()
+    commands = Flight.flown(
+        AIR,
+        replace(STILL, heading=Consensus(), noise=White(amplitude=30.0)),
+        short(turn_deg=0.0)
+    ).frames.commands
+    assert (linalg.norm(commands[..., :2], axis=-1) <= plant.level_m_s + 1e-4).all()
+    assert (commands[..., 2] <= plant.climb_m_s + 1e-4).all()
+    assert (commands[..., 2] >= -plant.descent_m_s - 1e-4).all()
+    assert allclose(abs(commands[..., 2]).max(), plant.climb_m_s)
 
 
 def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
@@ -683,8 +700,8 @@ def test_a_lattice_s_border_is_as_dense_as_its_inside():
     lattice = gridded(*[linspace(0.0, 4.0, 5)] * 3)
     inside  = (abs(lattice - 2.0) < 2.0).all(-1)
 
-    assert_allclose(ratio_on_border(lattice, 1.5, ones(len(lattice))), 1.0)
-    assert ratio_on_border(lattice, 1.5, where(inside, 0.5, 1.0)) < 1.0
+    assert_allclose(border_measures(lattice, 1.5, ones(len(lattice)))[0], 1.0)
+    assert border_measures(lattice, 1.5, where(inside, 0.5, 1.0))[0] < 1.0
 
 
 def test_a_lattice_s_outer_shell_sits_nearer_the_border_than_its_neighbors():
@@ -778,11 +795,9 @@ def test_a_long_box_reads_its_border_denser_by_the_cube_of_the_spacings():
     corners = gridded([0.0, 100.0], [0.0, 10.0], [0.0, 10.0])
     axis    = stack([20.0 * arange(1, 5), full(4, 5.0), full(4, 5.0)], -1)
 
-    assert_allclose(
-        laid(concat([corners, axis]), [10.0, 0.0, 0.0], spacing_m=1e3).border_density,
-        8.0,
-        rtol = 1e-5
-    )
+    flight = laid(concat([corners, axis]), [10.0, 0.0, 0.0], spacing_m=1e3)
+    assert_allclose(flight.border_density, 8.0, rtol=1e-5)
+    assert_allclose(flight.border_statistics["spacing_difference_m"], 10.0)
 
 
 def test_a_long_speed_measurement_reports_completed_frames_by_seed(
@@ -823,6 +838,12 @@ def test_a_long_speed_measurement_reports_completed_frames_by_seed(
     monkeypatch.setattr(flights, "correlated", watched)
     assert flight.speed_correlation.identical(baseline)
     assert len(completed) == plan.seeds * total
+    zeros_m = asarray([zero for _, _, zero in completed]).reshape(plan.seeds, total)
+    assert_allclose(baseline.speed_correlation_m, zeros_m.mean(1))
+    assert not allclose(
+        baseline.speed_correlation_m,
+        baseline.extent_m * baseline.speed_correlation_ratio
+    )
     assert capsys.readouterr().out.strip() == (
         f"seed 2/2, {total}/{total} frames correlated"
     )
@@ -2025,7 +2046,7 @@ def test_stragglers_past_the_shape_s_reach_leave_the_border_density_alone():
 
     assert_allclose(
         *(
-            ratio_on_border(cloud, 1.5, KDTree(cloud).query(cloud, 2)[0][:, 1])
+            border_measures(cloud, 1.5, KDTree(cloud).query(cloud, 2)[0][:, 1])[0]
             for cloud in (strays, lattice)
         )
     )
@@ -2284,9 +2305,10 @@ def test_the_still_statistics_hold_each_statistic_by_seed(flight: Flight):
 
     assert set(table.data_vars) == {
         "aspect_ratio", "autocorrelation_s", "border_density", "connected",
-        "extent_m", "group_speed_m_s", "middle_aspect_ratio", "neighbor_anisotropy",
-        "neighbor_cosine_sq", "polarization", "rearrangement_s",
-        "spacing_m", "speed_correlation", "speed_correlation_ratio",
+        "extent_m", "group_speed_m_s", "middle_aspect_ratio",
+        "neighbor_anisotropy", "neighbor_cosine_sq", "polarization",
+        "rearrangement_s", "spacing_difference_m", "spacing_m",
+        "speed_correlation", "speed_correlation_m", "speed_correlation_ratio",
         "uniform_anisotropy", "uniform_cosine_sq", "wave_speed_m_s"
     }
     assert dict(table.sizes) == {"rank": 7, "seed": 2, "share": 32}
