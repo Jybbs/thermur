@@ -978,7 +978,7 @@ def test_compression_keeps_a_missing_entry_whose_nan_carries_a_sign(
             "crate/src/flight.rs",
             "commands: velocities.clone(),",
             "commands: velocities.to_vec(),",
-            id = "core",
+            id    = "core",
             marks = mark.reads("crate/src/flight.rs")
         )
     ]
