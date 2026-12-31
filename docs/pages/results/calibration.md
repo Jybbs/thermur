@@ -13,7 +13,16 @@ The [calibration fit](../methods/fit.md) produced these values at seed `0`. Each
 
 ## Full Fit
 
-The full fit's held-out flights at 30, 100, 300, and 1,000 drones hold the mean extent, the mean correlation zero as a share of extent, and an inverse-cube density ratio. Neither the mean zero in meters nor the difference in mean spacing can be recovered from those means, so this page holds no held-out result for the full fit, and the component defaults remain unchanged.
+The full fit failed both held-out checks, so the component defaults remain unchanged. The table gives the mean and standard error across four launches at each size. The spacing difference is the interior mean minus the border mean.
+
+| **Drones** | **Extent (m)** | **Speed Correlation Zero (m)** | **Spacing Difference (m)** |
+|---|---|---|---|
+| 30 | `287.14 ± 51.49` | `86.70 ± 10.57` | `−5.69 ± 0.86` |
+| 100 | `605.96 ± 51.76` | `105.12 ± 4.52` | `−4.84 ± 0.39` |
+| 300 | `859.73 ± 53.40` | `163.95 ± 5.06` | `−5.76 ± 0.37` |
+| 1,000 | `1216.53 ± 29.46` | `226.02 ± 5.04` | `−6.73 ± 0.21` |
+
+Across the sixteen flights, the slope of the speed correlation zero against extent was $`0.1488 \pm 0.0152`$, whose 95% confidence interval $`[0.1162, 0.1813]`$ fell below the starling slope of $`0.36`$[^cavagna2010], and nearest neighbors were closer in the interior than on the border at every size, reversing the pattern in starling flocks[^ballerini2008b].
 
 ## Reduced Fit
 
