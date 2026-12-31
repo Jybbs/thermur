@@ -646,6 +646,16 @@ def test_exciting_the_flock_counts_down_and_starts_a_zig_at_the_rim():
     )
 
 
+def test_from_settings_keeps_a_roost_height_the_settings_set():
+    """
+    Asserts that a roost height set in the settings holds in the composite,
+    where the launch's height fills only one left unset.
+    """
+    built = Composite.from_settings(Settings(roost=Home(height_m=300.0)))
+
+    assert built.roost.height_m == 300.0
+
+
 @mark.parametrize(("drones", "height_m"), [(1000, 150.0), (2000, 187.0)])
 def test_from_settings_centers_the_roost_band_at_the_launch_height(
     drones   : int,
@@ -662,16 +672,6 @@ def test_from_settings_centers_the_roost_band_at_the_launch_height(
 
     assert built.roost.height_m == plan.height_m
     assert_allclose(built.roost.height_m, height_m, atol=1.0)
-
-
-def test_from_settings_keeps_a_roost_height_the_settings_set():
-    """
-    Asserts that a roost height set in the settings holds in the composite,
-    where the launch's height fills only one left unset.
-    """
-    built = Composite.from_settings(Settings(roost=Home(height_m=300.0)))
-
-    assert built.roost.height_m == 300.0
 
 
 def test_from_settings_reads_each_slot_by_name_scaled_to_the_launch():
@@ -705,6 +705,21 @@ def test_nearest_leaves_a_drone_out_of_its_own_row_at_a_shared_position(
     for own, row in enumerate(nearest(3, zeros((4, 3)))):
         with subtests.test(own=own):
             assert sorted(row) == sorted({0, 1, 2, 3} - {own})
+
+
+def test_nearest_orders_neighbors_by_distance_over_a_batch():
+    """
+    Asserts that a batch of flocks keeps its leading axis, with each drone's
+    row running from its nearest neighbor outward.
+    """
+    line = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [7.0, 0.0, 0.0]])
+
+    rows = nearest(2, array([line, line[::-1]]))
+
+    assert rows.shape == (2, 4, 2)
+    assert rows[0, 0].tolist() == [1, 2]
+    assert rows[1, 0].tolist() == [1, 2]
+    assert rows[0, 3].tolist() == [2, 1]
 
 
 @mark.parametrize("rate", [0.0, 1.0, 2.0])
@@ -767,21 +782,6 @@ def test_unit_divides_by_length_and_holds_a_zero_vector(
     assert_allclose(unit(array(vectors)), expected)
 
 
-def test_nearest_orders_neighbors_by_distance_over_a_batch():
-    """
-    Asserts that a batch of flocks keeps its leading axis, with each drone's
-    row running from its nearest neighbor outward.
-    """
-    line = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [7.0, 0.0, 0.0]])
-
-    rows = nearest(2, array([line, line[::-1]]))
-
-    assert rows.shape == (2, 4, 2)
-    assert rows[0, 0].tolist() == [1, 2]
-    assert rows[1, 0].tolist() == [1, 2]
-    assert rows[0, 3].tolist() == [2, 1]
-
-
 def test_sensing_holds_each_neighbor_s_heard_state_by_rank():
     """
     Asserts that an observation ranks the neighbors by the distance the
@@ -840,6 +840,32 @@ def test_sensing_holds_each_neighbor_s_heard_state_by_rank():
     assert_allclose(sensed.cruise, [10.0, 10.0, 10.0])
 
 
+def test_sensing_ranks_neighbors_by_the_positions_the_drone_heard():
+    """
+    Asserts that a drone ranks its neighbors by where it heard each one
+    rather than where each one now flies, so a neighbor heard nearer ranks
+    first and keeps the distance the drone heard.
+    """
+    positions = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
+    flock     = flock_of(positions, ones((3, 3)))
+    sent      = flock_of(
+        array([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [2.0, 0.0, 0.0]]),
+        ones((3, 3))
+    )
+
+    sensed = Observation.sensed(
+        still_air(),
+        2,
+        10.0,
+        flock,
+        Inbox.from_broadcast(flock, UNBOUNDED, sent),
+        0.0
+    )
+
+    assert_allclose(sensed.offsets[0], [[2.0, 0.0, 0.0], [4.0, 0.0, 0.0]])
+    assert_allclose(sensed.distances[0], [2.0, 4.0])
+
+
 @mark.parametrize(
     ("slot", "idle"),
     [
@@ -869,32 +895,6 @@ def test_the_composite_adds_each_slot_holding_the_flock_to_its_sum(
         getattr(Composite.from_settings(Settings()), slot)(view),
         atol = 1e-5
     )
-
-
-def test_sensing_ranks_neighbors_by_the_positions_the_drone_heard():
-    """
-    Asserts that a drone ranks its neighbors by where it heard each one
-    rather than where each one now flies, so a neighbor heard nearer ranks
-    first and keeps the distance the drone heard.
-    """
-    positions = array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0]])
-    flock     = flock_of(positions, ones((3, 3)))
-    sent      = flock_of(
-        array([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [2.0, 0.0, 0.0]]),
-        ones((3, 3))
-    )
-
-    sensed = Observation.sensed(
-        still_air(),
-        2,
-        10.0,
-        flock,
-        Inbox.from_broadcast(flock, UNBOUNDED, sent),
-        0.0
-    )
-
-    assert_allclose(sensed.offsets[0], [[2.0, 0.0, 0.0], [4.0, 0.0, 0.0]])
-    assert_allclose(sensed.distances[0], [2.0, 4.0])
 
 
 @mark.parametrize(
@@ -1264,36 +1264,6 @@ def test_the_radio_hears_at_launch_only_the_drones_within_its_range():
     )
 
 
-def test_the_radio_loses_its_share_of_the_packets_between_two_drones():
-    """
-    Asserts that each drone hears each other drone's packet with the chance
-    the loss leaves, each pair drawn apart, and that a packet lost leaves
-    what the drone heard before.
-    """
-    radio = Radio(delay_s=0.0, loss=0.4, rate_hz=10.0)
-    draws = radio.draws(key(0), arange(200)[:, newaxis], arange(200), 1)
-    lost  = next(
-        step
-        for step in range(1, 50)
-        if radio.draws(key(0), array([[0]]), array([[1]]), step)[0, 0] >= 0.6
-    )
-    inbox, sent = radio.opened(flock_of(zeros((2, 3)), zeros((2, 3))), 0, 0.1)
-
-    inbox, _ = radio.heard(
-        flock_of(ones((2, 3)), ones((2, 3))),
-        inbox,
-        key(0),
-        0,
-        sent,
-        lost,
-        0.1
-    )
-
-    assert_allclose(float((draws >= 0.6).mean()), 0.4, atol=0.01)
-    assert holds(inbox, 0, 1)
-    assert_allclose(inbox.positions[0, 0], 0.0)
-
-
 @mark.parametrize(
     ("drones", "slots"),
     [
@@ -1322,6 +1292,36 @@ def test_the_radio_opens_on_a_table_of_the_nearest_senders_whatever_the_flock_s_
         sort(where(inbox.heard, inbox.senders, drones), axis=1)[:, :held],
         sort(nearest(held, positions), axis=1)
     )
+
+
+def test_the_radio_loses_its_share_of_the_packets_between_two_drones():
+    """
+    Asserts that each drone hears each other drone's packet with the chance
+    the loss leaves, each pair drawn apart, and that a packet lost leaves
+    what the drone heard before.
+    """
+    radio = Radio(delay_s=0.0, loss=0.4, rate_hz=10.0)
+    draws = radio.draws(key(0), arange(200)[:, newaxis], arange(200), 1)
+    lost  = next(
+        step
+        for step in range(1, 50)
+        if radio.draws(key(0), array([[0]]), array([[1]]), step)[0, 0] >= 0.6
+    )
+    inbox, sent = radio.opened(flock_of(zeros((2, 3)), zeros((2, 3))), 0, 0.1)
+
+    inbox, _ = radio.heard(
+        flock_of(ones((2, 3)), ones((2, 3))),
+        inbox,
+        key(0),
+        0,
+        sent,
+        lost,
+        0.1
+    )
+
+    assert_allclose(float((draws >= 0.6).mean()), 0.4, atol=0.01)
+    assert holds(inbox, 0, 1)
+    assert_allclose(inbox.positions[0, 0], 0.0)
 
 
 def test_the_radio_s_range_acts_on_the_distance_as_each_packet_is_sent():

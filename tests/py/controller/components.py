@@ -510,6 +510,17 @@ def test_each_force_follows_its_source_s_form(
         ),
         param(
             Rising(bound_m_s2=5.0),
+            viewed(
+                [[10.0, 0.0, 0.0]],
+                excess   = 1.0,
+                rising   = 0.5,
+                velocity = (6.0, 0.0, 8.0)
+            ),
+            [0.0, 0.94 * 6.0 / 8.0, 0.0],
+            id = "rising-in-a-climb-reads-the-horizontal-speed"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
             viewed([[10.0, 0.0, 0.0]], excess=4.9, rising=1.0),
             [0.0, 5.0, 0.0],
             id = "rising-fast-capped-at-the-bound"
