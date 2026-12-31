@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
 import { seriesOf } from '../../../../docs/.vitepress/lib/identity.ts'
-import { PLUME } from '../../../../docs/.vitepress/lib/lookout/blaze.ts'
-import { crest } from '../../../../docs/.vitepress/lib/lookout/crest.ts'
+import { PLUME, shaped } from '../../../../docs/.vitepress/lib/lookout/crest.ts'
 import { Lookout, type Reading, VIEW } from '../../../../docs/.vitepress/lib/lookout/drawing.ts'
 import type { Playing } from '../../../../docs/.vitepress/lib/lookout/flight.ts'
+import { DRONES } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { type Browser, browser } from '../../common/browser.ts'
 import { geometry } from '../../common/front.ts'
 import { LOOK, logged, standing, viewed } from '../../common/lookout.ts'
@@ -17,9 +17,11 @@ import { LOOK, logged, standing, viewed } from '../../common/lookout.ts'
 const DRAWN = geometry({ h: 682, still: true, w: 1100 })
 
 /**
- * Where the hearth sits in `DRAWN` and the pixels one meter spans there.
+ * The plane `DRAWN` holds, where its hearth sits, and the pixels one meter
+ * spans there.
  */
-const { ox, oy, scale } = viewed(DRAWN)
+const PLANE = viewed(DRAWN)
+const { ox, oy, scale } = PLANE
 
 /**
  * Finds the pixels a drone `east_m` meters east of the hearth and `up_m`
@@ -198,11 +200,11 @@ describe('Lookout’s flame', () => {
 describe('Lookout’s guide', () => {
   it.each([
     { plume: PLUME, shape: 'a fire opens in' },
-    { plume: { breadth_m: 400, height_m: 1000, lean_deg: -20 }, shape: 'the bench set' }
-  ])('guides the eye from the crest of the plume $shape to each axis', ({ plume }) => {
+    { plume: { across: 0.3, breadth: 0.9, down: 0.2 }, shape: 'the bench set' }
+  ])('guides the eye from the diamond of the plume $shape to each axis', ({ plume }) => {
     const { lookout, marks } = fitted(standing([1000, 0, 200]))
     lookout.dress({ ...LOOK, lit: true, plume })
-    const { x, y } = crest(plume, { ox, oy, scale })
+    const { x, y } = shaped(plume, PLANE)
     expect(lines(lookout, marks)).toEqual(
       expect.arrayContaining([
         [x, y],
@@ -211,12 +213,20 @@ describe('Lookout’s guide', () => {
     )
   })
 
-  it('guides the eye from where the crest stands once the drawing is fitted to another size', () => {
+  it('guides the eye from where the diamond stands once the drawing is fitted to another size', () => {
     const { lookout, marks, readings } = fitted(standing([1000, 0, 200]))
     lookout.dress({ ...LOOK, lit: true })
     lookout.fit({ h: 341, w: 550 })
-    const { x, y } = crest(PLUME, readings.at(-1)!.view)
+    const { x, y } = shaped(PLUME, readings.at(-1)!.view)
     expect(lines(lookout, marks)).toContainEqual([x, y])
+  })
+})
+
+describe('Lookout’s plane', () => {
+  it('holds twice the meters once a flock eight times the opening one plays, the hearth where it stood', () => {
+    const { lookout, readings } = fitted(standing([1000, 0, 200]))
+    lookout.play(standing(Array.from({ length: DRONES.start * 8 * 3 }, () => 0)))
+    expect(readings.at(-1)!.view).toMatchObject({ ox, oy, scale: expect.closeTo(scale / 2, 12) as unknown })
   })
 })
 

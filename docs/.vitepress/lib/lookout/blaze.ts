@@ -1,7 +1,8 @@
 import type { Tones } from '../canvas/tones.ts'
 import * as common from '../common.ts'
 import type { Scheme } from '../identity.ts'
-import { type Column, drafted } from './drafts.ts'
+import { type Column, breadthAt } from './crest.ts'
+import { type Updraft, drafted } from './drafts.ts'
 import { type Paints, paintsOf } from './paints.ts'
 import type { Plane } from './plane.ts'
 import { type Tongue, tonguesOf } from './tongues.ts'
@@ -13,32 +14,17 @@ interface Mote {
   span: number
 }
 
-/**
- * The shape the Lookout draws its plume in: its height and its breadth in
- * meters, and the degrees its crest leans east of the hearth.
- */
-export interface Plume {
-  breadth_m: number
-  height_m: number
-  lean_deg: number
-}
-
-/**
- * The plume a set fire is drawn as.
- */
-export const PLUME: Plume = { breadth_m: 442, height_m: 935, lean_deg: 10 }
-
 const LICKS = 6
 const MOTES = 72
 const STATIONS = 13
 
 /**
- * The flame drawn over a set fire's hearth, its shape taken from `Plume` alone.
- * It is a picture of a fire: it holds no temperature or wind, and no drone
- * reads it.
+ * The flame drawn over a set fire's hearth, its shape taken from the plume's
+ * column alone. It is a picture of a fire: it holds no temperature or wind,
+ * and no drone reads it.
  */
 export class Blaze {
-  readonly #column: Column = { center: rise => this.#center(rise), width: rise => this.#width(rise) }
+  readonly #column: Updraft = { center: rise => this.#center(rise), width: rise => this.#width(rise) }
   readonly #edges = new Float64Array((STATIONS + 1) * 3)
   readonly #licks: readonly Mote[]
   readonly #motes: readonly Mote[]
@@ -246,14 +232,14 @@ export class Blaze {
   }
 
   /**
-   * Paints the plume `plume` shapes over the hearth of `plane`, at `strength`
-   * of full from none to one, the updraft arrows over it where `drafts`
-   * holds.
+   * Paints the plume standing as `column` over the hearth of `plane`, at
+   * `strength` of full from none to one, the updraft arrows over it where
+   * `drafts` holds.
    */
   paint(
     ctx: CanvasRenderingContext2D,
     plane: Plane,
-    plume: Plume,
+    column: Column,
     scheme: Scheme,
     strength: number,
     drafts = false
@@ -261,9 +247,9 @@ export class Blaze {
     if (strength <= 0 || plane.scale <= 0) return
     this.#ox = plane.ox
     this.#oy = plane.oy
-    this.#high = plume.height_m * plane.scale
-    this.#half = (plume.breadth_m * plane.scale) / 2
-    this.#slope = Math.tan((plume.lean_deg * Math.PI) / 180)
+    this.#high = column.high
+    this.#half = breadthAt(column, column.high * 0.58)
+    this.#slope = column.slope
     this.#strength = strength
     const paints = common.cached(this.#paints, scheme, () => paintsOf(ctx, scheme, this.#tones))
     const crest = this.#high * 0.45

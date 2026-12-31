@@ -21,12 +21,12 @@ export const STEP_S = model.plan.step_s
 /**
  * A plume taller and narrower than the one a fire opens in, leaning west.
  */
-export const SHAPED = { breadth_m: 250, height_m: 900, lean_deg: -12 }
+export const SHAPED = { across: 0.38, breadth: 0.7, down: 0.3 }
 
 /**
  * The same plume standing straight over the hearth.
  */
-export const UPRIGHT = { ...SHAPED, lean_deg: 0 }
+export const UPRIGHT = { ...SHAPED, across: 0.5 }
 
 /**
  * Builds a deck of the fewest drones over the stand-in browser, not yet

@@ -3,8 +3,8 @@ import type { Geometry, Part } from '../canvas/part.ts'
 import type { Tones } from '../canvas/tones.ts'
 import * as common from '../common.ts'
 import { type Scheme, seriesOf } from '../identity.ts'
-import { Blaze, type Plume, PLUME } from './blaze.ts'
-import { type View, crest } from './crest.ts'
+import { Blaze } from './blaze.ts'
+import { type Column, type Plume, type View, PLUME, shaped } from './crest.ts'
 import type { Playing } from './flight.ts'
 import { Measures } from './measures.ts'
 import { Plane } from './plane.ts'
@@ -47,16 +47,16 @@ const kin = { dark: seriesOf(1, 'dark'), light: seriesOf(1, 'light') } as const
 
 /**
  * The flight a Lookout plays from the side, east across and height up, in a
- * view fixed on the hearth beneath the roost, every drone drawn as one of the
- * birds `marks` holds in the scheme's ink, and while a fire is set, the flame
- * drawn over the hearth behind them with a guide from its crest to each axis.
+ * view fixed on the hearth beneath the roost and holding more meters the
+ * larger the flock, every drone drawn as one of the birds `marks` holds in
+ * the scheme's ink, and while a fire is set, the flame drawn over the hearth
+ * behind them with a guide from its diamond's place to each axis.
  * Where the neighbor lines show, a line joins the first drone to each sender
  * it ranks. It hands what it reads from the flight to `report` as the flight
  * plays, in one record it writes over at each reading.
  */
 export class Lookout implements Part {
   readonly #blaze: Blaze
-  readonly #crest = { x: 0, y: 0 }
   #look: Look = { drafts: false, lit: false, marked: false, pace: 1, plume: PLUME }
   readonly #marks: Pick<Marks, 'bird' | 'count'>
   #measures: Measures
@@ -65,6 +65,7 @@ export class Lookout implements Part {
   readonly #reading: Reading = { groups: 0, polarization: 0, seconds: 0, view: this.#plane }
   readonly #report: (reading: Reading) => void
   #since = Infinity
+  #standing: Column = shaped(PLUME, this.#plane)
   #strength = 0
   readonly #tones: Tones
 
@@ -83,10 +84,10 @@ export class Lookout implements Part {
   }
 
   /**
-   * Places the crest of the plume the look sets on the plane the last fit set.
+   * Stands the plume the look sets on the plane the flight is drawn on.
    */
   #place(): void {
-    Object.assign(this.#crest, crest(this.#look.plume, this.#plane))
+    this.#standing = shaped(this.#look.plume, this.#plane)
   }
 
   /**
@@ -134,19 +135,19 @@ export class Lookout implements Part {
   }
 
   fit(g: Pick<Geometry, 'h' | 'w'>): void {
-    this.#plane = new Plane(g.h, g.w)
+    this.#plane = new Plane(g.h, g.w, this.#playing.count)
     this.#place()
     this.#read()
   }
 
   paint(ctx: CanvasRenderingContext2D, g: Geometry, dpr: number): void {
     const { hearth, positions, velocities } = this.#playing
-    const { drafts, lit, plume } = this.#look
+    const { drafts, lit } = this.#look
     const { ox, oy, scale } = this.#plane
     if (g.still) this.#strength = Number(lit)
     this.#plane.paint(ctx, g.scheme, this.#tones)
-    this.#blaze.paint(ctx, this.#plane, plume, g.scheme, this.#strength, drafts)
-    this.#plane.guide(ctx, g.scheme, this.#strength, this.#crest.x, this.#crest.y)
+    this.#blaze.paint(ctx, this.#plane, this.#standing, g.scheme, this.#strength, drafts)
+    this.#plane.guide(ctx, g.scheme, this.#strength, this.#standing.x, this.#standing.y)
     this.#trace(ctx, g.scheme)
     const length = common.clamp(scale * VIEW.bird_m, ...VIEW.bird)
     const ink = this.#tones.ink(g.scheme, 0.72)
@@ -166,12 +167,14 @@ export class Lookout implements Part {
   }
 
   /**
-   * Plays `playing` in place of the flight before, from its own start, in the
-   * view the last fit set.
+   * Plays `playing` in place of the flight before, from its own start, on the
+   * plane its flock's size sets in the drawing the last fit held.
    */
   play(playing: Playing): void {
     this.#playing = playing
     this.#measures = new Measures(playing.count, playing.reach)
+    this.#plane = new Plane(this.#plane.h, this.#plane.w, playing.count)
+    this.#place()
     this.#since = Infinity
     this.#read()
   }

@@ -1,5 +1,8 @@
 import type { Tones } from '../canvas/tones.ts'
+import { FLIGHT } from '../front/flock.ts'
 import { type Scheme, shadeOf } from '../identity.ts'
+import source from '../rendered/composite.json' with { type: 'json' }
+import { DRONES } from './flocks.ts'
 
 interface Tick {
   at: number
@@ -7,20 +10,24 @@ interface Tick {
 }
 
 /**
- * The view the Lookout holds: the meters east and up it always shows, the
- * pixels under the ground line its labels stand in, the pixels kept clear
- * above the sky, the pixels either side of the hearth its name keeps clear of
- * meter labels, the fewest pixels between two grid lines, and the grid steps in
- * meters it picks from.
+ * The view the Lookout holds: the pixels either side of the hearth its name
+ * keeps clear of meter labels, the pixels under the ground line its labels
+ * stand in, the share of the drawing's height kept clear above the sky and
+ * the most pixels that takes, the share of its width kept clear at each side
+ * and the most pixels that takes, the fewest pixels between two grid lines,
+ * the fewest pixels the launch spacing is drawn long, the grid steps in meters
+ * it picks from, and the launch spacings the sky spans at the flock the
+ * Lookout opens on.
  */
 const PLANE = {
   clear: 60,
   foot: 24,
-  head: 8,
-  high_m: 1300,
+  head: [0.055, 22],
+  margin: [0.045, 26],
   room: 44,
+  spacing: 3,
   steps_m: [200, 500, 1000],
-  wide_m: 2200
+  wide: 150
 } as const
 
 /**
@@ -35,28 +42,41 @@ const UNBROKEN: number[] = []
 const lead = { dark: shadeOf('lead', 'dark'), light: shadeOf('lead', 'light') } as const
 
 /**
- * The fixed side view of a drawing `w` by `h`: the hearth at the middle of its
- * ground line, at the pixels `ox` and `oy`, the whole of `PLANE.wide_m` by
- * `PLANE.high_m` inside it, and the pixels one meter spans, the same across
- * and up.
+ * The side view of a flock of `count` drones in a drawing `w` by `h`: the
+ * hearth at the middle of its ground line, at the pixels `ox` and `oy`, the
+ * sky a plume is shaped in between the pixels `left` and `right` and down from
+ * `top`, and the pixels one meter spans, the same across and up. The launch
+ * spacing is drawn `1 / PLANE.wide` of the sky's width long, never longer than
+ * the site's flocks draw it, and a flock larger than the one the Lookout opens
+ * on draws it shorter by the cube root of how many times as large it is, to a
+ * tenth of a pixel, so the plane holds more meters the larger its flock.
  */
 export class Plane {
   readonly h: number
+  readonly left: number
   readonly ox: number
   readonly oy: number
+  readonly right: number
   readonly scale: number
+  readonly top: number
   readonly w: number
   readonly #across: Tick[] = []
   readonly #gap: number
   readonly #up: Tick[] = []
 
-  constructor(h: number, w: number) {
-    const sky = Math.max(h - PLANE.foot - PLANE.head, 0)
+  constructor(h: number, w: number, count: number = DRONES.start) {
+    const [share, most] = PLANE.margin
+    const [above, room] = PLANE.head
+    this.left = Math.min(most, w * share)
+    this.right = w - this.left
+    this.top = Math.min(room, h * above)
+    const spacing = Math.min(FLIGHT.spacing, Math.max(PLANE.spacing, (this.right - this.left) / PLANE.wide))
+    const drawn = Math.round(spacing * Math.min(1, Math.cbrt(DRONES.start / count)) * 10) / 10
     this.h = h
     this.w = w
     this.ox = w / 2
     this.oy = h - PLANE.foot
-    this.scale = Math.min(w / PLANE.wide_m, sky / PLANE.high_m)
+    this.scale = this.oy > 0 && w > 0 ? drawn / source.plan.spacing_m : 0
     const step = PLANE.steps_m.find(meters => meters * this.scale >= PLANE.room) ?? PLANE.steps_m.at(-1)!
     this.#gap = step * this.scale
     if (this.#gap <= 0) return

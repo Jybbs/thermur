@@ -1,20 +1,24 @@
 // @vitest-environment happy-dom
 import { Radios, pause } from '@thermur/kit'
-import { type DOMWrapper, type VueWrapper, flushPromises } from '@vue/test-utils'
+import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { PLUME } from '../../../docs/.vitepress/lib/lookout/blaze.ts'
-import { SHAPE } from '../../../docs/.vitepress/lib/lookout/crest.ts'
+import { PLUME, leaned } from '../../../docs/.vitepress/lib/lookout/crest.ts'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import model from '../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
-import { fired, lit, mounted, slider, timed, waiting, watched } from '../common/bench.ts'
+import { OPEN, fired, gauged, key, lit, mounted, slider, stood, timed, waiting, watched } from '../common/bench.ts'
 import { RELEASED } from '../common/browser.ts'
 import { lined } from '../common/lookout.ts'
 
 /**
- * The sliders shaping the plume, each the measure it sets under its name.
+ * The sliders shaping the plume, each with the hundredths it runs between and
+ * steps by, and where it stands over the plume a fire opens in.
  */
-const SHAPERS = { 'Lateral lean': 'lean_deg', 'Plume breadth': 'breadth_m', 'Plume height': 'height_m' } as const
+const SHAPERS = [
+  { max: 92, min: 12, name: 'Plume height', step: 1, value: 66 },
+  { max: 175, min: 55, name: 'Plume breadth', step: 5, value: 100 },
+  { max: 90, min: 10, name: 'Lateral lean', step: 1, value: 60 }
+] as const
 
 /**
  * Leaves the Lookout over the fire it opens on, once it has drawn what it
@@ -32,22 +36,10 @@ const AIRS = [
 ] as const
 
 /**
- * Finds the key of the bench named `name`.
- */
-const key = (widget: VueWrapper, name: string): DOMWrapper<HTMLButtonElement> =>
-  widget.findAll<HTMLButtonElement>('.lookout-key').find(each => each.text() === name)!
-
-/**
  * Reads the value each slider shaping the plume shows beside its name.
  */
-const shaped = (widget: VueWrapper): string[] =>
+const measured = (widget: VueWrapper): string[] =>
   widget.findAll('.lookout-shaper').map(shaper => shaper.get('.lookout-pair').text())
-
-/**
- * Reads how a gauge names itself to assistive technology.
- */
-const gauged = (widget: VueWrapper, selector: string): Record<string, string | undefined>[] =>
-  widget.findAll(selector).map(gauge => ({ label: gauge.attributes('aria-label'), role: gauge.attributes('role') }))
 
 afterEach(() => {
   delete document.documentElement.dataset.paused
@@ -60,58 +52,72 @@ describe('the Plume Bench', () => {
     const { widget } = await mounted()
     const head = (): string => widget.get('.lookout-bench > .lookout-pair > span').text()
     expect(widget.get('.lookout-bench').attributes('aria-label')).toBe('Plume bench')
-    expect(head()).toBe(`Plume benchH ${PLUME.height_m} m · W ${PLUME.breadth_m} m`)
+    expect(head()).toBe(`Plume benchH ${OPEN.height_m} m · W ${OPEN.breadth_m} m`)
     await fired(widget)
     expect(head()).toBe('Plume benchClear air')
+  })
+
+  it('reads a dash for the plume’s height and breadth before a flight is in place', () => {
+    expect(waiting().get('.lookout-bench > .lookout-pair > span').text()).toBe('Plume benchH – m · W – m')
   })
 })
 
 describe('the bench’s sliders', () => {
-  it.each(Object.entries(SHAPERS))('holds %s to the bounds and the step of the plume’s %s', async (name, measure) => {
-    const { widget } = await mounted()
-    const { max, min, step, value } = slider(widget, name).props() as Record<string, number>
-    expect({ max, min, step, value }).toEqual({ ...SHAPE[measure], value: PLUME[measure] })
-  })
+  it.each(SHAPERS)(
+    'runs $name from $min to $max by $step, at $value over the plume a fire opens in',
+    async ({ name, ...run }) => {
+      const { widget } = await mounted()
+      const { max, min, step, value } = slider(widget, name).props() as Record<string, number>
+      expect({ max, min, step, value }).toEqual(run)
+    }
+  )
 
-  it('stands a set plume at the shape a fire opens in, and one put out at no height and no breadth', async () => {
+  it('reads a set plume as it stands on the plane, and one put out at no height and no breadth', async () => {
     const { widget } = await mounted()
-    expect(shaped(widget)).toEqual([
-      `Plume height${PLUME.height_m} m`,
-      `Plume breadth${PLUME.breadth_m} m`,
-      `Lateral lean+${PLUME.lean_deg}°`
-    ])
+    const lean = `Lateral lean${leaned(OPEN.lean_deg)}`
+    expect(measured(widget)).toEqual([`Plume height${OPEN.height_m} m`, `Plume breadth${OPEN.breadth_m} m`, lean])
     await fired(widget)
-    expect(shaped(widget)).toEqual(['Plume height0 m', 'Plume breadth0 m', `Lateral lean+${PLUME.lean_deg}°`])
+    expect(measured(widget)).toEqual(['Plume height0 m', 'Plume breadth0 m', lean])
   })
 
   it.each(AIRS)('speaks each measure of the plume with “$unset” after it in $air', async ({ set, unset }) => {
     const { widget } = await mounted()
     await set(widget)
     expect(widget.findAll('.lookout-shaper [role=slider]').map(thumb => thumb.attributes('aria-valuetext'))).toEqual([
-      `${PLUME.height_m} meters${unset}`,
-      `${PLUME.breadth_m} meters${unset}`,
-      `${PLUME.lean_deg} degrees${unset}`
+      `${OPEN.height_m} meters${unset}`,
+      `${OPEN.breadth_m} meters${unset}`,
+      `${OPEN.lean_deg} degrees${unset}`
     ])
   })
+})
 
+describe('a slider of the bench moved', () => {
   it('sets the fire by flying the flock again where a slider moves in clear air', async () => {
     const { asked, widget } = await watched()
     await fired(widget)
-    slider(widget, 'Plume breadth').vm.$emit('change', 440.4)
+    slider(widget, 'Plume breadth').vm.$emit('change', 150)
     await flushPromises()
     const burnt = `/flight?drones=${DRONES.start}&fire=1`
     expect(asked).toEqual([burnt, `/flight?drones=${DRONES.start}`, burnt])
-    expect([lit(widget), shaped(widget)[1]]).toEqual([true, 'Plume breadth440 m'])
+    expect([lit(widget), measured(widget)[1]]).toEqual([
+      true,
+      `Plume breadth${stood({ ...PLUME, breadth: 1.5 }).breadth_m} m`
+    ])
   })
 
-  it('shapes the plume of a set fire with the flight left playing, the diamond moving with its height', async () => {
+  it('shapes the plume of a set fire with the flight left playing, the diamond moving with it', async () => {
     const { asked, widget } = await watched()
-    slider(widget, 'Plume height').vm.$emit('change', 900)
-    slider(widget, 'Lateral lean').vm.$emit('change', -10)
+    slider(widget, 'Plume height').vm.$emit('change', 80)
+    slider(widget, 'Lateral lean').vm.$emit('change', 40)
     await flushPromises()
+    const { breadth_m, height_m, lean_deg } = stood({ ...PLUME, across: 40 / 100, down: 1 - 80 / 100 })
     expect(asked).toHaveLength(1)
-    expect(shaped(widget)).toEqual(['Plume height900 m', `Plume breadth${PLUME.breadth_m} m`, 'Lateral lean−10°'])
-    expect(widget.get('.lookout-pin').text()).toBe('900 m · −10°')
+    expect(measured(widget)).toEqual([
+      `Plume height${height_m} m`,
+      `Plume breadth${breadth_m} m`,
+      `Lateral lean${leaned(lean_deg)}`
+    ])
+    expect(widget.get('.lookout-pin').text()).toBe(`${height_m} m · ${leaned(lean_deg, '+')}`)
   })
 })
 

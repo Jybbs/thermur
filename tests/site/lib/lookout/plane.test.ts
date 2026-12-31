@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
+import { DRONES } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { Plane } from '../../../../docs/.vitepress/lib/lookout/plane.ts'
+import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 import { type Browser, browser } from '../../common/browser.ts'
 
 /**
@@ -27,12 +29,25 @@ function guided(h: number, w: number, strength: number): Browser {
 
 describe('Plane', () => {
   it.each([
-    { h: 682, scale: 0.5, w: 1100 },
-    { h: 682, scale: 0.2, w: 440 },
-    { h: 292, scale: 0.2, w: 1100 }
-  ])('holds its whole width and height in a drawing $w by $h', ({ h, scale, w }) => {
+    { count: DRONES.start, drawn: 7, h: 682, w: 1100 },
+    { count: DRONES.min, drawn: 7, h: 682, w: 1100 },
+    { count: DRONES.start, drawn: 5.2, h: 520, w: 836 },
+    { count: DRONES.start, drawn: 3, h: 682, w: 440 },
+    { count: DRONES.start * 8, drawn: 3.5, h: 682, w: 1100 },
+    { count: DRONES.value, drawn: 3.5, h: 520, w: 836 }
+  ])('draws the launch spacing $drawn pixels long for $count drones, $w by $h', ({ count, drawn, h, w }) => {
+    const plane = new Plane(h, w, count)
+    expect([plane.ox, plane.oy]).toEqual([w / 2, h - 24])
+    expect(plane.scale).toBeCloseTo(drawn / model.plan.spacing_m, 12)
+  })
+
+  it.each([
+    { h: 520, left: 26, top: 22, w: 836 },
+    { h: 300, left: 18, top: 16.5, w: 400 }
+  ])('keeps a sky $left pixels in from each side and $top down, $w by $h', ({ h, left, top, w }) => {
     const plane = new Plane(h, w)
-    expect([plane.ox, plane.oy, plane.scale]).toEqual([w / 2, h - 24, scale])
+    const sky = [left, w - left, top].map(at => expect.closeTo(at, 9) as unknown)
+    expect([plane.left, plane.right, plane.top]).toEqual(sky)
   })
 
   it('names the hearth and the axes and marks the meters east, west, and up', () => {
@@ -42,7 +57,7 @@ describe('Plane', () => {
   })
 
   it('leaves off the meters that would crowd the hearth’s name', () => {
-    const texts = written(682, 508)
+    const texts = written(682, 600)
     expect(texts).toContain('−400m')
     expect(texts).not.toContain('−200m')
   })

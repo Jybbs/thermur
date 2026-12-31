@@ -1,4 +1,4 @@
-import { PLUME } from '../../../docs/.vitepress/lib/lookout/blaze.ts'
+import { PLUME } from '../../../docs/.vitepress/lib/lookout/crest.ts'
 import { type Look, type Reading, VIEW } from '../../../docs/.vitepress/lib/lookout/drawing.ts'
 import type { Playing } from '../../../docs/.vitepress/lib/lookout/flight.ts'
 import { Plane } from '../../../docs/.vitepress/lib/lookout/plane.ts'

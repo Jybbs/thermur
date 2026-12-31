@@ -3,7 +3,7 @@ import { Radios } from '@thermur/kit'
 import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { PLUME } from '../../../docs/.vitepress/lib/lookout/blaze.ts'
+import { PLUME } from '../../../docs/.vitepress/lib/lookout/crest.ts'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
 import { counted, fired, lit, resized, slider, spoken, timed } from '../common/bench.ts'
@@ -17,7 +17,7 @@ import { charted } from '../common/rules.ts'
  */
 async function dragging(breadth: VueWrapper, begins: boolean): Promise<void> {
   if (begins) await breadth.trigger('pointerdown')
-  breadth.vm.$emit('change', 440)
+  breadth.vm.$emit('change', 150)
   await flushPromises()
 }
 
@@ -212,13 +212,13 @@ describe('a refusal during playback', () => {
     await flushPromises()
     await fired(widget)
     const breadth = slider(widget, 'Plume breadth')
-    breadth.vm.$emit('change', 440)
+    breadth.vm.$emit('change', 150)
     await flushPromises()
-    breadth.vm.$emit('change', 440)
+    breadth.vm.$emit('change', 150)
     await flushPromises()
     expect(asked).toHaveBeenCalledTimes(3)
     expect(lit(widget)).toBe(false)
-    expect(breadth.props()).toMatchObject({ value: PLUME.breadth_m })
+    expect(breadth.props()).toMatchObject({ value: PLUME.breadth * 100 })
   })
 })
 

@@ -2,7 +2,7 @@
  * A plume as its updraft arrows read it: its middle and its half-width, both
  * in pixels, at a rise in pixels above the hearth.
  */
-export interface Column {
+export interface Updraft {
   center: (rise: number) => number
   width: (rise: number) => number
 }
@@ -14,7 +14,7 @@ export interface Column {
  * the canvas under a plume `high` pixels tall, and a plume too short to hold
  * the arrows draws none.
  */
-export function drafted(ctx: CanvasRenderingContext2D, column: Column, oy: number, high: number, slope: number): void {
+export function drafted(ctx: CanvasRenderingContext2D, column: Updraft, oy: number, high: number, slope: number): void {
   const reach = Math.min(oy - 18, high * 0.96)
   if (reach < 34) return
   const long = Math.hypot(slope, 1)

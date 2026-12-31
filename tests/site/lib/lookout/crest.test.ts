@@ -1,70 +1,108 @@
 import { describe, expect, it } from 'vitest'
 
-import { PLUME, type Plume } from '../../../../docs/.vitepress/lib/lookout/blaze.ts'
-import { SHAPE, crest, dragged, held, leaned } from '../../../../docs/.vitepress/lib/lookout/crest.ts'
+import {
+  type Column,
+  type Plume,
+  PLUME,
+  SHAPE,
+  breadthAt,
+  dragged,
+  held,
+  leaned,
+  shaped
+} from '../../../../docs/.vitepress/lib/lookout/crest.ts'
 
 /**
- * A view whose hearth stands 550 pixels across and 658 down, a meter spanning
- * half a pixel.
+ * A view whose sky runs 1,000 pixels across from 50 and 600 pixels down from
+ * 50 to the ground line, the hearth under its middle and a meter spanning half
+ * a pixel.
  */
-const VIEW = { ox: 550, oy: 658, scale: 0.5 } as const
+const VIEW = { left: 50, ox: 550, oy: 650, right: 1050, scale: 0.5, top: 50 } as const
 
-describe('crest', () => {
-  it('stands straight over the hearth, the plume’s height up, where the plume leans no way', () => {
-    expect(crest({ ...PLUME, height_m: 800, lean_deg: 0 }, VIEW)).toEqual({ x: 550, y: 258 })
+/**
+ * Builds what matches `plume` to within rounding, measure by measure.
+ */
+const near = (plume: Plume): unknown =>
+  Object.fromEntries(Object.entries(plume).map(([measure, value]) => [measure, expect.closeTo(value, 12)]))
+
+describe('shaped', () => {
+  it('stands the diamond at its shares of the sky', () => {
+    const { x, y } = shaped(PLUME, VIEW)
+    expect([x, y]).toEqual([650, expect.closeTo(254, 9)])
+  })
+
+  it('raises the plume 1.04 times as high as its diamond stands, read in meters', () => {
+    expect(shaped(PLUME, VIEW)).toMatchObject({ height_m: 824, high: expect.closeTo(411.84, 9) as unknown })
+  })
+
+  it('reads twice the meters under the same diamond where a meter spans half the pixels', () => {
+    const [close, far] = [VIEW, { ...VIEW, scale: 0.25 }].map(view => shaped(PLUME, view)) as [Column, Column]
+    expect([far.x, far.y, far.high]).toEqual([close.x, close.y, close.high])
+    expect([close.height_m, far.height_m, close.breadth_m, far.breadth_m]).toEqual([824, 1647, 356, 712])
   })
 
   it.each([
-    { lean_deg: 45, side: 'east', x: 990 },
-    { lean_deg: -45, side: 'west', x: 110 }
-  ])('stands $side of the hearth by 1.1 of the height at a lean of $lean_deg degrees', ({ lean_deg, x }) => {
-    expect(crest({ ...PLUME, height_m: 800, lean_deg }, VIEW).x).toBeCloseTo(x, 9)
+    { across: 0.6, lean_deg: 10, side: 'east of' },
+    { across: 0.4, lean_deg: -10, side: 'west of' },
+    { across: 0.5, lean_deg: 0, side: 'over' }
+  ])('leans the plume $lean_deg degrees under a diamond $side the hearth', ({ across, lean_deg }) => {
+    expect(shaped({ ...PLUME, across }, VIEW).lean_deg).toBe(lean_deg)
+  })
+
+  it('holds the lean of a short plume under a diamond far east to its widest', () => {
+    expect(shaped({ across: 0.92, breadth: 1, down: 0.88 }, VIEW)).toMatchObject({ lean_deg: 37, slope: 0.76 })
+  })
+
+  it.each([
+    { broader: { across: 0.8 }, how: 'its diamond stands farther east' },
+    { broader: { breadth: 1.5 }, how: 'its breadth is set half again as broad' }
+  ])('broadens the plume from 356 to 534 meters where $how', ({ broader }) => {
+    expect([PLUME, { ...PLUME, ...broader }].map(plume => shaped(plume, VIEW).breadth_m)).toEqual([356, 534])
+  })
+
+  it('burns a taller and broader plume harder', () => {
+    const [low, high] = [{ ...PLUME, down: 0.8 }, PLUME].map(plume => shaped(plume, VIEW).burn)
+    expect(high).toBeGreaterThan(low!)
+  })
+})
+
+describe('breadthAt', () => {
+  it.each([
+    { half: 10, rise: 0, where: 'at the hearth' },
+    { half: 11.8, rise: 100 / 2.2, where: 'where it swells most' }
+  ])('reads a half-width of $half pixels $where', ({ half, rise }) => {
+    expect(breadthAt({ flare: 0, foot: 10, high: 100 }, rise)).toBeCloseTo(half, 9)
+  })
+
+  it('gains the flare for each pixel of rise', () => {
+    expect(breadthAt({ flare: 0.5, foot: 0, high: 1e9 }, 40)).toBeCloseTo(20, 4)
   })
 })
 
 describe('dragged', () => {
-  it.each([
-    { height_m: 935, lean_deg: 10 },
-    { height_m: 400, lean_deg: -27 },
-    { height_m: SHAPE.height_m.max, lean_deg: SHAPE.lean_deg.max }
-  ])('finds a plume $height_m meters high leaning $lean_deg degrees again from its crest', shape => {
-    const plume = { ...PLUME, ...shape }
-    const { x, y } = crest(plume, VIEW)
-    expect(dragged(PLUME, VIEW, x, y)).toEqual(plume)
-  })
+  it.each([PLUME, { across: 0.38, breadth: 0.7, down: 0.3 }, { across: SHAPE.across.max, breadth: 1, down: 0.5 }])(
+    'finds the plume %o again from where its diamond stands',
+    plume => {
+      const { x, y } = shaped(plume, VIEW)
+      expect(dragged({ ...PLUME, breadth: plume.breadth }, VIEW, x, y)).toEqual(near(plume))
+    }
+  )
 
   it.each([
-    { bound: 'tallest', height_m: SHAPE.height_m.max, y: -400 },
-    { bound: 'shortest', height_m: SHAPE.height_m.min, y: 900 }
-  ])('holds a crest dragged past the plane to the $bound plume', ({ height_m, y }) => {
-    expect(dragged(PLUME, VIEW, 550, y).height_m).toBe(height_m)
+    { bound: SHAPE.across.min, edge: 'west edge', measure: 'across', x: -400, y: 300 },
+    { bound: SHAPE.across.max, edge: 'east edge', measure: 'across', x: 2000, y: 300 },
+    { bound: SHAPE.down.min, edge: 'top', measure: 'down', x: 550, y: -400 },
+    { bound: SHAPE.down.max, edge: 'ground', measure: 'down', x: 550, y: 900 }
+  ] as const)('holds a diamond dragged past the sky’s $edge to $bound', ({ bound, measure, x, y }) => {
+    expect(dragged(PLUME, VIEW, x, y)[measure]).toBe(bound)
   })
 
-  it.each([
-    { lean_deg: SHAPE.lean_deg.max, side: 'east', x: 1100 },
-    { lean_deg: SHAPE.lean_deg.min, side: 'west', x: 0 }
-  ])('holds a crest dragged to the plane’s $side edge to the widest lean', ({ lean_deg, x }) => {
-    expect(dragged(PLUME, VIEW, x, 458).lean_deg).toBe(lean_deg)
-  })
-
-  it.each([
-    { edge: 'top', height_m: SHAPE.height_m.max, lean_deg: 9, x: 650, y: -400 },
-    { edge: 'bottom', height_m: SHAPE.height_m.min, lean_deg: 24, x: 600, y: 900 }
-  ])('leans a crest dragged past the plane’s $edge by the height it is held to', ({ height_m, lean_deg, x, y }) => {
-    expect(dragged(PLUME, VIEW, x, y)).toEqual({ ...PLUME, height_m, lean_deg })
-  })
-
-  it('keeps the breadth the plume held', () => {
-    expect(dragged({ ...PLUME, breadth_m: 445 }, VIEW, 600, 300).breadth_m).toBe(445)
+  it('keeps the breadth the plume was set to', () => {
+    expect(dragged({ ...PLUME, breadth: 1.5 }, VIEW, 600, 300).breadth).toBe(1.5)
   })
 })
 
 describe('SHAPE', () => {
-  it('keeps the crest of the tallest plume at its widest lean on the plane', () => {
-    const tallest = { ...PLUME, height_m: SHAPE.height_m.max, lean_deg: SHAPE.lean_deg.max }
-    expect(crest(tallest, VIEW).x).toBeLessThan(VIEW.ox * 2)
-  })
-
   it.for(Object.entries(PLUME) as [keyof Plume, number][])(
     'holds the %s of the plume a fire opens in, at %s',
     ([measure, value]) => {
@@ -75,10 +113,10 @@ describe('SHAPE', () => {
 
 describe('held', () => {
   it.each([
-    { measure: 'height_m', set: 932.6, value: 935 },
-    { measure: 'breadth_m', set: 9, value: SHAPE.breadth_m.min },
-    { measure: 'lean_deg', set: 10.4, value: 10 },
-    { measure: 'lean_deg', set: -90, value: SHAPE.lean_deg.min }
+    { measure: 'across', set: 0.5, value: 0.5 },
+    { measure: 'across', set: 2, value: SHAPE.across.max },
+    { measure: 'down', set: -1, value: SHAPE.down.min },
+    { measure: 'breadth', set: 0.1, value: SHAPE.breadth.min }
   ] as const)('holds $measure set to $set at $value', ({ measure, set, value }) => {
     expect(held(measure, set)).toBe(value)
   })
@@ -86,10 +124,11 @@ describe('held', () => {
 
 describe('leaned', () => {
   it.each([
-    { degrees: 10, text: '+10°' },
-    { degrees: -10, text: '−10°' },
-    { degrees: 0, text: '0°' }
-  ])('writes a lean of $degrees degrees as “$text”', ({ degrees, text }) => {
-    expect(leaned(degrees)).toBe(text)
+    { degrees: 10, text: '+10°', upright: '' },
+    { degrees: -10, text: '−10°', upright: '' },
+    { degrees: 0, text: '0°', upright: '' },
+    { degrees: 0, text: '+0°', upright: '+' }
+  ])('writes $degrees degrees as “$text”, upright signed “$upright”', ({ degrees, text, upright }) => {
+    expect(leaned(degrees, upright)).toBe(text)
   })
 })

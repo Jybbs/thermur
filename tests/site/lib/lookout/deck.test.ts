@@ -3,8 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { watch } from 'vue'
 
-import { PLUME } from '../../../../docs/.vitepress/lib/lookout/blaze.ts'
-import { crest } from '../../../../docs/.vitepress/lib/lookout/crest.ts'
+import { PLUME, shaped } from '../../../../docs/.vitepress/lib/lookout/crest.ts'
 import { Deck } from '../../../../docs/.vitepress/lib/lookout/deck.ts'
 import { DRONES } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { RELEASED, box } from '../../common/browser.ts'
@@ -96,8 +95,26 @@ describe('Deck’s plume', () => {
     await deck.fly(DRONES.min, true)
     stand.frames.run(FRAMES, STEP_S * 1000)
     deck.shape(SHAPED)
-    const { x, y } = crest(SHAPED, deck.reading.value!.view)
+    const { x, y } = shaped(SHAPED, deck.reading.value!.view)
     expect(stand.context['lineTo']!.mock.calls).toContainEqual([x, y])
+  })
+})
+
+describe('Deck’s standing plume', () => {
+  it('reads the plume standing on the plane its flight is drawn on, once a reading names it', async () => {
+    const { deck } = decked()
+    const before = deck.standing
+    deck.mount(box('lookout-stage'))
+    await flushPromises()
+    expect([before, deck.standing]).toEqual([undefined, shaped(PLUME, deck.reading.value!.view)])
+  })
+
+  it('reads a taller plume under the same diamond once a larger flock plays', async () => {
+    const { deck } = await mounted()
+    const few = deck.standing!
+    await deck.fly(DRONES.value)
+    expect(deck.standing).toMatchObject({ x: few.x, y: few.y })
+    expect(deck.standing!.height_m).toBeGreaterThan(few.height_m)
   })
 })
 

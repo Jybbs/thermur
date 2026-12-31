@@ -1,6 +1,6 @@
 import { ref, shallowRef, triggerRef } from 'vue'
 
-import { type Plume, PLUME } from './blaze.ts'
+import { type Column, type Plume, PLUME, shaped } from './crest.ts'
 import type { Look, Reading } from './drawing.ts'
 import type { Playing } from './flight.ts'
 import { DRONES, played } from './flocks.ts'
@@ -10,10 +10,7 @@ import { LookoutStage } from './stage.ts'
  * Reports whether `plume` holds the shape of `other`.
  */
 const alike = (plume: Plume, other: Plume | undefined): boolean =>
-  other !== undefined &&
-  plume.breadth_m === other.breadth_m &&
-  plume.height_m === other.height_m &&
-  plume.lean_deg === other.lean_deg
+  other !== undefined && plume.across === other.across && plume.breadth === other.breadth && plume.down === other.down
 
 /**
  * What the Lookout's controls hold and do: the flock's size, the fire, whether
@@ -77,6 +74,16 @@ export class Deck {
       })
     }
     this.#drawing.dress(this.#look)
+  }
+
+  /**
+   * The plume as it stands on the plane the flight playing is drawn on, once
+   * a reading names that plane. Its meters follow the plane's scale, so a
+   * larger flock reads a taller and broader plume under the same diamond.
+   */
+  get standing(): Column | undefined {
+    const view = this.reading.value?.view
+    return view && view.scale > 0 ? shaped(this.plume.value, view) : undefined
   }
 
   destroy(): void {

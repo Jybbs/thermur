@@ -2,8 +2,7 @@ import { Slider, onMotion } from '@thermur/kit'
 import { type VNode, defineComponent, h } from 'vue'
 
 import { useStage } from '../lib/canvas/mount.ts'
-import { PLUME } from '../lib/lookout/blaze.ts'
-import { SHAPE, crest, dragged, held, leaned } from '../lib/lookout/crest.ts'
+import { SHAPE, UPRIGHT, dragged, held, leaned, shaped } from '../lib/lookout/crest.ts'
 import { Deck } from '../lib/lookout/deck.ts'
 import * as flocks from '../lib/lookout/flocks.ts'
 import { Presses } from '../lib/lookout/press.ts'
@@ -26,46 +25,52 @@ const CAPTION = {
  */
 const DIAMOND = { core: '22,13 31,22 22,31 13,22', rim: '22,7 37,22 22,37 7,22' } as const
 /**
- * The measure of the plume each arrow key moves the diamond by and the steps
- * of that measure one press moves it, `SHIFTED` times as many with Shift held.
+ * The share of the sky one press of an arrow key moves the diamond, and the
+ * share it moves with Shift held.
+ */
+const NUDGE = { fine: 0.03, shifted: 0.08 } as const
+/**
+ * The measure of the plume each arrow key moves the diamond along and the way
+ * it moves it.
  */
 const NUDGES = {
-  ArrowDown: ['height_m', -5],
-  ArrowLeft: ['lean_deg', -1],
-  ArrowRight: ['lean_deg', 1],
-  ArrowUp: ['height_m', 5]
+  ArrowDown: ['down', 1],
+  ArrowLeft: ['across', -1],
+  ArrowRight: ['across', 1],
+  ArrowUp: ['down', -1]
 } as const
-const SHIFTED = 5
 /**
  * The flock sizes the rail names beneath its track.
  */
 const SIZE_MARKS = [flocks.DRONES.min, 100, flocks.DRONES.value, flocks.DRONES.max]
 /**
  * The pixels the diamond's tag needs beside it, short of which it stands on
- * the diamond's other side.
+ * the diamond's other side: from the plane's east edge, and from its west
+ * edge for a diamond west of the hearth.
  */
-const TAG = 150
+const TAG = { east: 120, west: 125 } as const
 
 /**
- * Draws the diamond at the crest of a set fire's plume, dragged or moved by
- * the arrow keys to set the plume's height and lean, Home returning the plume
- * to the shape a fire opens in.
+ * Draws the diamond over a set fire's plume, dragged or moved by the arrow
+ * keys to set the plume's height, its lean, and with them its breadth, Home
+ * standing the plume upright over the hearth.
  */
 const pin = (deck: Deck): VNode | null => {
   const view = deck.reading.value?.view
-  if (!deck.fire.value || !view || view.scale <= 0) return null
+  const standing = deck.standing
+  if (!deck.fire.value || !view || !standing) return null
   const plume = deck.plume.value
-  const { x, y } = crest(plume, view)
+  const { height_m, lean_deg, x, y } = standing
   return h(
     'div',
     {
       'aria-label': 'Plume crest',
       'aria-orientation': 'vertical',
-      'aria-valuemax': SHAPE.height_m.max,
-      'aria-valuemin': SHAPE.height_m.min,
-      'aria-valuenow': plume.height_m,
-      'aria-valuetext': `${plume.height_m} meters high, leaning ${plume.lean_deg} degrees`,
-      class: ['lookout-pin', { 'lookout-pin-left': x > view.ox * 2 - TAG || (x < view.ox && x > TAG) }],
+      'aria-valuemax': shaped({ ...plume, down: SHAPE.down.min }, view).height_m,
+      'aria-valuemin': shaped({ ...plume, down: SHAPE.down.max }, view).height_m,
+      'aria-valuenow': height_m,
+      'aria-valuetext': `${height_m} meters high, leaning ${lean_deg} degrees`,
+      class: ['lookout-pin', { 'lookout-pin-left': x > view.ox * 2 - TAG.east || (x < view.ox && x > TAG.west) }],
       role: 'slider',
       style: { left: `${x}px`, top: `${y}px` },
       tabindex: 0,
@@ -73,9 +78,9 @@ const pin = (deck: Deck): VNode | null => {
         const nudge = NUDGES[event.key as keyof typeof NUDGES]
         if (!nudge && event.key !== 'Home') return
         event.preventDefault()
-        if (!nudge) return deck.shape(PLUME)
-        const [measure, steps] = nudge
-        const by = steps * SHAPE[measure].step * (event.shiftKey ? SHIFTED : 1)
+        if (!nudge) return deck.shape(UPRIGHT)
+        const [measure, way] = nudge
+        const by = way * (event.shiftKey ? NUDGE.shifted : NUDGE.fine)
         deck.shape({ ...plume, [measure]: held(measure, plume[measure] + by) })
       },
       onPointerdown: (event: PointerEvent) => (event.currentTarget as Element).setPointerCapture(event.pointerId),
@@ -91,7 +96,7 @@ const pin = (deck: Deck): VNode | null => {
         h('polygon', { points: DIAMOND.core }),
         h('circle', { cx: 22, cy: 22, r: 2.6 })
       ]),
-      h('span', { 'aria-hidden': 'true' }, `${plume.height_m} m · ${leaned(plume.lean_deg)}`)
+      h('span', { 'aria-hidden': 'true' }, `${height_m} m · ${leaned(lean_deg, '+')}`)
     ]
   )
 }

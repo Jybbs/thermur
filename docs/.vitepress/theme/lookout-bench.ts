@@ -1,8 +1,7 @@
 import { Radios, Slider, Toggle } from '@thermur/kit'
 import { type VNode, h } from 'vue'
 
-import type { Plume } from '../lib/lookout/blaze.ts'
-import { SHAPE, held, leaned } from '../lib/lookout/crest.ts'
+import { type Column, type Plume, leaned, shaped } from '../lib/lookout/crest.ts'
 import type { Deck } from '../lib/lookout/deck.ts'
 import type { KeyKind } from '../lib/lookout/press.ts'
 import { type Gauge, bowed, dial } from './lookout-gauges.ts'
@@ -47,13 +46,55 @@ const REASONS = {
   ranks: 'Shown on a flight flown in the page'
 } as const
 /**
- * The sliders shaping the plume, each a measure of it under its name.
+ * One slider shaping the plume: its name, the hundredths it runs between and
+ * steps by, the hundredths it stands at for a plume, the plume it sets at a
+ * number of them, and the measure of the standing plume it reads beside its
+ * name.
  */
-const SHAPERS = [
-  { measure: 'height_m', name: 'Plume height' },
-  { measure: 'breadth_m', name: 'Plume breadth' },
-  { measure: 'lean_deg', name: 'Lateral lean' }
-] as const
+interface Shaper {
+  at: (plume: Plume) => number
+  max: number
+  measure: 'breadth_m' | 'height_m' | 'lean_deg'
+  min: number
+  name: string
+  set: (plume: Plume, at: number) => Plume
+  step: number
+}
+
+/**
+ * The sliders shaping the plume: its height as the share of the sky its
+ * diamond stands up, its breadth against what the diamond's place gives it,
+ * and its lean as the share of the sky's width the diamond stands across.
+ */
+const SHAPERS: readonly Shaper[] = [
+  {
+    at: ({ down }) => (1 - down) * 100,
+    max: 92,
+    measure: 'height_m',
+    min: 12,
+    name: 'Plume height',
+    set: (plume, at) => ({ ...plume, down: 1 - at / 100 }),
+    step: 1
+  },
+  {
+    at: ({ breadth }) => breadth * 100,
+    max: 175,
+    measure: 'breadth_m',
+    min: 55,
+    name: 'Plume breadth',
+    set: (plume, at) => ({ ...plume, breadth: at / 100 }),
+    step: 5
+  },
+  {
+    at: ({ across }) => across * 100,
+    max: 90,
+    measure: 'lean_deg',
+    min: 10,
+    name: 'Lateral lean',
+    set: (plume, at) => ({ ...plume, across: at / 100 }),
+    step: 1
+  }
+]
 
 /**
  * Draws the box a key's flood spreads in.
@@ -65,7 +106,7 @@ const flood = (): VNode => h('span', { 'aria-hidden': 'true', class: 'lookout-fl
  * fire, its bead on the side the fire stands at.
  */
 const head = (deck: Deck): VNode => {
-  const { breadth_m, height_m } = deck.plume.value
+  const { breadth_m = '–', height_m = '–' } = deck.standing ?? {}
   const lit = deck.fire.value
   return h('div', { class: 'lookout-pair' }, [
     h('span', [
@@ -184,24 +225,30 @@ const readings = (deck: Deck): VNode[] => {
 }
 
 /**
- * Draws one slider of the plume's `measure` under its name and its value, a
- * plume not yet set standing at no height and no breadth.
+ * Draws one slider shaping the plume under its name and what it reads of the
+ * standing plume, a plume not yet set reading no height and no breadth.
  */
-const shaper = (deck: Deck, measure: keyof Plume, name: string): VNode => {
-  const value = deck.plume.value[measure]
+const shaper = (deck: Deck, { at, max, measure, min, name, set, step }: Shaper): VNode => {
+  const view = deck.reading.value?.view
   const degrees = measure === 'lean_deg'
-  const text = degrees ? leaned(value) : `${deck.fire.value ? value : 0} m`
+  const read = (standing: Column | undefined): number | string => standing?.[measure] ?? '–'
+  const value = read(deck.standing)
+  const text = degrees ? (typeof value === 'number' ? leaned(value) : value) : `${deck.fire.value ? value : 0} m`
   return h('div', { class: 'lookout-shaper' }, [
     h('span', { 'aria-hidden': 'true', class: 'lookout-pair' }, [
       h('span', { class: 'lookout-label' }, name),
       h('span', { class: 'lookout-value' }, text)
     ]),
     h(Slider, {
-      ...SHAPE[measure],
       label: name,
-      spoken: (set: number) => `${set} ${degrees ? 'degrees' : 'meters'}${deck.fire.value ? '' : ', no fire set'}`,
-      value,
-      onChange: (set: number) => deck.shape({ ...deck.plume.value, [measure]: held(measure, set) })
+      max,
+      min,
+      spoken: (to: number) =>
+        `${read(view && shaped(set(deck.plume.value, to), view))} ${degrees ? 'degrees' : 'meters'}` +
+        (deck.fire.value ? '' : ', no fire set'),
+      step,
+      value: Math.round(at(deck.plume.value)),
+      onChange: (to: number) => deck.shape(set(deck.plume.value, to))
     })
   ])
 }
@@ -228,7 +275,7 @@ export const bench = (deck: Deck): VNode =>
     h(
       'div',
       { class: 'lookout-shapers' },
-      SHAPERS.map(({ measure, name }) => shaper(deck, measure, name))
+      SHAPERS.map(shape => shaper(deck, shape))
     ),
     ...readings(deck),
     h('hr', { class: 'lookout-rule' }),

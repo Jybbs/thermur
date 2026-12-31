@@ -1,7 +1,8 @@
 import { Slider } from '@thermur/kit'
-import { type VueWrapper, flushPromises } from '@vue/test-utils'
+import { type DOMWrapper, type VueWrapper, flushPromises } from '@vue/test-utils'
 import { vi } from 'vitest'
 
+import { type Column, type Plume, PLUME, shaped } from '../../../docs/.vitepress/lib/lookout/crest.ts'
 import { DRONES, railed } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { Plane } from '../../../docs/.vitepress/lib/lookout/plane.ts'
 import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
@@ -19,15 +20,38 @@ const OPENED = '/methods/lookout?flight=/flight'
 const RAIL = 'Drones in the flock'
 
 /**
- * The view the Lookout draws in on the stand-in browser's canvas, 1,200 pixels
- * across and 800 down.
+ * The view the Lookout draws the flock it opens on in on the stand-in
+ * browser's canvas, 1,200 pixels across and 800 down.
  */
 export const VIEW = new Plane(800, 1200)
+
+/**
+ * Stands `plume` on `VIEW`, as the Lookout draws and reads it there.
+ */
+export const stood = (plume: Plume): Column => shaped(plume, VIEW)
+
+/**
+ * The plume a fire opens in as it stands on `VIEW`.
+ */
+export const OPEN = stood(PLUME)
 
 /**
  * Reads the flock's size the rail shows.
  */
 export const counted = (widget: VueWrapper): string => widget.get('.lookout-count').text()
+
+/**
+ * Reads how each gauge matching `selector` names itself to assistive
+ * technology.
+ */
+export const gauged = (widget: VueWrapper, selector: string): Record<string, string | undefined>[] =>
+  widget.findAll(selector).map(gauge => ({ label: gauge.attributes('aria-label'), role: gauge.attributes('role') }))
+
+/**
+ * Finds the key of the bench named `name`.
+ */
+export const key = (widget: VueWrapper, name: string): DOMWrapper<HTMLButtonElement> =>
+  widget.findAll<HTMLButtonElement>('.lookout-key').find(each => each.text() === name)!
 
 /**
  * Presses the capsule that sets the fire, which puts out a set one, and waits
