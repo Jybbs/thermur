@@ -514,7 +514,8 @@ def test_the_render_writes_each_default_slot_and_the_plan_the_site_flies(
     """
     Asserts that the composite's file holds the kind and the fields of each
     slot's default scaled to the plan, and the plan's fields a site flock
-    reads, and that the copy the repository holds has not drifted.
+    reads beside its similarity per meter of spacing, and that the copy the
+    repository holds has not drifted.
     """
     outputs  = Outputs(checkout=checked)
     settings = Settings()
@@ -532,6 +533,9 @@ def test_the_render_writes_each_default_slot_and_the_plan_the_site_flies(
         for name, value in asdict(Composite.from_settings(settings).contact).items()
     }
     assert written["roost"]["height_m"] is None
+    assert written["plan"].pop("similarity_per_m") == (
+        settings.plan.similarity / settings.plan.spacing_m
+    )
     assert written["plan"] == settings.plan.model_dump(
         include = set(written["plan"]),
         mode    = "json"
