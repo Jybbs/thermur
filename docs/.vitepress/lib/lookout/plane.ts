@@ -2,6 +2,7 @@ import type { Tones } from '../canvas/tones.ts'
 import { FLIGHT } from '../front/flock.ts'
 import { type Scheme, shadeOf } from '../identity.ts'
 import source from '../rendered/composite.json' with { type: 'json' }
+import { type Extent, fitted } from './flight.ts'
 import { DRONES } from './flocks.ts'
 
 interface Tick {
@@ -102,7 +103,10 @@ function stepped(span_m: number, ticks: number): number {
  * across the shorter of the sky's two spans. Its `roost` is where a flight
  * flown for it circles, in meters: `PLANE.roost` of the sky's height above the
  * ground, on a disk spanning the site's `FLIGHT.reach` of half the sky's
- * width, left out of a drawing with no room.
+ * width, left out of a drawing with no room. A flight flown elsewhere gives
+ * its `extent`, and the plane then holds the meters that stand that flight's
+ * mean height where the roost stands and keep every drone of it in the sky,
+ * whatever its flock's size, its birds drawn no longer than the site's.
  */
 export class Plane {
   readonly bird: readonly [number, number]
@@ -120,20 +124,24 @@ export class Plane {
   readonly #gap: number
   readonly #up: Tick[] = []
 
-  constructor(h: number, w: number, count: number = DRONES.start) {
+  constructor(h: number, w: number, count: number = DRONES.start, extent?: Extent) {
     const [share, most] = PLANE.margin
     const [above, room] = PLANE.head
     this.left = Math.min(most, w * share)
     this.right = w - this.left
     this.top = Math.min(room, h * above)
-    const spacing = Math.min(FLIGHT.spacing, Math.max(PLANE.spacing, (this.right - this.left) / PLANE.wide))
-    this.spacing = Math.round(spacing * Math.min(1, Math.cbrt(DRONES.start / count)) * 10) / 10
-    const shrink = Math.max(this.spacing / FLIGHT.spacing, PLANE.shrink)
-    this.bird = [FLIGHT.size[0] * shrink, FLIGHT.size[1] * shrink]
     this.h = h
     this.w = w
     this.ox = w / 2
     this.oy = h - PLANE.foot
+    const spacing = Math.min(FLIGHT.spacing, Math.max(PLANE.spacing, (this.right - this.left) / PLANE.wide))
+    const sky = this.oy - this.top
+    const fit = extent ? fitted(extent, PLANE.roost * sky, sky, (this.right - this.left) / 2) : Infinity
+    this.spacing = Number.isFinite(fit)
+      ? fit * source.plan.spacing_m
+      : Math.round(spacing * Math.min(1, Math.cbrt(DRONES.start / count)) * 10) / 10
+    const shrink = Math.min(1, Math.max(this.spacing / FLIGHT.spacing, PLANE.shrink))
+    this.bird = [FLIGHT.size[0] * shrink, FLIGHT.size[1] * shrink]
     this.scale = this.oy > 0 && w > 0 ? this.spacing / source.plan.spacing_m : 0
     if (this.scale <= 0) {
       this.#gap = 0

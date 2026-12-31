@@ -178,3 +178,30 @@ describe('Plane’s guide', () => {
     expect(guided(h, w, strength).context['lineTo']).toBeUndefined()
   })
 })
+
+describe('the plane of a flight flown elsewhere', () => {
+  const own = new Plane(520, 836)
+
+  it('stands the flight’s mean height where its own flight’s roost stands, in true meters', () => {
+    const plane = new Plane(520, 836, DRONES.start, { across_m: 100, height_m: 150, top_m: 200 })
+    expect(150 * plane.scale).toBeCloseTo(own.roost!.height_m * own.scale, 9)
+    expect(plane.roost!.height_m).toBeCloseTo(150, 9)
+  })
+
+  it.each([
+    { bound: 'farthest drone at the sky’s edge', extent: { across_m: 2000, height_m: 150, top_m: 200 } },
+    { bound: 'highest drone at the sky’s top', extent: { across_m: 100, height_m: 150, top_m: 600 } }
+  ])('holds more meters to keep the flight’s $bound', ({ extent }) => {
+    const { left, oy, right, scale, top } = new Plane(520, 836, DRONES.start, extent)
+    const reached = [(extent.across_m * scale) / ((right - left) / 2), (extent.top_m * scale) / (oy - top)]
+    expect(Math.max(...reached)).toBeCloseTo(1, 9)
+  })
+
+  it('draws its birds no longer than the site’s, however few meters it holds', () => {
+    expect(new Plane(520, 836, DRONES.start, { across_m: 10, height_m: 15, top_m: 20 }).bird).toEqual(FLIGHT.size)
+  })
+
+  it('keeps the scale its flock’s size sets where the flight holds no extent to fit', () => {
+    expect(new Plane(520, 836, DRONES.start, { across_m: 0, height_m: 0, top_m: 0 }).scale).toBe(own.scale)
+  })
+})

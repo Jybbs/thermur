@@ -146,7 +146,7 @@ export class Lookout implements Part {
   }
 
   fit(g: Pick<Geometry, 'h' | 'w'>): void {
-    this.#plane = new Plane(g.h, g.w, this.#playing.count)
+    this.#plane = new Plane(g.h, g.w, this.#playing.count, this.#playing.extent)
     this.#blaze.fit(g)
     this.#place()
     this.#perch()
@@ -186,7 +186,7 @@ export class Lookout implements Part {
     this.#playing = playing
     this.#measures = new Measures(playing.count, playing.reach)
     this.#birds = cast(playing.count, this.#marks.count)
-    this.#plane = new Plane(this.#plane.h, this.#plane.w, playing.count)
+    this.#plane = new Plane(this.#plane.h, this.#plane.w, playing.count, playing.extent)
     this.#blaze.restart()
     this.#place()
     this.#perch()

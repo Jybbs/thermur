@@ -2,9 +2,10 @@
 import { type DOMWrapper, type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { PLUME, type Plume, UPRIGHT, dragged } from '../../../docs/.vitepress/lib/lookout/crest.ts'
+import { PLUME, type Plume, UPRIGHT, type View, dragged, shaped } from '../../../docs/.vitepress/lib/lookout/crest.ts'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { VIEW, fired, lit, mounted, stood, watched } from '../common/bench.ts'
+import { WATCHED } from '../common/lookout.ts'
 
 /**
  * Mounts the Lookout over the fire it opens on, the diamond standing over the
@@ -43,10 +44,10 @@ const spoken = (widget: VueWrapper): string | undefined => widget.get('.lookout-
 
 /**
  * Writes the height and the lean of `plume` as the diamond speaks them over
- * the flock the Lookout opens on.
+ * the flock the Lookout opens on, or on the plane `view` where one is given.
  */
-function said(plume: Plume): string {
-  const { height_m, lean_deg } = stood(plume)
+function said(plume: Plume, view: View = VIEW): string {
+  const { height_m, lean_deg } = shaped(plume, view)
   return `${height_m} meters high, leaning ${lean_deg} degrees`
 }
 
@@ -82,14 +83,14 @@ describe('the Lookout’s plane', () => {
     await placed(widget, 700, 300)
     const burnt = `/flight?drones=${DRONES.start}&fire=1`
     expect(asked).toEqual([burnt, `/flight?drones=${DRONES.start}`, burnt])
-    expect([lit(widget), spoken(widget)]).toEqual([true, said(dragged(PLUME, VIEW, 700, 300))])
+    expect([lit(widget), spoken(widget)]).toEqual([true, said(dragged(PLUME, WATCHED, 700, 300), WATCHED)])
   })
 
   it('moves the diamond of a set fire where the plane is pressed, the flight left playing', async () => {
     const { asked, widget } = await watched()
     await placed(widget, 500, 400)
     expect(asked).toHaveLength(1)
-    expect(spoken(widget)).toBe(said(dragged(PLUME, VIEW, 500, 400)))
+    expect(spoken(widget)).toBe(said(dragged(PLUME, WATCHED, 500, 400), WATCHED))
   })
 
   it('broadens the plume as its diamond is pressed farther east of the hearth', async () => {

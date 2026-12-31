@@ -29,6 +29,27 @@ export function cast(count: number, glyphs: number): { glyphs: Uint8Array; lengt
 }
 
 /**
+ * How far a whole flight reaches, in meters: the farthest a drone flies east
+ * or west of the hearth, the mean height its drones fly at, and the highest
+ * one flies.
+ */
+export interface Extent {
+  across_m: number
+  height_m: number
+  top_m: number
+}
+
+/**
+ * Finds the pixels one meter spans where a flight of `extent` is drawn in true
+ * meters, its mean height `perch` pixels up a sky `sky` pixels high and `half`
+ * pixels wide to each side of the hearth, and fewer pixels where its highest
+ * drone or its farthest would otherwise leave the sky. A flight with no extent
+ * gives no finite scale.
+ */
+export const fitted = ({ across_m, height_m, top_m }: Extent, perch: number, sky: number, half: number): number =>
+  Math.min(perch / height_m, sky / top_m, half / across_m)
+
+/**
  * A flight the Lookout plays: its drones' positions and velocities, each
  * drone's east, north, and height at three places of each in meters, and the
  * time it has flown, moved on by `play`. Its `hearth` is the meters east of the
@@ -39,11 +60,13 @@ export function cast(count: number, glyphs: number): { glyphs: Uint8Array; lengt
  * Its `cresting` tells whether a drone is early in a zig's push to its side,
  * left out where a flight does not hold its drones' zigs. Its `roost` sets the
  * roost it circles `height_m` above the ground on a disk of `radius_m`, left
- * out where a flight was flown elsewhere and its roost stands as flown.
+ * out where a flight was flown elsewhere and its roost stands as flown. Such a
+ * flight holds its `extent`, which its plane is scaled to.
  */
 export interface Playing {
   readonly count: number
   cresting?: (drone: number) => boolean
+  readonly extent?: Extent
   readonly hearth: number
   readonly positions: ArrayLike<number>
   readonly reach: number

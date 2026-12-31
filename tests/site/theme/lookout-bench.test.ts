@@ -3,13 +3,13 @@ import { Radios, pause } from '@thermur/kit'
 import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { PLUME, leaned } from '../../../docs/.vitepress/lib/lookout/crest.ts'
+import { PLUME, leaned, shaped } from '../../../docs/.vitepress/lib/lookout/crest.ts'
 import { OPENING } from '../../../docs/.vitepress/lib/lookout/flight.ts'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import model from '../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
-import { OPEN, fired, gauged, key, lit, mounted, slider, stood, timed, waiting, watched } from '../common/bench.ts'
+import { OPEN, fired, gauged, key, lit, mounted, slider, timed, waiting, watched } from '../common/bench.ts'
 import { RELEASED } from '../common/browser.ts'
-import { lined } from '../common/lookout.ts'
+import { WATCHED, lined } from '../common/lookout.ts'
 
 /**
  * The sliders shaping the plume, each with the hundredths it runs between and
@@ -102,7 +102,7 @@ describe('a slider of the bench moved', () => {
     expect(asked).toEqual([burnt, `/flight?drones=${DRONES.start}`, burnt])
     expect([lit(widget), measured(widget)[1]]).toEqual([
       true,
-      `Plume breadth${stood({ ...PLUME, breadth: 1.5 }).breadth_m} m`
+      `Plume breadth${shaped({ ...PLUME, breadth: 1.5 }, WATCHED).breadth_m} m`
     ])
   })
 
@@ -111,7 +111,7 @@ describe('a slider of the bench moved', () => {
     slider(widget, 'Plume height').vm.$emit('change', 80)
     slider(widget, 'Lateral lean').vm.$emit('change', 40)
     await flushPromises()
-    const { breadth_m, height_m, lean_deg } = stood({ ...PLUME, across: 40 / 100, down: 1 - 80 / 100 })
+    const { breadth_m, height_m, lean_deg } = shaped({ ...PLUME, across: 40 / 100, down: 1 - 80 / 100 }, WATCHED)
     expect(asked).toHaveLength(1)
     expect(measured(widget)).toEqual([
       `Plume height${height_m} m`,

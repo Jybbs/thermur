@@ -45,4 +45,15 @@ describe('Replayed', () => {
     flight.play(1)
     expect([...flight.positions]).toEqual([4, 5, 6])
   })
+
+  it('reads how far from the hearth and how high its drones fly over the whole flight', () => {
+    const flight = new Replayed({
+      ...WATCHED,
+      drones: 2,
+      positions: [1000, 0, 100, 1020, 0, 200, 970, 0, 150, 1000, 0, 150],
+      roost_m: [1000, 0],
+      velocities: Array.from({ length: 12 }, () => 0)
+    })
+    expect(flight.extent).toEqual({ across_m: 30, height_m: 150, top_m: 200 })
+  })
 })
