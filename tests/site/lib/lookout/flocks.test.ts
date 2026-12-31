@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { Deck } from '../../../../docs/.vitepress/lib/lookout/deck.ts'
 import { DRONES, played, railed, sized, spoken } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { Flying } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
 import { Replayed } from '../../../../docs/.vitepress/lib/lookout/replayed.ts'
 import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
+import page from '../../../../docs/pages/methods/lookout.md?raw'
 
 /**
  * Stands in for `fetch` with a one-drone flight answering each address.
@@ -32,6 +34,22 @@ describe('DRONES', () => {
     expect(DRONES.value).toBeLessThanOrEqual(DRONES.max)
     expect((DRONES.value - DRONES.min) % DRONES.step).toBe(0)
     expect(DRONES.stops).toEqual(DRONES.stops.toSorted((a, b) => a - b))
+  })
+
+  it('reads on the Lookout’s page as the rail holds it', () => {
+    const [low, high, marked] = [DRONES.min, DRONES.max, DRONES.value].map(count => count.toLocaleString('en-US'))
+    expect(page).toContain(`from ${low} drones to ${high} on a log scale`)
+    expect(page).toContain(`its default of ${marked} marked beneath it`)
+  })
+})
+
+describe('the Lookout’s page', () => {
+  it('opens the fire and the updrafts as the deck does', () => {
+    const deck = new Deck()
+    expect([deck.fire.value, deck.drafts.value]).toEqual([true, true])
+    expect(page).toContain('sets a fire beneath the flock, on to begin with')
+    expect(page).toContain('The *Updrafts* key shows the arrows drawn up that flame, on to begin with')
+    expect(page).not.toMatch(/off to begin with|\*Updrafts\* and \*Twin\* keys/u)
   })
 })
 
