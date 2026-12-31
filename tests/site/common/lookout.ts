@@ -51,7 +51,7 @@ export const refusal = (): Response => new Response(null, { status: 400 })
  * Builds the frames `thermur watch` serves of a flight of `count` drones two
  * frames long.
  */
-export const framed = (count: number): Watched => ({
+const framed = (count: number): Watched => ({
   drones: count,
   frame_s: 0.5,
   roost_m: [1000, 1000],
