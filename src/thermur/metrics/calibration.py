@@ -583,12 +583,12 @@ class Calibration(
             measured_mean(readings) > 0 for readings in differences
         )
         return {
-            "accepted"                   : correlation_holds and spacing_holds,
-            "correlation_holds"          : correlation_holds,
-            "slope"                      : slope,
-            "slope_error"                : slope_error,
-            "slope_high"                 : slope_high,
-            "slope_low"                  : slope_low,
+            "accepted"          : correlation_holds and spacing_holds,
+            "correlation_holds" : correlation_holds,
+            "slope"             : slope,
+            "slope_error"       : slope_error,
+            "slope_high"        : slope_high,
+            "slope_low"         : slope_low,
             "spacing_difference_error_m" : error,
             "spacing_difference_holds"   : spacing_holds,
             "spacing_difference_mean_m"  : mean

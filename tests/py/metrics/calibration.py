@@ -98,7 +98,7 @@ def test_calibration_flown_writes_a_tree_that_round_trips_through_netcdf(
                     ),
                     "polarization"            : ("seed", array([0.95, 0.96, 0.97])),
                     "spacing_difference_m"    : ("seed", array([1.2, 1.3, 1.4])),
-                    "spacing_m"             : ("seed", array([20.0, 21.0, 22.0])),
+                    "spacing_m"               : ("seed", array([20.0, 21.0, 22.0])),
                     "speed_correlation_m"     : (
                         "seed",
                         run.drones * array([5.0, 5.1, 5.2]) * 0.36
@@ -440,8 +440,8 @@ def test_searched_scales_fitted_components_and_scores_rms_norm_departure(
 
 @mark.parametrize(
     (
-        "slope_true", "differences", "expected_corr", "expected_spacing",
-        "expected_accepted"
+        "slope_true", "differences", "expected_corr",
+        "expected_spacing", "expected_accepted"
     ),
     [
         param(0.36, {100: [1.2, 1.4], 30: [1.3, 1.5]}, True, True, True, id="accepted"),
@@ -505,7 +505,7 @@ def test_verdict_accepts_only_when_both_held_out_norms_hold(
             {
                 "extent_m"             : ("seed", asarray(extents[size])),
                 "spacing_difference_m" : ("seed", asarray(differences[size])),
-                "speed_correlation_m": ("seed", asarray(extents[size]) * slope_true)
+                "speed_correlation_m"  : ("seed", asarray(extents[size]) * slope_true)
             }
         )
         for size in (30, 100)
