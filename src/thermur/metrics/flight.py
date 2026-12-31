@@ -708,9 +708,8 @@ class Flight(Module):
         """
         return self.speed_correlation.assign(
             self.ranked | {
-                name: (
-                    "seed", values
-                ) for name, values in self.border_statistics.items()
+                name: ("seed", values)
+                for name, values in self.border_statistics.items()
             } | {
                 name: ("seed", getattr(self, name))
                 for name in (
