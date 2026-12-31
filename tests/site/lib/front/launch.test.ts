@@ -48,19 +48,38 @@ describe('launched', () => {
   })
 
   it.for([200, 2000])(
-    'holds the launch spacing cubed for each of %i drones inside its uniform cloud’s ellipsoid',
+    'holds the launch spacing cubed for each of %i drones filling its uniform cloud’s ellipsoid evenly',
     count => {
       const positions = new Float64Array(count * 3)
-      launched(common.gaussian(common.mulberry(7)), uniform, positions, new Float64Array(count * 3))
+      const even = { ...uniform, exclusion_m: 0, sparseness_m: [0.7, 0.7] }
+      launched(common.gaussian(common.mulberry(7)), even, positions, new Float64Array(count * 3))
       const semiaxes = [0, 1, 2].map(axis => {
         const values = Array.from(positions.filter((_, index) => index % 3 === axis))
         const middle = mean(values)
         return Math.sqrt((5 * values.reduce((sum, value) => sum + (value - middle) ** 2, 0)) / count)
       })
       const volume = (4 * Math.PI * semiaxes[0]! * semiaxes[1]! * semiaxes[2]!) / 3
-      expect(Math.cbrt(volume / count) / spaced(model.plan, count)).toBeCloseTo(1, 1)
+      expect(Math.cbrt(volume / count) / spaced(model.plan)).toBeCloseTo(1, 1)
     }
   )
+})
+
+describe('the uniform launch’s clear distance', () => {
+  it('starts no two drones of a uniform launch nearer than the clear distance', () => {
+    const count = 500
+    const positions = new Float64Array(count * 3)
+    const plan = { ...uniform, course_deg: 0, stretch: 1.5 }
+    launched(common.gaussian(common.mulberry(3)), plan, positions, new Float64Array(count * 3))
+    const drones = Array.from({ length: count }, (_, at) => positions.subarray(3 * at, 3 * at + 3))
+    const gaps = drones.flatMap((drone, at) =>
+      drones
+        .slice(0, at)
+        .map(other => Math.hypot((drone[0]! - other[0]!) / 1.5, drone[1]! - other[1]!, drone[2]! - other[2]!))
+    )
+    const clear = plan.similarity_per_m * plan.spacing_m * plan.exclusion_m
+    expect(clear).toBeCloseTo(13.07, 2)
+    expect(gaps.reduce((least, gap) => Math.min(least, gap))).toBeGreaterThanOrEqual(clear * (1 - 1e-6))
+  })
 
   it('raises a cloud of 2000 drones by the reference cloud’s depth and leaves one of 100 at the plan’s height', () => {
     const raised = Array.from({ length: 64 }, (_, seed) => heights(2000, seed)).flat()
@@ -91,28 +110,10 @@ describe('launched parity', () => {
 
 describe('spaced', () => {
   it.each([
-    [10, 15, 32.7],
-    [30, 15, 32.7],
-    [50, 15, 35.6699835025],
-    [100, 15, 39.7],
-    [150, 15, 39.7],
-    [200, 15, 39.7],
-    [400, 15, 32.6369044476],
-    [1000, 15, 23.3],
-    [4000, 15, 23.3],
-    [100, 10, (39.7 * 10) / 15],
-    [100, 25, (39.7 * 25) / 15]
-  ])('gives %i drones at a reference spacing of %f m a launch spacing of %f m', (count, spacing, expected) => {
-    const spacings = [
-      [30, 32.7 / 15],
-      [100, 39.7 / 15],
-      [200, 39.7 / 15],
-      [1000, 23.3 / 15]
-    ]
-    expect(spaced({ ...model.plan, spacing_m: spacing, spacings }, count)).toBeCloseTo(expected, 8)
-  })
-
-  it.each([30, 100, 200, 1000, 4000])('gives %i drones the plan’s launch spacing of 23.3 m', count => {
-    expect(spaced(model.plan, count)).toBeCloseTo(23.3, 8)
+    [10, 24.7],
+    [15, 37.06],
+    [25, 61.76]
+  ])('gives a reference spacing of %f m a launch spacing of %f m', (spacing, expected) => {
+    expect(spaced({ ...model.plan, spacing_m: spacing })).toBeCloseTo(expected, 1)
   })
 })

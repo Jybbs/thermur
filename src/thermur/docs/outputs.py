@@ -255,11 +255,15 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                     "plan": settings.plan.model_dump(
                         include = {
                             "axes", "center_m", "clearance_sd", "course_deg",
-                            "cruise_m_s", "drones", "neighbors", "reach_m",
-                            "scatter_deg", "seed", "spacing_m",
-                            "spacings", "step_s", "uniform"
+                            "cruise_m_s", "density_per_m3", "drones", "exclusion_m",
+                            "neighbors", "reach_m", "scatter_deg",
+                            "seed", "spacing_m", "sparseness_m",
+                            "step_s", "stretch", "uniform"
                         }
-                    )
+                    ) | {
+                        "similarity_per_m":
+                            settings.plan.similarity / settings.plan.spacing_m
+                    }
                 },
                 default = float,
                 indent  = 2
@@ -801,10 +805,10 @@ def posed(
 def raised(plan: Plan) -> dict[str, object]:
     """
     Launches the flock `plan` sets from its seed in double precision, beside
-    the Gaussian draws the launch reads, five for each drone's offset under
-    a uniform launch and three under a Gaussian one, then three for each
-    drone's heading, written to eight decimals in the order the site's copy
-    reads them.
+    the Gaussian draws the launch reads, five for each of the two candidates
+    per drone under a uniform launch and three for each drone's offset under
+    a Gaussian one, then three for each drone's heading, written to eight
+    decimals in the order the site's copy reads them.
 
     Returns:
         The draws, the fields of `plan` the site's copy reads beside its
@@ -817,7 +821,10 @@ def raised(plan: Plan) -> dict[str, object]:
         drawn = around(
             jnp.concatenate(
                 [
-                    normal(where_key, (plan.drones, 5 if plan.uniform else 3)).ravel(),
+                    normal(
+                        where_key,
+                        (2 * plan.drones, 5) if plan.uniform else (plan.drones, 3)
+                    ).ravel(),
                     normal(heading_key, (plan.drones, 3)).ravel()
                 ]
             ),

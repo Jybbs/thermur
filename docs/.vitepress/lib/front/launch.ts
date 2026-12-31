@@ -14,13 +14,73 @@ export function cloud(plan: Model['plan'], count: number): { depth: number; heig
 }
 
 /**
+ * Places each drone of a uniform launch inside the unit ball, as the
+ * package's plan places it, inside an ellipsoid of `semiaxes` meters. Twice
+ * as many candidates as drones are drawn, each the first three of five
+ * Gaussian draws divided by the length of all five, its radius then moved so
+ * that the density falls from the border inward as `sparseness_m` sets. A
+ * candidate with any earlier one inside its clear distance, longer along the
+ * course by `stretch`, is passed over, and the first candidates left are the
+ * drones, filled out in the order drawn where too few are left.
+ */
+function borne(normal: () => number, plan: Model['plan'], count: number, semiaxes: number[]): Float64Array {
+  const { exclusion_m, similarity_per_m, spacing_m, sparseness_m, stretch } = plan
+  const [border, center] = sparseness_m as [number, number]
+  const shells = Array.from({ length: 257 }, (_, at) => at / 256)
+  const density = shells.map(shell => shell ** 2 / (center - (center - border) * shell) ** 3)
+  const held = [0]
+  for (let at = 1; at < shells.length; at++) held.push(held[at - 1]! + density[at]! + density[at - 1]!)
+
+  const points = new Float64Array(6 * count)
+  for (let at = 0; at < points.length; at += 3) {
+    const x = normal()
+    const y = normal()
+    const z = normal()
+    const length = Math.max(Math.hypot(x, y, z, normal(), normal()), TINY)
+    const radius = Math.hypot(x, y, z) / length
+    const share = radius ** 3 * held.at(-1)!
+    const above = Math.max(
+      1,
+      held.findIndex(value => value >= share)
+    )
+    const part = (share - held[above - 1]!) / (held[above]! - held[above - 1]!)
+    const moved = shells[above - 1]! + part * (shells[above]! - shells[above - 1]!)
+    const factor = moved / Math.max(radius, TINY) / length
+    points.set([x * factor, y * factor, z * factor], at)
+  }
+
+  const clear = similarity_per_m * spacing_m * exclusion_m
+  const scaled = points.map((value, at) => (value * semiaxes[at % 3]!) / (at % 3 === 0 ? stretch : 1))
+  const kept: number[] = []
+  const passed: number[] = []
+  for (let drawn = 0; drawn < 2 * count && kept.length < count; drawn++) {
+    let near = false
+    for (let other = 0; other < drawn && !near; other++) {
+      near =
+        Math.hypot(
+          scaled[3 * drawn]! - scaled[3 * other]!,
+          scaled[3 * drawn + 1]! - scaled[3 * other + 1]!,
+          scaled[3 * drawn + 2]! - scaled[3 * other + 2]!
+        ) < clear
+    }
+    ;(near ? passed : kept).push(drawn)
+  }
+
+  const drones = new Float64Array(3 * count)
+  ;[...kept, ...passed]
+    .slice(0, count)
+    .forEach((drawn, drone) => drones.set(points.subarray(3 * drawn, 3 * drawn + 3), 3 * drone))
+  return drones
+}
+
+/**
  * Launches a flock around the plan's center as the package's plan launches
- * one. For a uniform launch the first three of five Gaussian draws divided
- * by the length of all five give a uniform point in the unit ball. The
- * ellipsoid has the plan's proportions along the course, across it, and up,
- * and holds the cube of the interpolated spacing per drone. Both launches
- * use the reference height, clip the horizontal offset at `reach_m`, and
- * set any drone drawn below ground on the ground, climbing.
+ * one. A uniform launch places its drones as `borne` does inside an
+ * ellipsoid holding the cube of the launch's spacing per drone, and a
+ * Gaussian one draws three offsets per drone at the reference cloud's scale.
+ * The ellipsoid has the plan's proportions along the course, across it, and
+ * up. Both launches use the reference height, clip the horizontal offset at
+ * `reach_m`, and set any drone drawn below ground on the ground, climbing.
  */
 export function launched(
   normal: () => number,
@@ -31,24 +91,28 @@ export function launched(
   const { axes, center_m, course_deg, cruise_m_s, reach_m, scatter_deg, uniform } = plan
   const count = positions.length / 3
   const { height, scale } = cloud(plan, count)
-  const radius = uniform ? scale * (spaced(plan, count) / plan.spacing_m) : scale
+  const radius = uniform ? scale * (spaced(plan) / plan.spacing_m) : scale
+  const drawn = uniform
+    ? borne(
+        normal,
+        plan,
+        count,
+        axes.map(axis => axis * radius)
+      )
+    : Float64Array.from(positions, () => normal())
   const course = (course_deg * Math.PI) / 180
   const scatter = (scatter_deg * Math.PI) / 180
   const cos = Math.cos(course)
   const sin = Math.sin(course)
   for (let at = 0; at < positions.length; at += 3) {
-    const x = normal()
-    const y = normal()
-    const z = normal()
-    const factor = uniform ? radius / Math.max(Math.hypot(x, y, z, normal(), normal()), TINY) : radius
-    const long = x * axes[0]! * factor
-    const wide = y * axes[1]! * factor
+    const long = drawn[at]! * axes[0]! * radius
+    const wide = drawn[at + 1]! * axes[1]! * radius
     const clip = Math.min(1, reach_m / Math.max(Math.hypot(long, wide), Number.MIN_VALUE))
     const along = long * clip
     const across = wide * clip
     positions[at] = center_m[0]! + along * cos - across * sin
     positions[at + 1] = center_m[1]! + along * sin + across * cos
-    positions[at + 2] = Math.max(height + z * axes[2]! * factor, 0)
+    positions[at + 2] = Math.max(height + drawn[at + 2]! * axes[2]! * radius, 0)
   }
   for (let at = 0; at < velocities.length; at += 3) {
     const x = cos + normal() * scatter
@@ -62,17 +126,11 @@ export function launched(
 }
 
 /**
- * Reads the launch's spacing at a flock of `count` drones as the package's
- * plan reads it, the plan's spacing times the multiple its `spacings` set,
- * linear in the logarithm of the size between two of them and flat past
- * either end.
+ * Reads the uniform launch's spacing as the package's plan reads it, the
+ * cube root of the volume per bird at the starling flock's density, scaled
+ * by the factor the plan's spacing sets.
  */
-export function spaced(plan: Model['plan'], count: number): number {
-  const { spacing_m, spacings } = plan
-  const above = spacings.findIndex(([drones]) => drones! >= count)
-  if (above <= 0) return spacing_m * spacings.at(above)![1]!
-  const [low, lower] = spacings[above - 1]!
-  const [high, upper] = spacings[above]!
-  const share = Math.log(count / low!) / Math.log(high! / low!)
-  return spacing_m * (lower! + share * (upper! - lower!))
+export function spaced(plan: Model['plan']): number {
+  const { density_per_m3, similarity_per_m, spacing_m } = plan
+  return similarity_per_m * spacing_m * Math.cbrt(1 / density_per_m3)
 }

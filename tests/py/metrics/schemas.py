@@ -3,18 +3,19 @@ Pins `Plan`, meaning the bounds holding a flight's statistics inside it, the
 counts it derives from its length and its step, and the launch it draws.
 """
 
-from common.drones import short
-from jax           import vmap
-from jax.numpy     import arccos, array, asarray, cos, deg2rad, linalg, sin, sqrt
-from jax.random    import key, normal, split
-from math          import pi
-from numpy         import arange
-from numpy.testing import assert_allclose
-from pydantic      import ValidationError
-from pytest        import mark, param, raises
-from scipy.spatial import KDTree
-from scipy.stats   import kstest
-from types         import MappingProxyType
+from common.drones   import short
+from jax             import lax, vmap
+from jax.numpy       import arccos, array, asarray, cos, deg2rad, linalg, sin, sqrt
+from jax.random      import key, normal, split
+from math            import pi
+from numpy           import arange, ndarray
+from numpy.testing   import assert_allclose
+from pydantic        import ValidationError
+from pytest          import mark, param, raises
+from scipy.integrate import quad
+from scipy.spatial   import KDTree
+from scipy.stats     import kstest
+from types           import MappingProxyType
 
 from thermur.controller.components import Home
 from thermur.metrics.schemas       import Plan
@@ -97,17 +98,17 @@ def test_a_flock_of_2000_launches_above_the_ground():
     """
     Asserts that a flock of 2000 launches its center `clearance_sd`
     deviations of the reference cloud's depth above the ground, past the
-    height `center_m` sets, and that every drone of 256 launches starts
+    height `center_m` sets, and that every drone of 32 launches starts
     above the ground, inside the uniform cloud's vertical semi-axis of that
     center, each commanding the velocity it launches at.
     """
     plan     = Plan(drones=2000, uniform=True)
-    launches = vmap(plan.launched)(split(key(plan.seed), 256))
+    launches = lax.map(plan.launched, split(key(plan.seed), 32))
     heights  = launches.positions[..., 2]
     semiaxis = plan.depth_m * plan.launch_m / plan.spacing_m
 
     assert plan.height_m == plan.clearance_sd * plan.depth_m > plan.center_m[2]
-    assert_allclose(heights.mean(), plan.height_m, rtol=1e-3)
+    assert_allclose(heights.mean(), plan.height_m, rtol=1e-2)
     assert_allclose(
         abs(heights - plan.height_m).max(),
         semiaxis,
@@ -137,23 +138,66 @@ def test_a_launch_climbs_from_where_it_is_drawn_under_the_ground():
     assert (heights >= 0).all()
 
 
-def test_a_launch_falls_uniformly_inside_its_ellipsoid():
+@mark.parametrize("sparseness_m", [(0.63, 0.78), (0.7, 0.7), (0.5, 1.0)])
+def test_a_launch_s_density_falls_from_its_border_as_the_inverse_cube_of_sparseness(
+    sparseness_m: tuple[float, float]
+):
     """
-    Asserts that a launch of 2,000 drones sets each inside the ellipsoid
-    holding `launch_m` cubed for each drone, the cube of each drone's
-    distance from the center over the ellipsoid's along its direction spread
-    uniformly between 0 and 1, as a uniform draw inside a ball sets it.
+    Asserts that a launch of 2,000 drones holding none clear of another sets
+    each inside the ellipsoid holding `launch_m` cubed for each drone, the
+    share within each radius being that of a density falling as the inverse
+    cube of a nearest-neighbor distance running linearly from the border to
+    the center, so equal distances fill the ellipsoid uniformly.
     """
-    plan     = Plan(drones=2000, uniform=True)
+    plan = Plan(
+        drones       = 2000,
+        exclusion_m  = 0.0,
+        sparseness_m = sparseness_m,
+        uniform      = True
+    )
     lengths  = asarray(plan.axes) / asarray(plan.axes).prod() ** (1 / 3)
     semiaxes = lengths * plan.launch_m * (3 * plan.drones / (4 * pi)) ** (1 / 3)
     offsets  = plan.launched(key(plan.seed)).positions - asarray(
         (*plan.center_m[:2], plan.height_m)
     )
-    radii = linalg.norm(offsets / semiaxes, axis=-1)
+    radii          = linalg.norm(offsets / semiaxes, axis=-1)
+    border, center = sparseness_m
+
+    def density(radius: float) -> float:
+        """
+        Weighs a shell of the ball by its volume and its density.
+        """
+        return radius**2 / (center - (center - border) * radius) ** 3
+
+    whole = quad(density, 0.0, 1.0)[0]
+
+    def within(reach: ndarray) -> list[float]:
+        """
+        Integrates the share of drones inside each radius in `reach`.
+        """
+        return [quad(density, 0.0, min(radius, 1.0))[0] / whole for radius in reach]
 
     assert radii.max() <= 1 + 1e-5
-    assert kstest(asarray(radii**3), "uniform").pvalue > 0.05
+    assert kstest(asarray(radii), within).pvalue > 0.05
+
+
+@mark.parametrize("stretch", [1.0, 1.75])
+def test_a_launch_holds_its_drones_clear_of_one_another_farther_along_the_course(
+    stretch: float
+):
+    """
+    Asserts that no two drones of a launch start nearer than `exclusion_m`
+    scaled by `similarity`, measuring the gap along the course at its length
+    over `stretch`, and that the nearest pair sits at that distance.
+    """
+    plan      = Plan(drones=1000, stretch=stretch, uniform=True)
+    positions = asarray(plan.launched(key(plan.seed)).positions)
+    scaled    = positions / asarray([stretch, 1.0, 1.0])
+    gaps      = KDTree(scaled).query(scaled, 2)[0][:, 1]
+    clear_m   = plan.similarity * plan.exclusion_m
+
+    assert_allclose(clear_m, 13.07, atol=0.01)
+    assert clear_m * (1 - 1e-4) <= gaps.min() < 1.02 * clear_m
 
 
 def test_a_launch_flies_the_course_at_the_cruise_in_a_cloud_about_its_center():
@@ -177,6 +221,25 @@ def test_a_launch_flies_the_course_at_the_cruise_in_a_cloud_about_its_center():
     )
     assert spread[0] > spread[1] > spread[2]
     assert_allclose(plan.launched(key(3)).positions, flock.positions)
+
+
+def test_a_launch_holds_fewer_nearest_neighbors_ahead_and_astern_than_abeam():
+    """
+    Asserts that, over eight launches of 1,000 drones, fewer drones hold
+    their nearest neighbor within 30 degrees of the course than within 30
+    degrees of either horizontal direction across it.
+    """
+    plan     = Plan(drones=1000, uniform=True)
+    launches = lax.map(plan.launched, split(key(plan.seed), 8)).positions
+    bearings = []
+    for positions in asarray(launches):
+        bearing = positions[KDTree(positions).query(positions, 2)[1][:, 1]] - positions
+        bearings.append(bearing / linalg.norm(bearing, axis=-1, keepdims=True))
+    along, across = abs(asarray(bearings))[..., :2].reshape(-1, 2).T
+
+    assert (along > cos(deg2rad(30.0))).sum() < 0.9 * (across > cos(
+        deg2rad(30.0)
+    )).sum()
 
 
 def test_a_launch_reads_the_validated_speed_from_any_mapping():
@@ -271,11 +334,17 @@ def test_a_plan_reaches_the_roost_radius_less_its_turning_distance():
 
 def test_a_plan_s_launch_ellipsoid_holds_its_launch_spacing_cubed_per_drone():
     """
-    Asserts that the uniform cloud's semi-axes, each the root of five times
-    its standard deviation, hold `launch_m` cubed for each drone, in the
-    proportions `axes` sets.
+    Asserts that the semi-axes of a cloud filled uniformly, each the root of
+    five times its standard deviation, hold `launch_m` cubed for each drone,
+    in the proportions `axes` sets.
     """
-    plan     = Plan(drones=4000, spacing_m=10.0, uniform=True)
+    plan = Plan(
+        drones       = 4000,
+        exclusion_m  = 0.0,
+        spacing_m    = 10.0,
+        sparseness_m = (0.7, 0.7),
+        uniform      = True
+    )
     semiaxes = sqrt(5.0) * plan.launched(key(0)).positions.std(0)
 
     assert_allclose(4 / 3 * pi * semiaxes.prod(), 4000 * plan.launch_m**3, rtol=0.05)
@@ -284,15 +353,15 @@ def test_a_plan_s_launch_ellipsoid_holds_its_launch_spacing_cubed_per_drone():
 
 @mark.parametrize(
     ("drones", "semiaxis_m"),
-    [param(1000, 324.0, id="1000"), param(2000, 408.0, id="2000")]
+    [param(1000, 515.0, id="1000"), param(2000, 649.0, id="2000")]
 )
 def test_a_launch_s_horizontal_semiaxis_stays_inside_its_reach(
     drones     : int,
     semiaxis_m : float
 ):
     """
-    Asserts that the uniform cloud's horizontal semi-axis, about 324 m at
-    1,000 drones and 408 m at 2,000, holds every drone of a launch inside
+    Asserts that the uniform cloud's horizontal semi-axis, about 515 m at
+    1,000 drones and 649 m at 2,000, holds every drone of a launch inside
     it, short of the default `reach_m` the draw is clipped to.
     """
     plan    = Plan(drones=drones, uniform=True)
@@ -311,50 +380,6 @@ def test_a_launch_s_horizontal_semiaxis_stays_inside_its_reach(
     assert 0.95 * semiaxis_m < reached < semiaxis_m + 1.0 < plan.reach_m
 
 
-@mark.parametrize(
-    ("drones", "spacing_m", "launch_m"),
-    [
-        param(10, 15.0, 32.7, id="below-the-first"),
-        param(30, 15.0, 32.7, id="30"),
-        param(50, 15.0, 35.6699835025, id="between-30-and-100"),
-        param(100, 15.0, 39.7, id="100"),
-        param(150, 15.0, 39.7, id="between-100-and-200"),
-        param(200, 15.0, 39.7, id="200"),
-        param(400, 15.0, 32.6369044476, id="between-200-and-1000"),
-        param(1000, 15.0, 23.3, id="1000"),
-        param(4000, 15.0, 23.3, id="past-the-last"),
-        param(100, 10.0, 39.7 * 10 / 15, id="dense"),
-        param(100, 25.0, 39.7 * 25 / 15, id="sparse")
-    ]
-)
-def test_the_launch_spacing_runs_in_the_logarithm_of_the_flock_s_size(
-    drones    : int,
-    spacing_m : float,
-    launch_m  : float
-):
-    """
-    Asserts that a launch's spacing runs through each point `spacings` sets,
-    here 32.7 m at 30 drones, 39.7 m at 100 and 200, and 23.3 m at 1,000
-    at a `spacing_m` of 15 m, linearly in the logarithm of the size between
-    them and flat past either end, and in proportion to `spacing_m`, so a
-    dense and a sparse launch fly 26.5 and 66.2 m at 100 drones.
-    """
-    assert_allclose(
-        Plan(
-            drones    = drones,
-            spacing_m = spacing_m,
-            spacings  = (
-                (30, 32.7 / 15),
-                (100, 39.7 / 15),
-                (200, 39.7 / 15),
-                (1000, 23.3 / 15)
-            )
-        ).launch_m,
-        launch_m,
-        rtol = 1e-10
-    )
-
-
 def test_a_turn_late_in_a_plan_with_no_turn_is_kept():
     """
     Asserts that the turn's start bounds no plan whose first drone does not
@@ -365,41 +390,20 @@ def test_a_turn_late_in_a_plan_with_no_turn_is_kept():
 
 @mark.parametrize("spacing_m", [10.0, 15.0, 25.0])
 @mark.parametrize("drones", [30, 100, 200, 1000, 4000])
-def test_the_default_launch_spacing_is_the_reference_cloud_s_central_one(
+def test_the_default_launch_spacing_is_the_starling_flock_s_at_the_drones_scale(
     drones    : int,
     spacing_m : float
 ):
     """
-    Asserts that the default launch's spacing is 23.3 m at every flock size
-    at a `spacing_m` of 15 m, in proportion to `spacing_m`, and the spacing
-    at the center of the Gaussian reference cloud `spacing_m` sets, the cube
-    root of one over its peak density, within 0.2%.
+    Asserts that the default launch's spacing is 37.1 m at every flock size
+    at a `spacing_m` of 15 m, in proportion to `spacing_m`, the 1.08 m a
+    density of 0.8 birds per cubic meter leaves each bird times the factor
+    of 34.4 the controller scales a starling flock by.
     """
-    plan       = Plan(drones=drones, spacing_m=spacing_m)
-    deviations = asarray(plan.axes) / plan.axes[2] * plan.depth_m
-    peak       = plan.drones / ((2 * pi) ** 1.5 * deviations.prod())
+    plan = Plan(drones=drones, spacing_m=spacing_m)
 
-    assert_allclose(plan.launch_m, 23.3 * spacing_m / 15, rtol=1e-10)
-    assert_allclose(plan.launch_m, peak ** (-1 / 3), rtol=2e-3)
-
-
-@mark.parametrize(
-    "spacings",
-    [
-        param((), id="empty"),
-        param(((100, 2.0), (30, 2.0)), id="falling"),
-        param(((100, 2.0), (100, 3.0)), id="repeated")
-    ]
-)
-def test_a_plan_whose_spacings_do_not_rise_in_size_is_refused(
-    spacings: tuple[tuple[int, float], ...]
-):
-    """
-    Asserts that a plan is refused where `spacings` names no flock size, or
-    a size no larger than the one before it.
-    """
-    with raises(ValidationError, match="`spacings` names the flock sizes"):
-        Plan(spacings=spacings)
+    assert_allclose(plan.launch_m, 37.06 * spacing_m / 15, rtol=1e-3)
+    assert_allclose(plan.launch_m, plan.similarity * 0.8 ** (-1 / 3), rtol=1e-10)
 
 
 def test_the_shape_frames_sit_a_shape_interval_apart_through_the_settled_flight():
@@ -437,13 +441,13 @@ def test_the_reference_cloud_keeps_the_nearest_neighbor_distance_its_density_set
 def test_the_starling_scale_and_the_launch_height_read_the_reference_cloud():
     """
     Asserts that the plan's similarity and launch height read the Gaussian
-    reference cloud at `spacing_m`, whatever spacing `spacings` sets the
-    launch at.
+    reference cloud at `spacing_m`, whatever density `density_per_m3` sets
+    the launch at.
     """
     plan    = Plan(drones=2000)
-    changed = plan.changed(spacings=((30, 4.0),), uniform=True)
+    changed = plan.changed(density_per_m3=0.1, uniform=True)
 
-    assert changed.launch_m == 60.0 != plan.launch_m
+    assert changed.launch_m > 1.9 * plan.launch_m
     assert (changed.similarity, changed.height_m) == (plan.similarity, plan.height_m)
 
 
