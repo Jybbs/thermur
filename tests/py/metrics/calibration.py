@@ -92,13 +92,13 @@ def test_calibration_flown_writes_a_tree_that_round_trips_through_netcdf(
         lambda air, composite, run: SimpleNamespace(
             still_statistics = Dataset(
                 {
-                    "spacing_difference_m"    : ("seed", array([1.2, 1.3, 1.4])),
                     "extent_m"                : (
                         "seed",
                         run.drones * array([5.0, 5.1, 5.2])
                     ),
                     "polarization"            : ("seed", array([0.95, 0.96, 0.97])),
-                    "spacing_m"               : ("seed", array([20.0, 21.0, 22.0])),
+                    "spacing_difference_m"    : ("seed", array([1.2, 1.3, 1.4])),
+                    "spacing_m"             : ("seed", array([20.0, 21.0, 22.0])),
                     "speed_correlation_m"     : (
                         "seed",
                         run.drones * array([5.0, 5.1, 5.2]) * 0.36
@@ -171,7 +171,7 @@ def test_calibration_flown_flies_its_targets_where_no_held_out_flight_matches(
                 {
                     name: ("seed", full(run.seeds, float(run.drones * run.seeds)))
                     for name in (
-                        "spacing_difference_m", "extent_m", "polarization",
+                        "extent_m", "polarization", "spacing_difference_m",
                         "spacing_m", "speed_correlation_m"
                     )
                 }
@@ -439,7 +439,10 @@ def test_searched_scales_fitted_components_and_scores_rms_norm_departure(
 
 
 @mark.parametrize(
-    ("slope_true", "borders", "expected_corr", "expected_border", "expected_accepted"),
+    (
+        "slope_true", "differences", "expected_corr", "expected_spacing",
+        "expected_accepted"
+    ),
     [
         param(0.36, {100: [1.2, 1.4], 30: [1.3, 1.5]}, True, True, True, id="accepted"),
         param(
@@ -485,10 +488,10 @@ def test_searched_scales_fitted_components_and_scores_rms_norm_departure(
     ]
 )
 def test_verdict_accepts_only_when_both_held_out_norms_hold(
-    borders           : dict[int, list[float]],
+    differences       : dict[int, list[float]],
     expected_accepted : bool,
-    expected_border   : bool,
     expected_corr     : bool,
+    expected_spacing  : bool,
     slope_true        : float
 ):
     """
@@ -500,9 +503,9 @@ def test_verdict_accepts_only_when_both_held_out_norms_hold(
     held    = {
         size: Dataset(
             {
-                "spacing_difference_m" : ("seed", asarray(borders[size])),
                 "extent_m"             : ("seed", asarray(extents[size])),
-                "speed_correlation_m"  : ("seed", asarray(extents[size]) * slope_true)
+                "spacing_difference_m" : ("seed", asarray(differences[size])),
+                "speed_correlation_m": ("seed", asarray(extents[size]) * slope_true)
             }
         )
         for size in (30, 100)
@@ -511,7 +514,7 @@ def test_verdict_accepts_only_when_both_held_out_norms_hold(
     checked = Calibration().verdict(held)
 
     assert checked["correlation_holds"] is expected_corr
-    assert checked["spacing_difference_holds"] is expected_border
+    assert checked["spacing_difference_holds"] is expected_spacing
     assert checked["accepted"] is expected_accepted
     assert_allclose(checked["slope"], slope_true, atol=1e-6)
 
@@ -602,15 +605,15 @@ def test_verdict_rejects_when_fewer_than_three_finite_points_exist():
     held = {
         30  : Dataset(
             {
-                "spacing_difference_m" : ("seed", array([1.5, nan])),
                 "extent_m"             : ("seed", array([200.0, nan])),
+                "spacing_difference_m" : ("seed", array([1.5, nan])),
                 "speed_correlation_m"  : ("seed", array([200.0 * 0.36, nan]))
             }
         ),
         100 : Dataset(
             {
-                "spacing_difference_m" : ("seed", array([1.4, nan])),
                 "extent_m"             : ("seed", array([500.0, nan])),
+                "spacing_difference_m" : ("seed", array([1.4, nan])),
                 "speed_correlation_m"  : ("seed", array([500.0 * 0.36, nan]))
             }
         )
@@ -700,8 +703,8 @@ def test_verdict_rejects_when_only_one_size_has_finite_correlation_readings():
     held = {
         size: Dataset(
             {
-                "spacing_difference_m" : ("seed", full(3, 1.3)),
                 "extent_m"             : ("seed", array(extents)),
+                "spacing_difference_m" : ("seed", full(3, 1.3)),
                 "speed_correlation_m"  : ("seed", array(extents) * ratio)
             }
         )
@@ -727,8 +730,8 @@ def test_verdict_uses_the_t_interval_at_calibration_confidence():
     held = {
         size: Dataset(
             {
-                "spacing_difference_m" : ("seed", full(2, 1.3)),
                 "extent_m"             : ("seed", full(2, extent)),
+                "spacing_difference_m" : ("seed", full(2, 1.3)),
                 "speed_correlation_m"  : ("seed", array(ratios) * extent)
             }
         )
