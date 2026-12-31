@@ -33,8 +33,8 @@ At 1,000 drones, the uniform flock still flew in one group at 120 s, with a pola
 
 The comparison has several limits.
 
-- The spacing choices at 30, 100, and 200 drones share one set of seeds. The only other size measured in this comparison was 1,000 drones
-- The sparser small flocks can start in separate radio components, with some drones entirely out of range of their neighbors
+- The spacings at 30, 100, and 200 drones were chosen on one set of seeds, and 1,000 drones is the only other size this comparison flew, so a flock of any other size flies a spacing no flight measured
+- The sparser small launches are not connected, starting in more than one radio component on the mean and leaving some drones out of radio range of every other, as the table above shows
 - At 30 drones, the uniform flock flew in 3.8 groups by 60 s, so its polarization reflects in part how many drones fell away and cannot establish how much order the controller alone sustained
 - At 100 drones, the uniform flock flew in 9.4 groups at 60 s, compared with 8.9 for the Gaussian flock. The largest group held 0.634 ± 0.065 of the flock after a uniform launch and 0.895 ± 0.018 after a Gaussian launch
 - No starling measurement sets these spacings. They were chosen to connect the large flock and bring polarization at 100 and 200 drones closer to the starling value of 0.96[^cavagna2010]. At 30 drones, the difference stayed within the error. Fitting the whole controller to that same polarization under the uniform launch reuses the target
