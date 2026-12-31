@@ -316,7 +316,8 @@ class Radio(Module):
     seven nearest senders a table yields matched an exact search over the
     same broadcasts for more than 99.5% of the neighbors, measured at 1,000
     and 3,000 drones whose velocities scatter by 1.5 m/s, after 12 s under
-    the default link, where it matched 99.70% and 99.65% of them.
+    the default link, where it matched 99.70% and 99.65% of them. At 5,000
+    drones the same search holds it to at least 99% of them.
     """
 
     def delay_steps(self, step_s: float) -> int:
