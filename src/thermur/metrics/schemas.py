@@ -54,7 +54,7 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     The vertical standard deviations of the Gaussian reference cloud the
     launch's center sits at least above the ground, by default 4, which
     clears the uniform launch's lowest drone at every flock size, its
-    vertical semi-axis reaching at most 2.65 of those deviations.
+    vertical semi-axis reaching 1.55 of those deviations.
     """
 
     course_deg: float = 180.0
@@ -140,18 +140,12 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     launch's spacing scales in proportion to.
     """
 
-    spacings: tuple[tuple[Count, Positive], ...] = (
-        (30, 32.7 / 15),
-        (100, 39.7 / 15),
-        (200, 39.7 / 15),
-        (1000, 23.3 / 15)
-    )
+    spacings: tuple[tuple[Count, Positive], ...] = ((1000, 23.3 / 15),)
     """
     The uniform launch's spacing at each flock size as a multiple of
     `spacing_m`, running linearly in the logarithm of the size between
     points and holding flat below the first and past the last, by default
-    32.7 m at 30 drones, 39.7 m at 100 and 200, and 23.3 m at 1,000, the
-    last the spacing at the center of the reference cloud.
+    23.3 m at every size, the spacing at the center of the reference cloud.
     """
 
     starling_m: Positive = 0.69

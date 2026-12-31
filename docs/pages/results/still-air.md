@@ -140,7 +140,7 @@ The starling studies read a correlation length growing with the flock and a spee
 - Its turns are the flock's own, with no predator or threat, so they are not the startled turns the wave speed norm measures, and the control shows the estimator cannot yet tell the two apart
 - Its sizes stop at 3,000 drones and its seeds at ten, so a trend past 3,000 or a spread across launches wider than ten seeds show is outside what it measured
 - Its shape reads the gyration tensor's axes in place of the border's, and its border an α at three launch spacings, so both ratios move with those choices
-- This recorded sweep flew the defaults of `b3daca941804` under the Gaussian launch, before the orbital roost and the clip to `reach_m`, so it does not show how [the uniform launch's spacing by size](../methods/rules.md#the-flight) changes these statistics across 10 to 3,000 drones
+- This recorded sweep flew the defaults of `b3daca941804` under the Gaussian launch, before the orbital roost and the clip to `reach_m`, so it does not show how [the uniform launch](../methods/rules.md#the-flight) changes these statistics across 10 to 3,000 drones
 
 [^cavagna2010]: Cavagna et al. 2010. "Scale-free correlations in starling flocks." *Proceedings of the National Academy of Sciences* 107(26): 11865–11870. <https://doi.org/10.1073/pnas.1005766107>
 

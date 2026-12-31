@@ -125,7 +125,7 @@ def test_a_launch_climbs_from_where_it_is_drawn_under_the_ground():
     plan = Plan(
         clearance_sd = 1.0,
         drones       = 200,
-        spacing_m    = 60.0,
+        spacing_m    = 80.0,
         uniform      = True
     )
     flock   = plan.launched(key(plan.seed))
@@ -333,14 +333,23 @@ def test_the_launch_spacing_runs_in_the_logarithm_of_the_flock_s_size(
     launch_m  : float
 ):
     """
-    Asserts that the launch's spacing runs through 32.7 m at 30 drones,
-    39.7 m at 100 and 200, and 23.3 m at 1,000 at the default `spacing_m`,
-    linearly in the logarithm of the size between them and flat past either
-    end, and in proportion to `spacing_m`, so the coupling trial's dense and
-    sparse launches fly 26.5 and 66.2 m at 100 drones.
+    Asserts that a launch's spacing runs through each point `spacings` sets,
+    here 32.7 m at 30 drones, 39.7 m at 100 and 200, and 23.3 m at 1,000
+    at a `spacing_m` of 15 m, linearly in the logarithm of the size between
+    them and flat past either end, and in proportion to `spacing_m`, so a
+    dense and a sparse launch fly 26.5 and 66.2 m at 100 drones.
     """
     assert_allclose(
-        Plan(drones=drones, spacing_m=spacing_m).launch_m,
+        Plan(
+            drones    = drones,
+            spacing_m = spacing_m,
+            spacings  = (
+                (30, 32.7 / 15),
+                (100, 39.7 / 15),
+                (200, 39.7 / 15),
+                (1000, 23.3 / 15)
+            )
+        ).launch_m,
         launch_m,
         rtol = 1e-10
     )
@@ -354,16 +363,23 @@ def test_a_turn_late_in_a_plan_with_no_turn_is_kept():
     assert short(turn_at_s=5.0).turn_at_s == 5.0
 
 
-def test_the_launch_spacing_at_1000_drones_is_the_reference_cloud_s_central_one():
+@mark.parametrize("spacing_m", [10.0, 15.0, 25.0])
+@mark.parametrize("drones", [30, 100, 200, 1000, 4000])
+def test_the_default_launch_spacing_is_the_reference_cloud_s_central_one(
+    drones    : int,
+    spacing_m : float
+):
     """
-    Asserts that the launch's spacing at 1,000 drones is the spacing at the
-    center of the Gaussian reference cloud `spacing_m` sets, the cube root
-    of one over its peak density, within 0.2%.
+    Asserts that the default launch's spacing is 23.3 m at every flock size
+    at a `spacing_m` of 15 m, in proportion to `spacing_m`, and the spacing
+    at the center of the Gaussian reference cloud `spacing_m` sets, the cube
+    root of one over its peak density, within 0.2%.
     """
-    plan       = Plan(drones=1000)
+    plan       = Plan(drones=drones, spacing_m=spacing_m)
     deviations = asarray(plan.axes) / plan.axes[2] * plan.depth_m
     peak       = plan.drones / ((2 * pi) ** 1.5 * deviations.prod())
 
+    assert_allclose(plan.launch_m, 23.3 * spacing_m / 15, rtol=1e-10)
     assert_allclose(plan.launch_m, peak ** (-1 / 3), rtol=2e-3)
 
 

@@ -122,8 +122,8 @@ Flies the flock, or computes the steps of the graph named.
 │                               sits at least above the ground, by default 4,  │
 │                               which clears the uniform launch's lowest drone │
 │                               at every flock size, its vertical semi-axis    │
-│                               reaching at most 2.65 of those deviations.     │
-│                               [default: 4.0]                                 │
+│                               reaching 1.55 of those deviations. [default:   │
+│                               4.0]                                           │
 │ --plan.course-deg FLOAT       The launch heading in degrees counterclockwise │
 │                               from east, by default west. [default: 180.0]   │
 │ --plan.cruise-m-s FLOAT       The speed each drone launches and cruises at,  │
@@ -170,12 +170,10 @@ Flies the flock, or computes the steps of the graph named.
 │   --plan.empty-spacings       size as a multiple of spacing_m, running       │
 │                               linearly in the logarithm of the size between  │
 │                               points and holding flat below the first and    │
-│                               past the last, by default 32.7 m at 30 drones, │
-│                               39.7 m at 100 and 200, and 23.3 m at 1,000,    │
-│                               the last the spacing at the center of the      │
-│                               reference cloud. [default: ((30, 2.18), (100,  │
-│                               2.646666666666667), (200, 2.646666666666667),  │
-│                               (1000, 1.5533333333333335))]                   │
+│                               past the last, by default 23.3 m at every      │
+│                               size, the spacing at the center of the         │
+│                               reference cloud. [default: ((1000,             │
+│                               1.5533333333333335),)]                         │
 │ --plan.starling-m FLOAT       The nearest-neighbor distance of the starling  │
 │                               flock the controller's values are taken at, in │
 │                               meters, by default that of the starling        │

@@ -103,6 +103,16 @@ describe('spaced', () => {
     [100, 10, (39.7 * 10) / 15],
     [100, 25, (39.7 * 25) / 15]
   ])('gives %i drones at a reference spacing of %f m a launch spacing of %f m', (count, spacing, expected) => {
-    expect(spaced({ ...model.plan, spacing_m: spacing }, count)).toBeCloseTo(expected, 8)
+    const spacings = [
+      [30, 32.7 / 15],
+      [100, 39.7 / 15],
+      [200, 39.7 / 15],
+      [1000, 23.3 / 15]
+    ]
+    expect(spaced({ ...model.plan, spacing_m: spacing, spacings }, count)).toBeCloseTo(expected, 8)
+  })
+
+  it.each([30, 100, 200, 1000, 4000])('gives %i drones the plan’s launch spacing of 23.3 m', count => {
+    expect(spaced(model.plan, count)).toBeCloseTo(23.3, 8)
   })
 })
