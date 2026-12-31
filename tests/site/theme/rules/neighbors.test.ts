@@ -232,7 +232,7 @@ describe('a marked bird ranking fewer than seven', () => {
     expect(drawn().host.querySelector('.kit-chip-value')!.textContent).toBe('0.0 lengths')
   })
 
-  it('counts by rank the senders it ranks, held and flying, until it ranks all its radio holds again', () => {
+  it('counts by rank the senders it ranks, held and flying, until it ranks seven again', () => {
     short(3)
     const chart = drawn(false)
     const labels = (): string[] =>
@@ -242,10 +242,9 @@ describe('a marked bird ranking fewer than seven', () => {
     expect(labels().at(-1)).toBe('BY RANK, 3')
     chart.stand.frames.run(20, 50)
     expect(labels().at(-1)).toBe('BY RANK, 3')
-    const heard = vi.mocked(Flock.prototype.heard).mockReset()
+    vi.mocked(Flock.prototype.heard).mockRestore()
     chart.stand.frames.run(20, 50)
-    const ranked = heard.mock.results.at(-1)!.value
-    expect([ranked > 3, labels().at(-1)]).toEqual([true, `BY RANK, ${ranked}`])
+    expect(labels().at(-1)).toBe('BY RANK, 7')
   })
 })
 
