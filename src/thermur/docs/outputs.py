@@ -594,18 +594,16 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
     the odd ones west, each velocity scattered 1.5 m/s on every axis and
     its third drone flying on its second, and the curve orders 340 drones
     scattered the same way, its third drone on its second, each value drawn
-    in double precision and rounded to four decimals. A uniform launch of 24
-    drones at a reference spacing of 140 m and a clearance of 1.5 deviations
-    raises its center past `center_m` and sets two drones on the ground, one
-    of them drawn heading down, the launch run in double precision and the
-    draws it reads written to eight decimals.
+    in double precision and rounded to four decimals. Two launches of 24
+    drones, one from the Gaussian cloud and one uniform, each at a reference
+    spacing of 140 m and a clearance of 1.5 deviations, raise their centers
+    past `center_m` and set drones on the ground, as `raised` lays them out.
 
     Returns:
         Each flock as `flown` lays it out, by its name, beside the run of
         the radio as `relayed` lays it out, the held senders at each packet
         of the second run, the curve's drones beside the order `zorder`
-        gives it, and the launch's draws in the order the site's copy reads
-        them beside the plan it changes and the flock it launches.
+        gives it, and each launch by its kind.
     """
     zig            = composite.noise
     roost          = composite.roost
@@ -651,24 +649,6 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
         composite,
         replace(composite.radio, delay_s=2 * (zig.reaction_s + zig.cue_s))
     )
-    raised = plan.changed(
-        clearance_sd = 1.5,
-        drones       = 24,
-        spacing_m    = 140.0,
-        uniform      = True
-    )
-    with enable_x64():
-        where_key, heading_key = split(seeded(raised.seed))
-        launch                 = raised.launched(seeded(raised.seed))
-        drawn = around(
-            jnp.concatenate(
-                [
-                    normal(where_key, (raised.drones, 5)).ravel(),
-                    normal(heading_key, (raised.drones, 3)).ravel()
-                ]
-            ),
-            8
-        )
     cloud             = default_rng(plan.seed)
     points            = around(cloud.normal(center, 25.0, (340, 3)), 4)
     points[2]         = points[1]
@@ -719,12 +699,15 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
             )
         },
         "launch"   : {
-            "draws"      : drawn.tolist(),
-            "plan"       : raised.model_dump(
-                include = {"clearance_sd", "drones", "spacing_m", "uniform"}
-            ),
-            "positions"  : around(asarray(launch.positions, dtype=float), 4).tolist(),
-            "velocities" : around(asarray(launch.velocities, dtype=float), 4).tolist()
+            kind: raised(
+                plan = plan.changed(
+                    clearance_sd = 1.5,
+                    drones       = 24,
+                    spacing_m    = 140.0,
+                    uniform      = uniform
+                )
+            )
+            for kind, uniform in (("gaussian", False), ("uniform", True))
         },
         "radio"    : relayed(
             flock = tree_at(
@@ -813,6 +796,41 @@ def posed(
             velocities = launch.velocities
         )
     )
+
+
+def raised(plan: Plan) -> dict[str, object]:
+    """
+    Launches the flock `plan` sets from its seed in double precision, beside
+    the Gaussian draws the launch reads, five for each drone's offset under
+    a uniform launch and three under a Gaussian one, then three for each
+    drone's heading, written to eight decimals in the order the site's copy
+    reads them.
+
+    Returns:
+        The draws, the fields of `plan` the site's copy reads beside its
+        defaults, and the positions and velocities of the flock it launches,
+        rounded to four decimals.
+    """
+    with enable_x64():
+        where_key, heading_key = split(seeded(plan.seed))
+        launch                 = plan.launched(seeded(plan.seed))
+        drawn = around(
+            jnp.concatenate(
+                [
+                    normal(where_key, (plan.drones, 5 if plan.uniform else 3)).ravel(),
+                    normal(heading_key, (plan.drones, 3)).ravel()
+                ]
+            ),
+            8
+        )
+    return {
+        "draws"      : drawn.tolist(),
+        "plan"       : plan.model_dump(
+            include = {"clearance_sd", "drones", "spacing_m", "uniform"}
+        ),
+        "positions"  : around(asarray(launch.positions, dtype=float), 4).tolist(),
+        "velocities" : around(asarray(launch.velocities, dtype=float), 4).tolist()
+    }
 
 
 def rank_reading(count: int, error: float | None, mean: float | None) -> str:

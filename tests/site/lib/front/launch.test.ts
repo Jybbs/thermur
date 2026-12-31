@@ -72,18 +72,21 @@ describe('launched', () => {
 })
 
 describe('launched parity', () => {
-  it('launches the package’s raised flock from its draws, each drone it sets on the ground climbing', () => {
-    const { draws, plan, positions, velocities } = parity.launch
-    const launch = { positions: new Float64Array(plan.drones * 3), velocities: new Float64Array(plan.drones * 3) }
-    const next = draws.values()
-    launched(() => next.next().value!, { ...model.plan, ...plan }, launch.positions, launch.velocities)
-    for (const [name, held] of Object.entries({ positions, velocities })) {
-      held.flat().forEach((value, index) => expect(launch[name as keyof typeof launch][index]).toBeCloseTo(value, 3))
+  it.each(Object.entries(parity.launch))(
+    'launches the package’s raised %s flock from its draws, each drone it sets on the ground climbing',
+    (_, { draws, plan, positions, velocities }) => {
+      const launch = { positions: new Float64Array(plan.drones * 3), velocities: new Float64Array(plan.drones * 3) }
+      const next = draws.values()
+      launched(() => next.next().value!, { ...model.plan, ...plan }, launch.positions, launch.velocities)
+      for (const [name, held] of Object.entries({ positions, velocities })) {
+        held.flat().forEach((value, index) => expect(launch[name as keyof typeof launch][index]).toBeCloseTo(value, 3))
+      }
+      const headings = draws.length - 3 * plan.drones
+      const grounded = Array.from(positions.keys()).filter(drone => positions[drone]![2] === 0)
+      expect(Math.min(...grounded.map(drone => draws[headings + 3 * drone + 2]!))).toBeLessThan(0)
+      expect(Math.min(...grounded.map(drone => launch.velocities[3 * drone + 2]!))).toBeGreaterThan(0)
     }
-    const grounded = Array.from(positions.keys()).filter(drone => positions[drone]![2] === 0)
-    expect(Math.min(...grounded.map(drone => draws[5 * plan.drones + 3 * drone + 2]!))).toBeLessThan(0)
-    expect(Math.min(...grounded.map(drone => launch.velocities[3 * drone + 2]!))).toBeGreaterThan(0)
-  })
+  )
 })
 
 describe('spaced', () => {
