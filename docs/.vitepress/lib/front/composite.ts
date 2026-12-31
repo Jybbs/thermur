@@ -53,6 +53,7 @@ export class Composite {
       if (held !== kind) throw new Error(`The ${slot} slot holds ${held}, where the copy flies ${kind}`)
     }
     if (model.speed.fixed) throw new Error('The speed slot holds the speed fixed, where the copy flies free')
+    if (model.heat.bound_m_s2 > 0) throw new Error('The heat slot turns, where the copy flies no heat turn')
     const { neighbors } = model.plan
     this.count = count
     this.model = model
