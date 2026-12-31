@@ -6,6 +6,7 @@ sweep of flock sizes through still air.
 """
 
 from hamilton.function_modifiers import parameterize, value
+from json   import dumps
 from xarray import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
@@ -53,14 +54,15 @@ def flown_trial(
     trial          : Trial
 ) -> Dataset:
     """
-    Flies one open slot's candidates against the reference.
+    Flies one open slot's candidates against the reference, keeping on the
+    table, as `flown_under`, what the trial flew under.
     """
     return trial.flown(
         air,
         composite,
         settings.plan,
         follow_launch = settings.roost.height_m is None
-    )
+    ).assign_attrs(flown_under=dumps(trial.described(settings)))
 
 
 def sweep(composite: Composite, metrics_digest: str, settings: Settings) -> DataTree:

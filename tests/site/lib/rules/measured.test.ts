@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import * as measured from '../../../../docs/.vitepress/lib/rules/measured.ts'
 
@@ -35,6 +35,30 @@ describe('a rule between its measured points', () => {
 
   it('writes a point as its mean beside its standard error, to two places', () => {
     expect(measured.reading({ error: 0.0139, given: 10, mean: 0.9287 })).toBe('0.93 ± 0.01')
+  })
+
+  it('keeps a gap at an unmeasured spacing and on either side of it', () => {
+    const rule = {
+      ...RULE,
+      points: [RULE.points[0]!, { error: null, given: 15, mean: null }, RULE.points[2]!]
+    }
+    expect(measured.reading(measured.between(rule, 15))).toBe('—')
+    expect(measured.between(rule, 12)).toEqual({ error: null, given: 12, mean: null })
+    expect(measured.between(rule, 20)).toEqual({ error: null, given: 20, mean: null })
+    expect(measured.between(rule, 25)).toEqual(RULE.points[2])
+  })
+
+  it('keeps a missing error distinct from a measured zero and interpolates only between known errors', () => {
+    const rule = {
+      ...RULE,
+      points: [
+        { error: null, given: 10, mean: 0.9 },
+        { error: 0, given: 15, mean: 0.8 }
+      ]
+    }
+    expect(measured.reading(measured.between(rule, 10))).toBe('0.90')
+    expect(measured.between(rule, 12.5).error).toBeNull()
+    expect(measured.reading(measured.between(rule, 15))).toBe('0.80 ± 0.00')
   })
 })
 
@@ -82,6 +106,38 @@ describe('the rules out of a trial', () => {
     expect(measured.setting(changes, 'turn_deg')).toStrictEqual({ large: 90 })
     expect(measured.setting(changes, 'spacing_m')).toStrictEqual({})
   })
+})
+
+it.for(['coupling', 'heading'] as const)(
+  'keeps every stop when the run omitted the %s chart statistic',
+  async (slot, { onTestFinished }) => {
+    const path = '../../../../docs/.vitepress/lib/measured/trials.json'
+    vi.resetModules()
+    vi.doMock(path, () => ({ default: { readings: {} } }))
+    onTestFinished(() => {
+      vi.doUnmock(path)
+      vi.resetModules()
+    })
+    const { TRIALS, rulesOf } = await import('../../../../docs/.vitepress/lib/rules/measured.ts')
+    const [rule] = rulesOf({ reference: ['Default', 'Default'] }, TRIALS[slot])
+    expect(rule?.points).toEqual(
+      Object.values(measured.TRIALS[slot].given)
+        .toSorted((a, b) => a - b)
+        .map(given => ({ error: null, given, mean: null }))
+    )
+  }
+)
+
+it('keeps every turn in place when an entire condition has no readings', () => {
+  const rules = measured.rulesOf(
+    { reference: ['Constant', 'Constant'] },
+    { given: { large: 90, small: 20 }, measured: { reference: { large: { error: null, mean: 0 } } } }
+  )
+  expect(rules[0]!.points).toEqual([
+    { error: null, given: 20, mean: null },
+    { error: null, given: 90, mean: 0 }
+  ])
+  expect(measured.reading(rules[0]!.points[1]!)).toBe('0.00')
 })
 
 describe('the rule drawn in the ink', () => {

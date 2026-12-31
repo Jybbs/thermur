@@ -38,8 +38,9 @@ export function spoken(stops: readonly number[], value: number): string {
  * the densest launch to the sparsest and back, each reported through `view`, so
  * the controls standing over the track follow it. Each rule's value is read at
  * the end of its row, a dashed tie runs from each dot to the default's value
- * with the widest gap labeled, and a pointer over a row lifts it. `destroy`
- * releases every listener, observer, and frame it holds.
+ * with the widest gap labeled above or below the default by its sign, and a
+ * pointer over a row lifts it. `destroy` releases every listener, observer,
+ * and frame it holds.
  */
 export class Sweep {
   #gap: SVGElement | undefined
@@ -196,27 +197,42 @@ export class Sweep {
     const stopped = onStop(this.#stops, value)
     const points = this.#rules.map(rule => measured.between(rule, value))
     const base = points[0]!.mean
-    const widest = points.reduce((best, point, row) => (row > 0 && point.mean < points[best]!.mean ? row : best), 1)
+    let far = base ?? 0
+    let widest = 0
     const words = `${value.toFixed(stopped ? 0 : 1)} m`
     this.#spacing = value
     this.#rows.forEach((row, place) => {
       const point = points[place]!
-      const x = toX(point.mean)
-      markup.set(row.dot, { cx: x })
-      markup.set(row.tie, { x1: Math.min(x, toX(base)), x2: Math.max(x, toX(base)) })
+      const { mean } = point
       markup.set(row.value, { opacity: stopped ? 1 : 0.6 })
-      row.value.textContent = stopped ? measured.reading(point) : `≈ ${point.mean.toFixed(2)}`
+      row.value.textContent = stopped || mean === null ? measured.reading(point) : `≈ ${mean.toFixed(2)}`
+      markup.set(row.dot, { visibility: mean === null ? 'hidden' : 'visible' })
+      markup.set(row.tie, { visibility: mean === null || base === null ? 'hidden' : 'visible' })
+      if (mean === null) return
+      const x = toX(mean)
+      markup.set(row.dot, { cx: x })
+      if (base === null) return
+      markup.set(row.tie, { x1: Math.min(x, toX(base)), x2: Math.max(x, toX(base)) })
+      if (Math.abs(mean - base) > Math.abs(far - base)) {
+        far = mean
+        widest = place
+      }
     })
     markup.set(rail.handle, { cx: fromS(value) })
     markup.set(rail.fill, { x2: fromS(value) })
     markup.set(rail.readout, { x: fromS(value) })
-    markup.set(this.#guide!, { x1: toX(base), x2: toX(base) })
-    markup.set(this.#gap!, {
-      x: (toX(base) + toX(points[widest]!.mean)) / 2,
-      y: Number(this.#rows[widest]!.tie.getAttribute('y1')) - 7
-    })
+    markup.set(this.#guide!, { visibility: base === null ? 'hidden' : 'visible' })
+    if (base !== null) markup.set(this.#guide!, { x1: toX(base), x2: toX(base) })
+    if (base === null || widest === 0) {
+      this.#gap!.textContent = ''
+    } else {
+      markup.set(this.#gap!, {
+        x: (toX(base) + toX(far)) / 2,
+        y: Number(this.#rows[widest]!.tie.getAttribute('y1')) - 7
+      })
+      this.#gap!.textContent = `${far < base ? '−' : '+'}${Math.abs(far - base).toFixed(2)}`
+    }
     rail.readout.textContent = words
-    this.#gap!.textContent = `−${(base - points[widest]!.mean).toFixed(2)}`
     this.#view.moved(value)
   }
 

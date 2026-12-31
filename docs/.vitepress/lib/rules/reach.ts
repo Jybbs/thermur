@@ -109,8 +109,11 @@ export class Reach {
     const from = [...this.#shown]
     const spread = [...this.#errors]
     const turned = this.#turn
-    const to = this.#rules.map(rule => rule.points[next]!.mean * rule.points[next]!.given)
-    const errors = this.#rules.map(rule => rule.points[next]!.error * rule.points[next]!.given)
+    const to = this.#rules.map((rule, row) => {
+      const { given, mean } = rule.points[next]!
+      return mean === null ? from[row]! : mean * given
+    })
+    const errors = this.#rules.map(rule => (rule.points[next]!.error ?? 0) * rule.points[next]!.given)
     const room = 1 - lag * (this.#rules.length - 1)
     this.#index = next
     this.#choose(next)
@@ -142,20 +145,30 @@ export class Reach {
     if (layout === undefined) return
     const turned = Math.max(this.#turn, 1e-6)
     this.#rings.forEach((ring, row) => {
+      const { error, mean } = this.#rules[row]!.points[this.#index]!
+      markup.set(ring.whisker, { visibility: error === null ? 'hidden' : 'visible' })
+      if (mean === null) {
+        for (const path of [ring.arc, ring.band, ring.pastArc, ring.pastBand]) markup.set(path, { d: '' })
+        markup.set(ring.bar, { width: 0 })
+        ring.angle.textContent = '—'
+        ring.share.textContent = ''
+        return
+      }
       const shown = this.#shown[row]!
       const spread = this.#errors[row]!
       const share = shown / turned
       const x0 = Number(ring.bar.getAttribute('x'))
-      const error = this.#rules[row]!.points[this.#index]!.error
       const radius = layout.radii[row]!
       const edge = radius + layout.ring / 2 + 3
       const low = Math.max(0, shown - spread)
       const high = shown + spread
       markup.set(ring.arc, { d: dial.arc(layout, radius, 0, Math.min(shown, turned)) })
-      markup.set(ring.band, { d: dial.arc(layout, edge, Math.min(low, turned), Math.min(high, turned)) })
+      markup.set(ring.band, {
+        d: error === null ? '' : dial.arc(layout, edge, Math.min(low, turned), Math.min(high, turned))
+      })
       markup.set(ring.pastArc, { d: shown > turned ? dial.arc(layout, radius, turned, shown) : '' })
       markup.set(ring.pastBand, {
-        d: high > turned ? dial.arc(layout, edge, Math.max(low, turned), high) : ''
+        d: error !== null && high > turned ? dial.arc(layout, edge, Math.max(low, turned), high) : ''
       })
       markup.set(ring.bar, { width: Math.max(0, ring.width * Math.min(1, share)) })
       markup.set(ring.whisker, {
@@ -163,7 +176,8 @@ export class Reach {
         x2: x0 + ring.width * Math.min(1.1, share + spread / turned)
       })
       ring.angle.textContent = `${shown.toFixed(1)}°`
-      ring.share.textContent = `of ${Math.round(this.#turn)}° · ${(share * 100).toFixed(1)}% ± ${(error * 100).toFixed(1)}`
+      const suffix = error === null ? '' : ` ± ${(error * 100).toFixed(1)}`
+      ring.share.textContent = `of ${Math.round(this.#turn)}° · ${(share * 100).toFixed(1)}%${suffix}`
     })
     const [x, y] = dial.at(layout, layout.outer + 6, this.#turn)
     markup.set(this.#marker!, { d: `M${layout.center[0]},${layout.center[1]} L${x},${y}` })

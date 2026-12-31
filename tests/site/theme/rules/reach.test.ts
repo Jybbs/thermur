@@ -1,26 +1,19 @@
 // @vitest-environment happy-dom
-import { idle } from '@thermur/kit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
 
-import { useStage } from '../../../../docs/.vitepress/lib/canvas/mount.ts'
-import type { Rule } from '../../../../docs/.vitepress/lib/rules/measured.ts'
-import { Reach } from '../../../../docs/.vitepress/lib/rules/reach.ts'
+import * as measured from '../../../../docs/.vitepress/lib/rules/measured.ts'
 import RulesReach from '../../../../docs/.vitepress/theme/rules/reach.ts'
 import { RELEASED } from '../../common/browser.ts'
 import { type Charted, arcs, barsOf, centerOf, charted, roomAfter, xsOf } from '../../common/rules.ts'
 
-/**
- * Two rules on the 20° and 90° turns, the second's farthest drones turning
- * past the first drone on both, out to 44° and 144° with their errors.
- */
-const PAST: readonly Rule[] = [
+/** Two rules on 20° and 90° turns, the second turning past the first drone on both. */
+const PAST: readonly measured.Rule[] = [
   {
     color: '#bb7733',
     label: 'Within',
     points: [
-      { error: 0.1, given: 20, mean: 0.5 },
-      { error: 0.1, given: 90, mean: 0.5 }
+      { error: null, given: 20, mean: 0.5 },
+      { error: null, given: 90, mean: null }
     ],
     short: 'Within'
   },
@@ -34,68 +27,60 @@ const PAST: readonly Rule[] = [
     short: 'Past'
   }
 ]
-/**
- * The heading chart drawn for `PAST`.
- */
-const Past = defineComponent({
-  name: 'RulesReachPast',
-  setup() {
-    const host = useStage(box => new Reach(box, idle, PAST))
-    return () => h('figure', [h('div', { ref: host })])
-  }
-})
 
-/**
- * Reads the words of every line of text in the chart.
- */
+/** The heading chart drawn for `rules`. */
+function pastChart(rules: readonly measured.Rule[] = PAST): Charted {
+  vi.spyOn(measured, 'rulesOf').mockReturnValueOnce([...rules])
+  return charted(RulesReach, 672)
+}
+
+/** Reads the first ring's inner and past error-band path attributes. */
+const bands = ({ host }: Charted): (string | null)[] =>
+  [2, 4].map(at => host.querySelector('g.rules-fade')!.querySelectorAll('path')[at]!.getAttribute('d'))
+
+/** Reads the words of every line of text in the chart. */
 const words = ({ host }: Charted): string[] => [...host.querySelectorAll('text')].map(text => text.textContent)
 
-/**
- * Reads each rule's angle beside the share of the turn it reaches.
- */
-const readings = (chart: Charted): string[] => words(chart).filter(line => /^\d+\.\d°$|^of /u.test(line))
+/** Reads each rule's angle beside the share of the turn it reaches. */
+const readings = (chart: Charted): string[] => words(chart).filter(line => /^\d+\.\d°$|^—$|^of /u.test(line))
 
-/**
- * Finds the radios standing over the stops on the dial's rim, one per turn.
- */
+/** Finds the radios standing over the stops on the dial's rim, one per turn. */
 const knobs = ({ host }: Charted): HTMLInputElement[] => [
   ...host.querySelectorAll<HTMLInputElement>('input[type=radio]')
 ]
 
-/**
- * Reads which stops drawn on the rim show their dot.
- */
+/** Reads which stops drawn on the rim show their dot. */
 const dots = ({ host }: Charted): (string | undefined)[] =>
   [...host.querySelectorAll<SVGElement>('.rules-knob')].map(knob => knob.dataset.on)
 
 const AT_20 = [
-  '0.2°',
-  'of 20° · 0.9% ± 0.6',
-  '0.1°',
-  'of 20° · 0.5% ± 0.3',
-  '0.6°',
-  'of 20° · 2.8% ± 2.1',
-  '0.1°',
-  'of 20° · 0.4% ± 0.3',
+  '1.0°',
+  'of 20° · 5.0% ± 1.4',
   '0.5°',
-  'of 20° · 2.6% ± 2.1',
+  'of 20° · 2.5% ± 1.0',
+  '0.9°',
+  'of 20° · 4.4% ± 2.7',
   '0.5°',
-  'of 20° · 2.6% ± 2.2'
+  'of 20° · 2.3% ± 0.9',
+  '1.6°',
+  'of 20° · 7.9% ± 4.1',
+  '3.5°',
+  'of 20° · 17.4% ± 6.5'
 ]
 
 const AT_90 = [
-  '0.3°',
-  'of 90° · 0.3% ± 0.2',
-  '0.3°',
-  'of 90° · 0.3% ± 0.2',
-  '0.4°',
-  'of 90° · 0.5% ± 0.3',
-  '0.3°',
-  'of 90° · 0.3% ± 0.2',
-  '0.5°',
-  'of 90° · 0.5% ± 0.3',
-  '1.8°',
-  'of 90° · 2.0% ± 1.6'
+  '5.1°',
+  'of 90° · 5.6% ± 1.4',
+  '2.7°',
+  'of 90° · 3.0% ± 1.8',
+  '6.7°',
+  'of 90° · 7.4% ± 3.9',
+  '2.7°',
+  'of 90° · 3.0% ± 1.8',
+  '8.9°',
+  'of 90° · 9.9% ± 3.7',
+  '18.7°',
+  'of 90° · 20.8% ± 7.2'
 ]
 
 afterEach(() => {
@@ -223,7 +208,7 @@ describe('the ring sweep', () => {
   it('staggers the rings over the theme’s settling time, outer first', () => {
     document.documentElement.style.setProperty('--th-settle', '240ms')
     vi.spyOn(performance, 'now').mockReturnValue(0)
-    const chart = charted(Past, 672)
+    const chart = pastChart()
     chart.stand.frames.run(1, 300)
     const [outer, inner] = readings(chart).filter(line => line.endsWith('°'))
     expect(Number(outer!.slice(0, -1)) / 10).toBeGreaterThan(Number(inner!.slice(0, -1)) / 40)
@@ -242,20 +227,43 @@ describe('the ring sweep', () => {
 })
 
 describe('the rings past the first drone’s turn', () => {
+  it('clears a missing turn without plotting a zero', () => {
+    const chart = pastChart()
+    knobs(chart)[1]!.click()
+    const whiskers = [...chart.host.querySelectorAll('g.rules-fade line')]
+    expect(readings(chart)).toEqual(['—', '135.0°', 'of 90° · 150.0% ± 10.0'])
+    expect(arcs(chart)[0]).toEqual(['', ''])
+    expect(whiskers[0]!.previousElementSibling!.getAttribute('width')).toBe('0')
+    expect(whiskers.map(line => line.getAttribute('visibility'))).toEqual(['hidden', 'visible'])
+  })
+
+  it('shows the mean alone where only one seed measured the turn', () => {
+    const chart = pastChart()
+    expect(readings(chart)).toContain('of 20° · 50.0%')
+    const whiskers = [...chart.host.querySelectorAll('g.rules-fade line')]
+    expect(whiskers.map(line => line.getAttribute('visibility'))).toEqual(['hidden', 'visible'])
+    expect(bands(chart)).toEqual(['', ''])
+    const points = PAST[1]!.points.map(({ given, mean }) => ({ error: null, given, mean }))
+    const beyond = pastChart([{ ...PAST[1]!, points }])
+    expect(bands(beyond)).toEqual(['', ''])
+    beyond.widget.unmount()
+  })
+
   it('draws a lighter ring past the first drone’s turn, on a frame running past the vertical', () => {
-    const chart = charted(Past, 672)
+    const chart = pastChart()
     const [within, past] = arcs(chart)
     expect(within).toEqual([expect.stringMatching(/^M/u), ''])
     expect(past![1]).toMatch(/^M/u)
     expect(Math.min(...xsOf(chart))).toBeLessThan(centerOf(chart))
     const [whole, bar] = barsOf(chart, '#5069ad')
+    expect(whole).toBeGreaterThan(0)
     expect(bar).toBe(whole)
   })
 })
 
 describe('take A of the heading chart', () => {
   it('draws the lighter band, the frame, and a disc under each stop past the first drone’s turn', () => {
-    const chart = charted(Past, 672)
+    const chart = pastChart()
     const svg = chart.host.querySelector('svg')!
     const own = (name: string): Element[] => [...svg.children].filter(node => node.localName === name)
     const past = [...chart.host.querySelectorAll('g.rules-fade')].findLast(group => group.querySelector('path'))!

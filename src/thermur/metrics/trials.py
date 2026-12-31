@@ -2,16 +2,19 @@
 Holds `Trial`, one open slot's candidates flown against its reference over
 one set of seeds, keeping each candidate only where its measurements favor
 it, `Measure`, one measurement of a trial, which the `*_trial` steps read,
-and `summarized`, the mean across seeds and its standard error that both the
-trial and the rules page's charts read.
+`compared`, which sets one candidate's scores against the reference's in
+exact arithmetic for the trial's verdict, and `summarized`, the mean across
+seeds and its standard error that the rules page's figures and charts read.
 """
 
 from dataclasses import replace
+from fractions   import Fraction
 from math        import inf
-from numpy       import isfinite, sqrt
+from numpy       import isfinite, ndarray, sqrt
 from pydantic    import BaseModel, InstanceOf
+from statistics  import mean, variance
 from typing      import Self
-from xarray      import DataArray, Dataset, concat
+from xarray      import DataArray, Dataset, apply_ufunc, concat
 
 from thermur.controller.components import (
     Anisotropic,
@@ -39,13 +42,9 @@ from thermur.controller.schemas  import Component, Composite
 from thermur.environment.air     import Air
 from thermur.environment.schemas import Count
 from thermur.metrics.flight      import Flight
+from thermur.metrics.norms       import Norms
 from thermur.metrics.schemas     import Plan
-
-POLARIZATION = 0.96
-"""
-The polarization measured on starling flocks, which a flight is favored
-nearest to.
-"""
+from thermur.pipeline.settings   import Settings
 
 REFERENCE = "reference"
 """
@@ -73,7 +72,8 @@ class Measure(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
     condition: str | None = None
     """
     The condition the statistic reads, or `None` for its spread about `level`
-    across every condition, which `goal` then reads as a flatness.
+    across every condition, which `goal` then reads as a flatness. A seed
+    with no reading under any one condition has no spread.
     """
 
     goal: float = 0.0
@@ -86,10 +86,11 @@ class Measure(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
     """
     The value a flatness reads its spread about, as the root-mean-square
     departure from it across every condition, or `None` for the statistic's
-    own mean, its standard deviation. About `POLARIZATION`, the departure
-    grows with the polarization's distance from a starling flock's order at
-    each condition as well as with its spread, after Ginelli and Chaté's
-    comparison of order across densities within the ordered phase
+    own mean, its standard deviation. About the polarization `Norms`
+    declares, the departure grows with the polarization's distance from a
+    starling flock's order at each condition as well as with its spread,
+    after Ginelli and Chaté's comparison of order across densities within
+    the ordered phase
     (https://doi.org/10.1103/PhysRevLett.105.168103).
     """
 
@@ -98,11 +99,13 @@ class Measure(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         Reads the measurement from a trial's `table` so a larger value is
         favored, by candidate and seed.
         """
-        values = table[self.statistic]
+        values = table[self.statistic].where(isfinite)
         if self.condition is None:
             picked = (
-                values.std("condition") if self.level is None
-                else sqrt(((values - self.level) ** 2).mean("condition"))
+                values.std("condition", skipna=False) if self.level is None
+                else sqrt(
+                    ((values - self.level) ** 2).mean("condition", skipna=False)
+                )
             )
         else:
             picked = values.sel(condition=self.condition, drop=True)
@@ -199,11 +202,39 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             }
         }
 
+    def described(self, settings: Settings) -> dict[str, object]:
+        """
+        Lays out what the trial flies under as JSON values, meaning every
+        value `settings` holds beside the trial's candidates, controls,
+        conditions, flock size, and flight lengths.
+
+        Returns:
+            The `settings` and the `trial`, leaving out the measures, which
+            read a flight once it has flown. Each candidate and control
+            carries the fields of its own class, rather than those of
+            `Component` alone.
+        """
+        return {
+            "settings" : settings.model_dump(mode="json"),
+            "trial"    : self.model_dump(
+                exclude          = {"measures"},
+                mode             = "json",
+                serialize_as_any = True
+            )
+        }
+
     def favored(self, table: Dataset) -> DataArray:
         """
         Keeps each candidate no measure leaves worse than the reference
         and at least one leaves better, each difference compared with the
-        standard error of the two means across seeds.
+        standard error of the two means across seeds as `compared` reads
+        it, in exact arithmetic over the scores. A difference equal to
+        that error leaves the candidate neither better nor worse. Where the
+        reference has no reading, no candidate is left worse, and one with
+        a sample error wins. A single reading supplies no sample error,
+        so where the reference has a reading, a score with fewer than two
+        readings on either side cannot show that a candidate is no worse,
+        and the candidate fails.
 
         Args:
             table: The statistics of every flight, by candidate, condition,
@@ -212,25 +243,18 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Returns:
             Whether each candidate is favored, by candidate.
         """
-        scores = summarized(
-            values = concat(
-                [measure.score(table) for measure in self.measures],
-                "measure"
-            )
-        )
-        error     = scores["error"]
-        margin    = sqrt(error**2 + error.sel(candidate=REFERENCE) ** 2)
-        mean      = scores["mean"]
-        reference = mean.sel(candidate=REFERENCE)
-        gain      = mean - reference
-        not_worse = (
-            (gain >= -margin)
-            | isfinite(mean) & ~isfinite(reference)
-            | ~isfinite(mean) & ~isfinite(reference)
+        scores = concat([measure.score(table) for measure in self.measures], "measure")
+        sides  = apply_ufunc(
+            compared,
+            scores,
+            scores.sel(candidate=REFERENCE, drop=True),
+            input_core_dims = [["seed"], ["seed"]],
+            output_dtypes   = [int],
+            vectorize       = True
         )
         return (
-            not_worse.all("measure")
-            & ((gain > margin) | isfinite(mean) & ~isfinite(reference)).any("measure")
+            (sides >= 0).all("measure")
+            & (sides > 0).any("measure")
             & table.candidate.isin(list(self.candidates))
         )
 
@@ -301,7 +325,10 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Lists each open slot's trial, flying the coupling's metric rule with
         its onset below any excess, so the rule reads metric from launch,
         and each cohesion candidate at the reference flock's spacing.
+        Each measure of polarization is favored nearest the figure `Norms`
+        declares for starling flocks.
         """
+        polarization = Norms.shipped()["polarization"].figure
         return [
             cls(
                 candidates = {
@@ -335,7 +362,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                     "sparse" : {"spacing_m": 25.0}
                 },
                 measures = (
-                    Measure(level=POLARIZATION, statistic="polarization"),
+                    Measure(level=polarization, statistic="polarization"),
                     Measure(statistic="alignment_by_rank")
                 ),
                 slot = "coupling"
@@ -364,7 +391,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                     Measure(condition="spontaneous", statistic="spectral_peak_hz"),
                     Measure(
                         condition = "spontaneous",
-                        goal      = POLARIZATION,
+                        goal      = polarization,
                         statistic = "polarization"
                     )
                 ),
@@ -381,7 +408,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                     *(
                         Measure(
                             condition = size,
-                            goal      = POLARIZATION,
+                            goal      = polarization,
                             statistic = "polarization"
                         )
                         for size in SIZES
@@ -395,7 +422,7 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 conditions = SIZES,
                 controls   = {"fixed": {"speed": Cruise(fixed=True)}},
                 measures   = tuple(
-                    Measure(condition=size, goal=POLARIZATION, statistic="polarization")
+                    Measure(condition=size, goal=polarization, statistic="polarization")
                     for size in SIZES
                 ),
                 slot = "speed"
@@ -403,18 +430,61 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         ]
 
 
+def compared(candidate: ndarray, reference: ndarray) -> int:
+    """
+    Compares the mean of one candidate's scores across seeds with the mean
+    of the reference's, against the combined standard error of the two
+    means, the root of the sum of their squared standard errors. Each finite
+    score is read as the exact fraction its floating-point value holds, at
+    single or double precision, and the squared difference is set against
+    the squared error, so no step rounds and a difference equal to the error
+    is neither past it nor short of it.
+
+    Args:
+        candidate: The candidate's score at each seed.
+        reference: The reference's score at each seed.
+
+    Returns:
+        `1` where the candidate is ahead by more than the error, or where
+        the reference has no finite score and the candidate has two or
+        more. `-1` where it is behind by more than the error, or where the
+        reference has a finite score and either side has fewer than two.
+        `0` otherwise.
+    """
+    tried, base = (
+        [Fraction(score) for score in scores[isfinite(scores)].tolist()]
+        for scores in (candidate, reference)
+    )
+    if not base:
+        return int(len(tried) > 1)
+
+    if min(len(tried), len(base)) < 2:
+        return -1
+
+    gain = mean(tried) - mean(base)
+    if gain**2 <= variance(tried) / len(tried) + variance(base) / len(base):
+        return 0
+
+    return 1 if gain > 0 else -1
+
+
 def summarized(values: DataArray) -> Dataset:
     """
     Reads the mean of `values` across seeds beside the standard error of
-    that mean.
+    that mean, the deviation across seeds taken with one degree of freedom
+    removed.
 
     Returns:
-        The `mean` and the `error`, over every dimension of `values` but
-        `seed`.
+        The `mean`, the `error`, and the count of finite `seeds`, over every
+        dimension of `values` but `seed`. The error is `nan` where fewer
+        than two seeds are finite.
     """
+    finite = values.where(isfinite)
+    seeds  = finite.count("seed")
     return Dataset(
         {
-            "error" : values.std("seed") / sqrt(values.count("seed")),
-            "mean"  : values.mean("seed")
+            "error" : finite.std("seed", ddof=1) / sqrt(seeds),
+            "mean"  : finite.mean("seed"),
+            "seeds" : seeds
         }
     )

@@ -6,6 +6,7 @@ sweep through still air.
 
 from common.declarations import PACKAGED
 from common.drones       import short, small, still_air
+from json                import loads
 from numpy.testing       import assert_array_equal
 from pytest              import MonkeyPatch, mark, raises
 from unittest.mock       import create_autospec
@@ -29,7 +30,7 @@ def test_a_trial_step_flies_its_trial_against_the_settings_composite(
     """
     Asserts that a trial step passes `Trial.flown` the air, the composite
     it reads, and the plan the settings hold, returning the table the trial
-    returns.
+    returns with what the trial flew under kept on it.
     """
     trial = Trial(
         candidates = {},
@@ -55,7 +56,8 @@ def test_a_trial_step_flies_its_trial_against_the_settings_composite(
         trial
     )
 
-    assert flown is table
+    assert flown.equals(table)
+    assert loads(flown.attrs["flown_under"]) == trial.described(settings)
     replaced.assert_called_once_with(
         trial,
         air,
