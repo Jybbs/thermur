@@ -35,11 +35,22 @@ def frames(flight: Flight, metrics_digest: str) -> Dataset:
     return flight.dataset
 
 
-def statistics(flight: Flight, metrics_digest: str) -> Dataset:
+def launch_comparison(
+    air            : Air,
+    composite      : Composite,
+    metrics_digest : str,
+    settings       : Settings
+) -> Dataset:
     """
-    Lays the flight's statistics out as a table.
+    Compares both launches across the slot measurements, reporting each
+    turn's reach beside the verdict.
     """
-    return flight.statistics
+    return Trial.compare_launches(
+        air,
+        composite,
+        settings.plan,
+        follow_launch = settings.roost.height_m is None
+    )
 
 
 @parameterize(
@@ -63,22 +74,11 @@ def flown_trial(
     )
 
 
-def launch_comparison(
-    air            : Air,
-    composite      : Composite,
-    metrics_digest : str,
-    settings       : Settings
-) -> Dataset:
+def statistics(flight: Flight, metrics_digest: str) -> Dataset:
     """
-    Compares both launches across the slot measurements, reporting each
-    turn's reach beside the verdict.
+    Lays the flight's statistics out as a table.
     """
-    return Trial.compare_launches(
-        air,
-        composite,
-        settings.plan,
-        follow_launch = settings.roost.height_m is None
-    )
+    return flight.statistics
 
 
 def sweep(composite: Composite, metrics_digest: str, settings: Settings) -> DataTree:

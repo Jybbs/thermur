@@ -125,13 +125,16 @@ def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):
 @mark.parametrize(("seed", "seeds"), [(0, 8), (1, 4)])
 def test_a_launch_comparison_needs_eight_further_seeds(seed: int, seeds: int):
     """
-    Asserts that neither the selection seeds nor a smaller batch can
-    produce a verdict.
+    Asserts that neither the selection seeds nor a smaller batch can produce
+    a verdict.
     """
     settings = Settings(plan=Plan(seed=seed, seeds=seeds))
     with raises(ValueError, match="eight seeds"):
         steps.launch_comparison(
-            still_air(), Composite.from_settings(settings), "digest", settings
+            still_air(),
+            Composite.from_settings(settings),
+            "digest",
+            settings
         )
 
 
@@ -143,8 +146,8 @@ def test_the_launch_verdict_combines_the_slots_and_reports_reach_separately(
 ):
     """
     Asserts that only a gain without a loss passes across all slots,
-    regardless of a shorter turn reach, and each launch flies every
-    distinct condition once with the same seeds.
+    regardless of a shorter turn reach, and each launch flies every distinct
+    condition once with the same seeds.
     """
     settings = Settings(plan=Plan(seed=1, seeds=8))
     trials   = Trial.listed()
@@ -162,18 +165,24 @@ def test_the_launch_verdict_combines_the_slots_and_reports_reach_separately(
         values = {
             measure.statistic: 1.0 for trial in trials for measure in trial.measures
         }
-        values["border_density"] += float(gain and plan.uniform)
+        values["border_density"]  += float(gain and plan.uniform)
         values["equal_radius_cv"] += float(loss and plan.uniform)
-        values["turn_reach"] = plan.turn_deg / (20000 if plan.uniform else 10000)
+        values["turn_reach"]       = plan.turn_deg / (20000 if plan.uniform else 10000)
         return SimpleNamespace(
             statistics = Dataset(
-                {name: ("seed", full(plan.seeds, value)) for name, value in values.items()}
+                {name: (
+                    "seed",
+                    full(plan.seeds, value)
+                ) for name, value in values.items()}
             )
         )
 
     monkeypatch.setattr(Flight, "flown", measured)
     result = steps.launch_comparison(
-        still_air(), Composite.from_settings(settings), "digest", settings
+        still_air(),
+        Composite.from_settings(settings),
+        "digest",
+        settings
     )
 
     assert bool(result.favored.sel(candidate="uniform")) == (gain and not loss)
@@ -181,7 +190,10 @@ def test_the_launch_verdict_combines_the_slots_and_reports_reach_separately(
     assert result.under_one_percent
     assert set(result.turn_deg.values) == {20, 90}
     assert_allclose(result.turn_reach.sel(candidate="uniform"), result.turn_deg / 20000)
-    assert_allclose(result.turn_reach.sel(candidate="reference"), result.turn_deg / 10000)
+    assert_allclose(
+        result.turn_reach.sel(candidate="reference"),
+        result.turn_deg / 10000
+    )
     assert set(result.measure.values) == {
         f"{trial.slot}.{measure.statistic}.{measure.condition or 'spread'}"
         for trial in trials for measure in trial.measures

@@ -174,6 +174,85 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         """
         return f"{self.slot}_trial"
 
+    @classmethod
+    def compare_launches(
+        cls,
+        air           : Air,
+        composite     : Composite,
+        plan          : Plan,
+        *,
+        follow_launch : bool
+    ) -> Dataset:
+        """
+        Compares the uniform launch with the Gaussian reference over the
+        listed trials' conditions, flying each distinct plan once per draw.
+        The two launches share their seeds, the controller, and the air.
+        Only turn reach stays outside the joint verdict.
+
+        Raises:
+            ValueError: Where the plan reuses the selection seed or supplies
+                        other than eight launches.
+        """
+        if plan.seeds != 8 or plan.seed == Plan().seed:
+            raise ValueError("The launch comparison needs eight seeds from a new seed")
+
+        @cache
+        def paired(run: Plan) -> Dataset:
+            """
+            Flies both launches at one condition, following its height
+            unless the settings hold the band at a fixed height.
+            """
+            held = composite
+            if follow_launch:
+                held = replace(held, roost=replace(held.roost, height_m=run.height_m))
+            return concat(
+                [
+                    Flight.flown(air, held, run.changed(uniform=uniform)).statistics
+                    for uniform in (False, True)
+                ],
+                DataArray([REFERENCE, "uniform"], dims="candidate")
+            )
+
+        scores  = {}
+        reaches = {}
+        for trial in cls.listed():
+            base  = plan.changed(drones=trial.drones, duration_s=trial.duration_s)
+            names = sorted({measure.statistic for measure in trial.measures})
+            table = concat(
+                [paired(
+                    base.changed(**changes)
+                )[names] for changes in trial.conditions.values()],
+                DataArray(list(trial.conditions), dims="condition")
+            )
+            for measure in trial.measures:
+                condition = measure.condition
+                if measure.statistic == "turn_reach":
+                    angle          = trial.conditions[condition]["turn_deg"]
+                    reaches[angle] = table.turn_reach.sel(
+                        condition = condition,
+                        drop      = True
+                    )
+                else:
+                    label = f"{trial.slot}.{measure.statistic}.{condition or 'spread'}"
+                    scores[label] = measure.score(table)
+
+        reach = concat(
+            list(reaches.values()),
+            DataArray(list(reaches), dims="turn_deg")
+        )
+        means  = reach.mean("seed", skipna=False)
+        result = compared(
+            scores = concat(
+                list(scores.values()),
+                DataArray(list(scores), dims="measure")
+            )
+        )
+        return result.assign(
+            turn_reach         = means,
+            turn_reach_by_seed = reach,
+            under_one_percent  = (means < 0.01).all()
+        )
+
     def composites(
         self,
         composite  : Composite,
@@ -276,74 +355,6 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             DataArray(list(composites), dims="candidate")
         )
         return table.assign(favored=self.favored(table))
-
-    @classmethod
-    def compare_launches(
-        cls,
-        air           : Air,
-        composite     : Composite,
-        plan          : Plan,
-        *,
-        follow_launch : bool
-    ) -> Dataset:
-        """
-        Compares the uniform launch with the Gaussian reference over the
-        listed trials' conditions, flying each distinct plan once per draw.
-        The two launches share their seeds, the controller, and the air.
-        Only turn reach stays outside the joint verdict.
-
-        Raises:
-            ValueError: Where the plan reuses the selection seed or supplies
-                        other than eight launches.
-        """
-        if plan.seeds != 8 or plan.seed == Plan().seed:
-            raise ValueError("The launch comparison needs eight seeds from a new seed")
-
-        @cache
-        def paired(run: Plan) -> Dataset:
-            """
-            Flies both launches at one condition, following its height
-            unless the settings hold the band at a fixed height.
-            """
-            held = composite
-            if follow_launch:
-                held = replace(held, roost=replace(held.roost, height_m=run.height_m))
-            return concat(
-                [
-                    Flight.flown(air, held, run.changed(uniform=uniform)).statistics
-                    for uniform in (False, True)
-                ],
-                DataArray([REFERENCE, "uniform"], dims="candidate")
-            )
-
-        scores = {}
-        reaches = {}
-        for trial in cls.listed():
-            base = plan.changed(drones=trial.drones, duration_s=trial.duration_s)
-            names = sorted({measure.statistic for measure in trial.measures})
-            table = concat(
-                [paired(base.changed(**changes))[names] for changes in trial.conditions.values()],
-                DataArray(list(trial.conditions), dims="condition")
-            )
-            for measure in trial.measures:
-                condition = measure.condition
-                if measure.statistic == "turn_reach":
-                    angle = trial.conditions[condition]["turn_deg"]
-                    reaches[angle] = table.turn_reach.sel(condition=condition, drop=True)
-                else:
-                    label = f"{trial.slot}.{measure.statistic}.{condition or 'spread'}"
-                    scores[label] = measure.score(table)
-
-        reach = concat(list(reaches.values()), DataArray(list(reaches), dims="turn_deg"))
-        means = reach.mean("seed", skipna=False)
-        result = compared(
-            concat(list(scores.values()), DataArray(list(scores), dims="measure"))
-        )
-        return result.assign(
-            turn_reach         = means,
-            turn_reach_by_seed = reach,
-            under_one_percent  = (means < 0.01).all()
-        )
 
     @classmethod
     def listed(cls) -> list[Self]:

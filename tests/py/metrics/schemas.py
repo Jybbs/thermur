@@ -122,7 +122,12 @@ def test_a_launch_climbs_from_where_it_is_drawn_under_the_ground():
     Asserts that a launch whose uniform cloud reaches below the ground sets
     each drone drawn there on the ground, climbing, and none under it.
     """
-    plan    = Plan(clearance_sd=1.0, drones=200, spacing_m=60.0, uniform=True)
+    plan = Plan(
+        clearance_sd = 1.0,
+        drones       = 200,
+        spacing_m    = 60.0,
+        uniform      = True
+    )
     flock   = plan.launched(key(plan.seed))
     heights = flock.positions[:, 2]
 
