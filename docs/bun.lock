@@ -15,8 +15,8 @@
         "@vue/tsconfig": "0.9.1",
         "culori": "4.0.2",
         "happy-dom": "21.0.4",
-        "katex": "0.19.2",
-        "knip": "6.58.0",
+        "katex": "0.19.4",
+        "knip": "6.59.0",
         "oxfmt": "0.84.0",
         "oxlint": "1.99.0",
         "satori": "0.67.1",
@@ -44,8 +44,8 @@
   },
   "overrides": {
     "fflate": "0.8.4",
-    "glob": "15.0.15",
-    "minimatch": "11.0.27",
+    "glob": "15.0.17",
+    "minimatch": "11.0.28",
   },
   "packages": {
     "@babel/helper-string-parser": ["@babel/helper-string-parser@7.29.7", "", {}, "sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw=="],
@@ -568,7 +568,7 @@
 
     "get-tsconfig": ["get-tsconfig@4.14.8", "", { "dependencies": { "resolve-pkg-maps": "^1.0.0" } }, "sha512-aqQA2jGYL4N1yJe7hVWK/XqClvOfnRf5xfUU/cvML3TSVv57LBHrpJmFjnH/6WjNYY8K94nwD51VdtpSmIAfLg=="],
 
-    "glob": ["glob@15.0.15", "", { "dependencies": { "minimatch": "^11.0.27", "path-scurry": "^4.1.6" } }, "sha512-pCsvw1D5SH+xXpdQlJvTeWpC7KaiRK0B5odOKqhtRa5UgOOWlsfdT62vjwNqALiNhRpsy9EY9WhlkTmdtE2lZg=="],
+    "glob": ["glob@15.0.17", "", { "dependencies": { "minimatch": "^11.0.28", "path-scurry": "^4.1.6" } }, "sha512-ZClFXPgIQl/n2mIs2fLmWdbzqW73zXTxz3woo0+UkRHC+eN3HqP/y52rWgDtjjXdTJr/lG8gbExvZBAQKWvLHw=="],
 
     "globster": ["globster@1.0.2", "", { "dependencies": { "picomatch": "^4.0.7" } }, "sha512-v8H9jN8c5LfRsefPOHfLctPjjH1+HpsdF+p0GrhuCC7Nnk/Ha51m1+xto9oB172tWyVyQB/1AzucWwVXW7FTwA=="],
 
@@ -594,9 +594,9 @@
 
     "js-tokens": ["js-tokens@10.0.3", "", {}, "sha512-hnxC4JqFGFv1VxK/R5b7j+0IrrwQlaGkMk/QDe6Ft3J58/5EPrsIMuvjwoxGwtemG98IKH0XtgE1nBOxfImggA=="],
 
-    "katex": ["katex@0.19.2", "", { "dependencies": { "commander": "^15.0.0" }, "bin": { "katex": "cli.js" } }, "sha512-4r4PIvWU9ocypqm5oshBhZlpaXLcZe0Xij7w8bdryFC0XPpa2iBt6RrojtnrcpeWMQeMKTjscLRzsMnj6LMl3g=="],
+    "katex": ["katex@0.19.4", "", { "dependencies": { "commander": "^15.0.0" }, "bin": { "katex": "cli.js" } }, "sha512-A6BFAST8DIJsneMOcyX59AYfUi7CMul1Mr37YVBLGtXNaSvhY0LBLZPffzlrLtWz2eAtV2DYrR6RkK1rvq2aXw=="],
 
-    "knip": ["knip@6.58.0", "", { "dependencies": { "formatly": "^0.14.0", "get-tsconfig": "4.14.8", "globster": "^1.0.2", "jiti": "^2.7.0", "oxc-parser": "^0.162.0", "oxc-resolver": "11.25.0", "picomatch": "^4.0.7", "smol-toml": "^1.9.1", "strip-json-comments": "5.0.3", "unbash": "^6.0.6", "yaml": "^2.9.1" }, "bin": { "knip": "bin/knip.js", "knip-bun": "bin/knip-bun.js" } }, "sha512-8nsR2coSp3AS4uFclRFVX5DOAS3Fi9SFhPUj3ztW2M+xKzfVP7xXqx9drWlcOFj9hLACQt6rhVtmcjCiiGIHpg=="],
+    "knip": ["knip@6.59.0", "", { "dependencies": { "formatly": "^0.14.0", "get-tsconfig": "4.14.8", "globster": "^1.0.2", "jiti": "^2.7.0", "oxc-parser": "^0.162.0", "oxc-resolver": "11.25.0", "picomatch": "^4.0.7", "smol-toml": "^1.9.1", "strip-json-comments": "5.0.3", "unbash": "^6.0.6", "yaml": "^2.9.1" }, "bin": { "knip": "bin/knip.js", "knip-bun": "bin/knip-bun.js" } }, "sha512-go++yOJs8hIFiCAz/XqazSyreUFOhv/daDOVhSqv6eL3P0ZI6iSHqRq7NneMVmuflP3HnZoOlCGoR++1ZzE9qw=="],
 
     "lightningcss": ["lightningcss@1.33.0", "", { "dependencies": { "detect-libc": "^2.0.3" }, "optionalDependencies": { "lightningcss-android-arm64": "1.33.0", "lightningcss-darwin-arm64": "1.33.0", "lightningcss-darwin-x64": "1.33.0", "lightningcss-freebsd-x64": "1.33.0", "lightningcss-linux-arm-gnueabihf": "1.33.0", "lightningcss-linux-arm64-gnu": "1.33.0", "lightningcss-linux-arm64-musl": "1.33.0", "lightningcss-linux-x64-gnu": "1.33.0", "lightningcss-linux-x64-musl": "1.33.0", "lightningcss-win32-arm64-msvc": "1.33.0", "lightningcss-win32-x64-msvc": "1.33.0" } }, "sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA=="],
 
@@ -642,7 +642,7 @@
 
     "micromark-util-types": ["micromark-util-types@2.0.3", "", {}, "sha512-oxB2Ik03hI0gv+VNn9tnh1t1YEe9MDPptViAEgfdf3YQHsn0pzGTgCdlSCJXcwhqm8phaEuM7zeEu3QQzVBrPg=="],
 
-    "minimatch": ["minimatch@11.0.27", "", { "dependencies": { "@isaacs/nonrecursive-glob-match": "^1.1.13", "brace-expansion": "^5.1.6" } }, "sha512-HQaSFmoT5Cy7s1cXEk2XeYHHywac41rzs7TKboATQgUyaXmgEt+V+MEBknUdMkDTSaEdjUm4UPmOCrWUafR9/Q=="],
+    "minimatch": ["minimatch@11.0.28", "", { "dependencies": { "@isaacs/nonrecursive-glob-match": "^1.1.13", "brace-expansion": "^5.1.6" } }, "sha512-jtXG/cRrI1RoEbBqbbMYLA/+rXk52vFbsbo5wW4+YnBnUwhQHbVT0/mPgdfwTlKq2m2MGRrWKELY/UomAaL0VQ=="],
 
     "minisearch": ["minisearch@7.2.0", "", {}, "sha512-dqT2XBYUOZOiC5t2HRnwADjhNS2cecp9u+TJRiJ1Qp/f5qjkeT5APcGPjHw+bz89Ms8Jp+cG4AlE+QZ/QnDglg=="],
 
