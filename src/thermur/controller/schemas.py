@@ -1,12 +1,14 @@
 """
-Holds the records of the numerical core, meaning the `Flock` a flight steps,
-the `Radio` carrying each drone's state to the others and the `Inbox` it
-keeps, the `Observation` that is the one input a slot reads, the abstract
-`Component` filling a slot with the `Heading`, `Noise`, and `Speed` bases,
-and the `Composite` summing the slots the settings nest by name.
+Holds the records of the numerical core, meaning the `Alarm` states of the
+escape slot, the `Flock` a flight steps, the `Radio` carrying each drone's
+state to the others and the `Inbox` it keeps, the `Observation` that is
+the one input a slot reads, the abstract `Component` filling a slot with
+the `Escape`, `Heading`, `Noise`, `Speed`, and `Thermal` bases, and the
+`Composite` summing the slots the settings nest by name.
 """
 
 from dataclasses import fields
+from enum        import IntEnum
 from equinox     import Module, field, filter_jit, tree_at
 from functools   import partial
 from itertools   import product
@@ -23,6 +25,7 @@ from jax.numpy import (
     isfinite,
     linalg,
     maximum,
+    ones_like,
     sqrt,
     stack,
     unique,
@@ -66,11 +69,49 @@ from thermur.environment.schemas import Count, NonNegative, Positive, documented
 from thermur.pipeline.settings   import Settings
 
 
+class Alarm(IntEnum):
+    """
+    The state a drone holds in the escape slot's excitable medium, compared
+    against the first column of `Flock.alarms` inside `jit`.
+    """
+
+    ALARMED = 1
+    """
+    Flying with the flock, its alertness at or above the alarm.
+    """
+
+    FIRING = 2
+    """
+    Firing, the state its neighbors copy.
+    """
+
+    REFRACTORY = 3
+    """
+    Flying with the flock after firing, starting no firing.
+    """
+
+    RESTING = 0
+    """
+    Flying with the flock, its alertness below the alarm.
+    """
+
+
 class Flock(Module):
     """
-    The state of every drone, each array laid out as `(..., n_drones, 3)`,
-    so a property reads one flock, a flight's frames, or a batch of seeds
-    alike.
+    The state of every drone. The shape of `strains` is `(..., n_drones)`,
+    and all other arrays have shape `(..., n_drones, 3)`. The leading axes
+    can hold a flight's frames or a batch of seeds.
+    """
+
+    alarms: Array
+    """
+    The state the escape slot holds on each drone, all zero under a slot
+    holding none, in three columns:
+
+    - Its `Alarm`
+    - Its alertness
+    - The seconds left in its state, which under an alarm at rest or
+      building counts down to a firing a neighbor set off
     """
 
     commands: Array
@@ -94,6 +135,12 @@ class Flock(Module):
     """
     Each drone's spin, the angular velocity at which its command turns, in
     radians per second, zero under a heading slot holding none.
+    """
+
+    strains: Array
+    """
+    Each drone's heat strain, the rise of its body temperature the heat it
+    has stored makes, in kelvin, `(..., n_drones)`.
     """
 
     velocities: Array
@@ -127,20 +174,24 @@ class Flock(Module):
         return unit(self.velocities)
 
     @property
+    def increments(self) -> tuple[ShapeDtypeStruct, ShapeDtypeStruct]:
+        """
+        Lays out the two Brownian increments in seed order, the command
+        first and the force second. A new state such as the alarm must leave
+        those draws unchanged.
+        """
+        return tree.map(
+            lambda leaf: ShapeDtypeStruct(leaf.shape, leaf.dtype),
+            (self.commands, self.forces)
+        )
+
+    @property
     def polarization(self) -> Array:
         """
         Computes the length of the mean heading, from zero for headings that
         cancel to one for a flock flying as one.
         """
         return linalg.norm(self.headings.mean(-2), axis=-1)
-
-    @property
-    def shapes(self) -> Self:
-        """
-        Lays out the shape and the type of each array, the structure a
-        Brownian path over the flock or an operator onto it reads.
-        """
-        return tree.map(lambda leaf: ShapeDtypeStruct(leaf.shape, leaf.dtype), self)
 
     def cruising(self, speed_m_s: float | Array) -> Self:
         """
@@ -160,6 +211,11 @@ class Inbox(Module):
     The state of each sender a drone holds in its table as the drone last
     heard it over the radio, each array laid out as `(n_receivers, n_slots,
     ...)`, a slot holding no sender naming the receiver itself.
+    """
+
+    alarms: Array
+    """
+    Each held sender's escape state in the broadcast the receiver last heard.
     """
 
     delayed: Array
@@ -244,6 +300,7 @@ class Inbox(Module):
         )
         senders = where(heard, indices, arange(drones)[:, newaxis])
         return cls(
+            alarms     = sent.alarms[senders],
             delayed    = earlier.velocities[senders],
             forces     = sent.forces[senders],
             heard      = heard,
@@ -259,13 +316,13 @@ class Inbox(Module):
 @documented
 class Radio(Module):
     """
-    The link each drone broadcasts its position, its velocity, its noise
-    state, and its table's senders over, each packet reaching another drone
-    within range late, at a fixed rate, and only where the link does not
-    lose it, after the simulated radios of an outdoor drone flock, each
-    receiver forgetting a sender once `hold_periods` packet periods pass
-    with no packet from it, the neighbor hold time of the mobile ad hoc
-    routing protocols.
+    The link each drone broadcasts its position, its velocity, its spin,
+    its noise state, its escape state, and its table's senders over, each
+    packet reaching another drone within range late, at a fixed rate,
+    and only where the link does not lose it, after the simulated radios
+    of an outdoor drone flock, each receiver forgetting a sender once
+    `hold_periods` packet periods pass with no packet from it, the neighbor
+    hold time of the mobile ad hoc routing protocols.
 
     Each receiver keeps in its table the `slots` nearest senders it hears,
     and learns a sender beyond its table in two ways:
@@ -434,11 +491,12 @@ class Radio(Module):
 
         return tree_at(
             lambda table: (
-                table.delayed, table.forces, table.heard, table.positions,
+                table.alarms, table.delayed, table.forces, table.heard, table.positions,
                 table.received, table.senders, table.spins, table.velocities
             ),
             inbox,
             (
+                told(broadcast.alarms, inbox.alarms),
                 told(earlier.velocities, inbox.delayed),
                 told(broadcast.forces, inbox.forces),
                 kept,
@@ -495,9 +553,8 @@ class Radio(Module):
             inbox: What each drone heard by the step before.
             key: The key each packet's loss derives from.
             lag: The number of steps `Composite.lag_s` spans.
-            sent: The flock at each of the last steps the radio keeps, each
-                  array laid out as `(n_kept, n_drones, 3)`, the step `s`
-                  under the index `s % n_kept`.
+            sent: The last `n_kept` broadcasts, with a leading axis on each
+                  `Flock` array holding step `s` at `s % n_kept`.
             step: The number of steps since launch.
             step_s: The step of the integrator, in seconds.
 
@@ -579,6 +636,17 @@ class Observation(Module):
     Each channel of the air at the drone's position, by the channel's name.
     """
 
+    alarm: Array
+    """
+    The escape state the drone holds.
+    """
+
+    alarms: Array
+    """
+    Each neighbor's escape state as its radio last heard it, `(n_neighbors,
+    3)`, in the order of its rank.
+    """
+
     centrality: Array
     """
     The length of the mean bearing of every sender the drone's radio holds,
@@ -600,6 +668,12 @@ class Observation(Module):
     """
     The distance to each neighbor, `(n_neighbors,)`, in meters, in the order
     of its rank.
+    """
+
+    filled: Array
+    """
+    Whether a sender fills each rank, `(n_neighbors,)`. A drone can reach
+    a sender's reported position before the packet arrives.
     """
 
     force: Array
@@ -652,6 +726,11 @@ class Observation(Module):
     """
     Each neighbor's spin as its radio last heard it, `(n_neighbors, 3)`, in
     radians per second, in the order of its rank.
+    """
+
+    strain: Array
+    """
+    The drone's own heat strain, in kelvin of body temperature.
     """
 
     velocity: Array
@@ -758,6 +837,8 @@ class Observation(Module):
         heard_offsets = where(inbox.heard[..., newaxis], apart, 0.0)
         return cls(
             air        = air.sampled(positions, t),
+            alarm      = flock.alarms,
+            alarms     = told(inbox.alarms, flock.alarms),
             centrality = linalg.norm(
                 where(inbox.heard[..., newaxis], unit(apart), 0.0).sum(1),
                 axis = -1
@@ -765,6 +846,7 @@ class Observation(Module):
             cruise          = full(drones, cruise),
             delayed         = told(inbox.delayed, flock.commands),
             distances       = linalg.norm(offsets, axis=-1),
+            filled          = filled,
             force           = flock.forces,
             forces          = told(inbox.forces, flock.forces),
             heard_distances = linalg.norm(heard_offsets, axis=-1),
@@ -774,6 +856,7 @@ class Observation(Module):
             position        = positions,
             spin            = flock.spins,
             spins           = told(inbox.spins, flock.spins),
+            strain          = flock.strains,
             velocity        = flock.commands,
             weights         = zeros_like(indices, dtype="float32")
         )
@@ -805,6 +888,39 @@ class Component(Module):
         own as it stands.
         """
         return self
+
+    def strained(self, observation: Observation, step_s: float) -> Array:
+        """
+        Computes the heat strain one drone holds after `step_s`, unchanged
+        for a slot holding none.
+        """
+        return observation.strain
+
+
+class Escape(Component):
+    """
+    The slot moving a drone through the `Alarm` states, whose call returns
+    the acceleration it steers by, in meters per second squared.
+    """
+
+    def __call__(self, observation: Observation) -> Array:
+        """
+        Adds no acceleration for a slot steering by none.
+        """
+        return zeros_like(observation.velocity)
+
+    def excited(self, draw: Array, observation: Observation, step_s: float) -> Array:
+        """
+        Computes the escape state one drone holds after one step of
+        `step_s`, leaving it as it stands for a slot whose state no step
+        updates.
+
+        Args:
+            draw: A number drawn uniformly between zero and one.
+            observation: What the drone senses at the step's start.
+            step_s: The step of the integrator, in seconds.
+        """
+        return observation.alarm
 
 
 class Heading(Component):
@@ -934,6 +1050,27 @@ class Speed(Component):
         return zeros_like(increment)
 
 
+class Thermal(Component):
+    """
+    The slot answering the air's excess over the ambient profile at a
+    drone's own position, whose call returns an acceleration along the
+    drone's command, in meters per second squared, and whose `aligning`
+    scales the rate at which the drone aligns with each neighbor.
+    """
+
+    def __call__(self, observation: Observation) -> Array:
+        """
+        Adds no acceleration for a slot reading no air.
+        """
+        return zeros_like(observation.velocity)
+
+    def aligning(self, observation: Observation) -> Array:
+        """
+        Leaves the coupling's rates as they stand for a slot reading no air.
+        """
+        return ones_like(observation.distances)
+
+
 class Composite(Module):
     """
     The slots the settings nest by name, summed for every drone into the
@@ -954,6 +1091,13 @@ class Composite(Module):
     coupling: Component
     """
     The rate at which a drone aligns with each neighbor.
+    """
+
+    escape: Escape
+    """
+    The excitable states a drone moves through near the fire, and the turn
+    each drone takes down the alertness its neighbors report where the slot
+    sets its turn on.
     """
 
     heading: Heading
@@ -987,11 +1131,18 @@ class Composite(Module):
     The acceleration along a drone's command.
     """
 
+    thermal: Thermal
+    """
+    The speed and the alignment a drone takes up in air hotter than the
+    ambient profile.
+    """
+
     def __call__(self, observation: Observation) -> tuple[Array, Array]:
         """
-        Turns the cohesion, the contact, the noise, and the roost through
-        the heading, which reads the weights the coupling sets, then adds
-        the speed slot's acceleration, or keeps only the part across the
+        Turns the cohesion, the contact, the escape, the noise, and the
+        roost through the heading, which reads the weights the coupling
+        sets as the thermal slot scales them, then adds the speed slot's and
+        the thermal slot's accelerations, or keeps only the part across the
         drone's command where the speed slot holds the speed fixed.
 
         Returns:
@@ -1002,18 +1153,19 @@ class Composite(Module):
         weighted = tree_at(
             lambda sensed: sensed.weights,
             observation,
-            self.coupling(observation)
+            self.coupling(observation) * self.thermal.aligning(observation)
         )
         turned, spun = self.heading.steered(
             self.cohesion(observation)
             + self.contact(observation)
+            + self.escape(observation)
             + self.noise(observation)
             + self.roost(observation),
             weighted
         )
         return (
             across(turned, observation.velocity) if self.speed.fixed
-            else turned + self.speed(weighted),
+            else turned + self.speed(weighted) + self.thermal(weighted),
             spun
         )
 
@@ -1040,29 +1192,30 @@ class Composite(Module):
         The noise slot scales the increments of the force and the part of
         each command increment across the command, which the heading splits
         between the command and the spin, and the speed slot scales the part
-        along it.
+        along it, while no increment reaches the escape state.
         """
         command, force = vmap(self.noise.amplitudes)(observation)
 
-        def kicked(increment: Flock) -> Flock:
+        def kicked(increments: tuple[Array, Array]) -> Flock:
             """
-            Scales and splits one set of increments, one per array of the
-            flock.
+            Scales and splits the command and force increments.
             """
+            motion, noise   = increments
             commands, spins = vmap(self.heading.kicked)(
-                command[:, newaxis] * across(increment.commands, observation.velocity),
+                command[:, newaxis] * across(motion, observation.velocity),
                 observation
             )
             return Flock(
-                commands = commands
-                + vmap(self.speed.kicked)(increment.commands, observation),
-                forces     = force[:, newaxis] * increment.forces,
-                positions  = zeros_like(increment.positions),
+                alarms     = zeros_like(flock.alarms),
+                commands   = commands + vmap(self.speed.kicked)(motion, observation),
+                forces     = force[:, newaxis] * noise,
+                positions  = zeros_like(flock.positions),
                 spins      = spins,
-                velocities = zeros_like(increment.velocities)
+                strains    = zeros_like(flock.strains),
+                velocities = zeros_like(flock.velocities)
             )
 
-        return FunctionLinearOperator(kicked, flock.shapes)
+        return FunctionLinearOperator(kicked, flock.increments)
 
     def drift(self, _: Array, flock: Flock, observation: Observation) -> Flock:
         """
@@ -1072,10 +1225,12 @@ class Composite(Module):
         """
         commands, spun = vmap(self)(observation)
         return Flock(
+            alarms     = zeros_like(flock.alarms),
             commands   = commands,
             forces     = vmap(self.noise.relaxation)(observation),
             positions  = flock.velocities + observation.wind,
             spins      = spun,
+            strains    = zeros_like(flock.strains),
             velocities = self.plant.tracked(flock.commands, flock.velocities)
         )
 
@@ -1087,24 +1242,39 @@ class Composite(Module):
         step_s      : float
     ) -> Flock:
         """
-        Advances the state the noise slot holds on each drone by one step
-        of `step_s` from the state `flock` holds after the step, each drone
-        reading one uniform draw from `key`, the roost's acceleration on it,
-        and the radio's `delay_s`.
+        Advances each drone's heat strain and the states the noise slot
+        and the escape slot hold on it by one step of `step_s`. The roost
+        slot steps the heat strain from what the drone sensed at the step's
+        start. The noise's state steps from the state `flock` holds after
+        the step, each drone reading one uniform draw from `key`, the
+        roost's acceleration on it, and the radio's `delay_s`. The escape's
+        state steps from what each drone sensed at the step's start, reading
+        one uniform draw from a key `fold_in` derives from `key`.
         """
         return tree_at(
-            lambda held: held.forces,
+            lambda held: (held.strains, held.alarms, held.forces),
             flock,
-            vmap(
-                partial(self.noise.excited, delay_s=self.radio.delay_s, step_s=step_s)
-            )(
-                draw        = uniform(key, flock.forces.shape[:-1]),
-                observation = tree_at(
-                    lambda sensed: sensed.force,
-                    observation,
-                    flock.forces
+            (
+                vmap(partial(self.roost.strained, step_s=step_s))(observation),
+                vmap(partial(self.escape.excited, step_s=step_s))(
+                    draw        = uniform(fold_in(key, 1), flock.alarms.shape[:-1]),
+                    observation = observation
                 ),
-                turn = vmap(self.roost)(observation)
+                vmap(
+                    partial(
+                        self.noise.excited,
+                        delay_s = self.radio.delay_s,
+                        step_s  = step_s
+                    )
+                )(
+                    draw        = uniform(key, flock.forces.shape[:-1]),
+                    observation = tree_at(
+                        lambda sensed: sensed.force,
+                        observation,
+                        flock.forces
+                    ),
+                    turn = vmap(self.roost)(observation)
+                )
             )
         )
 
@@ -1186,41 +1356,6 @@ def geodesic_neighbors(rays: ndarray, count: int = 6) -> ndarray:
     return argsort(-dots, axis=1)[:, :count].astype("int32")
 
 
-def optical_depth(
-    bearings      : Array,
-    distances     : Array,
-    opacity_scale : float,
-    radius_m      : float,
-    rays          : Array
-) -> Array:
-    """
-    Evaluates the Beer-Lambert radiative-transfer optical depth along each
-    direction of `rays` from senders at `bearings` and `distances`, each
-    sender subtending angular radius `arctan(radius_m / distance)` with peak
-    optical depth `opacity_scale`.
-    """
-    hyp = hypot(distances, radius_m)
-    cap = maximum(radius_m * radius_m / (hyp * (hyp + distances)), 1e-12)
-    return opacity_scale * where(
-        (distances > 0)[:, newaxis],
-        exp(-maximum(1.0 - bearings @ rays.T, 0.0) / cap[:, newaxis]),
-        0.0
-    ).sum(0)
-
-
-SKY_RAYS: ndarray = fibonacci_sphere(64)
-"""
-The 64 unit ray directions distributed evenly over the celestial sphere on
-a golden-angle Fibonacci lattice.
-"""
-
-SKY_NEIGHBORS: ndarray = geodesic_neighbors(SKY_RAYS, 6)
-"""
-The six nearest angular neighbor rays on the sphere for each direction of
-`SKY_RAYS`.
-"""
-
-
 def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarray]:
     """
     Finds the `slots` nearest other drones within `range_m` of each drone on
@@ -1270,6 +1405,19 @@ def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarr
     return found.reshape(shaped), heard.reshape(shaped)
 
 
+SKY_RAYS: ndarray = fibonacci_sphere(64)
+"""
+The 64 unit ray directions distributed evenly over the celestial sphere on
+a golden-angle Fibonacci lattice.
+"""
+
+SKY_NEIGHBORS: ndarray = geodesic_neighbors(SKY_RAYS, 6)
+"""
+The six nearest angular neighbor rays on the sphere for each direction of
+`SKY_RAYS`.
+"""
+
+
 def nearest(count: int, points: Array) -> ndarray:
     """
     Queries each drone's `count` nearest other drones on the host, leaving
@@ -1301,6 +1449,28 @@ def nearest(count: int, points: Array) -> ndarray:
             for row in found
         ]
     ).reshape(*clouds.shape[:-1], count).astype("int32")
+
+
+def optical_depth(
+    bearings      : Array,
+    distances     : Array,
+    opacity_scale : float,
+    radius_m      : float,
+    rays          : Array
+) -> Array:
+    """
+    Evaluates the Beer-Lambert radiative-transfer optical depth along each
+    direction of `rays` from senders at `bearings` and `distances`, each
+    sender subtending angular radius `arctan(radius_m / distance)` with peak
+    optical depth `opacity_scale`.
+    """
+    hyp = hypot(distances, radius_m)
+    cap = maximum(radius_m * radius_m / (hyp * (hyp + distances)), 1e-12)
+    return opacity_scale * where(
+        (distances > 0)[:, newaxis],
+        exp(-maximum(1.0 - bearings @ rays.T, 0.0) / cap[:, newaxis]),
+        0.0
+    ).sum(0)
 
 
 def torque(accelerations: Array, velocities: Array) -> Array:

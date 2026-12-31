@@ -2,20 +2,22 @@
 Holds `Sweep`, the flock flown through still air at each of several sizes
 over one set of seeds, beside the same flock held at its cruise speed, which
 the `sweep` step reads, and the slope of each statistic against the size on
-logarithmic axes.
+logarithmic axes. The `fire_sweep` step pairs flights by approach speed.
 """
 
 from dataclasses import replace
-from numpy       import asarray, isfinite, log, nan, ndarray
+from numpy       import array_equal, asarray, finfo, isfinite, log, nan, ndarray
 from pydantic    import BaseModel
 from scipy.stats import linregress
-from xarray      import DataTree, Dataset
+from xarray      import DataArray, DataTree, Dataset, concat
 
-from thermur.controller.schemas  import Composite
+from thermur.controller.schemas  import Composite, Escape
 from thermur.environment.air     import Air
-from thermur.environment.schemas import Count, Positive
+from thermur.environment.schemas import Count, ParametricThreat, Positive
+from thermur.environment.wrf     import WrfOutput
 from thermur.metrics.flight      import Flight
 from thermur.metrics.schemas     import Plan
+from thermur.pipeline.settings   import Settings
 
 CONTROL = "fixed"
 """
@@ -29,6 +31,13 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
     The sizes, the seeds, and the run length of a sweep through still air,
     each size's run long enough to span `spans` of the slower of the two
     relaxation times a short pilot flight of that size shows.
+    """
+
+    approaches_m_s: tuple[Positive, ...] = (1.0, 5.0, 10.0)
+    """
+    The front speeds in meters per second the fire sweep flies, from the
+    parametric threat's default to the flock's cruise speed, with half the
+    cruise between.
     """
 
     longest_s: Positive = 600.0
@@ -62,6 +71,81 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
     """
     The relaxation times a run spans past the settling.
     """
+
+    def approached(self, composite: Composite, settings: Settings) -> Dataset:
+        """
+        Flies the plan against each approaching front, with the same seeds
+        and wind without the fire and with the thermal response alone.
+        Compares each path on the same field, subtracting within each seed.
+        A pair favors the turn only if the escape reduces the mean excess
+        without increasing the final radius against the thermal control.
+        With the escape's turn off, the default, the fire path flies the
+        thermal control's motion, so no pair favors it. The plan keeps its
+        own length and size so this sweep can run independently of the long
+        still-air pilots. The quiet path is flown again only at a speed
+        whose air with no fire differs from that of the speed before it.
+
+        Returns:
+            Each path's statistics by speed, condition, and seed.
+
+        Raises:
+            ValueError: Where the plan outlasts the parametric threat, the
+                        crop leaves no ambient median, or the settings name
+                        a simulation.
+        """
+        plan    = settings.plan
+        threat  = settings.threat
+        horizon = max(plan.duration_s, float(plan.times[-1]))
+        if settings.simulation is not None:
+            raise ValueError("The fire sweep takes a parametric threat")
+        span = threat.grid.span_s
+        if horizon > span + max(horizon, span) * finfo(float).resolution:
+            raise ValueError("The fire sweep outlasts the threat's snapshots")
+
+        trials   = []
+        previous = None
+        for speed in self.approaches_m_s:
+            front = ParametricThreat.model_validate(
+                threat.model_dump() | {"speed_m_s": speed}
+            )
+            output = WrfOutput.from_threat(front, crop=settings.crop)
+            output.check_crop(front)
+            times       = output.dataset.Time.values
+            first, last = times[[0, -1]].astype(float)
+            # Each endpoint rounds once in minutes and again in seconds.
+            tolerance = (first + last) * finfo(times.dtype).eps
+            if first == last or horizon > last - first + tolerance:
+                raise ValueError("The fire sweep outlasts the cropped snapshots")
+
+            air     = output.air
+            flight  = Flight.flown(air, composite, plan)
+            alarmed = flight.alarmed
+            fire    = flight.escape_statistics(air, alarmed)
+            clear   = output.quiet
+            if previous is None or not array_equal(previous.channels, clear.channels):
+                baseline = Flight.flown(clear, composite, plan)
+                previous = clear
+            quiet   = baseline.escape_statistics(air, alarmed)
+            thermal = Flight.flown(
+                air,
+                replace(composite, escape=Escape()),
+                plan
+            ).escape_statistics(air, alarmed)
+            trials.append(
+                concat(
+                    [fire, quiet, thermal, fire - quiet, fire - thermal],
+                    DataArray(
+                        ["fire", "quiet", "thermal", "fire_quiet", "fire_thermal"],
+                        dims = "condition"
+                    )
+                )
+            )
+
+        table  = concat(trials, DataArray(list(self.approaches_m_s), dims="speed_m_s"))
+        change = table.sel(condition="fire_thermal", drop=True)
+        return table.assign(
+            turn_favored = (change.excess_k < 0) & (change.end_radius_m <= 0)
+        )
 
     def flown(
         self,

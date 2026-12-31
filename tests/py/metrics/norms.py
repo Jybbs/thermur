@@ -9,6 +9,26 @@ from pytest   import mark, param, raises
 from thermur.metrics.norms import Norm, Norms, Spread
 
 
+def test_the_agitation_norms_keep_the_standard_errors_of_one_wave():
+    """
+    Asserts that the two measurements of a wave event under predation keep
+    their units and their standard errors.
+    """
+    norms = Norms.shipped()
+    for name, figure, spread, unit in (
+        ("agitation_s", 3.5, 0.23, "s"),
+        ("agitation_pulses", 2.88, 0.19, "pulses")
+    ):
+        assert norms[name] == Norm(
+            doi    = "10.1007/s00265-018-2609-0",
+            figure = figure,
+            kind   = Spread.ERROR,
+            spread = spread,
+            system = "starlings",
+            unit   = unit
+        )
+
+
 def test_the_shipped_norms_hold_each_measurement_the_still_air_page_cites():
     """
     Asserts that the shipped table declares a norm for each statistic the
@@ -17,8 +37,8 @@ def test_the_shipped_norms_hold_each_measurement_the_still_air_page_cites():
     norms = Norms.shipped()
 
     assert set(norms.root) == {
-        "anisotropy_rank", "aspect_ratio", "border_density",
-        "middle_aspect_ratio", "polarization", "spacing_m",
+        "agitation_pulses", "agitation_s", "anisotropy_rank", "aspect_ratio",
+        "border_density", "middle_aspect_ratio", "polarization", "spacing_m",
         "speed_by_size", "speed_correlation_ratio", "wave_speed_m_s"
     }
     assert norms["anisotropy_rank"] == Norm(

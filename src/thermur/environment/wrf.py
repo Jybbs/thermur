@@ -2,7 +2,7 @@
 Holds `WrfOutput`, the WRF-SFIRE output a run reads, beside `checked`,
 `destaggered`, `distances`, `extremes`, `open_local`, `spans`, and
 `unfilled`, which open the file and process its fields. The `wrf_output`
-step builds the record and the `air` step reads it.
+step builds the record, and the `air` and `quiet_air` steps read it.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +18,15 @@ from pydantic           import BaseModel, InstanceOf
 from scipy.ndimage      import distance_transform_edt
 from typing             import ClassVar, Self
 from urllib.parse       import urlsplit
-from xarray             import DataArray, Dataset, Variable, apply_ufunc, open_dataset
+from xarray             import (
+    DataArray,
+    Dataset,
+    Variable,
+    apply_ufunc,
+    full_like,
+    open_dataset,
+    zeros_like
+)
 from xarray.backends.locks import HDF5_LOCK, NETCDFC_LOCK, combine_locks
 
 from thermur.environment.air    import Air
@@ -245,6 +253,24 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         )
 
     @property
+    def quiet(self) -> Air:
+        """
+        Lays out the air the same winds blow through with no fire, the
+        ambient profile at every point in the place of the air temperature,
+        no excess, no smoke, and the front at infinity, which `Air` holds at
+        a finite value.
+        """
+        temperature = self.ambient.broadcast_like(self.aloft.temperature)
+        return Air.from_dataset(
+            self.aloft.assign(
+                excess      = zeros_like(temperature),
+                front       = full_like(self.front, inf),
+                smoke       = zeros_like(temperature),
+                temperature = temperature
+            )
+        )
+
+    @property
     def sampling(self) -> tuple[float, float]:
         """
         Reads the spacing of the rows and of the columns of mass points, in
@@ -299,6 +325,19 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                 "w" : destaggered(self.dataset.W, dimension="bottom_top_stag")
             }
         ).map(checked, bounds=self.ranges.wind_m_s, unit="m/s")
+
+    def check_crop(self, threat: ParametricThreat):
+        """
+        Holds `threat`, which built this output, behind the first median
+        column of the neighborhood cropped from it through the last snapshot
+        kept, the full field being held by the threat's own validation.
+
+        Raises:
+            ValueError: Where the front's edge passes that column's center
+                        by that snapshot.
+        """
+        if self.crop.x_m is not None:
+            threat.check_ambient(self.dataset.west_east, float(self.dataset.Time[-1]))
 
     @classmethod
     def from_dataset(cls, dataset: Dataset, *, crop: Crop) -> Self:

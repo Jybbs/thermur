@@ -58,13 +58,14 @@ export function excited(
   const { noise, plan, radio } = model
   const countdown = forces[at]!
   const start = noise.refractory_s + noise.side_s + noise.back_s
-  const hazard = -Math.log1p(-noise.branching / plan.neighbors) / (noise.side_s + noise.back_s)
+  const chance = zigs > 0 ? Math.min(noise.branching / plan.neighbors, 1) : 0
+  const hazard = (-zigs * Math.log1p(-chance)) / (noise.side_s + noise.back_s)
   const resting = countdown <= 0
   const walled = resting && Math.hypot(turns[at]!, turns[at + 1]!) >= noise.accel_m_s2
   if (walled) {
     forces[at] = start + noise.reaction_s
     forces[at + 1] = turns[at + 1]! * before[at]! - turns[at]! * before[at + 1]! >= 0 ? 1 : -1
-  } else if (resting && draw < -Math.expm1(-hazard * zigs * plan.step_s)) {
+  } else if (resting && draw < -Math.expm1(-hazard * plan.step_s)) {
     forces[at] = start + Math.max(noise.reaction_s + noise.cue_s - radio.delay_s, 0)
     forces[at + 1] = sides >= 0 ? 1 : -1
   } else {

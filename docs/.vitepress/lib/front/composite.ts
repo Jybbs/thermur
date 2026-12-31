@@ -156,6 +156,10 @@ export class Composite {
       for (let axis = 0; axis < 3; axis++) {
         sums[axis] = sums[axis]! + inbox[o + 3 + axis]! - commands[at + axis]!
       }
+      if (zigging(noise, inbox[o + 6]!)) {
+        this.#zigs[index] = this.#zigs[index]! + 1
+        this.#sides[index] = this.#sides[index]! + inbox[o + 7]!
+      }
       if (distance <= 0) continue
       const forward = dx * cx + dy * cy + dz * cz > blind * distance * length
       const pull = forward && distance > cohesion.sphere_m ? 1 / distance : 0
@@ -167,10 +171,6 @@ export class Composite {
       }
       sums[9] = sums[9]! + Number(forward)
       sums[10] = sums[10]! + 1
-      if (zigging(noise, inbox[o + 6]!)) {
-        this.#zigs[index] = this.#zigs[index]! + 1
-        this.#sides[index] = this.#sides[index]! + inbox[o + 7]!
-      }
     }
   }
 

@@ -11,7 +11,7 @@ from contextlib               import nullcontext
 from hamilton.caching.adapter import CachingBehavior
 from numpy.testing            import assert_allclose, assert_array_equal
 from pathlib import Path
-from pytest  import fixture, mark
+from pytest  import fixture, mark, param, raises
 
 from thermur.environment.air   import Air
 from thermur.environment.wrf   import WrfOutput
@@ -118,3 +118,73 @@ def test_the_graph_lays_out_the_air_of_the_output_the_settings_choose(
     assert_allclose(air.channels, expected.channels)
     cache = graph.driver.cache
     assert cache.behaviors[cache.last_run_id]["wrf_output"] is CachingBehavior.RECOMPUTE
+
+
+def test_the_quiet_air_step_holds_no_named_output_to_the_threat_s_front(
+    clone    : Checkout,
+    settings : Settings,
+    tmp_path : Path
+):
+    """
+    Asserts that the `quiet_air` step lays out a named output under a crop
+    the parametric threat's front would heat, since that front built none
+    of it.
+    """
+    path = tmp_path / "wrfout.nc"
+    settings.threat.dataset.to_netcdf(path, engine="netcdf4")
+    named = settings.model_copy(
+        update = {
+            "crop"       : settings.crop.model_copy(update={"x_m": (0.0, 80.0)}),
+            "simulation" : path,
+            "threat"     : settings.threat.model_copy(update={"speed_m_s": 5.0})
+        }
+    )
+
+    assert isinstance(graphed(clone, named).compute("quiet_air")["quiet_air"], Air)
+
+
+@mark.parametrize(
+    ("speed_m_s", "east_m"),
+    [
+        param(5.0, 80.0, id="heated-columns"),
+        param(1.0, 160.0, id="western-middle-column")
+    ]
+)
+def test_the_quiet_air_step_rejects_a_crop_that_heats_its_ambient_profile(
+    clone     : Checkout,
+    east_m    : float,
+    settings  : Settings,
+    speed_m_s : float
+):
+    """
+    Asserts that the `quiet_air` step refuses a crop whose first median
+    column the parametric threat's front reaches by the last snapshot, where
+    the ambient profile would hold heated air, naming the crop's length
+    beside the domain's.
+    """
+    cropped = settings.model_copy(
+        update = {
+            "crop"   : settings.crop.model_copy(update={"x_m": (0.0, east_m)}),
+            "threat" : settings.threat.model_copy(update={"speed_m_s": speed_m_s})
+        }
+    )
+    lengths = f"crop {east_m:g} m long of a domain {settings.threat.grid.length_m:g} m"
+
+    with raises(ValueError, match=lengths):
+        graphed(clone, cropped).compute("quiet_air")
+
+
+def test_the_quiet_air_step_lays_out_the_air_with_no_fire(
+    clone    : Checkout,
+    settings : Settings
+):
+    """
+    Asserts that the `quiet_air` step lays out the air the output's winds
+    blow through with no excess, on the grid the `air` step lays out.
+    """
+    computed   = graphed(clone, settings).compute("air", "quiet_air")
+    air, quiet = computed["air"], computed["quiet_air"]
+
+    assert isinstance(quiet, Air)
+    assert (quiet.origin, quiet.spacing) == (air.origin, air.spacing)
+    assert (quiet.channels[quiet.names.index("excess")] == 0).all()

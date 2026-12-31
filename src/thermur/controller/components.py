@@ -1,11 +1,12 @@
 """
-Holds the components filling each slot of the controller, each borrowed from
-another physical system and cited on the page that explains the choice among
-them, meaning the headings, the couplings, the noises, the cohesions, the
-one contact, the roost, and the speeds.
+Holds the components filling each slot of the controller, each borrowed
+from another physical system and cited on the page that explains the choice
+among them, meaning the headings, the couplings, the noises, the cohesions,
+the one contact, the roost, the speeds, the one escape, and the one thermal
+response.
 """
 
-from equinox import tree_at
+from equinox import field, tree_at
 from jax     import Array, grad, hessian
 from jax.numpy  import (
     arctan2,
@@ -23,23 +24,31 @@ from jax.numpy  import (
     linalg,
     log1p,
     maximum,
+    minimum,
+    newaxis,
     select,
+    sign,
     sqrt,
     square,
     where,
+    zeros,
     zeros_like
 )
+from math     import inf, pi
 from pydantic import Field
 from typing   import Annotated, ClassVar, Self
 
 from thermur.controller.schemas  import (
+    Alarm,
     Component,
+    Escape,
     Heading,
     Noise,
     Observation,
     SKY_NEIGHBORS,
     SKY_RAYS,
     Speed,
+    Thermal,
     along,
     optical_depth,
     torque,
@@ -359,6 +368,173 @@ class Elastic(Component):
 
 
 @documented
+class Excitable(Escape):
+    """
+    The excitable medium of a stadium's Mexican wave run on the neighbor
+    graph, each drone moving through the `Alarm` states as the cells of a
+    Greenberg-Hastings medium do, with the alertness of a starling escape
+    model built from a stimulus only the fire produces.
+
+    The alertness relaxes toward `exp(-sqrt(d / alarm_m))`, `d` being the
+    drone's distance to the burning front, the falloff `exp(-sqrt(d) /
+    sigma)` of the starling model with `sigma` the square root of `alarm_m`,
+    air holding no front reading as no stimulus, and the drone is alarmed
+    while its alertness holds at or above `exp(-1)`. A resting or alarmed
+    drone starts a countdown of `reaction_s`, at least one step, at the end
+    of the step in which it first hears a neighbor firing, so each link of
+    the wave takes the radio's delay before the drone hears and the reaction
+    after. The drone fires at the end of the first step that exhausts the
+    countdown. An alarmed drone hearing none also fires on its own at its
+    alertness over `firing_s + refractory_s`, only while the stimulus stands
+    above the alertness it held a step before, which lags the stimulus by
+    `relaxation_s`, so only a drone whose reading rises along its own path
+    fires unprompted. A drone fires for `firing_s`, after which it rests
+    from firing for `refractory_s`, the states its neighbors hear.
+
+    With `turning` set, each drone, in every state, turns toward the
+    horizontal direction down the plane fitted to the alertness its heard
+    neighbors report against their offsets. Its turn rate is its alertness
+    times half a turn per `firing_s`. It holds its course where fewer than
+    three neighbors are heard or their offsets span no plane, and turns to
+    its left where the direction lies straight behind it.
+
+    The turn is off by default, so the states pass from drone to drone while
+    no command changes.
+    """
+
+    alarm_m: Positive = 50.0
+    """
+    The distance to the burning front within which a drone's alertness
+    settles at or above the alarm, in meters at a drone's own scale, by
+    default the radio's range.
+    """
+
+    firing_s: Positive = 3.5 / 2.88 / 2
+    """
+    The time a drone fires, in seconds, at a starling's scale, by default
+    half the time a starling agitation wave lasts per pulse, 3.5 s across
+    2.88 pulses.
+    """
+
+    reaction_s: NonNegative = 0.076
+    """
+    The time between hearing a firing neighbor and firing, in seconds, at a
+    starling's scale, by default the reaction time of a starling.
+    """
+
+    refractory_s: Positive = 3.5 / 2.88 / 2
+    """
+    The time after firing during which the drone fires no more, in seconds,
+    at a starling's scale, by default the other half of that time, limiting
+    each drone's own firing rate to at most once per starling pulse period
+    rather than once per flock-wide pulse.
+    """
+
+    relaxation_s: Positive = 1.0
+    """
+    The time over which the alertness relaxes toward the stimulus, in
+    seconds, by default the reciprocal of the starling model's decay rate
+    of 1 per second.
+    """
+
+    turning: bool = field(default=False, static=True)
+    """
+    Whether each drone turns down the alertness its neighbors report, off by
+    default until a fire sweep favors the turn, leaving the states to pass
+    from drone to drone while no command changes.
+    """
+
+    def __call__(self, observation: Observation) -> Array:
+        """
+        Turns a drone in any state toward lower alertness in the horizontal
+        plane where `turning` is set, and adds no acceleration otherwise. On
+        an axial slope, ignore rounding in the projection and turn left if
+        the descent lies directly behind the drone.
+        """
+        if not self.turning:
+            return super().__call__(observation)
+
+        heading = observation.velocity
+        slope   = downhill(observation)
+        normal  = left(heading)
+        aside   = slope @ normal
+        side    = where(
+            abs(aside) > finfo(slope.dtype).resolution * linalg.norm(slope),
+            sign(aside),
+            where(slope @ heading < 0, 1.0, 0.0)
+        )
+        rate = observation.alarm[1] * pi / self.firing_s
+        return rate * linalg.norm(heading[:2]) * side * normal
+
+    def excited(self, draw: Array, observation: Observation, step_s: float) -> Array:
+        """
+        Steps one drone's escape state by `step_s`, relaxing its alertness
+        toward the stimulus and moving it through the `Alarm` states:
+
+        - A resting or alarmed drone that first hears a neighbor firing
+          waits `reaction_s`, at least one step, then fires
+        - One hearing no firing neighbor fires where `draw` falls below the
+          chance its own alertness sets within the step
+        - A firing drone counts its time down, then moves on to
+          `refractory_s`
+        - A refractory drone counts its time down, then returns to the
+          alarm its alertness sets
+        """
+        alarm, alertness, left_s = observation.alarm
+        stimulus                 = exp(
+            -sqrt(observation.air.get("front", inf) / self.alarm_m)
+        )
+        alert   = stimulus + (alertness - stimulus) * exp(-step_s / self.relaxation_s)
+        alarmed = where(alert >= exp(-1.0), Alarm.ALARMED, Alarm.RESTING)
+        firing  = observation.filled & (observation.alarms[:, 0] == Alarm.FIRING)
+        own     = where(
+            (alarmed == Alarm.ALARMED) & (stimulus > alertness),
+            alert,
+            0.0
+        ) / (self.firing_s + self.refractory_s)
+        counted = left_s - step_s
+        ended   = counted <= 0
+        ready   = alarm <= Alarm.ALARMED
+        waiting = ready & (left_s > 0)
+        fresh   = ready & ~waiting
+        return select(
+            [
+                waiting & ended
+                | fresh & ~firing.any() & (draw < -expm1(-own * step_s)),
+                fresh & firing.any(),
+                waiting,
+                (alarm == Alarm.FIRING) & ended,
+                (alarm >= Alarm.FIRING) & ~ended
+            ],
+            [
+                asarray([Alarm.FIRING, alert, self.firing_s]),
+                asarray([alarmed, alert, maximum(self.reaction_s, step_s)]),
+                asarray([alarmed, alert, counted]),
+                asarray([Alarm.REFRACTORY, alert, self.refractory_s]),
+                asarray([alarm, alert, counted])
+            ],
+            asarray([alarmed, alert, 0.0])
+        )
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Multiplies the times by `factor`, as a flock magnified by `factor`
+        at the same speed takes, so the turn's rate divides by it, leaving
+        the distance to the front and the relaxation of the alertness, which
+        are the fire's and a drone's own at any spacing.
+        """
+        return tree_at(
+            lambda escape: (escape.firing_s, escape.reaction_s, escape.refractory_s),
+            self,
+            (
+                self.firing_s * factor,
+                self.reaction_s * factor,
+                self.refractory_s * factor
+            )
+        )
+
+
+@documented
 class Fitted(Component):
     """
     The cohesion on the form fitted to pairs of rummy-nose tetras,
@@ -524,6 +700,15 @@ class Home(Component):
     drones, a value set here holding as it is.
     """
 
+    margin_k: Positive = 2.85
+    """
+    The heat strain at which the horizontal return ends, in kelvin of body
+    temperature, by default the lowest lethal body temperature of towhees
+    Freeman et al. (2020) report from Dawson (1954), 46.2 C, less the mean of
+    the two body temperatures Torre-Bueno (1976) reports for starlings in
+    flight, 43.35 C.
+    """
+
     orbit: float = 1.0
     """
     The chiral tangential share of the orbital return relative to the
@@ -536,6 +721,16 @@ class Home(Component):
     The disk's radius, in meters.
     """
 
+    settling_s: Positive = 569.0
+    """
+    The time constant of the heat a bird stores, in seconds, by default its
+    heat capacity over its dry heat loss per kelvin, 80 grams at the 3.47
+    joules per gram and kelvin Léger and Larochelle (2006) take from Hart
+    (1951) for a pigeon's body, over the 10.0 watts Ward et al. (1999)
+    measure from a starling across the 20.5 K between its body and air at
+    22.8 C.
+    """
+
     stiffness_per_s2: NonNegative = 2.5
     """
     The acceleration toward the band per meter outside it, in
@@ -543,6 +738,13 @@ class Home(Component):
     starling model's vertical weight of 0.2 newtons per meter over its
     bird's mass of 80 grams, read per meter since the model multiplies it by
     the height away, although its table of parameters lists it in newtons.
+    """
+
+    unstrained_k: Positive = 298.15
+    """
+    The air temperature past which a bird stores heat, in kelvin, by default
+    25 C, above which Ward et al. (1999) report wind-tunnel starlings
+    reluctant to fly for long.
     """
 
     def __call__(self, observation: Observation) -> Array:
@@ -553,7 +755,9 @@ class Home(Component):
         quadratically up to `bound_m_s2` at the turning radius and beyond,
         combining the inward radial vector with `orbit` times the outward
         alignment along the counterclockwise tangent so radial approaches
-        bank coherently in one direction without sign flips.
+        bank coherently in one direction without sign flips. The horizontal
+        part is weighted by the share of `margin_k` the drone's heat strain
+        has left, so it weakens as the strain grows and returns as it fades.
         """
         ground      = (observation.velocity + observation.wind)[:2]
         outward     = observation.position[:2] - asarray(self.center_m)
@@ -567,7 +771,7 @@ class Home(Component):
         heading     = unit(ground)
         outwardness = 0.5 * (1.0 + radial @ heading)
         direction   = unit(-radial + self.orbit * outwardness * tangent)
-        lateral     = where(
+        lateral     = clip(1 - observation.strain / self.margin_k, 0.0, 1.0) * where(
             radius > free,
             strength * (direction - direction @ heading * heading),
             zeros_like(outward)
@@ -586,6 +790,20 @@ class Home(Component):
             self,
             (self.band_m * factor, self.stiffness_per_s2 / factor**2)
         )
+
+    def strained(self, observation: Observation, step_s: float) -> Array:
+        """
+        Relaxes the drone's heat strain over `step_s` toward the excess of
+        its air over `unstrained_k`, at the rate `settling_s` sets, leaving
+        it as it stands in air holding no temperature.
+
+        Returns:
+            The heat strain, in kelvin of body temperature.
+        """
+        if "temperature" not in observation.air:
+            return observation.strain
+        load = maximum(observation.air["temperature"] - self.unstrained_k, 0.0)
+        return load + (observation.strain - load) * exp(-step_s / self.settling_s)
 
     def turning_m(self, speed_m_s: float | Array) -> float | Array:
         """
@@ -653,6 +871,71 @@ class Intrinsic(Noise):
             lambda intrinsic: (intrinsic.copying_per_s, intrinsic.spontaneous),
             self,
             (self.copying_per_s / factor, self.spontaneous / factor**0.5)
+        )
+
+
+@documented
+class Kinetic(Thermal):
+    """
+    The thermal response of a fish school tracking a field of light no one
+    fish resolves, each drone speeding up along its command and aligning
+    faster with its neighbors as the air at its own position runs hotter
+    than the ambient profile, so a flock reading different values across
+    it turns toward its slower, cooler side, the gradient emerging from the
+    neighbors rather than from any one drone.
+
+    Air cooler than the ambient profile reads as no excess.
+    """
+
+    aligning_per_k: NonNegative = 0.05
+    """
+    The rise of the rate at which a drone aligns with each neighbor, as a
+    share of the coupling's rate per kelvin of excess, by default the value
+    doubling the rate at the parametric threat's anomaly of 20 K.
+    """
+
+    speeding_m_s2_k: NonNegative = 0.26
+    """
+    The acceleration along a drone's command per kelvin of excess, in meters
+    per second squared, at a starling's scale, by default the value holding
+    the cruise's steady speed at the plant's level bound at the parametric
+    threat's anomaly of 20 K, the 5.2 m/s from the cruise's 10 m/s to the
+    bound's 15.2 m/s over 20 K and the cruise's relaxation of 1 s, or about
+    0.0076 at a drone flock's scale.
+    """
+
+    def __call__(self, observation: Observation) -> Array:
+        """
+        Pushes the drone along its command by `speeding_m_s2_k` times the
+        excess.
+        """
+        return (
+            self.speeding_m_s2_k
+            * maximum(observation.air["excess"], 0.0)
+            * unit(observation.velocity)
+        )
+
+    def aligning(self, observation: Observation) -> Array:
+        """
+        Scales every neighbor's rate by one plus `aligning_per_k` times
+        the excess.
+        """
+        return full(
+            observation.distances.shape,
+            1 + self.aligning_per_k * maximum(observation.air["excess"], 0.0)
+        )
+
+    def scaled(self, factor: float) -> Self:
+        """
+        Divides the push by `factor`, as the cruise's relaxation time
+        multiplies by it, so an excess holds the same steady speed at every
+        scale, leaving the alignment, a share of the coupling's rate, as
+        it stands.
+        """
+        return tree_at(
+            lambda kinetic: kinetic.speeding_m_s2_k,
+            self,
+            self.speeding_m_s2_k / factor
         )
 
 
@@ -1443,17 +1726,12 @@ class Zig(White):
         """
         countdown, side, _ = observation.force
         start              = self.refractory_s + self.zig_s
-        zigging            = (observation.distances > 0) & self.zigging(
-            observation.forces[:, 0]
-        )
-        hazard  = -log1p(-self.branching / observation.distances.size) / self.zig_s
-        resting = countdown <= 0
-        walled  = resting & (linalg.norm(turn[:2]) >= self.accel_m_s2)
-        copied  = resting & ~walled & (
-            draw < -expm1(-hazard * zigging.sum() * step_s)
-        )
+        zigging            = observation.filled & self.zigging(observation.forces[:, 0])
+        hazard             = branched(self.branching, zigging) / self.zig_s
+        resting            = countdown <= 0
+        walled             = resting & (linalg.norm(turn[:2]) >= self.accel_m_s2)
         return select(
-            [walled, copied],
+            [walled, resting & ~walled & (draw < -expm1(-hazard * step_s))],
             [
                 asarray(
                     [
@@ -1504,6 +1782,37 @@ class Zig(White):
         return (countdown > self.refractory_s) & (
             countdown <= self.refractory_s + self.zig_s
         )
+
+
+def branched(branching: float, firing: Array) -> Array:
+    """
+    Sums the hazards of the firing neighbors over one firing. Each has
+    chance `branching` over the table size, capped at certainty. With no
+    firing neighbor the chance is zero even where `branching` reaches the
+    table size, since an infinite hazard times zero is undefined.
+    """
+    count = firing.sum()
+    return -count * log1p(-where(count > 0, minimum(branching / firing.size, 1.0), 0.0))
+
+
+def downhill(observation: Observation) -> Array:
+    """
+    Computes the horizontal direction down the plane fitted, by least
+    squares with an intercept, to the alertness each heard neighbor reports
+    against its offset, a zero vector where fewer than three neighbors are
+    heard or their offsets span no plane.
+    """
+    heard     = observation.filled[:, newaxis]
+    count     = maximum(heard.sum(), 1)
+    offsets   = where(heard, observation.offsets[:, :2], 0.0)
+    centered  = where(heard, offsets - offsets.sum(0) / count, 0.0)
+    alertness = where(heard[:, 0], observation.alarms[:, 1], 0.0)
+    # Subtract a reading first so identical reports center to exact zeros.
+    relative = where(heard[:, 0], alertness - alertness.max(), 0.0)
+    deltas   = where(heard[:, 0], relative - relative.sum() / count, 0.0)
+    # `lstsq` returns the rank its singular-value cutoff finds, 2 for a plane.
+    gradient, _, rank, _ = linalg.lstsq(centered, deltas)
+    return concat([where((count >= 3) & (rank == 2), -gradient, 0.0), zeros(1)])
 
 
 def left(velocity: Array) -> Array:
