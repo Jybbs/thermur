@@ -48,7 +48,7 @@ export function computed(
  * that no computed style reaches.
  */
 export function declared(property: string, selector: string, sheet: string): string {
-  const rules = [...opened(sheet).style.sheet!.cssRules] as CSSStyleRule[]
+  const rules = held(sheet) as CSSStyleRule[]
   return rules.find(rule => rule.selectorText?.replaceAll(/\s+/gu, ' ') === selector)!.style.getPropertyValue(property)
 }
 
@@ -64,6 +64,14 @@ function flattened(list: CSSRuleList): CSSStyleRule[] {
         ? flattened((rule as CSSGroupingRule).cssRules)
         : []
   )
+}
+
+/**
+ * Lists the rules the stylesheet whose text is `sheet` holds at its top level,
+ * leaving those inside an at-rule such as `@media` within it.
+ */
+export function held(sheet: string): CSSRule[] {
+  return [...opened(sheet).style.sheet!.cssRules]
 }
 
 /**

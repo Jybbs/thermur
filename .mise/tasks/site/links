@@ -13,7 +13,6 @@
 #MISE   ".vitepress/dist/**",
 #MISE   ".vitepress/lib/**",
 #MISE   "bun.lock",
-#MISE   "mathematical-framework.md",
 #MISE   "package.json"
 #MISE ]
 

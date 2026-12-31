@@ -826,7 +826,7 @@ class Tools(Manager):
         manifest = self.checkout.manifest
         return {
             manifest.file   : r'(?:^requires-python\s*=\s*">=|^target-version\s*=\s*")',
-            manifest.readme : r"(?:\[!\[Python |badge/python-|\*\*Python\*\*: )",
+            manifest.readme : r'(?:badge/|alt=")',
             **{
                 task.file.relative_to(
                     self.checkout.root
