@@ -1213,7 +1213,8 @@ def test_the_radio_s_range_acts_on_the_distance_as_each_packet_is_sent():
     [
         param(100, id="hundred"),
         param(1000, id="thousand", marks=mark.slow),
-        param(3000, id="three-thousand", marks=mark.slow)
+        param(3000, id="three-thousand", marks=mark.slow),
+        param(5000, id="five-thousand", marks=mark.slow)
     ]
 )
 def test_the_neighbors_agree_with_an_exact_search_over_the_same_broadcasts(drones: int):

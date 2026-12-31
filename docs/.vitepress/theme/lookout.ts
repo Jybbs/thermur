@@ -131,7 +131,7 @@ const rail = (deck: Deck): VNode => {
         max: railed(DRONES.max),
         min: low,
         spoken: (at: number) => flocks.spoken(sized(at)),
-        step: 0.001,
+        step: 0.0001,
         stops: DRONES.stops.map(railed),
         value: railed(size),
         onChange: (at: number) => {

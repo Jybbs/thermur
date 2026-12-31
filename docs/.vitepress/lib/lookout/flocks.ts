@@ -6,16 +6,16 @@ import { Replayed } from './replayed.ts'
 
 /**
  * The flock sizes the Lookout's slider sets: from a few tens of drones to
- * 3,000, the largest flock the radio's table was checked at against an exact
+ * 5,000, the largest flock the radio's table was checked at against an exact
  * search of every pair, by tens, the flock the Lookout opens on, the stops an
  * arrow key steps between, and the plan's default.
  */
 export const DRONES = {
-  max: 3000,
+  max: 5000,
   min: 20,
   start: 300,
   step: 10,
-  stops: [20, 50, 100, 200, 500, 1000, 2000, 3000],
+  stops: [20, 50, 100, 200, 500, 1000, 2000, 5000],
   value: source.plan.drones
 } as const
 

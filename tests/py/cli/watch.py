@@ -223,7 +223,7 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
     """
     Asserts that the server answers `/flight` with the flight of the size
     its `drones` names as JSON, that same flight where `fire=1` asks for the
-    fire, a 400 where `drones` names no one whole number from 20 to 3,000,
+    fire, a 400 where `drones` names no one whole number from 20 to 5,000,
     a file of the site with that file, and a page's address without its
     `.html` with that page.
     """
@@ -256,7 +256,7 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
         answer(f"/flight{query}")[0].startswith(b"HTTP/1.0 400")
         for query in (
             "", "?drones=", "?drones=0", "?drones=many", "?drones=-3",
-            "?drones=3", "?drones=19", "?drones=3001", "?drones=20&drones=30",
+            "?drones=3", "?drones=19", "?drones=5001", "?drones=20&drones=30",
             "?drones=" + "9" * 5000
         )
     )
@@ -272,8 +272,8 @@ def test_the_server_answers_the_flight_a_file_and_a_clean_address(
     [
         param(19, b"400", [], id="below-the-limits"),
         param(20, b"200", [20], id="the-fewest"),
-        param(3000, b"200", [3000], id="the-most"),
-        param(3001, b"400", [], id="above-the-limits")
+        param(5000, b"200", [5000], id="the-most"),
+        param(5001, b"400", [], id="above-the-limits")
     ]
 )
 def test_the_server_queues_only_a_size_inside_its_limits(
@@ -284,7 +284,7 @@ def test_the_server_queues_only_a_size_inside_its_limits(
     tmp_path    : Path
 ):
     """
-    Asserts that a size from 20 to 3,000 reaches the flight, and that one
+    Asserts that a size from 20 to 5,000 reaches the flight, and that one
     outside them is refused before any flight is queued.
     """
     sizes: list[int] = []

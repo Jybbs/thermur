@@ -82,7 +82,7 @@ class Watching(SimpleHTTPRequestHandler):
         """
         Answers `/flight` with the flight its `drones` names, the same with
         `fire=1` or without, or a 400 where `drones` names a size outside 20
-        to 3,000 or a flock the plan refuses, and every other path with the
+        to 5,000 or a flock the plan refuses, and every other path with the
         site's file there.
         """
         address = urlsplit(self.path)
@@ -92,9 +92,9 @@ class Watching(SimpleHTTPRequestHandler):
         sizes = parse_qs(address.query, keep_blank_values=True).get("drones", [])
         if len(sizes) != 1 or not (
             len(sizes[0]) <= 4 and sizes[0].isascii() and sizes[0].isdecimal()
-            and 20 <= int(sizes[0]) <= 3000
+            and 20 <= int(sizes[0]) <= 5000
         ):
-            self.send_error(400, "`drones` must name one whole number from 20 to 3000")
+            self.send_error(400, "`drones` must name one whole number from 20 to 5000")
             return
         with suppress(ConnectionError):
             try:

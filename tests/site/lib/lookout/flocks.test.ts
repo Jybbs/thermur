@@ -36,7 +36,7 @@ describe('DRONES', () => {
 })
 
 describe('played', () => {
-  it.each([19, 3001, 21.5, Number.NaN])('rejects %s before starting a flight', async count => {
+  it.each([DRONES.min - 1, DRONES.max + 1, 21.5, Number.NaN])('rejects %s before starting a flight', async count => {
     const fetched = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetched)
     await expect(played(count, '/flight')).rejects.toThrow(RangeError)
