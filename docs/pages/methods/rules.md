@@ -86,7 +86,7 @@ A drone hears its neighbors only through its radio, which broadcasts each drone'
 | `loss` | `0.4` | at least 0 and below 1 | The share of the packets between two drones the link loses, each loss drawn apart from every other |
 | `range_m` | `50.0` | above 0 | The distance between two drones, as a packet is sent, past which the packet never arrives, in meters, by default the distance past which the outdoor drone flock's radios began to fail |
 | `rate_hz` | `5.0` | above 0 | The number of packets each drone sends each second |
-| `slots` | `16` | at least 1 | The number of senders each drone's table holds, at least the plan's `neighbors`, by default the smallest of 8, 12, 16, and 24 at which the seven nearest senders a table yields matched an exact search over the same broadcasts for more than 99.5% of the neighbors, measured at 1,000 and 3,000 drones whose velocities scatter by 1.5 m/s, after 12 s under the default link, where it matched 99.70% and 99.65% of them |
+| `slots` | `16` | at least 1 | The number of senders each drone's table holds, at least the plan's `neighbors`, by default the smallest of 8, 12, 16, and 24 at which the seven nearest senders a table yields matched an exact search over the same broadcasts for more than 99.5% of the neighbors, measured at 1,000 and 3,000 drones whose velocities scatter by 1.5 m/s, after 12 s under the default link, where it matched 99.70% and 99.65% of them. At 5,000 drones the same search holds it to at least 99% of them |
 
 <!-- /radio -->
 
