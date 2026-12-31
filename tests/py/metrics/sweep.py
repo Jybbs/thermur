@@ -103,7 +103,7 @@ def test_a_fire_sweep_allows_float_rounding_at_the_threat_span():
 @mark.usefixtures("empty_flight")
 @mark.parametrize("window_s", [(0.0, 120.0), (4.0, 125.0)])
 def test_a_fire_sweep_can_end_at_the_last_retained_snapshot(
-    window_s    : tuple[float, float]
+    window_s: tuple[float, float]
 ):
     """
     Both windows keep 26 snapshots 4.8 seconds apart. The first interval
@@ -286,16 +286,16 @@ def test_a_fire_sweep_reads_the_three_paths_against_the_same_field_and_window(
 
         def scored(reference: Air, window: ndarray) -> Dataset:
             """
-            Gives the turn less heat on the first seed and the same heat
-            on the second. Only the faster front leaves the flock wider.
+            Gives the turn less heat on the first seed and the same heat on
+            the second. Only the faster front leaves the flock wider.
             """
             assert reference is fields[-1]
             assert window is windows[-1]
             return Dataset(
                 {
-                    "hottest_k": ("seed", [10 + arm, 10 - arm]),
-                    "excess_k": ("seed", [1 + arm, 1]),
-                    "end_radius_m": ("seed", [10 - arm * (len(fields) - 1), 10 - arm])
+                    "hottest_k"    : ("seed", [10 + arm, 10 - arm]),
+                    "excess_k"     : ("seed", [1 + arm, 1]),
+                    "end_radius_m" : ("seed", [10 - arm * (len(fields) - 1), 10 - arm])
                 }
             )
 

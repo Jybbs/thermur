@@ -1800,10 +1800,9 @@ def downhill(observation: Observation) -> Array:
     # Subtract a reading first so identical reports center to exact zeros.
     relative = where(heard[:, 0], alertness - alertness.max(), 0.0)
     deltas   = where(heard[:, 0], relative - relative.sum() / count, 0.0)
-    # Fit the offsets directly so a narrow flock retains its shorter axis.
+    # `lstsq` returns the rank its singular-value cutoff finds, 2 for a plane.
     gradient, _, rank, _ = linalg.lstsq(centered, deltas)
-    planar = (count >= 3) & (rank == 2)
-    return concat([where(planar, -gradient, 0.0), zeros(1)])
+    return concat([where((count >= 3) & (rank == 2), -gradient, 0.0), zeros(1)])
 
 
 def left(velocity: Array) -> Array:
