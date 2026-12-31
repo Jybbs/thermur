@@ -36,30 +36,36 @@
   font-family    : var(--vp-font-family-mono);
   font-size      : 10px;
   font-weight    : 500;
-  letter-spacing : 0.1em;
+  letter-spacing : 0.08em;
   text-anchor    : middle;
   text-transform : uppercase;
 }
 
 .lookout-dial .lookout-dial-value {
-  fill      : var(--vp-c-text-1);
-  font-size : 15.5px;
+  fill           : var(--vp-c-text-1);
+  font-size      : 15.5px;
+  letter-spacing : 0.02em;
 }
 
 .lookout-dial .lookout-label,
 .lookout-bow .lookout-label {
-  font-size   : 0.56rem;
-  line-height : 1.1;
-  white-space : nowrap;
+  font-size      : 0.56rem;
+  letter-spacing : 0.08em;
+  line-height    : 1.1;
+  white-space    : nowrap;
 }
 
-.lookout-dial > .lookout-label:last-child { font-size : 0.6rem; }
+.lookout-dial > .lookout-label:last-child {
+  font-size      : 0.6rem;
+  letter-spacing : 0.05em;
+}
 
 .lookout-bow .lookout-pair { gap : 6px; }
 
 .lookout-bow .lookout-value {
-  font-size   : 0.7rem;
-  line-height : 1.1;
+  font-size      : 0.7rem;
+  letter-spacing : 0.04em;
+  line-height    : 1.1;
 }
 
 .lookout-response > .lookout-pair { align-items : center; }
@@ -92,7 +98,10 @@
   width   : 100%;
 }
 
-.lookout-bow text { font-size : 8.5px; }
+.lookout-bow text {
+  font-size      : 8.5px;
+  letter-spacing : 0.04em;
+}
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-paused='true']) .lookout-needle {

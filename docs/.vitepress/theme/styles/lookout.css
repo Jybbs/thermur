@@ -75,6 +75,7 @@
   display        : inline-flex;
   font-size      : 0.61rem;
   left           : 10px;
+  letter-spacing : 0.06em;
   line-height    : 1;
   padding        : 5px 9px;
   pointer-events : none;
@@ -132,18 +133,19 @@
 .lookout-pin polygon:nth-child(2) { fill : var(--th-lead); }
 
 .lookout-pin span {
-  background    : var(--vp-c-bg);
-  border        : 1px solid var(--th-lead);
-  border-radius : 6px;
-  color         : var(--vp-c-text-1);
-  font-size     : 0.61rem;
-  left          : 42px;
-  line-height   : 1;
-  padding       : 3px 7px;
-  position      : absolute;
-  top           : 50%;
-  translate     : 0 -50%;
-  white-space   : nowrap;
+  background     : var(--vp-c-bg);
+  border         : 1px solid var(--th-lead);
+  border-radius  : 6px;
+  color          : var(--vp-c-text-1);
+  font-size      : 0.61rem;
+  left           : 42px;
+  letter-spacing : 0.05em;
+  line-height    : 1;
+  padding        : 3px 7px;
+  position       : absolute;
+  top            : 50%;
+  translate      : 0 -50%;
+  white-space    : nowrap;
 }
 
 .lookout-pin-left span {
@@ -178,20 +180,22 @@
 }
 
 .lookout-count {
-  color       : var(--vp-c-text-1);
-  font-size   : 0.95rem;
-  font-weight : 400;
-  line-height : 1.25;
-  min-width   : 5ch;
+  color          : var(--vp-c-text-1);
+  font-size      : 0.95rem;
+  font-weight    : 400;
+  letter-spacing : 0.04em;
+  line-height    : 1.25;
+  min-width      : 5ch;
 }
 
 .lookout-scale {
-  color       : var(--vp-c-text-2);
-  font-size   : 0.62rem;
-  font-weight : 400;
-  height      : 36px;
-  line-height : 1;
-  position    : relative;
+  color          : var(--vp-c-text-2);
+  font-size      : 0.62rem;
+  font-weight    : 400;
+  height         : 36px;
+  letter-spacing : normal;
+  line-height    : 1;
+  position       : relative;
 }
 
 .lookout-scale > span {
@@ -233,9 +237,10 @@
 }
 
 .lookout-default span {
-  display    : block;
-  font-size  : 0.56rem;
-  margin-top : 3px;
+  display        : block;
+  font-size      : 0.56rem;
+  letter-spacing : 0.08em;
+  margin-top     : 3px;
 }
 
 @keyframes lookout-pulse {
