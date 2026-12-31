@@ -157,6 +157,7 @@ def test_an_incomplete_tool_scan_fails(
         param({}, 0, id="pending"),
         param({"fixed": ["3.15.4"]}, 1, id="fixed"),
         param({"id": "CVE-2026-19552", "aliases": ["PSF-2026-56"]}, 0, id="renamed"),
+        param({"id": "CVE-2026-159501", "aliases": ["PSF-2026-57"]}, 0, id="streams"),
         param({"id": "CVE-2026-0000"}, 1, id="new-advisory"),
         param({"version": "3.15.4"}, 1, id="new-version"),
         param({"tool": "bun"}, 1, id="other-tool")
