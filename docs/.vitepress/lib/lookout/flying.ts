@@ -11,6 +11,7 @@ export class Flying implements Playing {
   readonly count: number
   readonly hearth: number
   readonly positions: Float64Array
+  readonly ranks: Int32Array
   readonly reach: number
   readonly velocities: Float64Array
   #clock = 0
@@ -23,6 +24,7 @@ export class Flying implements Playing {
     this.#still = new Float64Array(count * 3)
     this.hearth = this.#flown.composite.model.roost.center_m[0]!
     this.positions = this.#flown.composite.positions
+    this.ranks = this.#flown.composite.ranks.subarray(0, this.#flown.composite.model.plan.neighbors)
     this.reach = 3 * this.#flown.composite.model.plan.spacing_m
     this.velocities = this.#flown.composite.velocities
     this.#flown.launch()

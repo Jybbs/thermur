@@ -1,177 +1,205 @@
-import { Chip, Slider, Toggle } from '@thermur/kit'
-import { type Ref, defineComponent, h, ref } from 'vue'
+import { Slider, onMotion } from '@thermur/kit'
+import { type VNode, defineComponent, h } from 'vue'
 
 import { useStage } from '../lib/canvas/mount.ts'
-import type { Readout } from '../lib/lookout/drawing.ts'
-import type { Playing } from '../lib/lookout/flight.ts'
-import { DRONES, played, spoken } from '../lib/lookout/flocks.ts'
-import { LookoutStage } from '../lib/lookout/stage.ts'
+import { PLUME } from '../lib/lookout/blaze.ts'
+import { SHAPE, crest, dragged, held, leaned } from '../lib/lookout/crest.ts'
+import { Deck } from '../lib/lookout/deck.ts'
+import * as flocks from '../lib/lookout/flocks.ts'
+import { Presses } from '../lib/lookout/press.ts'
+import { bench } from './lookout-bench.ts'
 
 /**
- * The boxes each reading of a `Readout` is written into, before the page
- * mounts them.
+ * The line under the flight saying what the diamond and the Neighbors key do.
  */
-type Boxes = Record<keyof Readout, Ref<HTMLElement | undefined>>
+const CAPTION =
+  'Drag the diamond or use the Plume Bench to shape the fire above the fixed hearth. Neighbors draws blue lines ' +
+  'from one marked drone to the flockmates it steers by. It only shows them, so the flight stays the same.'
+/**
+ * The corners of the diamond's rim and of the core inside it, in a box 44 by
+ * 44.
+ */
+const DIAMOND = { core: '22,13 31,22 22,31 13,22', rim: '22,7 37,22 22,37 7,22' } as const
+/**
+ * The measure of the plume each arrow key moves the diamond by and the steps
+ * of that measure one press moves it, `SHIFTED` times as many with Shift held.
+ */
+const NUDGES = {
+  ArrowDown: ['height_m', -5],
+  ArrowLeft: ['lean_deg', -1],
+  ArrowRight: ['lean_deg', 1],
+  ArrowUp: ['height_m', 5]
+} as const
+const SHIFTED = 5
+/**
+ * The flock sizes the rail names beneath its track.
+ */
+const SIZE_MARKS = [flocks.DRONES.min, 100, flocks.DRONES.value, flocks.DRONES.max]
+/**
+ * The pixels the diamond's tag needs beside it, short of which it stands on
+ * the diamond's other side.
+ */
+const TAG = 150
 
 /**
- * The share of the slider's track the plan's default size sits at.
+ * Draws the diamond at the crest of a set fire's plume, dragged or moved by
+ * the arrow keys to set the plume's height and lean, Home returning the plume
+ * to the shape a fire opens in.
  */
-const SHARE = `${(100 * (DRONES.value - DRONES.min)) / (DRONES.max - DRONES.min)}%`
-
-/**
- * The line beside the fire button, naming why a press leaves the flight as it
- * was.
- */
-const UNFELT =
-  'The flame is only a picture. The flock reads no heat yet, so it flies the same with the fire set or not.'
-
-/**
- * Draws the header holding the slider that sets the flock's size at `size`,
- * its default marked on the track, flying the size let go through `fly`, and
- * the button that sets the fire beneath the flock at `fire`, flying the flock
- * again through `fly` at each press.
- */
-const bar = (fire: Ref<boolean>, size: Ref<number>, fly: (count: number, burning?: boolean) => Promise<void>) =>
-  h('div', { class: 'lookout-bar' }, [
-    h('span', { class: 'lookout-size' }, [
-      h('span', { 'aria-hidden': 'true', class: 'kit-slider-label' }, 'Drones'),
-      h('span', { class: 'lookout-track' }, [
-        h(Slider, {
-          label: 'Drones in the flock',
-          max: DRONES.max,
-          min: DRONES.min,
-          spoken,
-          step: DRONES.step,
-          stops: DRONES.stops,
-          value: size.value,
-          onChange: (count: number) => {
-            size.value = count
-          },
-          onCommit: fly
-        }),
-        h('span', { 'aria-hidden': 'true', class: 'lookout-default', style: { left: SHARE } })
-      ])
-    ]),
-    h(
-      Toggle,
-      {
-        'aria-describedby': 'lookout-fire-note',
-        class: 'lookout-fire',
-        label: 'Fire beneath the flock',
-        // A second press can arrive before the button reflects the first.
-        onChange: () => fly(size.value, !fire.value),
-        pressed: fire.value
+const pin = (deck: Deck): VNode | null => {
+  const view = deck.reading.value?.view
+  if (!deck.fire.value || !view || view.scale <= 0) return null
+  const plume = deck.plume.value
+  const { x, y } = crest(plume, view)
+  return h(
+    'div',
+    {
+      'aria-label': 'Plume crest',
+      'aria-orientation': 'vertical',
+      'aria-valuemax': SHAPE.height_m.max,
+      'aria-valuemin': SHAPE.height_m.min,
+      'aria-valuenow': plume.height_m,
+      'aria-valuetext': `${plume.height_m} meters high, leaning ${plume.lean_deg} degrees`,
+      class: ['lookout-pin', { 'lookout-pin-left': x > view.ox * 2 - TAG || (x < view.ox && x > TAG) }],
+      role: 'slider',
+      style: { left: `${x}px`, top: `${y}px` },
+      tabindex: 0,
+      onKeydown: (event: KeyboardEvent) => {
+        const nudge = NUDGES[event.key as keyof typeof NUDGES]
+        if (!nudge && event.key !== 'Home') return
+        event.preventDefault()
+        if (!nudge) return deck.shape(PLUME)
+        const [measure, steps] = nudge
+        const by = steps * SHAPE[measure].step * (event.shiftKey ? SHIFTED : 1)
+        deck.shape({ ...plume, [measure]: held(measure, plume[measure] + by) })
       },
-      { default: () => 'Fire' }
-    ),
-    h('span', { class: 'lookout-note', id: 'lookout-fire-note' }, UNFELT)
-  ])
-
-/**
- * Draws the chips the Lookout reads the drone count, the time flown, the
- * polarization, and the number of groups into.
- */
-const chips = (boxes: Boxes) =>
-  h('div', { class: 'lookout-chips' }, [
-    h(Chip, { name: 'Drones', shape: '3,000', value: boxes.drones }),
-    h(Chip, { name: 'Time', shape: '120.0 s', value: boxes.time }),
-    h(Chip, { name: 'Polarization', shape: '0.00', value: boxes.polarization }),
-    h(Chip, { name: 'Groups', shape: '000', value: boxes.groups })
-  ])
-
-/**
- * Makes the box each reading is written into, empty until the page mounts it.
- */
-const emptyBoxes = (): Boxes => ({
-  drones: ref<HTMLElement>(),
-  groups: ref<HTMLElement>(),
-  polarization: ref<HTMLElement>(),
-  time: ref<HTMLElement>()
-})
-
-/**
- * Reads the mounted boxes as the readout the Lookout writes into.
- */
-const readout = (boxes: Boxes): Readout => ({
-  drones: boxes.drones.value!,
-  groups: boxes.groups.value!,
-  polarization: boxes.polarization.value!,
-  time: boxes.time.value!
-})
-
-/**
- * Plays `playing` on `stage`, building the stage in `box` for the first
- * flight, and returns it.
- */
-const staged = (box: HTMLElement, boxes: Boxes, playing: Playing, stage?: LookoutStage): LookoutStage => {
-  if (!stage) return new LookoutStage(box, playing, readout(boxes))
-  stage.play(playing)
-  return stage
+      onPointerdown: (event: PointerEvent) => (event.currentTarget as Element).setPointerCapture(event.pointerId),
+      onPointermove: (event: PointerEvent) => {
+        const target = event.currentTarget as HTMLElement
+        if (!target.hasPointerCapture(event.pointerId)) return
+        deck.shape(dragged(plume, view, ...pointed(event, target.parentElement!)))
+      }
+    },
+    [
+      h('svg', { 'aria-hidden': 'true', viewBox: '0 0 44 44' }, [
+        h('polygon', { points: DIAMOND.rim }),
+        h('polygon', { points: DIAMOND.core }),
+        h('circle', { cx: 22, cy: 22, r: 2.6 })
+      ]),
+      h('span', { 'aria-hidden': 'true' }, `${plume.height_m} m · ${leaned(plume.lean_deg)}`)
+    ]
+  )
 }
 
 /**
- * The Lookout: a flight of the composite seen from the side, beneath a header
- * holding the slider that sets the flock's size, its default marked on the
- * track, and beside the flight the drone count, the time flown, the
- * polarization, and the number of groups, read as the flight plays. A size let
- * go flies the flight again from the same seed, in the page, or through the
- * package's graph where `thermur watch` opened the page, canceling the request
- * for an earlier flight. A button in the header sets the fire beneath the
- * flock, off to begin with, draws its flame over the hearth, and flies the
- * flight again from the same seed at each press. A refusal leaves the flight
- * playing and restores both controls. If the refused change interrupted the
- * first flight's request, the Lookout requests the default once more.
+ * Finds where the pointer of `event` stands on the plane inside `field`, in
+ * the pixels the flight is drawn in.
+ */
+const pointed = (event: MouseEvent, field: HTMLElement): [number, number] => {
+  const box = field.getBoundingClientRect()
+  return [event.clientX - box.left - field.clientLeft, event.clientY - box.top - field.clientTop]
+}
+
+/**
+ * Draws the rail setting the flock's size on a log scale, the sizes it names
+ * hung beneath it and the plan's default marked among them, the size let go
+ * flown.
+ */
+const rail = (deck: Deck): VNode => {
+  const { DRONES, railed, sized } = flocks
+  const size = deck.size.value
+  const low = railed(DRONES.min)
+  const span = railed(DRONES.max) - low
+  return h('div', { class: 'lookout-rail' }, [
+    h('span', { 'aria-hidden': 'true' }, [
+      h('span', { class: 'lookout-label' }, 'Flock size'),
+      h('span', { class: 'lookout-count' }, size.toLocaleString('en-US'))
+    ]),
+    h('div', [
+      h(Slider, {
+        label: 'Drones in the flock',
+        max: railed(DRONES.max),
+        min: low,
+        spoken: (at: number) => flocks.spoken(sized(at)),
+        step: 0.001,
+        stops: DRONES.stops.map(railed),
+        value: railed(size),
+        onChange: (at: number) => {
+          deck.size.value = sized(at)
+        },
+        onCommit: (at: number) => deck.fly(sized(at))
+      }),
+      h(
+        'div',
+        { 'aria-hidden': 'true', class: 'lookout-scale' },
+        SIZE_MARKS.map(mark =>
+          h(
+            'span',
+            {
+              class: { 'lookout-default': mark === DRONES.value },
+              style: { left: `${(100 * (railed(mark) - low)) / span}%` }
+            },
+            [mark.toLocaleString('en-US'), mark === DRONES.value ? h('span', 'Default') : null]
+          )
+        )
+      )
+    ])
+  ])
+}
+
+/**
+ * The Lookout: a flight of the composite seen from the side on a plane fixed
+ * on the hearth, the diamond at the crest of a set fire's plume over it, the
+ * Plume Bench beside it, and the rail setting the flock's size beneath. A
+ * press on the plane stands the crest there, setting the fire where none is.
+ * The flight flies in the page, or through the package's graph where `thermur
+ * watch` opened the page. Each key of the bench answers its press with a
+ * squash and a spring back, which stand still for a reader who prefers reduced
+ * motion and while the page's pause is on.
  */
 export default defineComponent({
   name: 'LookoutFlight',
   setup() {
-    const size = ref<number>(DRONES.value)
-    const boxes = emptyBoxes()
-    const fire = ref(false)
-    let request: AbortController | undefined
-    let flown = DRONES.value
-    let lit = false
-    let drawing: LookoutStage | undefined
-    let served: string | null = null
-    const host = useStage(() => {
-      served = new URLSearchParams(window.location.search).get('flight')
-      void fly(size.value)
+    const deck = new Deck()
+    const presses = new Presses()
+    const host = useStage(box => {
+      const release = onMotion(() => presses.clear())
+      deck.mount(box)
       return {
         destroy: () => {
-          request?.abort()
-          drawing?.destroy()
+          release()
+          presses.clear()
+          deck.destroy()
         }
       }
     })
-    const fly = async (count: number, burning = fire.value): Promise<void> => {
-      const retryDefault = !drawing && request !== undefined
-      request?.abort()
-      request = new AbortController()
-      const { signal } = request
-      size.value = count
-      fire.value = burning
-      let playing: Playing
-      try {
-        playing = await played(count, served, burning, signal)
-      } catch {
-        if (signal.aborted) return
-        request = undefined
-        size.value = flown
-        fire.value = lit
-        if (retryDefault) await fly(flown, lit)
-        return
-      }
-      if (signal.aborted) return
-      request = undefined
-      flown = count
-      lit = burning
-      drawing = staged(host.value!, boxes, playing, drawing)
-      drawing.burn(burning)
+    const placed = (event: MouseEvent): void => {
+      const view = deck.reading.value?.view
+      if (!view || view.scale <= 0) return
+      deck.shape(dragged(deck.plume.value, view, ...pointed(event, event.currentTarget as HTMLElement)))
     }
-    return () =>
-      h('figure', { class: 'lookout' }, [
-        bar(fire, size, fly),
-        h('div', { class: 'lookout-flight' }, [h('div', { class: 'lookout-stage', ref: host }), chips(boxes)])
+    return () => {
+      const lit = deck.fire.value
+      return h('figure', { class: 'lookout', onClick: (event: MouseEvent) => presses.answer(event) }, [
+        h('div', { class: 'lookout-grid' }, [
+          h('div', { class: 'lookout-plane' }, [
+            h('div', { class: 'lookout-field' }, [
+              h('div', {
+                'aria-label': `The flock seen from the side, ${lit ? 'over a fire set at the hearth' : 'in clear air'}`,
+                class: 'lookout-stage',
+                ref: host,
+                role: 'img',
+                onClick: placed
+              }),
+              h('span', { class: 'lookout-hearth' }, `Hearth (0, 0) · ${lit ? 'Anchored' : 'Clear air'}`),
+              pin(deck)
+            ]),
+            h('p', { class: 'lookout-caption' }, CAPTION)
+          ]),
+          bench(deck)
+        ]),
+        rail(deck)
       ])
+    }
   }
 })

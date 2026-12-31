@@ -1,25 +1,16 @@
 // @vitest-environment happy-dom
-import { Slider } from '@thermur/kit'
 import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
+import { counted, fired, lit, resized, spoken, timed } from '../common/bench.ts'
 import { RELEASED } from '../common/browser.ts'
-import { fired, refusal, served } from '../common/lookout.ts'
+import { refusal, served } from '../common/lookout.ts'
 import { charted } from '../common/rules.ts'
 
 /**
- * Lets go of the slider at `count` drones, the fewest it sets by default, and
- * waits for the flight it flies.
- */
-async function resized(widget: VueWrapper, count: number = DRONES.min): Promise<void> {
-  widget.getComponent(Slider).vm.$emit('commit', count)
-  await flushPromises()
-}
-
-/**
- * Lets go of the slider at its default.
+ * Lets go of the rail at its default.
  */
 const restored = (widget: VueWrapper): Promise<void> => resized(widget, DRONES.value)
 
@@ -55,27 +46,27 @@ describe('the Lookout left while a fire is in transit', () => {
   })
 })
 
-describe('the fire button', () => {
-  it('is described by the line beside it saying the flock reads no heat', () => {
+describe('the fire capsule', () => {
+  it('is described by the line under the bench saying the flock reads no heat', () => {
     vi.stubGlobal('fetch', vi.fn())
     const { widget } = charted(LookoutFlight, 672)
     const id = widget.get('.lookout-fire').attributes('aria-describedby')
     expect(widget.get(`#${id}`).text()).toMatch(/reads no heat.*flies the same with the fire set or not/u)
   })
 
-  it('reverses the first press even when the second arrives before the button updates', async () => {
+  it('reverses the first press even when the second arrives before the capsule updates', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const asked = vi.fn<(address: string) => Promise<Response>>(() => Promise.resolve(served(DRONES.value)))
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
-    const button = widget.get<HTMLButtonElement>('.lookout-fire')
-    button.element.click()
-    button.element.click()
+    const capsule = widget.get<HTMLButtonElement>('.lookout-fire')
+    capsule.element.click()
+    capsule.element.click()
     await flushPromises()
     const plan = `/flight?drones=${DRONES.value}`
     expect(asked.mock.calls.map(([path]) => path)).toEqual([plan, `${plan}&fire=1`, plan])
-    expect(button.attributes('aria-pressed')).toBe('false')
+    expect(lit(widget)).toBe(false)
   })
 })
 
@@ -100,7 +91,7 @@ describe('a change `thermur watch` refuses', () => {
     const plan = `/flight?drones=${DRONES.value}`
     const paths = asked.mock.calls.map(([path]) => path)
     expect(paths).toEqual([plan, `/flight?drones=${row.changed}`, plan, plan])
-    expect(widget.get('.kit-chip').text()).toBe(`Drones${DRONES.value.toLocaleString('en-US')}`)
+    expect([counted(widget), timed(widget)]).toEqual([DRONES.value.toLocaleString('en-US'), '0.5'])
   })
 
   it('does not retry a default flight that already failed before the change', async () => {
@@ -110,9 +101,8 @@ describe('a change `thermur watch` refuses', () => {
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
     await fired(widget)
-    await flushPromises()
     expect(asked).toHaveBeenCalledTimes(2)
-    expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('false')
+    expect(lit(widget)).toBe(false)
   })
 })
 
@@ -128,17 +118,17 @@ describe('a refusal during playback', () => {
     const { stand, widget } = charted(LookoutFlight, 672)
     await flushPromises()
     stand.see(true)
-    const time = widget.findAll('.kit-chip')[1]!
-    const start = time.text()
+    const start = timed(widget)
     stand.frames.run(8, 50)
-    const before = time.text()
+    await flushPromises()
+    const before = timed(widget)
     expect(before).not.toBe(start)
     await fired(widget)
-    await flushPromises()
     expect(asked).toHaveBeenCalledTimes(2)
-    expect(time.text()).toBe(before)
+    expect(timed(widget)).toBe(before)
     stand.frames.run(8, 50)
-    expect(time.text()).not.toBe(before)
+    await flushPromises()
+    expect(timed(widget)).not.toBe(before)
   })
 })
 
@@ -154,9 +144,8 @@ describe('the fire beneath a served flock', () => {
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
     await fired(widget)
-    await flushPromises()
     await resized(widget)
-    expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('true')
+    expect(lit(widget)).toBe(true)
   })
 
   it('keeps the fire and the size last set where the flight before them is canceled', async () => {
@@ -175,7 +164,6 @@ describe('the fire beneath a served flock', () => {
     await flushPromises()
     await fired(widget)
     await resized(widget)
-    expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('true')
-    expect(widget.get('[role=slider]').attributes('aria-valuenow')).toBe(String(DRONES.min))
+    expect([lit(widget), spoken(widget)]).toEqual([true, `${DRONES.min} drones`])
   })
 })

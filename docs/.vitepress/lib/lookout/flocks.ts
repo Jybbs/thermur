@@ -1,3 +1,4 @@
+import * as common from '../common.ts'
 import source from '../rendered/composite.json' with { type: 'json' }
 import type { Playing, Watched } from './flight.ts'
 import { Flying } from './flying.ts'
@@ -46,6 +47,18 @@ export async function played(
   signal?.throwIfAborted()
   return new Replayed(frames)
 }
+
+/**
+ * Finds where a flock of `count` drones sits along the rail's log scale.
+ */
+export const railed = (count: number): number => Math.log10(count)
+
+/**
+ * Finds the flock size nearest the place `at` on the rail, by the slider's
+ * step and within its bounds.
+ */
+export const sized = (at: number): number =>
+  common.clamp(Math.round(10 ** at / DRONES.step) * DRONES.step, DRONES.min, DRONES.max)
 
 /**
  * Reads the flock's size aloud, naming the plan's default where it stands

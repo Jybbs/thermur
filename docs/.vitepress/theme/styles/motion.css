@@ -1,6 +1,11 @@
 :root {
   --th-settle           : 240ms;
   --th-settle-curve     : cubic-bezier(0.2, 0, 0, 1);
+  --th-spring           : 620ms;
+  --th-spring-curve     : linear(0, 0.066, 0.229, 0.438, 0.653, 0.845, 0.996, 1.1, 1.159, 1.18, 1.171, 1.144, 1.107,
+                                 1.068, 1.032, 1.004, 0.984, 0.972, 0.968, 0.969, 0.973, 0.98, 0.987, 0.993, 0.999,
+                                 1.002, 1.005, 1.006, 1.006, 1.005, 1.004, 1.003, 1);
+  --th-squash           : 90ms;
   --th-fill-pace        : 1;
   --th-fill-wait        : calc(90ms * var(--th-fill-pace));
   --th-fill-cross       : calc(620ms * var(--th-fill-pace));
@@ -19,6 +24,8 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --th-settle    : 0s;
+    --th-spring    : 0s;
+    --th-squash    : 0s;
     --th-fill-pace : 0;
   }
 }

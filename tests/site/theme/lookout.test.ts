@@ -1,43 +1,25 @@
 // @vitest-environment happy-dom
-import { Slider } from '@thermur/kit'
 import { type VueWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
-import { type Browser, RELEASED } from '../common/browser.ts'
-import { fired, refusal, served } from '../common/lookout.ts'
+import { counted, fired, lit, mounted, railing, resized, spoken, timed } from '../common/bench.ts'
+import { RELEASED } from '../common/browser.ts'
+import { refusal, served } from '../common/lookout.ts'
 import { charted } from '../common/rules.ts'
 
 /**
- * Mounts the Lookout 672 pixels across, its frames running, once its first
- * flight is in place.
+ * The plan's flock as the rail shows its size.
  */
-async function mounted(): Promise<{ stand: Browser; widget: VueWrapper }> {
-  const { stand, widget } = charted(LookoutFlight, 672)
-  await flushPromises()
-  stand.see(true)
-  stand.frames.run(2, 50)
-  return { stand, widget }
-}
+const PLAN = DRONES.value.toLocaleString('en-US')
 
 /**
- * Reads the chips beside the flight, each its name and its value.
+ * Reads how far along the rail each size named beneath it hangs, as a share
+ * of its length in percent.
  */
-const chips = (widget: VueWrapper): string[] => widget.findAll('.kit-chip').map(chip => chip.text())
-
-/**
- * Lets go of the slider at `count` drones and waits for the flight it flies.
- */
-async function commit(widget: VueWrapper, count: number): Promise<void> {
-  widget.getComponent(Slider).vm.$emit('commit', count)
-  await flushPromises()
-}
-
-/**
- * Lets go of the slider at the fewest drones it sets.
- */
-const resized = (widget: VueWrapper): Promise<void> => commit(widget, DRONES.min)
+const hung = (widget: VueWrapper): number[] =>
+  widget.findAll<HTMLElement>('.lookout-scale > span').map(mark => Number(mark.element.style.left.replace('%', '')))
 
 /**
  * Stubs `fetch` to hold each request until a case answers it, returning the
@@ -61,37 +43,47 @@ afterEach(() => {
 })
 
 describe('the Lookout', () => {
-  it('flies the plan’s flock in the page, its readings beside it', async () => {
+  it('flies the plan’s flock in the page, its size on the rail and its groups and time on the bench', async () => {
     const { widget } = await mounted()
-    const [drones, time, polarization, groups] = chips(widget)
-    expect(drones).toBe(`Drones${DRONES.value.toLocaleString('en-US')}`)
-    expect(time).toMatch(/^Time\d+\.\d s$/u)
-    expect(polarization).toMatch(/^Polarization[01]\.\d\d$/u)
-    expect(groups).toMatch(/^Groups\d+$/u)
+    expect(counted(widget)).toBe(PLAN)
+    expect(widget.get('.lookout-response .lookout-value').text()).toMatch(/^Groups \d+ · Time \d+\.\d s$/u)
   })
 
-  it('names its slider for the flock’s size, marking the default on the track', async () => {
+  it('names its rail for the flock’s size, speaking the plan’s as the default', async () => {
     const { widget } = await mounted()
-    expect(widget.get('[role=slider]').attributes()).toMatchObject({
+    expect(widget.get('.lookout-rail [role=slider]').attributes()).toMatchObject({
       'aria-label': 'Drones in the flock',
-      'aria-valuemax': String(DRONES.max),
-      'aria-valuemin': String(DRONES.min),
-      'aria-valuetext': `${DRONES.value.toLocaleString('en-US')} drones, the default`
+      'aria-valuetext': `${PLAN} drones, the default`
     })
-    const share = (100 * (DRONES.value - DRONES.min)) / (DRONES.max - DRONES.min)
-    expect(widget.get('.lookout-default').attributes('style')).toContain(`left: ${share}%`)
+  })
+
+  it('hangs the sizes it names along a log scale, the default marked among them', async () => {
+    const { widget } = await mounted()
+    const [least, hundred, plan, most] = hung(widget)
+    expect(widget.findAll('.lookout-scale > span').map(mark => mark.text())).toEqual([
+      String(DRONES.min),
+      '100',
+      `${PLAN}Default`,
+      DRONES.max.toLocaleString('en-US')
+    ])
+    expect(widget.get('.lookout-default').text()).toBe(`${PLAN}Default`)
+    expect([least, most]).toEqual([0, 100])
+    expect(plan! - hundred!).toBeCloseTo(
+      (100 * Math.log10(DRONES.value / 100)) / Math.log10(DRONES.max / DRONES.min),
+      9
+    )
   })
 
   it('flies a size let go from its start', async () => {
     const { stand, widget } = await mounted()
-    widget.getComponent(Slider).vm.$emit('change', 40)
-    await widget.vm.$nextTick()
-    expect(widget.get('[role=slider]').attributes('aria-valuenow')).toBe('40')
-    await commit(widget, 40)
-    expect(chips(widget)[0]).toBe('Drones40')
-    expect(chips(widget)[1]).toBe('Time0.0 s')
+    railing(widget, 40)
+    await flushPromises()
+    expect([counted(widget), spoken(widget)]).toEqual(['40', '40 drones'])
+    await resized(widget, 40)
+    expect(timed(widget)).toBe('0.0')
     stand.frames.run(10, 50)
-    expect(chips(widget)[1]).not.toBe('Time0.0 s')
+    await flushPromises()
+    expect(timed(widget)).not.toBe('0.0')
   })
 })
 
@@ -102,35 +94,33 @@ describe('the Lookout under `thermur watch`', () => {
     const { widget } = charted(LookoutFlight, 672)
     answers.get(`/flight?drones=${DRONES.value}`)!(served(DRONES.value))
     await flushPromises()
-    expect(chips(widget)[0]).toBe(`Drones${DRONES.value.toLocaleString('en-US')}`)
-    widget.getComponent(Slider).vm.$emit('commit', 30)
-    widget.getComponent(Slider).vm.$emit('commit', 20)
+    expect([counted(widget), timed(widget)]).toEqual([PLAN, '0.5'])
+    void resized(widget, 30)
+    void resized(widget, 20)
     await flushPromises()
     answers.get('/flight?drones=20')!(served(20))
     await flushPromises()
     answers.get('/flight?drones=30')!(served(30))
     await flushPromises()
-    expect(chips(widget)[0]).toBe('Drones20')
+    expect(counted(widget)).toBe('20')
   })
 })
 
 describe('the Lookout’s fire', () => {
-  it('names its button for the fire, off to begin with', async () => {
+  it('names its capsule for the fire, off to begin with', async () => {
     const { widget } = await mounted()
-    expect(widget.get('.lookout-fire').attributes()).toMatchObject({
-      'aria-label': 'Fire beneath the flock',
-      'aria-pressed': 'false'
-    })
+    const capsule = widget.get('.lookout-fire')
+    expect(capsule.attributes()).toMatchObject({ 'aria-label': 'Fire beneath the flock', 'aria-pressed': 'false' })
+    expect(capsule.text()).toBe('Fire off')
   })
 
   it('flies the flock again from its start at each press, the size kept', async () => {
     const { stand, widget } = await mounted()
-    await commit(widget, 40)
+    await resized(widget, 40)
     stand.frames.run(10, 50)
-    await widget.get('.lookout-fire').trigger('click')
-    await flushPromises()
-    expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('true')
-    expect(chips(widget).slice(0, 2)).toEqual(['Drones40', 'Time0.0 s'])
+    await fired(widget)
+    expect([lit(widget), widget.get('.lookout-fire').text()]).toEqual([true, 'Fire on'])
+    expect([counted(widget), timed(widget)]).toEqual(['40', '0.0'])
   })
 })
 
@@ -141,10 +131,8 @@ describe('the Lookout’s fire under `thermur watch`', () => {
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
-    await widget.get('.lookout-fire').trigger('click')
-    await flushPromises()
-    await widget.get('.lookout-fire').trigger('click')
-    await flushPromises()
+    await fired(widget)
+    await fired(widget)
     expect(asked.mock.calls.map(([address]) => address)).toEqual([
       `/flight?drones=${DRONES.value}`,
       `/flight?drones=${DRONES.value}&fire=1`,
@@ -158,8 +146,8 @@ describe('the Lookout’s fire under `thermur watch`', () => {
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
-    await widget.get('.lookout-fire').trigger('click')
-    await commit(widget, 40)
+    await fired(widget)
+    await resized(widget, 40)
     expect(asked.mock.calls.at(-1)?.[0]).toBe('/flight?drones=40&fire=1')
   })
 
@@ -172,41 +160,38 @@ describe('the Lookout’s fire under `thermur watch`', () => {
     vi.stubGlobal('fetch', (address: string) => Promise.resolve(answers.get(address)))
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
-    await widget.get('.lookout-fire').trigger('click')
-    await flushPromises()
-    expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('false')
+    await fired(widget)
+    expect(lit(widget)).toBe(false)
   })
 })
 
 describe('the Lookout where `thermur watch` refuses a size', () => {
-  it('keeps the flight playing and the slider at its size, at the first flight and at a size let go', async () => {
+  it('keeps the flight playing and the rail at its size, at the first flight and at a size let go', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const answers = new Map<string, Response>([[`/flight?drones=${DRONES.value}`, refusal()]])
     vi.stubGlobal('fetch', (address: string) => Promise.resolve(answers.get(address)))
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
-    expect(chips(widget)).toEqual(['Drones', 'Time', 'Polarization', 'Groups'])
+    expect([counted(widget), timed(widget)]).toEqual([PLAN, '–'])
     answers.set('/flight?drones=40', served(40))
-    await commit(widget, 40)
-    expect(chips(widget)[0]).toBe('Drones40')
+    await resized(widget, 40)
+    expect([counted(widget), timed(widget)]).toEqual(['40', '0.5'])
     answers.set('/flight?drones=20', refusal())
-    widget.getComponent(Slider).vm.$emit('change', 20)
-    await commit(widget, 20)
-    expect(chips(widget)[0]).toBe('Drones40')
-    expect(widget.get('[role=slider]').attributes('aria-valuenow')).toBe('40')
+    railing(widget, 20)
+    await resized(widget, 20)
+    expect([counted(widget), spoken(widget)]).toEqual(['40', '40 drones'])
   })
 })
 
 describe('the Lookout before its first flight arrives', () => {
-  const lit = `/flight?drones=${DRONES.value}&fire=1`
-  const plan = `Drones${DRONES.value.toLocaleString('en-US')}`
+  const burning = `/flight?drones=${DRONES.value}&fire=1`
   const small = `/flight?drones=${DRONES.min}`
 
   it.for([
-    { change: 'fire', press: fired, refused: lit, retried: served(DRONES.value), reading: plan },
-    { change: 'fire', press: fired, refused: lit, retried: refusal(), reading: 'Drones' },
-    { change: 'size', press: resized, refused: small, retried: served(DRONES.value), reading: plan }
-  ])('retries the default once after a refused $change, reading “$reading”', async row => {
+    { change: 'fire', flown: '0.5', press: fired, refused: burning, retried: served(DRONES.value) },
+    { change: 'fire', flown: '–', press: fired, refused: burning, retried: refusal() },
+    { change: 'size', flown: '0.5', press: resized, refused: small, retried: served(DRONES.value) }
+  ])('retries the default once after a refused $change, its time reading “$flown”', async row => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const first = Promise.withResolvers<Response>()
     const changed = Promise.withResolvers<Response>()
@@ -225,21 +210,19 @@ describe('the Lookout before its first flight arrives', () => {
     await flushPromises()
     const address = `/flight?drones=${DRONES.value}`
     expect(asked.mock.calls.map(([path]) => path)).toEqual([address, row.refused, address])
-    expect(widget.get('.lookout-fire').attributes('aria-pressed')).toBe('false')
-    expect(chips(widget)[0]).toBe(row.reading)
+    expect([lit(widget), counted(widget), timed(widget)]).toEqual([false, PLAN, row.flown])
   })
 
   it('plays the size let go in its place, however late the first flight comes', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
     const answers = unanswered()
     const { widget } = charted(LookoutFlight, 672)
-    widget.getComponent(Slider).vm.$emit('commit', 20)
-    await flushPromises()
+    await resized(widget, 20)
     answers.get('/flight?drones=20')!(served(20))
     await flushPromises()
     answers.get(`/flight?drones=${DRONES.value}`)!(served(DRONES.value))
     await flushPromises()
-    expect(chips(widget)[0]).toBe('Drones20')
+    expect([counted(widget), timed(widget)]).toEqual(['20', '0.5'])
   })
 })
 
@@ -254,9 +237,9 @@ describe('the Lookout’s teardown', () => {
       })
     })
     const { widget } = charted(LookoutFlight, 672)
-    await commit(widget, DRONES.max)
+    await resized(widget, DRONES.max)
     expect(signals.map(signal => signal.aborted)).toEqual([true, false])
-    expect(widget.get('[role=slider]').attributes('aria-valuenow')).toBe(String(DRONES.max))
+    expect(spoken(widget)).toBe(`${DRONES.max.toLocaleString('en-US')} drones`)
     widget.unmount()
     await flushPromises()
     expect(signals.every(signal => signal.aborted)).toBe(true)

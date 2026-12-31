@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { DRONES, played, spoken } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
+import { DRONES, played, railed, sized, spoken } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { Flying } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
 import { Replayed } from '../../../../docs/.vitepress/lib/lookout/replayed.ts'
 import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
@@ -100,6 +100,25 @@ describe('the fire beneath the flock', () => {
     clear.play(1)
     burning.play(1)
     expect(Array.from(burning.positions)).toEqual(Array.from(clear.positions))
+  })
+})
+
+describe('the rail’s log scale', () => {
+  it.for(DRONES.stops)('finds a flock of %s drones again from its place on the rail', count => {
+    expect(sized(railed(count))).toBe(count)
+  })
+
+  it('sets each tenfold of the flock one unit along the rail', () => {
+    expect(railed(1000) - railed(100)).toBeCloseTo(1, 12)
+  })
+
+  it.for([
+    { at: railed(1234), size: 1230 },
+    { at: railed(1236), size: 1240 },
+    { at: railed(1), size: DRONES.min },
+    { at: railed(90000), size: DRONES.max }
+  ])('holds the place $at to the slider’s step and its bounds, at $size drones', ({ at, size }) => {
+    expect(sized(at)).toBe(size)
   })
 })
 

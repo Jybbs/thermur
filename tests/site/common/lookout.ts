@@ -1,21 +1,21 @@
-import type { VueWrapper } from '@vue/test-utils'
-
-import type { Readout } from '../../../docs/.vitepress/lib/lookout/drawing.ts'
-
-/**
- * Presses the fire button.
- */
-export const fired = (widget: VueWrapper): Promise<void> => widget.get('.lookout-fire').trigger('click')
+import { PLUME } from '../../../docs/.vitepress/lib/lookout/blaze.ts'
+import type { Look, Reading } from '../../../docs/.vitepress/lib/lookout/drawing.ts'
+import type { Playing } from '../../../docs/.vitepress/lib/lookout/flight.ts'
 
 /**
- * Builds the boxes a Lookout reads into, each an element of its own.
+ * The look a Lookout opens in: no fire, no neighbor lines, the flight at its
+ * own speed, and the plume a set fire is drawn as.
  */
-export const readouts = (): Readout => ({
-  drones: document.createElement('span'),
-  groups: document.createElement('span'),
-  polarization: document.createElement('span'),
-  time: document.createElement('span')
-})
+export const LOOK: Look = { lit: false, marked: false, pace: 1, plume: PLUME }
+
+/**
+ * Keeps a copy of each reading a Lookout reports, the latest last, beside what
+ * takes them.
+ */
+export function logged(): { readings: Reading[]; report: (reading: Reading) => void } {
+  const readings: Reading[] = []
+  return { readings, report: reading => readings.push({ ...reading }) }
+}
 
 /**
  * Answers as `thermur watch` does where it refuses a flight.
@@ -35,3 +35,24 @@ export const served = (count: number): Response =>
     positions: Array.from({ length: count * 6 }, (_, at) => at),
     velocities: Array.from({ length: count * 6 }, () => 1)
   })
+
+/**
+ * A flight of the drones standing still at `positions`, groups of them
+ * reaching `reach` meters, its clock moved on by `play`, the first drone
+ * ranking the senders `ranks` names where any are given.
+ */
+export function standing(positions: number[], reach = 45, ranks?: number[]): Playing {
+  const flight = {
+    count: positions.length / 3,
+    hearth: 1000,
+    play: (dt: number) => {
+      flight.seconds += dt
+    },
+    positions,
+    reach,
+    seconds: 0,
+    velocities: positions.map((_, at) => Number(at % 3 === 0)),
+    ...(ranks && { ranks })
+  }
+  return flight
+}

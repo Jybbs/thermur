@@ -23,6 +23,15 @@ const PLANE = {
   wide_m: 2200
 } as const
 
+/**
+ * The pixels drawn and skipped along a guide to a crest.
+ */
+const DASHES = [3, 4]
+/**
+ * The dash list of an unbroken line.
+ */
+const UNBROKEN: number[] = []
+
 const lead = { dark: shadeOf('lead', 'dark'), light: shadeOf('lead', 'light') } as const
 
 /**
@@ -88,6 +97,35 @@ export class Plane {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
     ctx.fillText('0,0 HEARTH', this.ox, this.oy + 6)
+  }
+
+  /**
+   * Draws a dashed guide from the pixels `x` and `y` down to the ground line
+   * and across to the vertical through the hearth, a dot where each lands, at
+   * `strength` of full from none to one.
+   */
+  guide(ctx: CanvasRenderingContext2D, scheme: Scheme, strength: number, x: number, y: number): void {
+    if (strength <= 0 || this.#gap <= 0) return
+    const { ox, oy } = this
+    ctx.save()
+    ctx.strokeStyle = lead[scheme]
+    ctx.fillStyle = lead[scheme]
+    ctx.lineWidth = 1
+    ctx.globalAlpha = 0.42 * strength
+    ctx.setLineDash(DASHES)
+    ctx.beginPath()
+    ctx.moveTo(x, oy)
+    ctx.lineTo(x, y)
+    ctx.lineTo(ox, y)
+    ctx.stroke()
+    ctx.setLineDash(UNBROKEN)
+    ctx.globalAlpha = 0.9 * strength
+    ctx.beginPath()
+    ctx.arc(x, oy, 2.5, 0, Math.PI * 2)
+    ctx.moveTo(ox + 2.5, y)
+    ctx.arc(ox, y, 2.5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
   }
 
   /**

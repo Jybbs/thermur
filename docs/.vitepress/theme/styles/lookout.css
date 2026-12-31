@@ -1,46 +1,36 @@
-.lookout-bar {
-  align-items    : center;
-  display        : flex;
-  flex-wrap      : wrap;
-  gap            : 0.625rem 1rem;
-  padding-bottom : 2px;
+.lookout-page .VPDoc .container.container,
+.lookout-page .VPDoc .content.content,
+.lookout-page .VPDoc .content-container.content-container { max-width : 80rem; }
+
+.lookout {
+  --lookout-rim  : color-mix(in oklab, var(--vp-c-text-1) 14%, transparent);
+  --lookout-tick : color-mix(in oklab, var(--vp-c-text-1) 34%, transparent);
+  container-type : inline-size;
 }
 
-.lookout-size {
-  align-items : center;
-  display     : inline-flex;
-  flex        : 1;
-  gap         : 0.625rem;
-  min-width   : 0;
+.lookout-grid {
+  display : grid;
+  gap     : 12px;
 }
 
-.lookout-track {
-  flex      : 1 1 auto;
+.lookout-plane {
+  display   : grid;
+  gap       : 6px;
   min-width : 0;
-  position  : relative;
 }
 
-.lookout-track .kit-slider { width : 100%; }
-
-.lookout-default {
-  background : var(--vp-c-text-2);
-  bottom     : -6px;
-  height     : 6px;
-  position   : absolute;
-  translate  : -50% 0;
-  width      : 1px;
-}
-
-.lookout-stage {
-  aspect-ratio  : 2 / 1;
+.lookout-field {
   background    : var(--vp-c-bg-soft);
   border        : 1px solid var(--vp-c-divider);
   border-radius : 8px;
-  max-height    : 21rem;
-  min-height    : 18rem;
+  height        : clamp(275px, 72cqi, 370px);
   overflow      : hidden;
   position      : relative;
-  width         : 100%;
+}
+
+.lookout-stage {
+  cursor : crosshair;
+  height : 100%;
 }
 
 .lookout-stage canvas {
@@ -49,45 +39,207 @@
   width   : 100%;
 }
 
-.lookout-chips {
-  display   : flex;
-  flex-wrap : wrap;
-  gap       : 0.5rem 1rem;
-  padding   : 0.5rem 0 0;
+.lookout-hearth,
+.lookout-label,
+.lookout-value,
+.lookout-shape,
+.lookout-count,
+.lookout-key,
+.lookout-fire,
+.lookout-pin,
+.lookout-scale {
+  font-family          : var(--vp-font-family-mono);
+  font-size            : 0.625rem;
+  font-variant-numeric : tabular-nums;
+  font-weight          : 500;
+  letter-spacing       : 0.1em;
+  line-height          : 1.4;
+  text-transform       : uppercase;
 }
 
-.lookout-fire {
-  border-radius : 999px;
-  padding       : 0.125rem 0.75rem;
+.lookout-label { color : var(--vp-c-text-2); }
+
+.lookout-value,
+.lookout-shape { color : var(--vp-c-text-1); }
+
+.lookout-hearth {
+  background     : var(--vp-c-bg);
+  border         : 1px solid var(--vp-c-divider);
+  border-radius  : 8px;
+  left           : 10px;
+  padding        : 3px 9px;
+  pointer-events : none;
+  position       : absolute;
+  top            : 10px;
 }
 
-.lookout-fire[aria-pressed='true'] {
-  border-color : var(--th-lead);
-  color        : var(--vp-c-text-1);
-}
-
-.lookout-fire::before {
-  border        : 1px solid currentColor;
+.lookout-hearth::before {
+  background    : var(--th-lead);
   border-radius : 50%;
   content       : '';
-  height        : 0.5rem;
-  margin-right  : 0.375rem;
-  width         : 0.5rem;
+  display       : inline-block;
+  height        : 7px;
+  margin-right  : 7px;
+  width         : 7px;
 }
 
-.lookout-fire[aria-pressed='true']::before { background : currentColor; }
-
-.lookout-note {
-  color      : var(--vp-c-text-2);
-  flex-basis : 100%;
-  font-size  : 0.8125rem;
-  text-align : right;
-  text-wrap  : balance;
+.lookout-pin {
+  cursor       : grab;
+  height       : 44px;
+  position     : absolute;
+  touch-action : none;
+  translate    : -50% -50%;
+  width        : 44px;
 }
 
-@media (pointer: coarse) {
-  .lookout-fire {
-    min-height : 2.75rem;
-    min-width  : 2.75rem;
+.lookout-pin:active { cursor : grabbing; }
+
+.lookout-pin:focus-visible {
+  border-radius  : 50%;
+  outline        : 2px solid var(--th-lead);
+  outline-offset : -2px;
+}
+
+.lookout-pin::before {
+  border        : 1.5px solid var(--th-lead);
+  border-radius : 50%;
+  content       : '';
+  inset         : 6px;
+  opacity       : 0.35;
+  position      : absolute;
+}
+
+.lookout-pin svg {
+  display  : block;
+  fill     : var(--vp-c-bg);
+  position : relative;
+}
+
+.lookout-pin polygon:first-child {
+  stroke       : var(--th-lead);
+  stroke-width : 2.2;
+}
+
+.lookout-pin polygon:nth-child(2) { fill : var(--th-lead); }
+
+.lookout-pin span {
+  background    : var(--vp-c-bg);
+  border        : 1px solid var(--th-lead);
+  border-radius : 6px;
+  color         : var(--vp-c-text-1);
+  left          : 42px;
+  padding       : 1px 7px;
+  position      : absolute;
+  top           : 13px;
+  white-space   : nowrap;
+}
+
+.lookout-pin-left span {
+  left  : auto;
+  right : 42px;
+}
+
+.vp-doc .lookout-caption {
+  color       : var(--vp-c-text-2);
+  font-size   : 0.875rem;
+  line-height : 1.4;
+  margin      : 0;
+}
+
+.lookout-rail {
+  align-items           : start;
+  display               : grid;
+  gap                   : 8px 14px;
+  grid-template-columns : auto minmax(0, 1fr);
+  margin-top            : 12px;
+}
+
+.lookout-rail > span { display : grid; }
+
+.lookout-rail .kit-slider {
+  display : flex;
+  width   : 100%;
+}
+
+.lookout-count {
+  color       : var(--vp-c-text-1);
+  font-size   : 0.9375rem;
+  font-weight : 400;
+  min-width   : 5ch;
+}
+
+.lookout-scale {
+  color    : var(--vp-c-text-2);
+  height   : 2.25rem;
+  position : relative;
+}
+
+.lookout-scale > span {
+  position    : absolute;
+  text-align  : center;
+  top         : 6px;
+  translate   : -50% 0;
+  white-space : nowrap;
+}
+
+.lookout-scale > span::before {
+  background : var(--vp-c-text-2);
+  content    : '';
+  height     : 4px;
+  left       : 50%;
+  position   : absolute;
+  top        : -6px;
+  width      : 1px;
+}
+
+.lookout-scale > span:first-child { translate : none; }
+
+.lookout-scale > span:first-child::before { left : 0; }
+
+.lookout-scale > span:last-child { translate : -100% 0; }
+
+.lookout-scale > span:last-child::before {
+  left  : auto;
+  right : 0;
+}
+
+.lookout-scale > .lookout-default { color : var(--vp-c-brand-1); }
+
+.lookout-scale > .lookout-default::before {
+  background : var(--vp-c-brand-1);
+  height     : 8px;
+  top        : -9px;
+  width      : 2px;
+}
+
+.lookout-default span { display : block; }
+
+@keyframes lookout-pulse {
+  from {
+    opacity : 0.55;
+    scale   : 0.86;
   }
+
+  to {
+    opacity : 0;
+    scale   : 1.42;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-paused='true']) .lookout-pin::before {
+    animation : lookout-pulse calc(var(--th-settle) * 9) var(--th-settle-curve) infinite;
+  }
+}
+
+@container (width >= 40rem) {
+  .lookout-field { height : clamp(350px, 46cqi, 460px); }
+}
+
+@container (width >= 48rem) {
+  .lookout-grid { grid-template-columns : minmax(0, 1.7fr) minmax(300px, 368px); }
+
+  .lookout-plane { grid-template-rows : minmax(460px, 1fr) auto; }
+
+  .lookout-field { height : 100%; }
 }

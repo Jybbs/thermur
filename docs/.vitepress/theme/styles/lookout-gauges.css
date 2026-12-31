@@ -1,0 +1,82 @@
+.lookout-dials {
+  display               : grid;
+  gap                   : 6px;
+  grid-template-columns : repeat(3, minmax(0, 1fr));
+}
+
+.lookout-dial,
+.lookout-response {
+  background    : var(--vp-c-bg);
+  border        : 1px solid var(--vp-c-divider);
+  border-radius : 9px;
+  display       : grid;
+}
+
+.lookout-dial {
+  gap           : 2px;
+  justify-items : center;
+  padding       : 6px 4px 5px;
+}
+
+.lookout-dial svg {
+  display   : block;
+  height    : auto;
+  max-width : 112px;
+  width     : 100%;
+}
+
+.lookout-dial-face { fill : color-mix(in oklab, var(--vp-c-bg) 96%, var(--vp-c-text-1)); }
+
+.lookout-dial text,
+.lookout-bow text {
+  fill           : var(--vp-c-text-2);
+  font-family    : var(--vp-font-family-mono);
+  font-size      : 10px;
+  font-weight    : 500;
+  letter-spacing : 0.1em;
+  text-anchor    : middle;
+  text-transform : uppercase;
+}
+
+.lookout-dial .lookout-dial-value {
+  fill      : var(--vp-c-text-1);
+  font-size : 15.5px;
+}
+
+.lookout-dial .lookout-label,
+.lookout-bow .lookout-label {
+  font-size   : 0.5625rem;
+  white-space : nowrap;
+}
+
+.lookout-response {
+  gap     : 8px;
+  padding : 10px 9px;
+}
+
+.lookout-bows {
+  display               : grid;
+  grid-template-columns : repeat(2, minmax(0, 1fr));
+}
+
+.lookout-bow {
+  display : grid;
+  gap     : 3px;
+}
+
+.lookout-bow:first-child { padding-right : 10px; }
+
+.lookout-bow:last-child {
+  border-left  : 1px solid var(--vp-c-divider);
+  padding-left : 10px;
+}
+
+.lookout-bow svg {
+  display : block;
+  height  : auto;
+  width   : 100%;
+}
+
+.lookout-bow text { font-size : 8.5px; }
+
+.lookout-bow > .lookout-label { text-align : center; }

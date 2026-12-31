@@ -4,7 +4,8 @@
  * time it has flown, moved on by `play`. Its `hearth` is the meters east of the
  * roost's center, which a set fire is drawn beneath. Its `reach` is the longest hop two
  * drones of one group sit apart by, three of the flight's launch spacings as
- * the package's `Flight.grouped` sets it.
+ * the package's `Flight.grouped` sets it. Its `ranks` are the senders its first
+ * drone ranks, `-1` past the last, left out where a flight does not hold them.
  */
 export interface Playing {
   readonly count: number
@@ -14,6 +15,7 @@ export interface Playing {
   readonly seconds: number
   readonly velocities: ArrayLike<number>
   play: (dt: number) => void
+  readonly ranks?: ArrayLike<number>
 }
 
 /**
