@@ -16,19 +16,22 @@ const alike = (plume: Plume, other: Plume | undefined): boolean =>
   plume.lean_deg === other.lean_deg
 
 /**
- * What the Lookout's controls hold and do: the flock's size, the fire, the
- * plume's shape, the playback speed, the neighbor lines, whether the flight
- * playing holds the senders those lines join, and the latest reading of the
- * flight, each change carried to the drawing. A size let go, a press of the
- * fire, a shape given to a plume not yet set, and a replay each fly the flight
- * again from the same seed, canceling the request for an earlier flight. A
- * refusal leaves the flight playing and restores the size, the fire, and the
- * plume, and the deck requests no further flight for the refused shape until
- * a fire is set. If the refused change interrupted the first flight's request,
- * the deck requests the default once more.
+ * What the Lookout's controls hold and do: the flock's size, the fire, whether
+ * the flight playing was flown through that fire, the plume's shape, the
+ * playback speed, the neighbor lines, whether the flight playing holds the
+ * senders those lines join, and the latest reading of the flight, each change
+ * carried to the drawing. A size let go, a press of the fire, a shape given to
+ * a plume not yet set, and a replay each fly the flight again from the same
+ * seed, canceling the request for an earlier flight. A refusal leaves the
+ * flight playing and restores the size, the fire, and the plume. Where it
+ * refused a fire, the deck requests no further flight for that plume's shape
+ * until a fire is set or `forget` marks a new drag or key press. If the
+ * refused change interrupted the first flight's request, the deck requests the
+ * default once more.
  */
 export class Deck {
   readonly fire = ref(false)
+  readonly lit = ref(false)
   readonly marked = ref(false)
   readonly pace = ref(1)
   readonly plume = shallowRef<Plume>(PLUME)
@@ -38,7 +41,6 @@ export class Deck {
   #drawing: LookoutStage | undefined
   #flown: number = DRONES.value
   #host: HTMLElement | undefined
-  #lit = false
   #refused: Plume | undefined
   #request: AbortController | undefined
   #served: string | null = null
@@ -49,7 +51,7 @@ export class Deck {
    * through the fire is the one playing.
    */
   get #look(): Look {
-    return { lit: this.#lit, marked: this.marked.value, pace: this.pace.value, plume: this.plume.value }
+    return { lit: this.lit.value, marked: this.marked.value, pace: this.pace.value, plume: this.plume.value }
   }
 
   /**
@@ -89,20 +91,28 @@ export class Deck {
     } catch {
       if (signal.aborted) return
       this.#request = undefined
-      this.#refused = this.plume.value
+      if (burning && !this.lit.value) this.#refused = this.plume.value
       this.size.value = this.#flown
-      this.fire.value = this.#lit
+      this.fire.value = this.lit.value
       this.plume.value = this.#settled
-      if (retryDefault) await this.fly(this.#flown, this.#lit)
+      if (retryDefault) await this.fly(this.#flown, this.lit.value)
       return
     }
     if (signal.aborted) return
     this.#request = undefined
     this.#flown = count
-    this.#lit = burning
+    this.lit.value = burning
     this.#settled = this.plume.value
     if (burning) this.#refused = undefined
     this.#play(playing)
+  }
+
+  /**
+   * Forgets the shape whose fire was refused, as a new drag or key press
+   * begins, so giving that shape again requests its flight once more.
+   */
+  forget(): void {
+    this.#refused = undefined
   }
 
   /**
@@ -126,12 +136,13 @@ export class Deck {
   /**
    * Draws the plume in the shape `plume`, leaving the flight playing where a
    * fire is set and setting the fire where none is. A shape whose fire was
-   * refused is left alone, so a drag resting on it requests no further flight.
+   * refused is left alone until `forget`, so a drag resting on it or a key
+   * held down on it requests no further flight.
    */
   shape(plume: Plume): void {
     if (this.fire.value) {
       this.plume.value = plume
-      if (this.#lit) this.#settled = plume
+      if (this.lit.value) this.#settled = plume
       this.#drawing?.dress(this.#look)
     } else if (!alike(plume, this.#refused)) {
       this.plume.value = plume

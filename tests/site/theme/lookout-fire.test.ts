@@ -11,6 +11,34 @@ import { refusal, served } from '../common/lookout.ts'
 import { charted } from '../common/rules.ts'
 
 /**
+ * Moves the slider `breadth` to one breadth as a drag does, a pointer pressed
+ * first where the drag `begins` there.
+ */
+async function dragging(breadth: VueWrapper, begins: boolean): Promise<void> {
+  if (begins) await breadth.trigger('pointerdown')
+  breadth.vm.$emit('change', 440)
+  await flushPromises()
+}
+
+/**
+ * Steps the slider `breadth` up by its arrow key, newly pressed where the
+ * press `begins` there and otherwise repeating while held down.
+ */
+async function keying(breadth: VueWrapper, begins: boolean): Promise<void> {
+  await breadth.get('[role=slider]').trigger('keydown', { key: 'ArrowUp', repeat: !begins })
+  await flushPromises()
+}
+
+/**
+ * Reads the flock's order with its unit and the flock's groups and time, as
+ * the bench shows them.
+ */
+const read = (widget: VueWrapper): { order: string | undefined; response: string } => ({
+  order: widget.get('.lookout-dial[role=meter]').attributes('aria-valuetext'),
+  response: widget.get('.lookout-response .lookout-value').text()
+})
+
+/**
  * Lets go of the rail at its default.
  */
 const restored = (widget: VueWrapper): Promise<void> => resized(widget, DRONES.value)
@@ -97,13 +125,44 @@ describe('a change `thermur watch` refuses', () => {
 
   it('does not retry a default flight that already failed before the change', async () => {
     window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
-    const asked = vi.fn<(address: string) => Promise<Response>>(() => Promise.resolve(refusal()))
+    const asked = vi
+      .fn<(address: string) => Promise<Response>>()
+      .mockResolvedValueOnce(refusal())
+      .mockResolvedValueOnce(refusal())
+      .mockImplementation(() => Promise.resolve(served(DRONES.value)))
     vi.stubGlobal('fetch', asked)
     const { widget } = charted(LookoutFlight, 672)
     await flushPromises()
     await fired(widget)
     expect(asked).toHaveBeenCalledTimes(2)
     expect(lit(widget)).toBe(false)
+  })
+})
+
+describe('a fire still in transit', () => {
+  it('reads the order, the groups, and the time of the flight still playing, under “Clear” until the fire’s flight arrives', async () => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const answer = Promise.withResolvers<Response>()
+    const asked = vi
+      .fn<(address: string) => Promise<Response>>()
+      .mockResolvedValueOnce(served(DRONES.value))
+      .mockReturnValueOnce(answer.promise)
+    vi.stubGlobal('fetch', asked)
+    const { stand, widget } = charted(LookoutFlight, 672)
+    await flushPromises()
+    stand.see(true)
+    stand.frames.run(8, 50)
+    await flushPromises()
+    const playing = read(widget)
+    await fired(widget)
+    const pressed = read(widget)
+    answer.resolve(served(DRONES.value))
+    await flushPromises()
+    expect([lit(widget), pressed]).toEqual([true, playing])
+    expect([playing.order, read(widget).order]).toEqual([
+      expect.stringMatching(/ Clear$/u),
+      expect.stringMatching(/ Fire$/u)
+    ])
   })
 })
 
@@ -149,6 +208,28 @@ describe('a refusal during playback', () => {
     expect(asked).toHaveBeenCalledTimes(2)
     expect(lit(widget)).toBe(false)
     expect(breadth.props()).toMatchObject({ value: PLUME.breadth_m })
+  })
+})
+
+describe('a shape refused during playback', () => {
+  it.for([
+    { begun: 'the next drag', held: 'one drag rests on it', move: dragging },
+    { begun: 'the next key press', held: 'one key is held down on it', move: keying }
+  ])('is asked for again at $begun, and not while $held', async ({ move }) => {
+    window.history.replaceState(null, '', '/methods/lookout?flight=/flight')
+    const asked = vi
+      .fn<(address: string) => Promise<Response>>()
+      .mockResolvedValueOnce(served(DRONES.value))
+      .mockImplementation(() => Promise.resolve(refusal()))
+    vi.stubGlobal('fetch', asked)
+    const { widget } = charted(LookoutFlight, 672)
+    await flushPromises()
+    const breadth = slider(widget, 'Plume breadth')
+    await move(breadth, true)
+    await move(breadth, false)
+    const held = asked.mock.calls.length
+    await move(breadth, true)
+    expect([held, asked.mock.calls.length, lit(widget)]).toEqual([2, 3, false])
   })
 })
 

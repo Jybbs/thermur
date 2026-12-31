@@ -29,8 +29,8 @@ export class Composite {
   readonly model: Model
   readonly positions: Float64Array
   /**
-   * The senders each drone ranked at the last step by the positions it heard,
-   * nearest first and `-1` past the last, the plan's `neighbors` to a drone.
+   * The senders each drone last ranked by the positions it heard, nearest first
+   * and `-1` past the last, the plan's `neighbors` to a drone.
    */
   readonly ranks: Int32Array
   /** The roost's disk and height the drones are held over, the package's own until a drawing places it. */
@@ -87,43 +87,7 @@ export class Composite {
   }
 
   /**
-   * Ranks the senders the drone at `index` heard by the positions it heard into
-   * its place in `ranks`, their distances in `#best`, returning its centrality,
-   * the length of the mean bearing to every sender it heard.
-   */
-  #rank(index: number): number {
-    const { positions } = this
-    const { inbox, senders } = this.#radio
-    const best = this.#best
-    const slots = this.model.radio.slots
-    const at = index * 3
-    const base = index * best.length
-    let cx = 0,
-      cy = 0,
-      cz = 0,
-      held = 0
-    best.fill(Infinity)
-    this.#places.fill(-1, base, base + best.length)
-    for (let slot = index * slots; slot < (index + 1) * slots; slot++) {
-      if (senders[slot]! < 0) continue
-      const o = slot * SENT
-      const dx = inbox[o]! - positions[at]!
-      const dy = inbox[o + 1]! - positions[at + 1]!
-      const dz = inbox[o + 2]! - positions[at + 2]!
-      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz)
-      const apart = Math.max(distance, TINY)
-      cx += dx / apart
-      cy += dy / apart
-      cz += dz / apart
-      held++
-      ranked(best, distance, this.#places, slot, base)
-    }
-    for (let k = base; k < base + best.length; k++) this.ranks[k] = senders[this.#places[k]!] ?? -1
-    return Math.hypot(cx, cy, cz) / Math.max(held, 1)
-  }
-
-  /**
-   * Sums over the neighbors `#rank` ranked for the drone at `index` into `#sums`
+   * Sums over the neighbors `rank` ranked for the drone at `index` into `#sums`
    * the differences of their velocities from its command, the bearings past
    * the cohesion's hard sphere outside its blind angle, and the contact's
    * pushes along their bearings, then the counts outside the blind angle and
@@ -185,7 +149,7 @@ export class Composite {
     const { cohesion, contact, coupling, heading, noise, plan, speed } = this.model
     const { commands, forces, positions } = this
     const at = index * 3
-    const centrality = this.#rank(index)
+    const centrality = this.rank(index)
     const sums = this.#sums
     this.#gather(index)
     home(at, commands, this.#turns, this.roost, positions, this.model.roost)
@@ -295,5 +259,42 @@ export class Composite {
    */
   open(): void {
     this.#radio.open(this.#broadcast)
+  }
+
+  /**
+   * Ranks the senders the drone at `index` heard by the positions it heard into
+   * its place in `ranks`, their distances in `#best`, returning its centrality,
+   * the length of the mean bearing to every sender it heard. A drawing may rank
+   * a drone as the radio opens, since each step ranks afresh before it reads.
+   */
+  rank(index: number): number {
+    const { positions } = this
+    const { inbox, senders } = this.#radio
+    const best = this.#best
+    const slots = this.model.radio.slots
+    const at = index * 3
+    const base = index * best.length
+    let cx = 0,
+      cy = 0,
+      cz = 0,
+      held = 0
+    best.fill(Infinity)
+    this.#places.fill(-1, base, base + best.length)
+    for (let slot = index * slots; slot < (index + 1) * slots; slot++) {
+      if (senders[slot]! < 0) continue
+      const o = slot * SENT
+      const dx = inbox[o]! - positions[at]!
+      const dy = inbox[o + 1]! - positions[at + 1]!
+      const dz = inbox[o + 2]! - positions[at + 2]!
+      const distance = Math.sqrt(dx * dx + dy * dy + dz * dz)
+      const apart = Math.max(distance, TINY)
+      cx += dx / apart
+      cy += dy / apart
+      cz += dz / apart
+      held++
+      ranked(best, distance, this.#places, slot, base)
+    }
+    for (let k = base; k < base + best.length; k++) this.ranks[k] = senders[this.#places[k]!] ?? -1
+    return Math.hypot(cx, cy, cz) / Math.max(held, 1)
   }
 }

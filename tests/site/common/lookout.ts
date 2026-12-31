@@ -15,6 +15,15 @@ export const LOOK: Look = { lit: false, marked: false, pace: 1, plume: PLUME }
 export const licks = (stand: Browser): number => stand.context['bezierCurveTo']?.mock.calls.length ?? 0
 
 /**
+ * Counts the straight lines the stand-in browser draws while `repaint` runs.
+ */
+export function lined(stand: Browser, repaint: () => void): number {
+  const before = stand.context['lineTo']?.mock.calls.length ?? 0
+  repaint()
+  return (stand.context['lineTo']?.mock.calls.length ?? 0) - before
+}
+
+/**
  * Counts the rings drawn so far about the drone the neighbor lines start at.
  */
 export const rings = (stand: Browser): number =>

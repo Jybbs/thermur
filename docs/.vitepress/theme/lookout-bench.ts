@@ -164,8 +164,8 @@ const keys = (deck: Deck): VNode[] => {
 
 /**
  * Draws the three dials and the flock's response, its order, its groups, and
- * its time read from the flight, and every reading the fire would give left
- * empty.
+ * its time read from the flight playing, the order under the air that flight
+ * was flown in, and every reading the fire would give left empty.
  */
 const readings = (deck: Deck): VNode[] => {
   const reading = deck.reading.value
@@ -179,7 +179,7 @@ const readings = (deck: Deck): VNode[] => {
         name: 'Order',
         note: order === undefined ? 'No flight yet' : 'No twin flown',
         text: order === undefined ? '–' : order.toFixed(2),
-        unit: deck.fire.value ? 'Fire' : 'Clear',
+        unit: deck.lit.value ? 'Fire' : 'Clear',
         ...(order !== undefined && { share: order })
       })
     ]),

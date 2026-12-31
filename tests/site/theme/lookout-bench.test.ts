@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PLUME } from '../../../docs/.vitepress/lib/lookout/blaze.ts'
 import { SHAPE } from '../../../docs/.vitepress/lib/lookout/crest.ts'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
+import model from '../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 import { fired, lit, mounted, slider, timed, waiting, watched } from '../common/bench.ts'
 import { RELEASED } from '../common/browser.ts'
+import { lined } from '../common/lookout.ts'
 
 /**
  * The sliders shaping the plume, each the measure it sets under its name.
@@ -186,6 +188,19 @@ describe('the bench’s Neighbors key', () => {
     await neighbors.trigger('click')
     expect([closed, shown, neighbors.attributes('aria-pressed')]).toEqual(['false', 'true', 'false'])
     expect(neighbors.attributes('aria-disabled')).toBeUndefined()
+  })
+
+  it.for([
+    { paused: false, reduced: true, still: 'for a reader who prefers reduced motion' },
+    { paused: true, reduced: false, still: 'on a page paused before the first step' }
+  ])('draws a line to each flockmate $still, the flight standing at its start', async ({ paused, reduced }) => {
+    pause(paused)
+    const { stand, widget } = await mounted(reduced)
+    const neighbors = key(widget, 'Neighbors').element
+    const shown = lined(stand, () => neighbors.click())
+    await widget.vm.$nextTick()
+    const hidden = lined(stand, () => neighbors.click())
+    expect([timed(widget), shown - hidden]).toEqual(['0.0', model.plan.neighbors])
   })
 
   it('holds Neighbors inert with its reason in reach over a flight `thermur watch` serves', async () => {

@@ -206,6 +206,21 @@ describe('a shape `thermur watch` refuses', () => {
   })
 })
 
+describe('a refused shape the deck forgets', () => {
+  it('is asked for again, as at a new drag or key press', async () => {
+    const asked = watching()
+    const { deck } = await mounted('/flight')
+    asked.mockResolvedValueOnce(refusal())
+    deck.shape(SHAPED)
+    await flushPromises()
+    deck.forget()
+    deck.shape({ ...SHAPED })
+    await flushPromises()
+    expect(asked).toHaveBeenCalledTimes(3)
+    expect([deck.fire.value, deck.plume.value]).toEqual([true, SHAPED])
+  })
+})
+
 describe('a shape refused after its drag moved on', () => {
   it('puts the plume back as it was before the drag', async () => {
     const asked = watching()
@@ -234,6 +249,22 @@ describe('a size `thermur watch` refuses over a set fire', () => {
     asked.mockResolvedValueOnce(refusal())
     await deck.fly(DRONES.value)
     expect([deck.fire.value, deck.size.value, deck.plume.value]).toEqual([true, DRONES.min, SHAPED])
+  })
+
+  it('leaves the shape the plume stood in free to set a fire once that fire is put out', async () => {
+    const asked = watching()
+    const { deck } = await mounted('/flight')
+    await deck.fly(DRONES.min, true)
+    deck.shape(SHAPED)
+    asked.mockResolvedValueOnce(refusal())
+    await deck.fly(DRONES.value)
+    deck.shape(UPRIGHT)
+    await deck.fly(DRONES.min, false)
+    const before = asked.mock.calls.length
+    deck.shape(SHAPED)
+    await flushPromises()
+    expect([before, asked.mock.calls.length]).toEqual([4, 5])
+    expect([deck.fire.value, deck.plume.value]).toEqual([true, SHAPED])
   })
 })
 

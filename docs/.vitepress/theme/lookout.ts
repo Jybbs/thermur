@@ -148,12 +148,25 @@ const rail = (deck: Deck): VNode => {
 }
 
 /**
+ * Builds the listeners at which `deck` forgets a refused shape: a pointer
+ * pressed and a key newly pressed, a held key's repeats left out. Each
+ * captures, so it runs ahead of the control the press lands on.
+ */
+const renewing = (deck: Deck): Record<string, (event: KeyboardEvent) => void> => ({
+  onKeydownCapture: event => {
+    if (!event.repeat) deck.forget()
+  },
+  onPointerdownCapture: () => deck.forget()
+})
+
+/**
  * The Lookout: a flight of the composite seen from the side on a plane fixed
  * on the hearth, the diamond at the crest of a set fire's plume over it, the
  * Plume Bench beside it, the line saying what the bench waits on, and the rail
  * setting the flock's size beneath. A press on the plane stands the crest
  * there, setting the fire where none is. The flight flies in the page, or
- * through the package's graph where `thermur watch` opened the page. Each key
+ * through the package's graph where `thermur watch` opened the page. A shape
+ * refused is asked for again at the next drag or key press on it. Each key
  * of the bench answers its press with a squash and a spring back, which stand
  * still for a reader who prefers reduced motion and while the page's pause is
  * on.
@@ -179,9 +192,10 @@ export default defineComponent({
       if (!view || view.scale <= 0) return
       deck.shape(dragged(deck.plume.value, view, ...pointed(event, event.currentTarget as HTMLElement)))
     }
+    const renewed = renewing(deck)
     return () => {
       const lit = deck.fire.value
-      return h('figure', { class: 'lookout', onClick: (event: MouseEvent) => presses.answer(event) }, [
+      return h('figure', { class: 'lookout', onClick: (event: MouseEvent) => presses.answer(event), ...renewed }, [
         h('div', { class: 'lookout-grid' }, [
           h('div', { class: 'lookout-plane' }, [
             h('div', { class: 'lookout-field' }, [

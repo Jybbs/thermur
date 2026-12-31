@@ -1,9 +1,30 @@
 import { describe, expect, it } from 'vitest'
 
+import * as common from '../../../../docs/.vitepress/lib/common.ts'
 import { FLIGHT } from '../../../../docs/.vitepress/lib/front/flock.ts'
 import { Flown } from '../../../../docs/.vitepress/lib/front/flown.ts'
 import { Flying } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
 import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
+
+/**
+ * The steps a flight is flown where each of its frames is compared.
+ */
+const STEPS = 40
+
+/**
+ * Ranks the other drones of `positions` within the radio's range of the first
+ * by their distance from it, nearest first, the plan's `neighbors` of them and
+ * `-1` past the last.
+ */
+function nearest(positions: ArrayLike<number>): number[] {
+  const best = new Float64Array(model.plan.neighbors).fill(Infinity)
+  const into = new Int32Array(model.plan.neighbors).fill(-1)
+  for (let other = 1; other < positions.length / 3; other++) {
+    const distance = common.apart(other * 3, positions, positions, 0)
+    if (distance <= model.radio.range_m) common.ranked(best, distance, into, other)
+  }
+  return [...into]
+}
 
 describe('Flying', () => {
   it('flies the package composite from the seed it is given under no push', () => {
@@ -53,5 +74,30 @@ describe('Flying', () => {
     const flying = new Flying(40, 2)
     flying.play(5)
     expect(flying.seconds).toBeLessThanOrEqual(FLIGHT.stretch)
+  })
+})
+
+describe('Flying as it launches', () => {
+  it('names the drones nearest its first within the radio’s range as that drone’s senders, with no step flown', () => {
+    const flying = new Flying(40, 2)
+    expect([flying.seconds, ...flying.ranks]).toEqual([0, ...nearest(flying.positions)])
+    expect(flying.ranks[0]).toBeGreaterThan(0)
+  })
+
+  it('flies every frame after as the composite does where no sender is ranked at launch', () => {
+    const flying = new Flying(40, 2)
+    const flown = new Flown(40, 2)
+    flown.launch()
+    const { positions, ranks, velocities } = flown.composite
+    const unranked = [...ranks.subarray(0, model.plan.neighbors)]
+    const frames = { ranked: [] as number[][], unranked: [] as number[][] }
+    for (let step = 0; step < STEPS; step++) {
+      flying.play(model.plan.step_s + 1e-9)
+      flown.advance(new Float64Array(120))
+      frames.ranked.push([flying.seconds, ...flying.positions, ...flying.velocities, ...flying.ranks])
+      frames.unranked.push([flown.seconds, ...positions, ...velocities, ...ranks.subarray(0, model.plan.neighbors)])
+    }
+    expect(unranked).toEqual(Array.from({ length: model.plan.neighbors }, () => -1))
+    expect(frames.ranked).toEqual(frames.unranked)
   })
 })

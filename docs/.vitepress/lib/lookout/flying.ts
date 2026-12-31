@@ -5,7 +5,10 @@ import type { Playing } from './flight.ts'
 /**
  * A flight of the package's composite flown in the page from the plan's seed,
  * under no push beside the slots, moving on by whole steps of the plan's
- * `step_s` and no more than the site's flocks fly a frame.
+ * `step_s` and no more than the site's flocks fly a frame. Its first drone
+ * ranks its senders as the flight launches, from where the flock opens, so
+ * `ranks` names them before a step is flown, and no step flies differently
+ * for it.
  */
 export class Flying implements Playing {
   readonly count: number
@@ -28,6 +31,7 @@ export class Flying implements Playing {
     this.reach = 3 * this.#flown.composite.model.plan.spacing_m
     this.velocities = this.#flown.composite.velocities
     this.#flown.launch()
+    this.#flown.composite.rank(0)
   }
 
   get seconds(): number {
