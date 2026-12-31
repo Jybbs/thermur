@@ -23,9 +23,15 @@
   gap     : 2px;
 }
 
-.lookout-shape { font-size : 0.75rem; }
+.lookout-shape {
+  font-size   : 0.74rem;
+  line-height : 1.15;
+}
 
-.lookout-value { font-size : 0.6875rem; }
+.lookout-value {
+  font-size   : 0.64rem;
+  line-height : 1;
+}
 
 .lookout-bench .lookout-rule {
   border     : 0;
@@ -46,6 +52,8 @@
   background  : var(--vp-c-bg);
   color       : var(--vp-c-text-1);
   cursor      : pointer;
+  font-size   : 0.61rem;
+  line-height : 1;
   white-space : nowrap;
 }
 
@@ -98,6 +106,10 @@
 
 .lookout-shaper :is(.lookout-label, .lookout-value) { line-height : 1.15; }
 
+.lookout-shaper .lookout-label { font-size : 0.6rem; }
+
+.lookout-shaper .lookout-value { font-size : 0.66rem; }
+
 .lookout-shaper .kit-slider {
   display : flex;
   width   : 100%;
@@ -111,7 +123,11 @@
   height     : 6px;
 }
 
-.lookout-shaper .kit-slider-thumb { background : var(--th-lead); }
+.lookout-shaper .kit-slider-thumb {
+  background : var(--th-lead);
+  height     : 16px;
+  width      : 16px;
+}
 
 .lookout-pace {
   background : var(--vp-c-bg);
@@ -121,7 +137,7 @@
 
 .lookout-pace .kit-radios-item {
   color       : var(--vp-c-text-1);
-  font-size   : 0.625rem;
+  font-size   : 0.62rem;
   min-height  : 28px;
   white-space : nowrap;
 }

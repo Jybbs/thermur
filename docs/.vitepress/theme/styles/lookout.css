@@ -54,7 +54,7 @@
 .lookout-pin,
 .lookout-scale {
   font-family          : var(--vp-font-family-mono);
-  font-size            : 0.625rem;
+  font-size            : 0.62rem;
   font-variant-numeric : tabular-nums;
   font-weight          : 500;
   letter-spacing       : 0.1em;
@@ -68,11 +68,15 @@
 .lookout-shape { color : var(--vp-c-text-1); }
 
 .lookout-hearth {
-  background     : var(--vp-c-bg);
+  align-items    : center;
+  background     : color-mix(in oklab, var(--vp-c-bg) 92%, transparent);
   border         : 1px solid var(--vp-c-divider);
   border-radius  : 8px;
+  display        : inline-flex;
+  font-size      : 0.61rem;
   left           : 10px;
-  padding        : 3px 9px;
+  line-height    : 1;
+  padding        : 5px 9px;
   pointer-events : none;
   position       : absolute;
   top            : 10px;
@@ -132,10 +136,13 @@
   border        : 1px solid var(--th-lead);
   border-radius : 6px;
   color         : var(--vp-c-text-1);
+  font-size     : 0.61rem;
   left          : 42px;
-  padding       : 1px 7px;
+  line-height   : 1;
+  padding       : 3px 7px;
   position      : absolute;
-  top           : 13px;
+  top           : 50%;
+  translate     : 0 -50%;
   white-space   : nowrap;
 }
 
@@ -146,8 +153,8 @@
 
 .vp-doc .lookout-caption {
   color          : var(--vp-c-text-2);
-  font-size      : 0.875rem;
-  line-height    : 1.4;
+  font-size      : 0.88rem;
+  line-height    : 1.38;
   margin         : 0;
   min-block-size : 2lh;
 }
@@ -160,7 +167,10 @@
   margin-top            : 12px;
 }
 
-.lookout-rail > span { display : grid; }
+.lookout-rail > span {
+  display : grid;
+  gap     : 2px;
+}
 
 .lookout-rail .kit-slider {
   display : flex;
@@ -169,15 +179,19 @@
 
 .lookout-count {
   color       : var(--vp-c-text-1);
-  font-size   : 0.9375rem;
+  font-size   : 0.95rem;
   font-weight : 400;
+  line-height : 1.25;
   min-width   : 5ch;
 }
 
 .lookout-scale {
-  color    : var(--vp-c-text-2);
-  height   : 2.25rem;
-  position : relative;
+  color       : var(--vp-c-text-2);
+  font-size   : 0.62rem;
+  font-weight : 400;
+  height      : 36px;
+  line-height : 1;
+  position    : relative;
 }
 
 .lookout-scale > span {
@@ -189,7 +203,7 @@
 }
 
 .lookout-scale > span::before {
-  background : var(--vp-c-text-2);
+  background : var(--vp-c-divider);
   content    : '';
   height     : 4px;
   left       : 50%;
@@ -218,7 +232,11 @@
   width      : 2px;
 }
 
-.lookout-default span { display : block; }
+.lookout-default span {
+  display    : block;
+  font-size  : 0.56rem;
+  margin-top : 3px;
+}
 
 @keyframes lookout-pulse {
   from {

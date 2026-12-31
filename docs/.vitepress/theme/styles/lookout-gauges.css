@@ -48,12 +48,21 @@
 
 .lookout-dial .lookout-label,
 .lookout-bow .lookout-label {
-  font-size   : 0.5625rem;
+  font-size   : 0.56rem;
   line-height : 1.1;
   white-space : nowrap;
 }
 
-.lookout-bow .lookout-value { line-height : 1.1; }
+.lookout-dial > .lookout-label:last-child { font-size : 0.6rem; }
+
+.lookout-bow .lookout-pair { gap : 6px; }
+
+.lookout-bow .lookout-value {
+  font-size   : 0.7rem;
+  line-height : 1.1;
+}
+
+.lookout-response > .lookout-pair { align-items : center; }
 
 .lookout-response {
   gap     : 8px;
