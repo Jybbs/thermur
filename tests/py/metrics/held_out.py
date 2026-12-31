@@ -188,7 +188,8 @@ def test_one_fire_under_two_names_flies_the_same_flight_twice():
     Asserts that two fires holding the same air are flown over the same
     seeds, each giving the statistics a flight centered at that head gives
     alone, so the statistics move across the fires by nothing and the table
-    keeps each statistic the flight lays out beside the paired scores.
+    keeps each statistic the flight lays out beside the paired scores, the
+    quiet path scored in the plume it never read.
     """
     plan      = short(center_m=(160.0, 40.0, 60.0))
     composite = Composite.from_settings(Settings(plan=plan))
@@ -200,11 +201,10 @@ def test_one_fire_under_two_names_flies_the_same_flight_twice():
         speed_m_s  = 100.0
     )
 
-    table = HeldOut().flown(composite, {"first": output, "second": output}, plan)
-    alone = Flight.flown(
-        output.air,
-        *HeldOut().centered(composite, output, plan)
-    ).statistics
+    table    = HeldOut().flown(composite, {"first": output, "second": output}, plan)
+    centered = HeldOut().centered(composite, output, plan)
+    alone    = Flight.flown(output.air, *centered).statistics
+    quiet    = HeldOut().scored(output.air, Flight.flown(output.quiet, *centered))
 
     assert output.head(1.0) == (100.0, 40.0)
     assert table.fire.values.tolist() == ["first", "second"]
@@ -220,6 +220,10 @@ def test_one_fire_under_two_names_flies_the_same_flight_twice():
             table.sel(condition="fire", drop=True, fire=fire)[list(alone)],
             alone
         )
+        assert_equal(
+            table.sel(condition="quiet", drop=True, fire=fire)[list(quiet)],
+            quiet
+        )
     assert_equal(
         table.sel(drop=True, fire="first"),
         table.sel(drop=True, fire="second")
@@ -228,6 +232,54 @@ def test_one_fire_under_two_names_flies_the_same_flight_twice():
         HeldOut.spread(table).polarization.sel(figure="deviation"),
         0.0,
         atol = 1e-12
+    )
+
+
+def test_the_closest_approach_is_the_least_distance_to_the_front():
+    """
+    Asserts that each seed's closest approach is the least distance to the
+    burning ground any drone reads, and that a seed never inside the grid
+    has none.
+    """
+    plan   = short()
+    output = advancing(10.0)
+    grid   = output.aloft
+    near   = full_like(grid.temperature, 50.0).where(grid.west_east != 20.0, 30.0)
+    air    = Air.from_dataset(grid.assign(excess=output.excess, front=near))
+    spots  = broadcast_to(
+        [20.0, 60.0, 60.0],
+        (plan.seeds, plan.frames, plan.drones, 3)
+    ).copy()
+    spots[0, :, ::2, 0] = 60.0
+    spots[1, ..., 2]    = 101.0
+    flight              = Flight(
+        composite = Composite.from_settings(Settings(plan=plan)),
+        frames    = flock_of(spots, broadcast_to([1.0, 0.0, 0.0], spots.shape)),
+        plan      = plan
+    )
+
+    assert_allclose(HeldOut().scored(air, flight).closest_m, [30.0, nan])
+
+
+def test_the_end_polarization_reads_the_last_thirty_seconds():
+    """
+    Asserts that a flock whose headings cancel over the first half of the
+    last 30 s and align over every other frame ends at half polarization.
+    """
+    plan       = short(duration_s=60.0)
+    shape      = (plan.seeds, plan.frames, plan.drones, 3)
+    cancelling = (plan.times > 30) & (plan.times <= 45)
+    velocities = broadcast_to([1.0, 0.0, 0.0], shape).copy()
+    velocities[:, cancelling, ::2] *= -1
+    flight = Flight(
+        composite = Composite.from_settings(Settings(plan=plan)),
+        frames    = flock_of(broadcast_to([20.0, 60.0, 60.0], shape), velocities),
+        plan      = plan
+    )
+
+    assert_allclose(
+        HeldOut().scored(advancing(10.0).air, flight).end_polarization,
+        0.5
     )
 
 
