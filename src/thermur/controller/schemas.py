@@ -1095,8 +1095,9 @@ class Composite(Module):
 
     escape: Escape
     """
-    The excitable states a drone moves through near the fire, and the turn a
-    firing drone takes down the alertness its neighbors report.
+    The excitable states a drone moves through near the fire, and the turn
+    each drone takes down the alertness its neighbors report where the slot
+    sets its turn on.
     """
 
     heading: Heading

@@ -82,6 +82,11 @@ Flies the flock, or computes the steps of the graph named.
 │                               toward the stimulus, in seconds, by default    │
 │                               the reciprocal of the starling model's decay   │
 │                               rate of 1 per second. [default: 1.0]           │
+│ --escape.turning              Whether each drone turns down the alertness    │
+│   --escape.no-turning         its neighbors report, off by default until a   │
+│                               fire sweep favors the turn, leaving the states │
+│                               to pass from drone to drone while no command   │
+│                               changes. [default: False]                      │
 │ --heading.centering FLOAT     The rate at which a drone's velocity relaxes   │
 │                               toward its neighbors' mean, as a share of the  │
 │                               coupling's mean rate per neighbor, by default  │

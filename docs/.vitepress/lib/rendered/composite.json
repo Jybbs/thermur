@@ -21,7 +21,8 @@
     "firing_s": 20.904043818064928,
     "reaction_s": 2.6145583490846005,
     "refractory_s": 20.904043818064928,
-    "relaxation_s": 1.0
+    "relaxation_s": 1.0,
+    "turning": false
   },
   "heading": {
     "kind": "Consensus",

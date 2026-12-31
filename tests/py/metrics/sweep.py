@@ -6,6 +6,8 @@ each statistic against the size.
 
 from common.drones import short, small
 from dataclasses   import fields, replace
+from equinox       import tree_at
+from jax           import tree
 from numpy         import array, array_equal, full, isnan, nan, ndarray, zeros
 from numpy.testing import assert_allclose, assert_array_equal
 from pathlib       import Path
@@ -342,17 +344,19 @@ def test_a_fire_sweep_refuses_to_hold_the_last_snapshot_past_the_front():
 
 
 @mark.slow
-def test_a_fire_flight_under_the_default_settings_turns_down_the_alertness_plane():
+def test_a_fire_flight_turns_down_the_alertness_plane_only_with_the_turn_on():
     """
     Asserts that under the default settings a flock flying beside a front
-    gradient fires and turns down the fitted alertness plane, turning faster
-    under a shorter `firing_s`, whereas a flock holding no escape flies
-    straight with no alarms.
+    gradient fires while flying, seed by seed, the same commands, forces,
+    positions, spins, strains, and velocities as a flock holding no escape,
+    which flies straight with no alarms, whereas with `turning` set it
+    turns down the fitted alertness plane, turning faster under a shorter
+    `firing_s`.
     """
     plan      = short(drones=100, duration_s=6.0)
     composite = Composite.from_settings(Settings(plan=plan))
     assert {field.name for field in fields(composite.escape)} == {
-        "alarm_m", "firing_s", "reaction_s", "refractory_s", "relaxation_s"
+        "alarm_m", "firing_s", "reaction_s", "refractory_s", "relaxation_s", "turning"
     }
 
     air = Air.from_dataset(
@@ -385,29 +389,36 @@ def test_a_fire_flight_under_the_default_settings_turns_down_the_alertness_plane
             }
         )
     )
-    faster = replace(
+    turning = replace(composite, escape=replace(composite.escape, turning=True))
+    faster  = replace(
         composite,
         escape = replace(
             composite.escape,
-            firing_s = composite.escape.firing_s / 2
+            firing_s = composite.escape.firing_s / 2,
+            turning  = True
         )
     )
 
-    default, without, turned = (
+    default, without, turned, hastened = (
         Flight.flown(air, model, plan).frames
-        for model in (composite, replace(composite, escape=Escape()), faster)
+        for model in (composite, replace(composite, escape=Escape()), turning, faster)
     )
 
     assert (default.alarms[..., 0] == Alarm.FIRING).any()
     assert (default.strains > 0).any()
     assert (without.alarms == 0).all()
-    assert not array_equal(default.velocities, without.velocities)
+    tree.map(
+        assert_array_equal,
+        tree_at(lambda frames: frames.alarms, default, without.alarms),
+        without
+    )
+    assert not array_equal(turned.velocities, without.velocities)
     assert abs(float(without.velocities[:, -1, :, 1].mean())) < 0.5
-    assert float(default.velocities[:, -1, :, 1].mean()) > (
+    assert float(turned.velocities[:, -1, :, 1].mean()) > (
         float(without.velocities[:, -1, :, 1].mean())
     )
-    assert float(turned.velocities[:, -1, :, 1].mean()) > (
-        float(default.velocities[:, -1, :, 1].mean())
+    assert float(hastened.velocities[:, -1, :, 1].mean()) > (
+        float(turned.velocities[:, -1, :, 1].mean())
     )
 
 

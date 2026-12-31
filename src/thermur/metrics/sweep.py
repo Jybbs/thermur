@@ -79,10 +79,11 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Compares each path on the same field, subtracting within each seed.
         A pair favors the turn only if the escape reduces the mean excess
         without increasing the final radius against the thermal control.
-        The plan keeps its own length and size so this sweep can run
-        independently of the long still-air pilots. The quiet path is flown
-        again only at a speed whose air with no fire differs from that of
-        the speed before it.
+        With the escape's turn off, the default, the fire path flies the
+        thermal control's motion, so no pair favors it. The plan keeps its
+        own length and size so this sweep can run independently of the long
+        still-air pilots. The quiet path is flown again only at a speed
+        whose air with no fire differs from that of the speed before it.
 
         Returns:
             Each path's statistics by speed, condition, and seed.

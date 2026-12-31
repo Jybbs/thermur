@@ -2,17 +2,17 @@
 
 A flock can reach cooler air simply because it started farther from a fire. To ask what a fire changes, *Thermur* launches the same drones three times from the same positions, with the same headings, wind, and random draws.
 
-The [escape rule](../methods/rules.md#the-escape) turns a firing drone toward lower alertness. The drone fits a plane to the alertness reports its radio has received and turns horizontally at its own alertness times $`\pi`$ radians per `firing_s`. A flat plane, fewer than three reports, or neighbors lying on a single line give it no turn.
+The [escape rule](../methods/rules.md#the-escape) can turn each drone, in every alarm state, toward lower alertness. The drone fits a plane to the alertness reports its radio has received and turns horizontally at its own alertness times $`\pi`$ radians per `firing_s`. A flat plane, fewer than three reports, or neighbors lying on a single line give it no turn. The turn is off by default, and it stays off until a sweep favors it, so under the defaults the alarm passes from drone to drone while no command changes.
 
 ## Three Flight Paths
 
-Run `thermur fly fire_sweep` to record the comparison in `fire_sweep.nc` under the run's folder in `data/runs/`. The default plan flies 1,000 drones for 120 s on four seeds. The synthetic front moves east at 1, 5, and 10 m/s in successive trials. Those speeds span the default front speed to the flock's cruise speed.
+Run `thermur fly fire_sweep --escape.turning` to record the comparison with the turn on, in `fire_sweep.nc` under the run's folder in `data/runs/`. Without the flag, the `fire` path flies the same motion as the `thermal` path, so the table then sets the fire only against the quiet air. The default plan flies 1,000 drones for 120 s on four seeds. The synthetic front moves east at 1, 5, and 10 m/s in successive trials. Those speeds span the default front speed to the flock's cruise speed.
 
 | **Path** | **What Each Drone Can Sense** |
 |---|---|
 | `fire` | Heat at its own position, distance to the front, and the alarms its radio hears |
 | `quiet` | The same wind in air at the ambient temperature, without smoke or a burning front |
-| `thermal` | The heat, with the escape slot turned off |
+| `thermal` | The heat, with the escape slot left empty |
 
 At each saved frame, the comparison reads the moving fire field at the drones' positions on all three paths. On the quiet path, this answers how hot the air would have been there had the front passed through. The drones flying that path felt only the ambient air.
 
@@ -30,7 +30,7 @@ For each frame with a drone alarmed or firing on the fire path, `alarm_radius_m`
 
 ## Heat, Spread, and Alignment
 
-For each seed and approach speed, `turn_favored` is true only when the flock with the escape reads less excess heat and ends with a radius no larger than the thermal control's. In `fire_thermal`, that means a negative `excess_k` and a nonpositive `end_radius_m`. Polarization describes how closely the drones align at the end of the flight.
+For each seed and approach speed, `turn_favored` is true only when the flock with the escape reads less excess heat and ends with a radius no larger than the thermal control's. In `fire_thermal`, that means a negative `excess_k` and a nonpositive `end_radius_m`. With the turn off, the two paths fly the same motion, so `turn_favored` is false. Polarization describes how closely the drones align at the end of the flight.
 
 | **Column** | **What It Holds** |
 |---|---|

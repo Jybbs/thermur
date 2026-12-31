@@ -6,7 +6,7 @@ the one contact, the roost, the speeds, the one escape, and the one thermal
 response.
 """
 
-from equinox import tree_at
+from equinox import field, tree_at
 from jax     import Array, grad, hessian
 from jax.numpy  import (
     arctan2,
@@ -391,12 +391,15 @@ class Excitable(Escape):
     fires unprompted. A drone fires for `firing_s`, after which it rests
     from firing for `refractory_s`, the states its neighbors hear.
 
-    A firing drone turns toward the horizontal direction down the
-    plane fitted to the alertness its heard neighbors report against
-    their offsets. Its turn rate is its alertness times half a turn per
-    `firing_s`. It holds its course where fewer than three neighbors are
-    heard or their offsets span no plane, and turns to its left where the
-    direction lies straight behind it.
+    With `turning` set, each drone, in every state, turns toward the
+    horizontal direction down the plane fitted to the alertness its heard
+    neighbors report against their offsets. Its turn rate is its alertness
+    times half a turn per `firing_s`. It holds its course where fewer than
+    three neighbors are heard or their offsets span no plane, and turns to
+    its left where the direction lies straight behind it.
+
+    The turn is off by default, so the states pass from drone to drone while
+    no command changes.
     """
 
     alarm_m: Positive = 50.0
@@ -434,12 +437,23 @@ class Excitable(Escape):
     of 1 per second.
     """
 
+    turning: bool = field(default=False, static=True)
+    """
+    Whether each drone turns down the alertness its neighbors report, off by
+    default until a fire sweep favors the turn, leaving the states to pass
+    from drone to drone while no command changes.
+    """
+
     def __call__(self, observation: Observation) -> Array:
         """
-        Turns a firing drone toward lower alertness in the horizontal plane.
-        On an axial slope, ignore rounding in the projection and turn left
-        if the descent lies directly behind the drone.
+        Turns a drone in any state toward lower alertness in the horizontal
+        plane where `turning` is set, and adds no acceleration otherwise. On
+        an axial slope, ignore rounding in the projection and turn left if
+        the descent lies directly behind the drone.
         """
+        if not self.turning:
+            return super().__call__(observation)
+
         heading = observation.velocity
         slope   = downhill(observation)
         normal  = left(heading)
@@ -449,11 +463,7 @@ class Excitable(Escape):
             sign(aside),
             where(slope @ heading < 0, 1.0, 0.0)
         )
-        rate = where(
-            observation.alarm[0] == Alarm.FIRING,
-            observation.alarm[1] * pi / self.firing_s,
-            0.0
-        )
+        rate = observation.alarm[1] * pi / self.firing_s
         return rate * linalg.norm(heading[:2]) * side * normal
 
     def excited(self, draw: Array, observation: Observation, step_s: float) -> Array:

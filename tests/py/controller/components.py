@@ -1562,7 +1562,8 @@ EXCITABLE = Excitable(
     alarm_m      = 25.0,
     firing_s     = 0.5,
     refractory_s = 1.0,
-    relaxation_s = 2.0
+    relaxation_s = 2.0,
+    turning      = True
 )
 SEVEN = [[10.0, float(rank), 0.0] for rank in range(7)]
 """
@@ -1617,34 +1618,50 @@ def test_home_defaults_to_the_launch_s_center():
 
 
 @mark.parametrize(
-    ("alarm", "rate"),
+    "alertness",
     [
-        param((2.0, 1.0, 0.5), 2 * pi, id="fully-alert"),
-        param((2.0, 0.25, 0.1), pi / 2, id="quarter-alert"),
-        param((2.0, 0.0, 0.1), 0.0, id="no-stimulus"),
-        param((0.0, 0.3, 0.0), 0.0, id="resting"),
-        param((1.0, 1.0, 0.05), 0.0, id="waiting"),
-        param((3.0, 1.0, 0.9), 0.0, id="refractory")
+        param(1.0, id="fully-alert"),
+        param(0.25, id="quarter-alert"),
+        param(0.0, id="no-stimulus")
     ]
 )
-def test_a_firing_drone_turns_at_its_alertness_times_half_a_turn_per_firing(
-    alarm : tuple[float, float, float],
-    rate  : float
+@mark.parametrize("state", [param(state, id=state.name.lower()) for state in Alarm])
+def test_a_drone_in_every_state_turns_at_its_alertness_times_half_a_turn_per_firing(
+    alertness : float,
+    state     : Alarm
 ):
     """
-    Asserts that the turn uses horizontal speed alone, scales with the
-    drone's alertness, and adds no vertical acceleration during a climb.
+    Asserts that a drone in each `Alarm` state turns at its alertness times
+    half a turn per `firing_s`, using horizontal speed alone and adding no
+    vertical acceleration during a climb.
     """
     assert_allclose(
         turning(
-            alarm    = alarm,
+            alarm    = (float(state), alertness, 0.1),
             heard    = [0.5, 0.5, 0.3, 0.7],
             offsets  = PLANE,
             velocity = (6.0, 0.0, 2.0)
         ),
-        (0.0, 6.0 * rate, 0.0),
+        (0.0, 6.0 * alertness * 2 * pi, 0.0),
         atol = 1e-6
     )
+
+
+@mark.parametrize("state", [param(state, id=state.name.lower()) for state in Alarm])
+def test_an_excitable_escape_turns_no_drone_by_default(state: Alarm):
+    """
+    Asserts that the default escape adds no acceleration to a fully alert
+    drone in each `Alarm` state on a sloped plane, where the same escape
+    with `turning` set turns it.
+    """
+    view = viewed(
+        PLANE,
+        alarm  = array((float(state), 1.0, 0.1)),
+        alarms = array([[0.0, level, 0.0] for level in (0.5, 0.5, 0.3, 0.7)])
+    )
+
+    assert_allclose(Excitable()(view), 0.0)
+    assert linalg.norm(Excitable(turning=True)(view)) > 0
 
 
 @mark.parametrize(

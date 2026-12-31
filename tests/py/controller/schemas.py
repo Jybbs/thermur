@@ -775,6 +775,17 @@ def test_from_settings_keeps_a_roost_height_the_settings_set():
     assert built.roost.height_m == 300.0
 
 
+@mark.parametrize("turning", [param(False, id="off"), param(True, id="on")])
+def test_from_settings_keeps_the_escape_turn_the_settings_set(turning: bool):
+    """
+    Asserts that the escape's turn holds in the composite as the settings
+    set it, on or off, once the slot is carried to the launch.
+    """
+    built = Composite.from_settings(Settings(escape=Excitable(turning=turning)))
+
+    assert built.escape.turning is turning
+
+
 @mark.parametrize(("drones", "height_m"), [(1000, 150.0), (2000, 187.0)])
 def test_from_settings_centers_the_roost_band_at_the_launch_height(
     drones   : int,
@@ -1104,7 +1115,7 @@ def test_the_composite_adds_the_escape_and_the_thermal_response_to_its_sum():
         alarms   = array([[0.0, level, 0.0] for level in (0.5, 0.2, 0.8)]),
         position = array([-10.0, 1700.0, 130.0])
     )
-    escape  = Excitable(firing_s=0.5)
+    escape  = Excitable(firing_s=0.5, turning=True)
     thermal = Kinetic(speeding_m_s2_k=0.25)
 
     assert escape(view)[1] > 0
