@@ -178,6 +178,50 @@ def test_rates_follow_the_entered_cell_at_each_grid_plane():
     assert_array_equal(rates["excess"], [1, 0, 3, -1, 0, -3])
 
 
+@mark.parametrize(
+    ("position", "ground", "expected"),
+    [
+        param([10.0, 40.0, 7.5], [10.0, 0.0, 0.0], 0.0, id="west-flying-east"),
+        param([500.0, 40.0, 7.5], [-10.0, 0.0, 0.0], 0.0, id="east-flying-west"),
+        param([40.0, -100.0, 7.5], [0.0, 10.0, 0.0], 0.0, id="south-flying-north"),
+        param([40.0, 70.0, 7.5], [0.0, -10.0, 0.0], 0.0, id="north-flying-south"),
+        param([40.0, 40.0, 2.5], [0.0, 0.0, 5.0], 0.0, id="below-climbing"),
+        param([40.0, 40.0, 50.0], [0.0, 0.0, -5.0], 0.0, id="above-descending"),
+        param(
+            [10.0, 40.0, 7.5],
+            [10.0, 10.0, 0.0],
+            30.0,
+            id = "west-flying-northeast-reads-the-northward-slope"
+        )
+    ]
+)
+def test_rates_hold_the_edge_value_for_a_drone_flying_in_from_outside_the_grid(
+    expected : float,
+    ground   : list[float],
+    position : list[float]
+):
+    """
+    Asserts that a drone outside the grid and flying toward it reads no
+    change along the axis it lies outside on, where its reading holds the
+    edge value, in a field sloping 4 K/m east, 3 K/m north, and 2 K/m up,
+    and still reads the slope along an axis it lies inside on.
+    """
+    field = linear(
+        Time        = [0.0],
+        height      = [5.0, 10.0, 15.0],
+        south_north = [20.0, 60.0],
+        west_east   = [20.0, 60.0, 100.0]
+    )
+
+    rates = filter_jit(Air.from_dataset(Dataset({"excess": field})).rates)(
+        numpy.array([ground]),
+        numpy.array([position]),
+        0.0
+    )
+
+    assert_array_equal(rates["excess"], [expected])
+
+
 def test_rates_interpolate_each_slope_on_the_other_axes():
     """
     Asserts that for time times easting plus height times northing, the
