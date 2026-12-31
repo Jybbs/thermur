@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import * as common from '../../../../docs/.vitepress/lib/common.ts'
 import { FLIGHT } from '../../../../docs/.vitepress/lib/front/flock.ts'
 import { Flown } from '../../../../docs/.vitepress/lib/front/flown.ts'
+import { cresting } from '../../../../docs/.vitepress/lib/front/slots.ts'
 import { Flying } from '../../../../docs/.vitepress/lib/lookout/flying.ts'
 import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 
@@ -74,6 +75,24 @@ describe('Flying', () => {
     const flying = new Flying(40, 2)
     flying.play(5)
     expect(flying.seconds).toBeLessThanOrEqual(FLIGHT.stretch)
+  })
+})
+
+describe('Flying’s crests', () => {
+  it('reads a drone as cresting from the countdown the composite holds for it', () => {
+    const flying = new Flying(40, 2)
+    const flown = new Flown(40, 2)
+    flown.launch()
+    const drones = Array.from({ length: 40 }, (_, drone) => drone)
+    const held = (drone: number): boolean => cresting(model.noise, flown.composite.forces[drone * 3]!, 0.55)
+    const frames = { held: [] as boolean[][], read: [] as boolean[][] }
+    for (let step = 0; step < STEPS; step++) {
+      flying.play(model.plan.step_s + 1e-9)
+      flown.advance(new Float64Array(120))
+      frames.read.push(drones.map(drone => flying.cresting(drone)))
+      frames.held.push(drones.map(drone => held(drone)))
+    }
+    expect(frames.read).toEqual(frames.held)
   })
 })
 

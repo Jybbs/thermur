@@ -2,10 +2,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
-import { seriesOf } from '../../../../docs/.vitepress/lib/identity.ts'
+import { seriesOf, shadeOf } from '../../../../docs/.vitepress/lib/identity.ts'
 import { PLUME, shaped } from '../../../../docs/.vitepress/lib/lookout/crest.ts'
 import { Lookout, type Reading, VIEW } from '../../../../docs/.vitepress/lib/lookout/drawing.ts'
-import type { Playing } from '../../../../docs/.vitepress/lib/lookout/flight.ts'
+import { type Playing, cast } from '../../../../docs/.vitepress/lib/lookout/flight.ts'
 import { DRONES } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { type Browser, browser } from '../../common/browser.ts'
 import { geometry } from '../../common/front.ts'
@@ -151,6 +151,40 @@ describe('Lookout’s view', () => {
     expect(painted(lookout, marks).birds).toEqual([at(400, 200)])
     lookout.play(standing([600, 0, 200]))
     expect(painted(lookout, marks).birds).toEqual([at(-400, 200)])
+  })
+})
+
+describe('Lookout’s birds', () => {
+  it('draws each drone the bird cast for it, as long as its share of the plane’s two lengths', () => {
+    const { lookout, marks } = fitted(standing([1000, 0, 100, 1010, 0, 100, 1020, 0, 100, 1030, 0, 100]))
+    painted(lookout, marks)
+    const { glyphs, lengths } = cast(4, marks.count)
+    const [short, long] = PLANE.bird
+    const drawn = Array.from(glyphs, (glyph, drone) => [short + (long - short) * lengths[drone]!, glyph])
+    expect(marks.bird.mock.calls.map(([, , glyph, , , , length]) => [length, glyph])).toEqual(drawn)
+  })
+
+  it.each([
+    { color: shadeOf('lead', 'light'), scheme: 'light' },
+    { color: shadeOf('warning', 'dark'), scheme: 'dark' }
+  ] as const)('draws a cresting drone in the zig’s color and the rest in ink, in $scheme', ({ color, scheme }) => {
+    const flight = { ...standing([1000, 0, 100, 1010, 0, 100]), cresting: (drone: number) => drone === 1 }
+    const { lookout, marks } = fitted(flight)
+    painted(lookout, marks, { ...DRAWN, scheme })
+    expect(marks.bird.mock.calls.map(drawn => drawn.at(-1))).toEqual([new Tones().ink(scheme, VIEW.ink), color])
+  })
+})
+
+describe('Lookout’s meters', () => {
+  it.each([
+    { lit: false, times: 2, why: 'with no fire set' },
+    { lit: true, times: 1, why: 'under the diamond of a set fire' }
+  ])('writes the meters up the hearth’s vertical $why', ({ lit, times }) => {
+    const { lookout, marks } = fitted(standing([1000, 0, 200]))
+    const plume = { across: 0.5, breadth: 1, down: 1 - 400 / ((oy - PLANE.top) / scale) }
+    lookout.dress({ ...LOOK, lit, plume })
+    const texts = painted(lookout, marks).stand.context['fillText']!.mock.calls.map(([text]) => text)
+    expect(texts.filter(text => text === '+400m')).toHaveLength(times)
   })
 })
 

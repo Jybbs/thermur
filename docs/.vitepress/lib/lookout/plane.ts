@@ -13,21 +13,54 @@ interface Tick {
  * The view the Lookout holds: the pixels either side of the hearth its name
  * keeps clear of meter labels, the pixels under the ground line its labels
  * stand in, the share of the drawing's height kept clear above the sky and
- * the most pixels that takes, the share of its width kept clear at each side
- * and the most pixels that takes, the fewest pixels between two grid lines,
- * the fewest pixels the launch spacing is drawn long, the grid steps in meters
- * it picks from, and the launch spacings the sky spans at the flock the
+ * the most pixels that takes, the pixels under the drawing's top its highest
+ * meter label stays, the share of its width kept clear at each side and the
+ * most pixels that takes, the pixels across under which a drawing counts as
+ * narrow, the least share of the site's bird lengths a plane drawn small
+ * keeps, the fewest pixels the launch spacing is drawn long, the grid lines
+ * a narrow drawing and a wider one aim to hold across the shorter of the
+ * sky's two spans, and the launch spacings the sky spans at the flock the
  * Lookout opens on.
  */
 const PLANE = {
   clear: 60,
   foot: 24,
   head: [0.055, 22],
+  highest: 18,
   margin: [0.045, 26],
-  room: 44,
+  narrow: 500,
+  shrink: 0.62,
   spacing: 3,
-  steps_m: [200, 500, 1000],
+  ticks: [3, 5],
   wide: 150
+} as const
+/**
+ * The pixels about a crest its diamond and tag cover, where no meter label is
+ * written up the hearth's vertical: how near that vertical the crest stands
+ * across, and how far above and below the crest the labels stay away.
+ */
+const COVER = { above: 54, below: 30, near: 135 } as const
+/**
+ * The pixels across from which the height axis is named beside the hearth's
+ * vertical, a narrower drawing naming it at its east edge clear of the
+ * hearth's tag.
+ */
+const NAMED = 540
+/**
+ * How strongly the plane's ink is drawn in the light scheme and the dark: the
+ * strip under the ground line, the grid, the ground line, the hearth's
+ * vertical, the ticks, the meter labels, the names of the axes, and the
+ * hearth's name in the lead color.
+ */
+const INKS = {
+  axes: { dark: 0.45, light: 0.5 },
+  grid: { dark: 0.055, light: 0.055 },
+  ground: { dark: 0.28, light: 0.28 },
+  hearth: { dark: 0.9, light: 0.92 },
+  meters: { dark: 0.48, light: 0.52 },
+  strip: { dark: 0.03, light: 0.035 },
+  ticks: { dark: 0.3, light: 0.3 },
+  upright: { dark: 0.17, light: 0.17 }
 } as const
 
 /**
@@ -42,22 +75,41 @@ const UNBROKEN: number[] = []
 const lead = { dark: shadeOf('lead', 'dark'), light: shadeOf('lead', 'light') } as const
 
 /**
+ * Finds the meters between two grid lines of a span `span_m` meters long that
+ * aims to hold `ticks` of them: the 1, 2, 5, or 10 times a power of ten
+ * nearest the even share, never under 20 meters' worth.
+ */
+function stepped(span_m: number, ticks: number): number {
+  const even = Math.max(20, span_m / Math.max(2, ticks))
+  const power = 10 ** Math.floor(Math.log10(even))
+  const over = even / power
+  return (over <= 1.5 ? 1 : over <= 3.2 ? 2 : over <= 7 ? 5 : 10) * power
+}
+
+/**
  * The side view of a flock of `count` drones in a drawing `w` by `h`: the
  * hearth at the middle of its ground line, at the pixels `ox` and `oy`, the
  * sky a plume is shaped in between the pixels `left` and `right` and down from
- * `top`, and the pixels one meter spans, the same across and up. The launch
- * spacing is drawn `1 / PLANE.wide` of the sky's width long, never longer than
- * the site's flocks draw it, and a flock larger than the one the Lookout opens
- * on draws it shorter by the cube root of how many times as large it is, to a
- * tenth of a pixel, so the plane holds more meters the larger its flock.
+ * `top`, the pixels one meter spans, the same across and up, the pixels the
+ * launch `spacing` is drawn long, and the pixels a `bird` is drawn long at
+ * least and at most, the site's own lengths shortened as the spacing is and
+ * never under `PLANE.shrink` of them. The launch spacing is drawn
+ * `1 / PLANE.wide` of the sky's width long, never longer than the site's
+ * flocks draw it, and a flock larger than the one the Lookout opens on draws
+ * it shorter by the cube root of how many times as large it is, to a tenth of
+ * a pixel, so the plane holds more meters the larger its flock. Its grid
+ * steps by the round number of meters that sets about `PLANE.ticks` lines
+ * across the shorter of the sky's two spans.
  */
 export class Plane {
+  readonly bird: readonly [number, number]
   readonly h: number
   readonly left: number
   readonly ox: number
   readonly oy: number
   readonly right: number
   readonly scale: number
+  readonly spacing: number
   readonly top: number
   readonly w: number
   readonly #across: Tick[] = []
@@ -71,30 +123,38 @@ export class Plane {
     this.right = w - this.left
     this.top = Math.min(room, h * above)
     const spacing = Math.min(FLIGHT.spacing, Math.max(PLANE.spacing, (this.right - this.left) / PLANE.wide))
-    const drawn = Math.round(spacing * Math.min(1, Math.cbrt(DRONES.start / count)) * 10) / 10
+    this.spacing = Math.round(spacing * Math.min(1, Math.cbrt(DRONES.start / count)) * 10) / 10
+    const shrink = Math.max(this.spacing / FLIGHT.spacing, PLANE.shrink)
+    this.bird = [FLIGHT.size[0] * shrink, FLIGHT.size[1] * shrink]
     this.h = h
     this.w = w
     this.ox = w / 2
     this.oy = h - PLANE.foot
-    this.scale = this.oy > 0 && w > 0 ? drawn / source.plan.spacing_m : 0
-    const step = PLANE.steps_m.find(meters => meters * this.scale >= PLANE.room) ?? PLANE.steps_m.at(-1)!
+    this.scale = this.oy > 0 && w > 0 ? this.spacing / source.plan.spacing_m : 0
+    if (this.scale <= 0) {
+      this.#gap = 0
+      return
+    }
+    const span = Math.min(this.right - this.left, this.oy - this.top) / this.scale
+    const step = stepped(span * 0.95, PLANE.ticks[Number(w >= PLANE.narrow)]!)
     this.#gap = step * this.scale
-    if (this.#gap <= 0) return
     for (let m = step; m * this.scale < this.ox - 30; m += step) {
       if (m * this.scale < PLANE.clear) continue
       this.#across.push({ at: this.ox - m * this.scale, label: `−${m}m` })
       this.#across.push({ at: this.ox + m * this.scale, label: `+${m}m` })
     }
-    for (let m = step; this.oy - m * this.scale > 24; m += step) {
+    for (let m = step; this.oy - m * this.scale > PLANE.highest; m += step) {
       this.#up.push({ at: this.oy - m * this.scale, label: `+${m}m` })
     }
   }
 
   #grid(ctx: CanvasRenderingContext2D): void {
     ctx.beginPath()
-    for (let x = this.ox % this.#gap; x < this.w; x += this.#gap) {
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, this.oy)
+    for (let reach = this.#gap; reach < this.ox; reach += this.#gap) {
+      for (const x of [this.ox - reach, this.ox + reach]) {
+        ctx.moveTo(x, 0)
+        ctx.lineTo(x, this.oy)
+      }
     }
     for (let y = this.oy - this.#gap; y > 0; y -= this.#gap) {
       ctx.moveTo(0, y)
@@ -135,52 +195,89 @@ export class Plane {
   /**
    * Paints the plane beneath the flight: its grid, the ground line and the
    * vertical through the hearth, a tick and its meters at each grid line, the
-   * names of the two axes, and the hearth's name under the ground line.
+   * names of the two axes, and the hearth's name under the ground line. A
+   * plume's `crest` standing near the hearth's vertical keeps its tick and
+   * leaves off the meters its diamond and tag would cover.
    */
-  paint(ctx: CanvasRenderingContext2D, scheme: Scheme, tones: Tones): void {
+  paint(ctx: CanvasRenderingContext2D, scheme: Scheme, tones: Tones, crest?: { x: number; y: number }): void {
     if (this.#gap <= 0) return
     const { h, ox, oy, w } = this
     ctx.save()
-    ctx.fillStyle = tones.ink(scheme, 0.035)
+    ctx.fillStyle = tones.ink(scheme, INKS.strip[scheme])
     ctx.fillRect(0, oy, w, h - oy)
     ctx.lineWidth = 1
-    ctx.strokeStyle = tones.ink(scheme, 0.06)
+    ctx.strokeStyle = tones.ink(scheme, INKS.grid[scheme])
     this.#grid(ctx)
 
-    ctx.strokeStyle = tones.ink(scheme, 0.28)
+    ctx.lineWidth = 1.2
+    ctx.strokeStyle = tones.ink(scheme, INKS.ground[scheme])
     ctx.beginPath()
     ctx.moveTo(0, oy)
     ctx.lineTo(w, oy)
+    ctx.stroke()
+    ctx.lineWidth = 1
+    ctx.strokeStyle = tones.ink(scheme, INKS.upright[scheme])
+    ctx.beginPath()
     ctx.moveTo(ox, 0)
     ctx.lineTo(ox, oy)
+    ctx.stroke()
 
     ctx.font = '500 10px "JetBrains Mono", ui-monospace, monospace'
-    ctx.fillStyle = tones.ink(scheme, 0.6)
+    ctx.fillStyle = tones.ink(scheme, INKS.meters[scheme])
+    ctx.strokeStyle = tones.ink(scheme, INKS.ticks[scheme])
+    this.#meters(ctx, crest)
+    this.#names(ctx, scheme, tones)
+    ctx.restore()
+  }
+
+  /**
+   * Draws a tick at each grid line along the ground and up the hearth's
+   * vertical and writes its meters beside it, leaving off the meters a
+   * `crest` near that vertical covers.
+   */
+  #meters(ctx: CanvasRenderingContext2D, crest?: { x: number; y: number }): void {
+    const { ox, oy } = this
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
+    ctx.beginPath()
     for (const { at, label } of this.#across) {
       ctx.moveTo(at, oy - 3.5)
       ctx.lineTo(at, oy + 3.5)
       ctx.fillText(label, at, oy + 6)
     }
+    const covered = crest !== undefined && Math.abs(crest.x - ox) < COVER.near
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     for (const { at, label } of this.#up) {
       ctx.moveTo(ox - 3.5, at)
       ctx.lineTo(ox + 3.5, at)
+      if (covered && at >= crest.y - COVER.above && at <= crest.y + COVER.below) continue
       ctx.fillText(label, ox + 6, at)
     }
     ctx.stroke()
+  }
 
+  /**
+   * Writes the hearth's name under the ground line and the names of the two
+   * axes, the height axis beside the hearth's vertical or at the east edge of
+   * a narrow drawing.
+   */
+  #names(ctx: CanvasRenderingContext2D, scheme: Scheme, tones: Tones): void {
+    const { ox, oy, w } = this
+    ctx.fillStyle = lead[scheme]
+    ctx.globalAlpha = INKS.hearth[scheme]
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'top'
+    ctx.fillText('0,0 HEARTH', ox, oy + 6)
+    ctx.globalAlpha = 1
+    ctx.fillStyle = tones.ink(scheme, INKS.axes[scheme])
     ctx.textAlign = 'right'
     ctx.textBaseline = 'bottom'
     ctx.fillText('WIDTH / LEAN +X', w - 10, oy - 6)
-    ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
-    ctx.fillText('+Y HEIGHT', ox + 7, 10)
-    ctx.fillStyle = lead[scheme]
-    ctx.textAlign = 'center'
-    ctx.fillText('0,0 HEARTH', ox, oy + 6)
-    ctx.restore()
+    if (w >= NAMED) {
+      ctx.textAlign = 'left'
+      ctx.fillText('+Y HEIGHT', ox + 7, 10)
+    } else ctx.fillText('+Y HEIGHT', w - 10, 10)
   }
 }

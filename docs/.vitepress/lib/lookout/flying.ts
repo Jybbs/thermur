@@ -1,6 +1,13 @@
 import { FLIGHT } from '../front/flock.ts'
 import { Flown } from '../front/flown.ts'
+import { cresting } from '../front/slots.ts'
 import type { Playing } from './flight.ts'
+
+/**
+ * The share of a zig's push to the side, from its start, a drone counts as
+ * cresting for.
+ */
+const CREST = 0.55
 
 /**
  * A flight of the package's composite flown in the page from the plan's seed,
@@ -8,7 +15,7 @@ import type { Playing } from './flight.ts'
  * `step_s` and no more than the site's flocks fly a frame. Its first drone
  * ranks its senders as the flight launches, from where the flock opens, so
  * `ranks` names them before a step is flown, and no step flies differently
- * for it.
+ * for it. A drone early in a zig's push to its side reads as cresting.
  */
 export class Flying implements Playing {
   readonly count: number
@@ -36,6 +43,15 @@ export class Flying implements Playing {
 
   get seconds(): number {
     return this.#flown.seconds
+  }
+
+  /**
+   * Tells whether `drone` is in the first `CREST` of a zig's push to its side,
+   * read from the countdown the composite holds for it.
+   */
+  cresting(drone: number): boolean {
+    const { forces, model } = this.#flown.composite
+    return cresting(model.noise, forces[drone * 3]!, CREST)
   }
 
   play(dt: number): void {

@@ -1,11 +1,10 @@
 import type { Marks } from '../canvas/marks.ts'
 import type { Geometry, Part } from '../canvas/part.ts'
 import type { Tones } from '../canvas/tones.ts'
-import * as common from '../common.ts'
-import { type Scheme, seriesOf } from '../identity.ts'
+import { type Scheme, seriesOf, shadeOf } from '../identity.ts'
 import { Blaze } from './blaze.ts'
 import { type Column, type Plume, type View, PLUME, shaped } from './crest.ts'
-import type { Playing } from './flight.ts'
+import { type Playing, cast } from './flight.ts'
 import { Measures } from './measures.ts'
 import { Plane } from './plane.ts'
 
@@ -34,26 +33,31 @@ export interface Reading {
 }
 
 /**
- * How the Lookout draws a flight: the pixels a bird is long at least and at
- * most, the meters it is drawn long between them, the pixels wide a neighbor
- * line and the ring about its drone are drawn, the pixels that ring spans, and
- * the seconds between two readings.
+ * How the Lookout draws a flight: how strongly a bird's ink is drawn, the
+ * pixels wide a neighbor line and the ring about its drone are drawn, the
+ * seconds between two readings, and the pixels that ring spans.
  */
-export const VIEW = { bird: [3.5, 6.6], bird_m: 18, line: 1.2, read: 0.25, ring: 6 } as const
+export const VIEW = { ink: 0.88, line: 1.2, read: 0.25, ring: 6 } as const
 
 const kin = { dark: seriesOf(1, 'dark'), light: seriesOf(1, 'light') } as const
+const zig = { dark: shadeOf('warning', 'dark'), light: shadeOf('lead', 'light') } as const
 
 /**
  * The flight a Lookout plays from the side, east across and height up, in a
  * view fixed on the hearth beneath the roost and holding more meters the
  * larger the flock, every drone drawn as one of the birds `marks` holds in
  * the scheme's ink, and while a fire is set, the flame drawn over the hearth
- * behind them with a guide from its diamond's place to each axis.
+ * behind them with a guide from its diamond's place to each axis. Each drone
+ * keeps one bird and one length through a flight, both drawn from the seed of
+ * the site's flocks on a sequence apart from the flight's own, the lengths
+ * between the site's two and shorter on a plane drawn small. A drone the
+ * flight reads as cresting is drawn in the zig's color.
  * Where the neighbor lines show, a line joins the first drone to each sender
  * it ranks. It hands what it reads from the flight to `report` as the flight
  * plays, in one record it writes over at each reading.
  */
 export class Lookout implements Part {
+  #birds: ReturnType<typeof cast>
   readonly #blaze: Blaze
   #look: Look = { drafts: false, lit: false, marked: false, pace: 1, plume: PLUME }
   readonly #marks: Pick<Marks, 'bird' | 'count'>
@@ -78,6 +82,7 @@ export class Lookout implements Part {
     this.#marks = marks
     this.#blaze = new Blaze(tones)
     this.#measures = new Measures(playing.count, playing.reach)
+    this.#birds = cast(playing.count, marks.count)
   }
 
   /**
@@ -141,23 +146,23 @@ export class Lookout implements Part {
   paint(ctx: CanvasRenderingContext2D, g: Geometry, dpr: number): void {
     const { hearth, positions, velocities } = this.#playing
     const { drafts, lit } = this.#look
-    const { ox, oy, scale } = this.#plane
-    this.#plane.paint(ctx, g.scheme, this.#tones)
+    const { bird, ox, oy, scale } = this.#plane
+    const { glyphs, lengths } = this.#birds
+    this.#plane.paint(ctx, g.scheme, this.#tones, lit ? this.#standing : undefined)
     this.#plane.guide(ctx, g.scheme, Number(lit), this.#standing.x, this.#standing.y)
     this.#blaze.paint(ctx, this.#plane, this.#standing, g.scheme, lit, drafts)
     this.#trace(ctx, g.scheme)
-    const length = common.clamp(scale * VIEW.bird_m, ...VIEW.bird)
-    const ink = this.#tones.ink(g.scheme, 0.72)
+    const ink = this.#tones.ink(g.scheme, VIEW.ink)
     for (let at = 0, i = 0; at < positions.length; at += 3, i++) {
       this.#marks.bird(
         ctx,
         dpr,
-        i % this.#marks.count,
+        glyphs[i]!,
         ox + (positions[at]! - hearth) * scale,
         oy - positions[at + 2]! * scale,
         Math.atan2(-velocities[at + 2]!, velocities[at]!),
-        length,
-        ink
+        bird[0] + (bird[1] - bird[0]) * lengths[i]!,
+        this.#playing.cresting?.(i) ? zig[g.scheme] : ink
       )
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -170,6 +175,7 @@ export class Lookout implements Part {
   play(playing: Playing): void {
     this.#playing = playing
     this.#measures = new Measures(playing.count, playing.reach)
+    this.#birds = cast(playing.count, this.#marks.count)
     this.#plane = new Plane(this.#plane.h, this.#plane.w, playing.count)
     this.#blaze.restart()
     this.#place()

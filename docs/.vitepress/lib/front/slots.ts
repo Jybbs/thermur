@@ -129,6 +129,13 @@ export function home(
 }
 
 /**
+ * Tells whether a drone holding `countdown` is within the first `share` of the
+ * push to its side the zig `noise` sets.
+ */
+export const cresting = ({ back_s, refractory_s, side_s }: Model['noise'], countdown: number, share: number): boolean =>
+  countdown > refractory_s + back_s + side_s * (1 - share) && countdown <= refractory_s + back_s + side_s
+
+/**
  * Tells whether a drone holding `countdown` pushes to its side or back under
  * the zig `noise` sets.
  */

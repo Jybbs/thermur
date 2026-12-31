@@ -2,20 +2,35 @@
 import { describe, expect, it } from 'vitest'
 
 import { Tones } from '../../../../docs/.vitepress/lib/canvas/tones.ts'
+import { FLIGHT } from '../../../../docs/.vitepress/lib/front/flock.ts'
 import { DRONES } from '../../../../docs/.vitepress/lib/lookout/flocks.ts'
 import { Plane } from '../../../../docs/.vitepress/lib/lookout/plane.ts'
 import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 import { type Browser, browser } from '../../common/browser.ts'
 
 /**
- * Paints the plane of a drawing `h` by `w` on a stand-in browser, returning
- * every text it wrote.
+ * Paints the plane of a drawing `h` by `w` on a stand-in browser, under a
+ * plume's `crest` where one is given, returning the stand-ins.
  */
-function written(h: number, w: number): string[] {
+function painted(h: number, w: number, crest?: { x: number; y: number }): Browser {
   const stand = browser()
-  new Plane(h, w).paint(document.createElement('canvas').getContext('2d')!, 'light', new Tones())
-  return (stand.context['fillText']?.mock.calls ?? []).map(([text]) => String(text))
+  new Plane(h, w).paint(document.createElement('canvas').getContext('2d')!, 'light', new Tones(), crest)
+  return stand
 }
+
+/**
+ * Paints the plane of a drawing `h` by `w` on a stand-in browser, under a
+ * plume's `crest` where one is given, returning every text it wrote.
+ */
+const written = (h: number, w: number, crest?: { x: number; y: number }): string[] =>
+  (painted(h, w, crest).context['fillText']?.mock.calls ?? []).map(([text]) => String(text))
+
+/**
+ * Counts the lines a plane 520 by 836 paints under a plume's `crest` where one
+ * is given.
+ */
+const ticks = (crest?: { x: number; y: number }): number =>
+  painted(520, 836, crest).context['lineTo']!.mock.calls.length
 
 /**
  * Draws the guide of a plane `h` by `w` to a crest 700 pixels across and 300
@@ -56,20 +71,66 @@ describe('Plane', () => {
     )
   })
 
-  it('leaves off the meters that would crowd the hearth’s name', () => {
-    const texts = written(682, 600)
-    expect(texts).toContain('−400m')
-    expect(texts).not.toContain('−200m')
-  })
-
-  it('spaces its grid wider where the meters draw close together', () => {
-    const texts = written(292, 358)
-    expect(texts).toContain('+500m')
-    expect(texts).not.toContain('+200m')
+  it.each([
+    { count: DRONES.start, share: 1 },
+    { count: DRONES.start * 8, share: 0.62 }
+  ])('draws its birds at $share of the site’s lengths for $count drones', ({ count, share }) => {
+    const lengths = FLIGHT.size.map(length => expect.closeTo(length * share, 9) as unknown)
+    expect(new Plane(682, 1100, count).bird).toEqual(lengths)
   })
 
   it('paints nothing in a drawing with no room', () => {
     expect(written(0, 0)).toEqual([])
+  })
+})
+
+describe('Plane’s meters', () => {
+  it('leaves off the meters that would crowd the hearth’s name', () => {
+    const texts = written(300, 600)
+    expect(texts).toContain('−400m')
+    expect(texts).not.toContain('−200m')
+  })
+
+  it.each([
+    { h: 292, kept: '+500m', left: '+200m', lines: 3, w: 358 },
+    { h: 520, kept: '+200m', left: '+100m', lines: 5, w: 836 },
+    { h: 682, kept: '+500m', left: '+200m', lines: 5, w: 600 }
+  ])('steps its grid by round meters near $lines lines of its shorter span, $w by $h', ({ h, kept, left, w }) => {
+    const texts = written(h, w)
+    expect(texts).toContain(kept)
+    expect(texts).not.toContain(left)
+  })
+
+  it.each([
+    { h: 461, times: 1, under: 21 },
+    { h: 457, times: 0, under: 17 }
+  ])('writes its highest meters $times times where they stand $under pixels under the top', ({ h, times }) => {
+    expect(written(h, 836).filter(text => text === '+1200m')).toHaveLength(times)
+  })
+
+  it.each([
+    { crest: undefined, times: 2, why: 'with no plume standing' },
+    { crest: { x: 496, y: 183 }, times: 1, why: 'under a crest beside the hearth’s vertical' },
+    { crest: { x: 552, y: 183 }, times: 1, why: 'under a crest 134 pixels east of the hearth’s vertical' },
+    { crest: { x: 553, y: 183 }, times: 2, why: 'under a crest 135 pixels east of the hearth’s vertical' },
+    { crest: { x: 496, y: 204 }, times: 2, why: 'more than 54 pixels above a crest' },
+    { crest: { x: 496, y: 119 }, times: 2, why: 'more than 30 pixels below a crest' }
+  ])('writes the 1,000 meters up the hearth’s vertical $why', ({ crest, times }) => {
+    expect(written(520, 836, crest).filter(text => text === '+1000m')).toHaveLength(times)
+  })
+
+  it('keeps the tick of the meters a crest covers', () => {
+    expect(ticks({ x: 496, y: 183 })).toBe(ticks())
+  })
+
+  it.each([
+    { align: 'left', at: 557, w: 1100, where: 'beside the hearth’s vertical' },
+    { align: 'left', at: 277, w: 540, where: 'beside the hearth’s vertical' },
+    { align: 'right', at: 529, w: 539, where: 'at its east edge' }
+  ])('names the height axis $where in a drawing $w pixels across', ({ align, at, w }) => {
+    const stand = painted(682, w)
+    expect(stand.context['fillText']!.mock.calls).toContainEqual(['+Y HEIGHT', at, 10])
+    expect(stand.wrote('textAlign').at(-1)).toBe(align)
   })
 })
 
