@@ -1,0 +1,21 @@
+[build-system]
+build-backend = "maturin"
+requires      = ["maturin==1.16.0"]
+
+[project]
+dependencies    = ["numpy"]
+description     = "The compiled core of Thermur's flight."
+license         = "MIT"
+name            = "thermur-core"
+requires-python = ">=3.15"
+version         = "0.0.0"
+
+[tool.uv]
+cache-keys = [
+    { file = "../.cargo/config.toml" },
+    { file = "../Cargo.lock" },
+    { file = "../Cargo.toml" },
+    { file = "Cargo.toml" },
+    { file = "pyproject.toml" },
+    { file = "src/**/*.rs" }
+]

@@ -1154,12 +1154,12 @@ def test_a_misspelled_table_or_key_fails_the_settings(
     ("call", "command", "payload"),
     [
         param(
-            Request(body={"names": ["jax"]}, endpoint="topics", method="PUT"),
+            Request(body={"names": ["rust"]}, endpoint="topics", method="PUT"),
             [
                 "gh", "api", "--input", "-",
                 "--method", "PUT", "--silent", "repos/{owner}/{repo}/topics"
             ],
-            b'{"names":["jax"]}',
+            b'{"names":["rust"]}',
             id = "body"
         ),
         param(

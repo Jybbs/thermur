@@ -29,8 +29,14 @@ def branch(tmp_path: Path) -> Checkout:
     """
     repository = Checkout(root=tmp_path)
     (tmp_path / "src/thermur").mkdir(parents=True)
+    (tmp_path / ".cargo").mkdir()
+    (tmp_path / "crate/src").mkdir(parents=True)
     for path, text in {
+        ".cargo/config.toml"   : "",
         ".gitignore"           : "/.cache/\n",
+        "Cargo.lock"           : "",
+        "Cargo.toml"           : "",
+        "crate/src/lib.rs"     : "",
         "src/thermur/flock.py" : "",
         "uv.lock"              : ""
     }.items():
@@ -78,6 +84,10 @@ def branch(tmp_path: Path) -> Checkout:
         ),
         param({".cache/testmon/data": "tree"}, "--testmon-forceselect", id="ignored"),
         param({"uv.lock": "commit"}, "--testmon-noselect", id="lockfile"),
+        param({"Cargo.lock": "commit"}, "--testmon-noselect", id="cargo-lock"),
+        param({"Cargo.toml": "tree"}, "--testmon-noselect", id="cargo-manifest"),
+        param({".cargo/config.toml": "index"}, "--testmon-noselect", id="cargo-config"),
+        param({"crate/src/lib.rs": "commit"}, "--testmon-noselect", id="crate"),
         param(
             {"pyproject.toml": "tree", "src/thermur/flock.py": "tree"},
             "--testmon-noselect",

@@ -6,10 +6,6 @@ inputs:
     default     : 'true'
     description : Whether the mise action restores or saves a tool archive, set to `'false'` by a job holding a write permission so it restores no cache.
 
-  jax:
-    default     : 'false'
-    description : Restore CPU compilations for a job that runs the Python suite.
-
   save:
     default     : 'false'
     description : Whether the archive of `tools` is saved once installed, which only the Kit jobs of `🐦‍⬛ Warm` pass as `'true'`, so a pull request restores an archive and never writes one.
@@ -53,14 +49,18 @@ runs:
         install_args : ${{ inputs.tools }}
         version      : ${{ steps.floor.outputs.version }}
 
+    - name : Restore the Rust build cache
+      if   : ${{ contains(inputs.tools, 'mr-boxington') && inputs.verify != 'cold' }}
+      uses : jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
+
     - name  : Group downloads by platform and resolved runtimes
       id    : downloads
-      if    : ${{ inputs.tools == 'python ripgrep uv' || contains(inputs.tools, 'node') }}
+      if    : ${{ inputs.tools == 'mr-boxington python ripgrep rust uv' || contains(inputs.tools, 'node') }}
       shell : bash
       env:
         BUN_LOCK : ${{ hashFiles('docs/bun.lock') }}
         SITE     : ${{ contains(inputs.tools, 'node') }}
-        UV_LOCK  : ${{ hashFiles('uv.lock', '.mise/tasks/**/*.py.lock') }}
+        UV_LOCK  : ${{ hashFiles('uv.lock', '.mise/tasks/**/*.py.lock', '.cargo/config.toml', 'Cargo.lock', 'Cargo.toml', 'crate/Cargo.toml', 'crate/pyproject.toml', 'crate/src/**/*.rs') }}
         VERIFY   : ${{ inputs.verify }}
       run: |
         versions=$(mise ls --project --json)
@@ -105,27 +105,6 @@ runs:
         echo 'No download archive matched the current lockfile.' >&2
         exit 1
 
-    - name  : Identify the JAX backend, XLA build, and CPU features
-      id    : compiler
-      if    : ${{ inputs.jax == 'true' }}
-      shell : bash
-      run: |
-        echo 'JAX_PLATFORMS=cpu' >> "$GITHUB_ENV"
-        hardware=$(grep -m1 -E '^(model name|CPU part)' /proc/cpuinfo)
-        features=$(grep -m1 -E '^(flags|Features)' /proc/cpuinfo)
-        digest=$(printf '%s\n' "$hardware" "$features" "$(nproc)" "${XLA_FLAGS:-}" | sha256sum)
-        echo "prefix=jax-$RUNNER_OS-$RUNNER_ARCH-cpu-${digest%% *}-" >> "$GITHUB_OUTPUT"
-
-    - name : Restore CPU compilations only for this hardware and locked jaxlib
-      id   : jax
-      if   : ${{ inputs.jax == 'true' && inputs.verify != 'cold' }}
-      uses : actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-      with:
-        fail-on-cache-miss : ${{ inputs.verify == 'restore' }}
-        key                : ${{ steps.compiler.outputs.prefix }}${{ steps.downloads.outputs.lock }}-${{ hashFiles('src/**', 'tests/py/**') }}
-        path               : .cache/jax
-        restore-keys       : ${{ steps.compiler.outputs.prefix }}${{ steps.downloads.outputs.lock }}-
-
     - name  : Populate the project and script downloads
       if    : ${{ steps.writer.outputs.save && steps.downloads.outputs.cache == 'uv' && steps.packages.outputs.cache-hit != 'true' }}
       shell : bash
@@ -144,15 +123,3 @@ runs:
       with:
         key  : ${{ steps.packages.outputs.cache-primary-key }}
         path : ${{ steps.downloads.outputs.paths }}
-
-    - name  : Compile the kernels the package suite runs
-      if    : ${{ steps.writer.outputs.save && inputs.jax == 'true' && steps.jax.outputs.cache-hit != 'true' }}
-      run   : mise run py:test
-      shell : bash
-
-    - name : Save the compilations
-      if   : ${{ steps.writer.outputs.save && inputs.jax == 'true' && steps.jax.outputs.cache-hit != 'true' }}
-      uses : actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-      with:
-        key  : ${{ steps.jax.outputs.cache-primary-key }}
-        path : .cache/jax

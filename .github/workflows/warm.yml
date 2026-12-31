@@ -13,7 +13,7 @@ jobs:
     steps:
       - name : Install the subset and save its archive
         uses : $/.github/actions/provision
-        with : { jax: "${{ matrix.tools == 'python ripgrep uv' }}", save: 'true', tools: "${{ matrix.tools }}" }
+        with : { save: 'true', tools: "${{ matrix.tools }}" }
 
     strategy:
       fail-fast: false
@@ -21,9 +21,9 @@ jobs:
       matrix:
         include:
           - name  : 🎒 Kit · Lockfiles
-            tools : bun gh python uv
+            tools : bun cargo-deny gh mr-boxington python rust uv
           - name  : 🎒 Kit · Package
-            tools : &package python ripgrep uv
+            tools : &package mr-boxington python ripgrep rust uv
           - name  : 🎒 Kit · Site
             tools : &site bun hk lychee node ripgrep
           - name  : 🎒 Kit · Workflows
@@ -57,31 +57,19 @@ jobs:
     steps:
       - name : Install the tools and prepare the selected caches
         uses : $/.github/actions/provision
-        with : { jax: "${{ matrix.task == 'py:test' }}", tools: "${{ matrix.tools }}", verify: "${{ matrix.mode }}" }
+        with : { tools: "${{ matrix.tools }}", verify: "${{ matrix.mode }}" }
 
       - name : Run the suite with cold caches
         env  : { TASK: "${{ matrix.task }}" }
         if   : ${{ matrix.mode == 'cold' }}
         run  : mise run --report-file "$RUNNER_TEMP/report.json" "$TASK"
 
-      - name : Rebuild every environment offline and check for a restored kernel hit
-        env  : { JAX_RAISE_PERSISTENT_CACHE_ERRORS: 'true' }
+      - name : Rebuild every Python environment offline and run the package suite
         if   : ${{ matrix.mode == 'restore' && matrix.task == 'py:test' }}
         run: |
           source .mise/lib/lockfiles.sh
           each_lockfile mise x -- uv sync --locked --offline
-          restored=(.cache/jax/*-cache)
-          test -s "${restored[0]}"
-          marker="$RUNNER_TEMP/jax-restored"
-          touch "$marker"
           UV_OFFLINE=1 mise run --force --report-file "$RUNNER_TEMP/report.json" py:test
-          for entry in "${restored[@]}"; do
-            if [[ -s "$entry" && ! "$entry" -nt "$marker" && "${entry%-cache}-atime" -nt "$marker" ]]; then
-              exit 0
-            fi
-          done
-          echo 'JAX did not read any restored compilation.' >&2
-          exit 1
 
       - name : Install the workspace offline and run the site suite
         if   : ${{ matrix.mode == 'restore' && matrix.task == 'site:test' }}
@@ -138,7 +126,7 @@ jobs:
 on:
   push:
     branches : [main]
-    paths    : [.github/actions/provision/**, .github/workflows/warm.yml, .mise/lib/**, .mise/tasks/**, docs/bun.lock, docs/bunfig.toml, docs/kit/package.json, docs/package.json, pyproject.toml, src/**, tests/py/**, uv.lock, .mise/config.toml, .mise/mise.lock]
+    paths    : [.cargo/**, .github/actions/provision/**, .github/workflows/warm.yml, .mise/lib/**, .mise/tasks/**, Cargo.lock, Cargo.toml, crate/**, docs/bun.lock, docs/bunfig.toml, docs/kit/package.json, docs/package.json, pyproject.toml, uv.lock, .mise/config.toml, .mise/mise.lock]
 
   workflow_dispatch:
 

@@ -6,6 +6,18 @@ the `lock` tests in each script's module and the `site` tests share.
 from pathlib    import Path
 from pytest     import Config
 from subprocess import CompletedProcess, run
+from tomllib    import loads
+
+
+def pinned_releases(config: str) -> dict[str, str]:
+    """
+    Reads each tool's release from the text of `.mise/config.toml`, where a
+    tool taking an option pins it in a table.
+    """
+    return {
+        name: pin if isinstance(pin, str) else pin["version"]
+        for name, pin in loads(config)["tools"].items()
+    }
 
 
 def run_lock(copy: Path, task: str = "check") -> CompletedProcess:

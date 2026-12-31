@@ -60,7 +60,7 @@ jobs:
     steps:
       - name : Provision the tools the gate runs on
         uses : $/.github/actions/provision
-        with : { tools: python ripgrep uv }
+        with : { tools: mr-boxington python ripgrep rust uv }
 
       - name : Brief the workflow run and exit with its verdict
         env  : { NEEDS: "${{ toJSON(needs) }}" }

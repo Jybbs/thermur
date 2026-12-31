@@ -1,0 +1,5 @@
+#!/usr/bin/env -S bash -euo pipefail
+#MISE description = "Run the Rust workspace test suite"
+#MISE sources     = [".cargo/**", ".mise/config.toml", ".mise/tasks/rs/**", "Cargo.lock", "Cargo.toml", "crate/**"]
+
+cargo test --locked --workspace "$@"

@@ -10,14 +10,11 @@ as the lines closing the Data page.
 
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses     import asdict, fields, replace
-from equinox         import tree_at
-from functools       import cached_property, partial
-from jax             import Array, enable_x64, numpy as jnp, tree, vmap
-from jax.random      import key as seeded, normal, split, uniform
+from functools       import cached_property
 from json            import dumps, loads
 from math            import sqrt
 from numpy           import (
-    arange, around, asarray, cross, geomspace, linalg, ndarray, zeros
+    arange, around, asarray, broadcast_to, cross, eye, geomspace, linalg, ndarray, stack, take_along_axis, where, zeros, zeros_like
 )
 from numpy.random import default_rng
 from pathlib      import Path
@@ -48,6 +45,7 @@ from thermur.metrics.trials    import Trial
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
 from thermur.repo.schemas      import Finding
+from thermur_core              import normals, seed as seeded, split, uniforms
 
 
 class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -489,8 +487,8 @@ def flown(
     )
     inbox = Inbox.from_broadcast(flock, composite.radio, flock)
     key   = seeded(plan.seed)
-    still = jnp.zeros_like(flock.positions)
-    t     = jnp.asarray(0.0)
+    still = zeros_like(flock.positions)
+    t     = 0.0
     moved = stepped(
         air       = air,
         composite = composite,
@@ -498,7 +496,7 @@ def flown(
         inbox     = inbox,
         key       = key,
         path      = lambda *_: Flock(
-            commands   = jnp.asarray(increments, dtype="float32"),
+            commands   = asarray(increments, dtype="float32"),
             forces     = still,
             positions  = still,
             spins      = still,
@@ -508,12 +506,11 @@ def flown(
         t    = t
     )
     if draws is None:
-        draws = around(asarray(uniform(key, (len(increments),)), dtype=float), 4)
+        draws = around(asarray(uniforms(key, len(increments))), 4)
     else:
-        moved = tree_at(
-            lambda held: held.forces,
+        moved = replace(
             moved,
-            zigged(
+            forces = zigged(
                 composite   = composite,
                 draws       = draws,
                 observation = Observation.sensed(
@@ -595,9 +592,9 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
     scattered the same way, its third drone on its second, each value drawn
     in double precision and rounded to four decimals. A launch of 24 drones
     at a spacing of 140 m and a clearance of 1.5 deviations raises its
-    center past `center_m` and sets two drones on the ground, one of them
-    drawn heading down, the launch run in double precision and the draws it
-    reads written to eight decimals.
+    center past `center_m` and sets several drones on the ground, one of
+    them drawn heading down. The launch uses single precision, and its draws
+    are written to eight decimals.
 
     Returns:
         Each flock as `flown` lays it out, by its name, beside the run of
@@ -645,22 +642,21 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
     )
     heading = unit(radio.velocities.mean(0))
     leader  = radio.positions[(radio.positions @ heading).argmax()]
-    late    = tree_at(
-        lambda slots: slots.radio,
+    late    = replace(
         composite,
-        replace(composite.radio, delay_s=2 * (zig.reaction_s + zig.cue_s))
+        radio = replace(composite.radio, delay_s=2 * (zig.reaction_s + zig.cue_s))
     )
-    raised = plan.changed(clearance_sd=1.5, drones=24, spacing_m=140.0)
-    with enable_x64():
-        where_key, heading_key = split(seeded(raised.seed))
-        launch                 = raised.launched(seeded(raised.seed))
-        drawn = around(
-            [
-                normal(where_key, (raised.drones, 3)),
-                normal(heading_key, (raised.drones, 3))
-            ],
-            8
-        )
+    radio.positions[-1]  = around(leader + (composite.radio.range_m + 5) * heading, 4)
+    radio.velocities[-1] = around(-plan.cruise_m_s * heading, 4)
+    raised               = plan.changed(clearance_sd=1.5, drones=24, spacing_m=140.0)
+    launch               = raised.launched(seeded(raised.seed))
+    drawn                = around(
+        [
+            asarray(normals(key, raised.drones * 3)).reshape(-1, 3)
+            for key in split(seeded(raised.seed), 2)
+        ],
+        8
+    )
     cloud             = default_rng(plan.seed)
     points            = around(cloud.normal(center, 25.0, (340, 3)), 4)
     points[2]         = points[1]
@@ -671,23 +667,20 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
     velocities        = around(velocities, 4)
     velocities[2]     = velocities[1]
     crossed           = relayed(
-        flock = tree.map(
-            lambda leaf: jnp.asarray(leaf, dtype="float32"),
-            Flock(
-                commands   = velocities,
-                forces     = zeros((120, 3)),
-                positions  = crossing,
-                spins      = zeros((120, 3)),
-                velocities = velocities
-            )
-        ),
+        flock = Flock(
+            commands   = velocities,
+            forces     = zeros((120, 3)),
+            positions  = crossing,
+            spins      = zeros((120, 3)),
+            velocities = velocities
+        ).combined(lambda leaf: asarray(leaf, dtype="float32")),
         plan  = plan,
         radio = replace(composite.radio, loss=0.0)
     )
     return {
         "crossing" : {name: crossed[name] for name in ("flock", "held", "packets")},
         "curve"    : {
-            "order"  : asarray(zorder(jnp.asarray(points))).tolist(),
+            "order"  : zorder(points.astype("float32")).tolist(),
             "points" : points.tolist()
         },
         "flocks"   : {
@@ -719,18 +712,7 @@ def paired(composite: Composite, plan: Plan) -> dict[str, object]:
             "velocities" : around(asarray(launch.velocities, dtype=float), 4).tolist()
         },
         "radio"    : relayed(
-            flock = tree_at(
-                lambda flock: (flock.positions, flock.velocities),
-                radio,
-                (
-                    radio.positions.at[-1].set(
-                        jnp.round(leader + (composite.radio.range_m + 5) * heading, 4)
-                    ),
-                    radio.velocities.at[-1].set(
-                        jnp.round(-plan.cruise_m_s * heading, 4)
-                    )
-                )
-            ),
+            flock = radio,
             plan  = plan,
             radio = composite.radio
         )
@@ -785,26 +767,20 @@ def posed(
     positions[-1] = positions[-2] + (
         composite.cohesion.sphere_m / 2 * commands[-2] / linalg.norm(commands[-2])
     )
-    return tree.map(
-        lambda leaf: jnp.asarray(
-            around(asarray(leaf, dtype=float), 4),
-            dtype = "float32"
+    return Flock(
+        commands  = commands,
+        forces    = forces,
+        positions = positions,
+        spins     = cross(
+            commands / linalg.norm(commands, axis=-1, keepdims=True),
+            launch.velocities / linalg.norm(
+                launch.velocities,
+                axis     = -1,
+                keepdims = True
+            )
         ),
-        Flock(
-            commands  = commands,
-            forces    = forces,
-            positions = positions,
-            spins     = cross(
-                commands / linalg.norm(commands, axis=-1, keepdims=True),
-                launch.velocities / linalg.norm(
-                    launch.velocities,
-                    axis     = -1,
-                    keepdims = True
-                )
-            ),
-            velocities = launch.velocities
-        )
-    )
+        velocities = launch.velocities
+    ).combined(lambda leaf: around(asarray(leaf, dtype=float), 4).astype("float32"))
 
 
 def rank_reading(count: int, error: float | None, mean: float | None) -> str:
@@ -837,9 +813,9 @@ def relayed(flock: Flock, plan: Plan, radio: Radio) -> dict[str, object]:
     """
     key    = seeded(plan.seed)
     drones = len(flock.positions)
-    rows   = jnp.arange(drones)[:, None]
-    others = jnp.broadcast_to(jnp.arange(drones), (drones, drones))[
-        ~jnp.eye(drones, dtype=bool)
+    rows   = arange(drones)[:, None]
+    others = broadcast_to(arange(drones), (drones, drones))[
+        ~eye(drones, dtype=bool)
     ].reshape(drones, drones - 1)
     period      = radio.period_steps(plan.step_s)
     steps       = radio.delay_steps(plan.step_s) + 6 * period
@@ -847,20 +823,19 @@ def relayed(flock: Flock, plan: Plan, radio: Radio) -> dict[str, object]:
     kept        = []
     for step in range(steps):
         inbox, sent = radio.heard(
-            flock = tree_at(
-                lambda flying: flying.positions,
+            flock = replace(
                 flock,
-                flock.positions + step * plan.step_s * flock.velocities
+                positions = flock.positions + step * plan.step_s * flock.velocities
             ),
             inbox  = inbox,
             key    = key,
             lag    = 0,
             sent   = sent,
-            step   = jnp.asarray(step),
+            step   = step,
             step_s = plan.step_s
         )
         if step % period == 0:
-            kept.append((radio.draws(key, rows, others, jnp.asarray(step)), inbox))
+            kept.append((radio.draws(key, rows, others, step), inbox))
 
     def listed(held: Inbox) -> list[tuple[ndarray, ndarray]]:
         """
@@ -868,9 +843,9 @@ def relayed(flock: Flock, plan: Plan, radio: Radio) -> dict[str, object]:
         the order of their indices, beside the position it last heard each
         one at.
         """
-        order     = jnp.where(held.heard, held.senders, drones).argsort(1)
-        senders   = asarray(jnp.take_along_axis(held.senders, order, 1))
-        positions = asarray(jnp.take_along_axis(held.positions, order[..., None], 1))
+        order     = where(held.heard, held.senders, drones).argsort(1)
+        senders   = asarray(take_along_axis(held.senders, order, 1))
+        positions = asarray(take_along_axis(held.positions, order[..., None], 1))
         return [
             (senders[receiver, :count], positions[receiver, :count])
             for receiver, count in enumerate(asarray(held.heard.sum(1)))
@@ -999,16 +974,25 @@ def zigged(
     draws       : ndarray,
     observation : Observation,
     step_s      : float
-) -> Array:
+) -> ndarray:
     """
     Advances each drone's zig by one step of `step_s` as `Composite.excited`
     does, from what each drone sensed in `observation` and the uniform draw
     `draws` holds for it in place of one from a key.
     """
-    return vmap(
-        partial(composite.noise.excited, delay_s=composite.radio.delay_s, step_s=step_s)
-    )(
-        draw        = jnp.asarray(draws, dtype="float32"),
-        observation = observation,
-        turn        = vmap(composite.roost)(observation)
+    return stack(
+        [
+            composite.noise.excited(
+                delay_s     = composite.radio.delay_s,
+                draw        = draw,
+                observation = view,
+                step_s      = step_s,
+                turn        = composite.roost(view)
+            )
+            for view, draw in zip(
+                observation,
+                asarray(draws, dtype="float32"),
+                strict = True
+            )
+        ]
     )

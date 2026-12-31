@@ -50,7 +50,7 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
 
     seeds: Count = 10
     """
-    The launches each size flies together under `vmap`.
+    The launches each size flies together in parallel.
     """
 
     sizes: tuple[Count, ...] = (10, 30, 100, 300, 1000, 3000)

@@ -149,8 +149,8 @@ Serves the Lookout on flights the graph flies.
 │                               course, in degrees. [default: 10.0]            │
 │ --plan.seed INT               The value every draw of a flight derives from. │
 │                               [default: 0]                                   │
-│ --plan.seeds INT              The number of launches flown together under    │
-│                               vmap. [default: 4]                             │
+│ --plan.seeds INT              The number of launches flown together in       │
+│                               parallel. [default: 4]                         │
 │ --plan.settled-s FLOAT        The start of the flight a statistic leaves     │
 │                               out, in seconds. [default: 20.0]               │
 │ --plan.shape-every-s FLOAT    The time between the frames a flight's shape   │

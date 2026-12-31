@@ -9,7 +9,8 @@
 #MISE   "!**/node_modules/**",
 #MISE   "!.cache/**",
 #MISE   "!.claude/**",
-#MISE   "!.venv/**"
+#MISE   "!.venv/**",
+#MISE   "!target/**"
 #MISE ]
 
 hk check --all --step taplo --step actionlint

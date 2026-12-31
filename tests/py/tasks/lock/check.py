@@ -10,13 +10,12 @@ each pinned version `mise ls-remote` does not list.
 
 from collections.abc  import Callable
 from common.stand_ins import StandIn
-from common.tasks     import run_lock
+from common.tasks     import pinned_releases, run_lock
 from pathlib          import Path
 from pytest           import MonkeyPatch, mark, param
 from re               import escape, sub
 from shlex            import quote
 from shutil           import which
-from tomllib          import loads
 
 AGE     = "--minimum-release-age 259200s"
 CONFIG  = ".mise/config.toml"
@@ -42,10 +41,16 @@ def pinning(copy: Path) -> dict[str, str]:
     return {name: (copy / name).read_text() for name in (CONFIG, LOCK)}
 
 
+@mark.parametrize(
+    ("tool", "source"),
+    [("uv", "uv"), ("mr-boxington", "github:jdx/mr-boxington")]
+)
 def test_a_current_lock_passes(
     lock_copy   : Path,
     monkeypatch : MonkeyPatch,
-    stand_in    : Callable[[str, str], StandIn]
+    source      : str,
+    stand_in    : Callable[[str, str], StandIn],
+    tool        : str
 ):
     """
     Asserts that the task exits `0` where `uv.lock` is current, `mise lock
@@ -54,7 +59,7 @@ def test_a_current_lock_passes(
     and `mise ls-remote` lists the version each pin names, while the task
     prints nothing and leaves `.mise/mise.lock` the file it found.
     """
-    (lock_copy / CONFIG).write_text('[tools]\nuv = "0.13.8"\n')
+    (lock_copy / CONFIG).write_text(f'[tools]\n{tool} = "0.13.8"\n')
     manifest = lock_copy / "pyproject.toml"
     manifest.write_text(sub(r'"P3D"', '"P5D"', manifest.read_text()))
     monkeypatch.setenv("MISE_LOCKED_SCOPES", "global")
@@ -63,7 +68,7 @@ def test_a_current_lock_passes(
     mise = stand_in(
         "mise",
         '[ "$1" = install ] && echo "$MISE_LOCKED_SCOPES" > scopes\n'
-        f'[ "$1" = ls ] && echo {PIN}\n'
+        f'[ "$1" = ls ] && echo {PIN.replace("uv", tool)}\n'
         '[ "$1" = ls-remote ] && printf "0.13.7\\n0.13.8\\n"\n'
         "exit 0"
     )
@@ -77,9 +82,27 @@ def test_a_current_lock_passes(
         [
             "mise lock --check --json", "mise install --dry-run --force --locked",
             "mise ls --project --json",
-            "mise ls-remote -q --minimum-release-age 432000s uv"
+            f"mise ls-remote -q --minimum-release-age 432000s {source}"
         ]
     )
+
+
+def test_a_failing_cargo_check_stops_before_mise_runs(
+    lock_copy : Path,
+    stand_in  : Callable[[str, str], StandIn]
+):
+    """
+    Asserts that checking the workspace with a stale `Cargo.lock` stops the
+    task at Cargo's status before mise runs.
+    """
+    programs = {
+        "cargo" : stand_in("cargo", "exit 17"),
+        "mise"  : stand_in("mise", "exit 1")
+    }
+
+    assert run_lock(lock_copy).returncode == 17
+    assert programs["cargo"].commands == ["cargo metadata --format-version 1 --locked"]
+    assert programs["mise"].commands == []
 
 
 def test_a_failing_uv_check_stops_before_mise_runs(
@@ -249,7 +272,7 @@ def test_the_real_mise_fails_offline_on_what_a_locked_install_rejects(
     rather than after mise's retries.
     """
     found       = pinning(lock_copy)
-    pinned      = loads(found[CONFIG])["tools"]
+    pinned      = pinned_releases(found[CONFIG])
     found[path] = sub(pattern, replacement, found[path], count=1)
     written(lock_copy, found)
     monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
@@ -286,7 +309,7 @@ def test_a_pin_moved_with_its_lock_entry_to_no_release_fails(
     `mise` for the rest, while the online case reads each real version list.
     """
     found  = pinning(lock_copy)
-    pinned = loads(found[CONFIG])["tools"]
+    pinned = pinned_releases(found[CONFIG])
     held   = written(
         copy  = lock_copy,
         texts = {
@@ -352,7 +375,7 @@ def test_each_pin_inside_the_release_age_window_fails_naming_it(
         [
             f"{tool} pins {version}, {UNLISTED}"
             for tool, version in sorted(
-                loads((lock_copy / CONFIG).read_text())["tools"].items()
+                pinned_releases((lock_copy / CONFIG).read_text()).items()
             )
         ]
     )

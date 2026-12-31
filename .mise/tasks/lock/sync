@@ -1,10 +1,11 @@
 #!/usr/bin/env -S bash -euo pipefail
 #MISE alias       = "relock"
-#MISE description = "Re-resolve `uv.lock`, the lockfile beside each task script declaring its own dependencies, `.mise/mise.lock`, and `docs/bun.lock` against their manifests, each to the releases older than the window `[tool.uv]` sets as `exclude-newer`"
+#MISE description = "Re-resolve `uv.lock`, the lockfile beside each task script declaring its own dependencies, `.mise/mise.lock`, `Cargo.lock`, and `docs/bun.lock` against their manifests, each to the releases older than the window `[tool.uv]` sets as `exclude-newer`"
 
 source "$MISE_PROJECT_ROOT/.mise/lib/lockfiles.sh"
 
 age=$(release_age)
 mise lock
 each_lockfile uv lock --no-locked
+cargo update --config "registry.global-min-publish-age=\"${age} seconds\""
 bun install --no-orphans --cwd docs --lockfile-only --minimum-release-age="$age"

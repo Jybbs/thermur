@@ -4,16 +4,14 @@ velocity its controller commands, under the speed and acceleration bounds of
 a multicopter, which the composite nests and a flight steps.
 """
 
-from equinox   import Module
-from jax       import Array
-from jax.numpy import clip, concatenate, finfo, linalg, maximum, minimum
-from typing    import Self
+from numpy  import clip, concatenate, linalg, maximum, ndarray
+from typing import Self
 
-from thermur.environment.schemas import Positive, documented
+from thermur.environment.schemas import Positive, Record, documented
 
 
 @documented
-class Plant(Module):
+class Plant(Record):
     """
     The first-order lag from a drone's command to its velocity, bounding
     the command by the speeds and the response by the accelerations the PX4
@@ -70,7 +68,7 @@ class Plant(Module):
     the ceiling PX4's `MPC_ACC_HOR_MAX` sets in its direct-velocity mode.
     """
 
-    def held(self, commands: Array) -> Array:
+    def held(self, commands: ndarray) -> ndarray:
         """
         Holds each command within the speed bounds, the horizontal bound
         on the length of the horizontal part and the vertical bounds on the
@@ -90,7 +88,7 @@ class Plant(Module):
         """
         return self
 
-    def tracked(self, commands: Array, velocities: Array) -> Array:
+    def tracked(self, commands: ndarray, velocities: ndarray) -> ndarray:
         """
         Computes the acceleration carrying each velocity toward its command,
         the command first held within the speed bounds and the acceleration
@@ -116,7 +114,7 @@ class Plant(Module):
         )
 
 
-def capped(high: float, level: float, low: float, vectors: Array) -> Array:
+def capped(high: float, level: float, low: float, vectors: ndarray) -> ndarray:
     """
     Shortens the horizontal part of each vector to at most `level`, keeping
     its direction, and clips the vertical part between `low` and `high`.
@@ -125,7 +123,7 @@ def capped(high: float, level: float, low: float, vectors: Array) -> Array:
     length = linalg.norm(across, axis=-1, keepdims=True)
     return concatenate(
         [
-            across * minimum(1.0, level / maximum(length, finfo(length.dtype).tiny)),
+            across * (level / maximum(length, level)),
             clip(vectors[..., 2:], low, high)
         ],
         axis = -1

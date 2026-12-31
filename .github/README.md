@@ -417,23 +417,24 @@ The comprehensive metrics suite evaluates both imitation learning performance an
 ### System Requirements
 
 - **Python**: 3.15, installed by mise at the version `.mise/config.toml` pins
+- **Rust and maturin**: installed by mise at the versions `.mise/config.toml` pins (with `clippy` and `rustfmt`), to compile the `thermur_core` extension under `crate/` during `uv sync`
 - **Node and Bun**: installed by mise at the versions `.mise/config.toml` pins, for the docs site under `docs/`
 - **Storage**: 81MB for sample data, 6TB for full dataset
-- **OS**: Linux on x86-64 or arm64, or macOS 15 or later on Apple silicon, each a platform `.mise/mise.lock` records every pinned tool for, or Windows through WSL2, since the tasks under `.mise/tasks/` run in bash. No other macOS installs the wheels `uv.lock` resolves, because [netCDF4](https://pypi.org/project/netCDF4/1.7.6/#files)'s macOS wheels need macOS 15 and [JAX](https://docs.jax.dev/en/latest/installation.html) publishes macOS wheels for Apple silicon alone
+- **OS**: Linux on x86-64 or arm64, or macOS 15 or later on Apple silicon, each a platform `.mise/mise.lock` records every pinned tool for, or Windows through WSL2, since the tasks under `.mise/tasks/` run in bash. The [netCDF4 wheels](https://pypi.org/project/netCDF4/1.7.6/#files) require macOS 15 or later.
 
 ### Installation
 
-*Thermur* pins Python, [uv](https://docs.astral.sh/uv/), Node, and [Bun](https://bun.sh/) through [mise](https://mise.jdx.dev/), and `uv.lock` and `docs/bun.lock` record the version every dependency resolves to on each platform, so a fresh clone installs those same versions on every platform System Requirements lists, the site's packages on the first `site` task it runs. The commands under Quick Start build that environment, after which one command reports any condition the clone still lacks, beside the command that supplies it:
+*Thermur* pins Python, [uv](https://docs.astral.sh/uv/), Rust, [maturin](https://www.maturin.rs/), Node, and [Bun](https://bun.sh/) through [mise](https://mise.jdx.dev/), and `uv.lock`, `Cargo.lock`, and `docs/bun.lock` record the version every dependency resolves to on each platform, so a fresh clone installs those same versions and compiles the `thermur_core` extension from `crate/` on every platform System Requirements lists, the site's packages on the first `site` task it runs. The commands under Quick Start build that environment, after which one command reports any condition the clone still lacks, beside the command that supplies it:
 
 ```bash
 mise doctor project
 ```
 
-Worktrees and standalone clones share downloads through the default uv and Bun caches. Each checkout keeps its own `.venv`, `docs/node_modules`, and Vitest modules under `.cache/vitest/modules`.
+Worktrees and standalone clones share downloads through the default uv, Cargo, and Bun caches. Each checkout keeps its own `.venv`, `target/`, `docs/node_modules`, and Vitest modules under `.cache/vitest/modules`.
 
-CI restores downloads by platform, runtime, and lockfile. When a lock changes, the package manager can reuse matching downloads from the previous lock. Only `warm.yml` on `main` saves archives. It keeps JAX compilations separate by CPU, compiler inputs, and backend. Treat compiled entries as executable code and keep the cache writable only by trusted users.
+CI restores downloads by platform, runtime, and lockfile. When a lock changes, the package manager can reuse matching downloads from the previous lock. Only `warm.yml` on `main` saves download archives.
 
-A manual run of `warm.yml` on a development branch runs each suite on two fresh runners. One starts with empty caches. The other restores the download archive for the current lockfile, installs offline, and runs the suite. The package suite must also read a restored JAX compilation. Verification fails if `main` has yet to save a matching archive.
+A manual run of `warm.yml` on a development branch runs each suite on two fresh runners. One starts with empty caches. The other restores the download archive for the current lockfile, installs offline, and runs the suite. Verification fails if `main` has yet to save a matching archive.
 
 ### Tasks
 
@@ -442,19 +443,21 @@ Each operation runs as a mise task, and the tasks that run the formatter and pyt
 | **Task** | **What It Does** |
 |---|---|
 | `mise test` | Runs the test suite through pytest on every core, passing any further arguments to it, so `--numprocesses=0` runs it on one process and `--collect-only` lists the tests on one process and exits 0, which `mise run --force py:test -- --collect-only` repeats where no file the suite reads has changed |
-| `mise affected` | Runs the tests [pytest-testmon](https://testmon.org/) selects for the changes since the merge base with `main`'s upstream, or `main` where it tracks none, each test counted as reading the Python it ran and every tracked text file with an extension it opened, tracing no child process a test starts, or the whole suite where selection fails, `uv.lock`, `pyproject.toml`, or a file under `.mise` changed or a file other than Python was added or renamed, passing any further arguments to pytest |
+| `mise affected` | Runs the tests [pytest-testmon](https://testmon.org/) selects for the changes since the merge base with `main`'s upstream, or `main` where it tracks none, each test counted as reading the Python it ran and every tracked text file with an extension it opened, tracing no child process a test starts, or the whole suite where selection fails, a Python manifest or lock, a Cargo manifest or lock, or a file under `.mise`, `.cargo`, or `crate` changed or a file other than Python was added or renamed, passing any further arguments to pytest |
 | `mise coverage` | Runs the suite under coverage, writes the HTML report under `.cache/coverage/html`, and prints the report for each file, failing below 95% on the total every worker measured, or under `--domain=<name>` runs the test folders `.github/workflows/ci.yml` lists for that domain, copies their coverage data to `.cache/coverage/domains/<name>/data`, and writes no report |
 | `mise run py:combine` | Combines the coverage data of each domain named after it from `.cache/coverage/domains`, without checking that the domains ran at one commit, then writes the same reports, failing where no domain is named, a domain has no readable data, or the combined total is below 95% |
 | `mise check` | Reports every rewrite and lint finding [*Prose*](https://prose.fyi) makes over `.mise/lib`, `.mise/tasks`, `src`, and `tests`, and checks `.mise/mise.lock` outside GitHub Actions |
+| `mise run rs:check` | Reports every Rust formatting rewrite and Clippy finding in the compiled core |
+| `mise run rs:test` | Runs the Rust unit test suite in the compiled core |
 | `mise format` | Rewrites the Python source to *Prose*'s style |
-| `mise inspect` | Holds the Python version, the uv release, the license, and the site's pins on Vitest's coverage provider and on Node's types to one value across the files restating them, the files `mise render` writes to the declarations they are written from, every footnote marker under a study's key to an entry in `docs/pages/references.bib`, every `bun install` a task runs to the lockfile and no task to `bunx`, `CITATION.cff` to the manifest's version, license, repository, and authors, every file naming a label to `.github/labels.toml`, the checks `.github/CONTRIBUTING.md` lists, and the command beside each, to the rows of each pull-request workflow and the tasks they run, every `uv run` a task runs to `--exact --locked`, every task to what `mise tasks validate` accepts and every task alias to a word `mise --help` does not list, each task script's pins to the versions `uv.lock` resolves, the programs under `.mise/bin/` to one script, the build requirements and every package the site's manifests install to exact pins, the wheel's `packages` and scripts to modules it carries, every workflow to one gate and its summary page to that gate, apart from the task table each row writes, every check a ruleset requires to the gate a pull-request workflow ends on, every action from another repository to one commit, every job to one runner image, every input a step passes a composite action to one its manifest declares, each composite action's manifest to no YAML anchor, the tool subsets `🐦‍⬛ Warm` saves, and each cache key to end on a hash of files whose change runs `🐦‍⬛ Warm` |
+| `mise inspect` | Holds the Python version, the Rust version, the uv release, the maturin release, the license, and the site's pins on Vitest's coverage provider and on Node's types to one value across the files restating them, the files `mise render` writes to the declarations they are written from, every footnote marker under a study's key to an entry in `docs/pages/references.bib`, every `bun install` a task runs to the lockfile and no task to `bunx`, `CITATION.cff` to the manifest's version, license, repository, and authors, every file naming a label to `.github/labels.toml`, the checks `.github/CONTRIBUTING.md` lists, and the command beside each, to the rows of each pull-request workflow and the tasks they run, every `uv run` a task runs to `--exact --locked`, every task to what `mise tasks validate` accepts and every task alias to a word `mise --help` does not list, each task script's pins to the versions `uv.lock` resolves, the programs under `.mise/bin/` to one script, the build requirements and every package the site's manifests install to exact pins, the wheel's `packages` and scripts to modules it carries, every workflow to one gate and its summary page to that gate, apart from the task table each row writes, every check a ruleset requires to the gate a pull-request workflow ends on, every action from another repository to one commit, every job to one runner image, every input a step passes a composite action to one its manifest declares, each composite action's manifest to no YAML anchor, the tool subsets `🐦‍⬛ Warm` saves, and each cache key to end on a hash of files whose change runs `🐦‍⬛ Warm` |
 | `mise ci` | Runs `mise doctor project`, then every task a row of the pull-request workflows runs, except that the suite runs whole under `mise coverage` in place of its domains and `py:combine`, finishing every one even where one fails |
 | `mise labels` | Creates or updates every label `.github/labels.toml` declares on GitHub after a prompt, then lists each live label it omits |
 | `mise rulesets` | Applies the rulesets under `.github/rulesets/` and every setting `.github/settings.toml` declares to GitHub after a prompt, beside the description, the homepage, and the topics `pyproject.toml` declares, and lists each live ruleset no file names |
-| `mise lockfile` | Verifies `uv.lock`, the lockfile beside each task script declaring its own dependencies, `.mise/mise.lock`, and `docs/bun.lock` against their manifests, that the lock holds every pinned tool for the running platform and every platform it records, and that `mise ls-remote` lists each version `.mise/config.toml` pins as a release older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
-| `mise relock` | Re-resolves every lockfile after its manifest changes, to releases older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
-| `mise scan` | Runs `mise audit --no-global` for pinned tools, `uv audit --locked` for the project and each script, and `bun audit` for the site. An unchecked tool or a failed lookup fails the scan |
-| `mise lift` | Prints one table of every pin lagging its newest release across mise, uv, Bun, the actions the workflows pin, the runner image every job runs on, and the wrangler release `🐦‍⬛ Pages` deploys through, counting for mise, uv, Bun, and the actions only a release older than the window `exclude-newer` declares in `[tool.uv]`, then tries the lift through `mise ci` in a scratch clone under `--try` and writes it under `--write`, leaving each pin a `--hold` names where it stands for that run, and each pin `[tool.thermur.holds]` in `pyproject.toml` records there on every run, its reason printed beside it |
+| `mise lockfile` | Verifies `uv.lock`, the lockfile beside each task script declaring its own dependencies, `.mise/mise.lock`, `Cargo.lock`, and `docs/bun.lock` against their manifests, that the lock holds every pinned tool for the running platform and every platform it records, and that `mise ls-remote` lists each version `.mise/config.toml` pins as a release older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml` |
+| `mise relock` | Re-resolves every lockfile, including the transitive dependencies in `Cargo.lock`, to releases older than the window `exclude-newer` declares in `[tool.uv]` of `pyproject.toml`. Direct crate versions stay at the exact pins in `Cargo.toml` |
+| `mise scan` | Runs `mise audit --no-global` for pinned tools, `cargo deny --locked check advisories` for Rust crates, `uv audit --locked` for the project and each script, and `bun audit` for the site. A failed lookup or an unchecked tool fails the scan, except for the pinned Rust compiler, which has no OSV source |
+| `mise lift` | Lists lagging pins across mise, uv, Cargo, Bun, workflow actions, runner images, and the wrangler release for `🐦‍⬛ Pages`. The release window in `[tool.uv]` applies to mise, uv, Cargo, Bun, and the actions. Use `--try` to test the changes through `mise ci` in a scratch clone, `--write` to apply them, and `--hold` to keep a pin in place. Use `--hold cargo:numpy` for the Rust crate and `--hold numpy` for the Python package. Each hold in `[tool.thermur.holds]` applies every time, with its reason printed beside the pin |
 | `mise bump` | Moves `[project].version` in `pyproject.toml` to the next minor release, the next patch or major one under `--patch` or `--major`, or the version given, carrying `uv.lock` and the `version` of `CITATION.cff` with it |
 | `mise release` | Releases the version `pyproject.toml` names on `main`, checking it, showing the draft's notes, and publishing only on a person's approval, then numbering the next release under `--next`, or rehearsing under `--dry-run` |
 | `mise vet` | Validates TOML with Taplo and workflow syntax with actionlint through hk, then audits the workflows and the composite action through zizmor, online under GitHub Actions and offline on a laptop |
@@ -479,10 +482,13 @@ Each operation runs as a mise task, and the tasks that run the formatter and pyt
 
 ## 📁 Project Structure
 
-The repository holds the pinned toolchain and its tasks, the package the audit and the pipeline run from and its test suite, the docs site and the documentation pages, and the manifest beside its lockfile, with the gitignored `data/` holding the sample `mise fetch` downloads under `samples/` and the record of each run under `runs/`:
+The repository holds the pinned toolchain and its tasks, the Cargo workspace and compiled core under `crate/`, the Python package the audit and the pipeline run from and its test suite, the docs site and the documentation pages, and each manifest beside its lockfile, with the gitignored `data/` holding the sample `mise fetch` downloads under `samples/` and the record of each run under `runs/`:
 
 ```
 thermur/
+├── .cargo/
+│   └── config.toml                 # Cargo registry minimum publish age
+│
 ├── .github/
 │   ├── actions/provision/          # The composite every job installs mise and its tools through
 │   ├── CONTRIBUTING.md             # From a clone to a pull request, the style, the checks, releasing, and the labels
@@ -498,10 +504,15 @@ thermur/
 │
 ├── .mise/
 │   ├── bin/                        # The script each task runs Prose, pytest, and thermur through
-│   ├── config.toml                 # Pinned Python, uv, Node, Bun, lychee, and zizmor, the environment, and the doctor checks
+│   ├── config.toml                 # Pinned Python, uv, Rust, maturin, Node, Bun, lychee, and zizmor, the environment, and the doctor checks
 │   ├── lib/                        # The shell functions the lock tasks share
 │   ├── mise.lock                   # Locked tool downloads and checksums
-│   └── tasks/                      # The data, docs, gha, lock, py, repo, and site tasks
+│   └── tasks/                      # The data, docs, gha, lock, py, repo, rs, and site tasks
+│
+├── crate/
+│   ├── Cargo.toml                  # The `thermur-core` crate manifest, built as the `thermur_core` PyO3 extension
+│   ├── pyproject.toml              # The maturin build manifest `pyproject.toml` installs `thermur-core` from
+│   └── src/                        # The compiled flight integrator, radio, slots, Brownian paths, and statistics
 │
 ├── data/
 │   ├── samples/                    # The WRF-SFIRE sample `mise fetch` downloads
@@ -528,10 +539,12 @@ thermur/
 │
 ├── tests/
 │   ├── kit/                        # The Vitest suite of the site's component kit under docs/kit
-│   ├── py/                         # The pytest suite, mirroring src/thermur, with tests/py/tasks covering the tasks and .mise/bin, and tests/py/scale flying the largest flock
+│   ├── py/                         # The pytest suite, mirroring src/thermur, with tests/py/core covering thermur_core, tests/py/tasks covering the tasks and .mise/bin, and tests/py/scale flying the largest flock
 │   ├── scripts/                    # The Vitest suite of the scripts under .github/scripts, which runs under Bun
 │   └── site/                       # The docs site's Vitest suite
 │
+├── Cargo.lock                      # Locked Rust crate dependencies for the workspace
+├── Cargo.toml                      # Cargo workspace manifest, shared crate pins, and Clippy lints
 ├── CITATION.cff                    # The citation GitHub's "Cite this repository" link reads
 ├── pyproject.toml                  # Package configuration, its dependencies, and each tool's table
 └── uv.lock                         # Locked dependencies

@@ -3,21 +3,16 @@ Holds `Plan`, the flock's size, its launch, and the length, the step, and
 the seeds of one flight, which the settings nest as `plan`.
 """
 
-from collections.abc import Mapping
-from jax             import Array
-from jax.numpy  import (
-    array, cbrt, cos, deg2rad, finfo, linalg, maximum, minimum, pi, sin, stack,
-    where, zeros_like
-)
-from jax.random import normal, split
-from math       import gamma, prod, radians
-from numpy      import arange, ndarray
-from pydantic   import BaseModel, Field, model_validator
-from typing     import Annotated, Self
+from collections.abc import Mapping, Sequence
+from math            import gamma, prod, radians
+from numpy           import arange, array, asarray, cos, deg2rad, ndarray, pi, sin, zeros_like
+from pydantic        import BaseModel, Field, model_validator
+from typing          import Annotated, Self
 
 from thermur.controller.components import Home
-from thermur.controller.schemas    import Flock, unit
+from thermur.controller.schemas    import Flock
 from thermur.environment.schemas   import Count, NonNegative, Positive
+from thermur_core import launch_flock
 
 
 class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True):
@@ -117,7 +112,7 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     seeds: Count = 4
     """
-    The number of launches flown together under `vmap`.
+    The number of launches flown together in parallel.
     """
 
     settled_s: NonNegative = 20.0
@@ -288,7 +283,7 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         return radians(self.turn_deg)
 
     @property
-    def turned(self) -> Array:
+    def turned(self) -> ndarray:
         """
         Computes the velocity the first drone holds through its turn, in
         meters per second.
@@ -333,7 +328,7 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         """
         return round(seconds / self.frame_s)
 
-    def launched(self, key: Array) -> Flock:
+    def launched(self, key: Sequence[int]) -> Flock:
         """
         Draws a flock in the thin horizontal cloud `axes` shapes, as
         Gaussian offsets whose ellipsoid at one standard deviation holds
@@ -343,31 +338,23 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         and climbing where it was drawn under the ground, each commanding
         the velocity it launches at.
         """
-        where_key, heading_key = split(key)
-        lengths                = array(self.axes) / cbrt(array(self.axes).prod())
-        scale  = self.spacing_m * cbrt(array(self.drones * 3 / (4 * pi)))
-        shape  = (self.drones, 3)
-        course = horizontal(self.course_deg)
-        basis  = stack(
-            [course, horizontal(self.course_deg + 90), array([0.0, 0.0, 1.0])]
+        positions, velocities = launch_flock(
+            [int(word) for word in key],
+            self.drones,
+            list(self.axes),
+            [self.center_m[0], self.center_m[1], self.height_m],
+            self.spacing_m,
+            self.reach_m,
+            [self.course_deg, self.scatter_deg, self.cruise_m_s]
         )
-        offsets = normal(where_key, shape) * lengths * scale @ basis
-        reach   = linalg.norm(offsets[:, :2], axis=1, keepdims=True)
-        offsets = offsets.at[:, :2].multiply(
-            minimum(1.0, self.reach_m / maximum(reach, finfo(reach.dtype).tiny))
-        )
-        scatter    = normal(heading_key, shape) * deg2rad(array(self.scatter_deg))
-        velocities = self.cruise_m_s * unit(course + scatter)
-        positions  = array((*self.center_m[:2], self.height_m)) + offsets
-        velocities = velocities.at[:, 2].set(
-            where(positions[:, 2] < 0, abs(velocities[:, 2]), velocities[:, 2])
-        )
+        spots  = asarray(positions, dtype="float32").reshape(self.drones, 3)
+        flying = asarray(velocities, dtype="float32").reshape(self.drones, 3)
         return Flock(
-            commands   = velocities,
-            forces     = zeros_like(offsets),
-            positions  = positions.at[:, 2].max(0.0),
-            spins      = zeros_like(offsets),
-            velocities = velocities
+            commands   = flying.copy(),
+            forces     = zeros_like(spots),
+            positions  = spots,
+            spins      = zeros_like(spots),
+            velocities = flying
         )
 
     @model_validator(mode="after")
@@ -437,7 +424,7 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         return self
 
 
-def horizontal(degrees: float) -> Array:
+def horizontal(degrees: float) -> ndarray:
     """
     Points a horizontal unit vector `degrees` counterclockwise from east.
     """

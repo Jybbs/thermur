@@ -1,10 +1,10 @@
 """
 Pins the `thermur` command line, meaning the version it reports, the help
 it prints for itself, for each group, and for each command, and that neither
-the version, the help of either group, nor the fetch imports JAX or xarray.
-It also pins that `spawned`, which those import cases run their children
-through, passes `runs` each `thermur` module its child loaded and returns
-only the lines the script printed.
+the version, the help of either group, nor the fetch imports `thermur_core`
+or xarray. It also pins that `spawned`, which those import cases run their
+children through, passes `runs` each `thermur` module its child loaded and
+returns only the lines the script printed.
 """
 
 from collections.abc    import Callable
@@ -51,11 +51,11 @@ def test_a_spawned_script_runs_the_modules_its_child_loaded(monkeypatch: MonkeyP
     assert "thermur.repo.checkout" in received
 
 
-def test_neither_the_version_nor_a_group_s_help_imports_jax_or_xarray():
+def test_neither_the_version_nor_a_group_s_help_imports_thermur_core_or_xarray():
     """
-    Asserts that a fresh interpreter printing the version, and the help of
-    the cut and the fetch groups and of their commands, imports neither JAX
-    nor xarray, which load only once a command runs.
+    Asserts that a fresh interpreter printing the version, and the help
+    of the cut and the fetch groups and of their commands, imports neither
+    `thermur_core` nor xarray, which load only once a command runs.
     """
     script = "; ".join(
         [
@@ -70,17 +70,17 @@ def test_neither_the_version_nor_a_group_s_help_imports_jax_or_xarray():
                     ["fetch", "sample", "--help"]
                 )
             ),
-            "print(sorted({'jax', 'xarray'} & set(sys.modules)))"
+            "print(sorted({'thermur_core', 'xarray'} & set(sys.modules)))"
         ]
     )
 
     assert spawned(script)[-1] == "[]"
 
 
-def test_running_the_fetch_imports_neither_jax_nor_xarray():
+def test_running_the_fetch_imports_neither_thermur_core_nor_xarray():
     """
-    Asserts that a fresh interpreter running the fetch imports neither JAX
-    nor xarray, with the download itself stood in for.
+    Asserts that a fresh interpreter running the fetch imports neither
+    `thermur_core` nor xarray, with the download itself stood in for.
     """
     script = "; ".join(
         [
@@ -88,7 +88,7 @@ def test_running_the_fetch_imports_neither_jax_nor_xarray():
             "from thermur.environment import schemas",
             "schemas.Sample.fetch = lambda self, root: root / self.path",
             "app(['fetch', 'sample'], result_action='return_value')",
-            "print(sorted({'jax', 'xarray'} & set(sys.modules)))"
+            "print(sorted({'thermur_core', 'xarray'} & set(sys.modules)))"
         ]
     )
 

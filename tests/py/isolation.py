@@ -3,13 +3,12 @@ Pins the isolation the suite keeps from the machine running it, covering
 the shell variables each test starts without, the home folder it reads, the
 terminal type and width it runs under, the block that stops a test without
 the `network` mark from opening a connection, the Unix socket a process
-pool reaches its server over, the mark that lets a `network` test open a
-connection, the files a `reads` mark leaves in a case's checkout, the shared
-copy the read-only cases read apart from the worktree, build once, and read
-through a `Checkout` holding no value an earlier case cached, the one JAX
-compilation cache every worker shares, the test modules a folder of the same
-name would hide from collection, and the bytecode and base temporary folder
-of a pytest run a case starts.
+pool reaches its server over, the mark that lets a `network` test open
+a connection, the files a `reads` mark leaves in a case's checkout, the
+shared copy the read-only cases read apart from the worktree, build once,
+and read through a `Checkout` holding no value an earlier case cached, the
+test modules a folder of the same name would hide from collection, and the
+bytecode and base temporary folder of a pytest run a case starts.
 """
 
 from collections.abc  import Iterator
@@ -17,7 +16,6 @@ from common.children  import nested, runs
 from common.edits     import committed
 from common.isolation import CLEARED, copied_once, pytest_collection_modifyitems
 from importlib.util   import cache_from_source
-from jax              import config
 from os               import environ
 from pathlib          import Path
 from pytest           import (
@@ -150,16 +148,6 @@ def test_a_reads_mark_copies_only_the_files_its_patterns_match(checkout: Checkou
     }
 
     assert copied == {".mise", "pyproject.toml"}
-
-
-def test_every_worker_shares_one_locked_jax_cache(pytestconfig: Config):
-    """
-    Asserts that JAX keeps each program it compiles under `.cache/jax` with
-    a size limit set, under which it locks each entry through `filelock`, so
-    every worker reads and writes the one cache at once.
-    """
-    assert config.jax_compilation_cache_dir == str(pytestconfig.rootpath / ".cache/jax")
-    assert config.jax_compilation_cache_max_size != -1
 
 
 def test_home_is_an_empty_folder():

@@ -35,8 +35,8 @@ def test_each_suite_runs_cold_and_restores_on_a_separate_runner(
     verification : dict
 ):
     """
-    Verifies that only the restored rows request archives, that both
-    archives are required where used, and that no row writes a cache.
+    Verifies that only the restored rows request the download archive, that
+    they require an exact match, and that no row writes a cache.
     """
     rows = verification["strategy"]["matrix"]["include"]
     assert {(row["task"], row["mode"]) for row in rows} == {
@@ -47,7 +47,6 @@ def test_each_suite_runs_cold_and_restores_on_a_separate_runner(
     setup, cold, package, site, _ = verification["steps"]
     assert setup["uses"] == "$/.github/actions/provision"
     assert setup["with"] == {
-        "jax"    : "${{ matrix.task == 'py:test' }}",
         "tools"  : "${{ matrix.tools }}",
         "verify" : "${{ matrix.mode }}"
     }
@@ -58,10 +57,8 @@ def test_each_suite_runs_cold_and_restores_on_a_separate_runner(
         "uses",
         ""
     )}
-    assert all(
-        "inputs.verify != 'cold'" in restores[key]["if"] for key in ("packages", "jax")
-    )
-    assert "inputs.verify == 'restore'" in restores["jax"]["with"]["fail-on-cache-miss"]
+    assert set(restores) == {"packages"}
+    assert "inputs.verify != 'cold'" in restores["packages"]["if"]
     assert any(
         "inputs.verify == 'restore'" in step.get("if", "")
         and "steps.packages.outputs.cache-hit != 'true'" in step["if"]
@@ -110,26 +107,21 @@ def test_only_download_directories_enter_the_uv_archive(
     ] == ["${{ steps.downloads.outputs.paths }}"] * 2
 
 
-@mark.parametrize(("read", "status"), [("restored", 0), ("new", 1)])
-def test_offline_verification_requires_a_read_of_a_restored_compilation(
+@mark.parametrize("status", [0, 1], ids=["installed", "missing-download"])
+def test_offline_verification_requires_a_successful_offline_install(
     lock_copy    : Path,
-    read         : str,
     stand_in     : Callable[[str, str], StandIn],
     status       : int,
     verification : dict
 ):
     """
-    A new kernel gets its own access stamp. Only a new access stamp on a
-    previously restored kernel proves reuse.
+    Asserts that a missing download stops the run before the suite starts
+    and that the suite itself runs with uv offline.
     """
-    cache = lock_copy / ".cache/jax"
-    cache.mkdir(parents=True)
-    (cache / "restored-cache").write_bytes(b"compiled")
     tool = stand_in(
         "mise",
-        'if [ "$1" = run ]; then\n'
-        "  echo compiled > .cache/jax/new-cache\n"
-        f"  touch -t 209901010000 .cache/jax/{read}-atime\nfi"
+        f'if [ "$1" = x ]; then exit {status}; fi\n'
+        'test "$UV_OFFLINE" = 1'
     )
     package = next(
         step for step in verification["steps"] if "uv sync" in step.get("run", "")
@@ -141,7 +133,9 @@ def test_offline_verification_requires_a_read_of_a_restored_compilation(
     )
 
     assert result.returncode == status
-    assert tool.commands == [
-        "mise x -- uv sync --locked --offline",
-        f"mise run --force --report-file {lock_copy / 'report.json'} py:test"
-    ]
+    expected = ["mise x -- uv sync --locked --offline"]
+    if not status:
+        expected.append(
+            f"mise run --force --report-file {lock_copy / 'report.json'} py:test"
+        )
+    assert tool.commands == expected

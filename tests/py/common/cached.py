@@ -1,20 +1,19 @@
 """
-Declares the stand-in Hamilton steps the cache cases run, meaning a JAX
-array beside the NumPy array converted from it, two components holding the
-same parameter, a list and a tuple holding the same items, and a table and a
-tree the cache stores as NetCDF files.
+Declares the stand-in Hamilton steps the cache cases run, meaning arrays of
+different precisions, two components holding the same parameter, a list and
+a tuple holding the same items, and a table and a tree the cache stores as
+NetCDF files.
 """
 
-from equinox import Module
 from hamilton.function_modifiers import cache
-from jax    import Array, numpy
-from numpy  import arange, asarray, ndarray
+from numpy  import arange, ndarray
 from xarray import DataTree, Dataset
 
 from thermur.controller.components import Constant
+from thermur.environment.schemas   import Record
 
 
-class Pitch(Module):
+class Pitch(Record):
     """
     A stand-in component declaring the one parameter `Constant` declares,
     under the same default.
@@ -42,18 +41,18 @@ def constant() -> Constant:
     return Constant()
 
 
-def jax_array() -> Array:
+def doubles(singles: ndarray) -> ndarray:
     """
-    Builds a JAX array of three values.
+    Converts the three values to double precision.
     """
-    return numpy.arange(3.0)
+    return singles.astype("float64")
 
 
-def numpy_array(jax_array: Array) -> ndarray:
+def pair_list() -> list[int]:
     """
-    Converts the JAX array into a NumPy array holding the same values.
+    Builds a list of two numbers.
     """
-    return asarray(jax_array)
+    return [1, 2]
 
 
 @cache(format="netcdf")
@@ -65,13 +64,6 @@ def netcdf_tree() -> DataTree:
     return DataTree.from_dict(
         {"/": Dataset(), "/n3": Dataset({"t": ("x", arange(3.0))})}
     )
-
-
-def pair_list() -> list[int]:
-    """
-    Builds a list of two numbers.
-    """
-    return [1, 2]
 
 
 def pair_tuple() -> tuple[int, int]:
@@ -86,3 +78,10 @@ def pitch() -> Pitch:
     Builds the stand-in pitch component at its default.
     """
     return Pitch()
+
+
+def singles() -> ndarray:
+    """
+    Builds a single-precision array of three values.
+    """
+    return arange(3, dtype="float32")

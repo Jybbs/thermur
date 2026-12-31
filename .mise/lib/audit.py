@@ -15,7 +15,7 @@ def main():
     released fix on 3.15. A new interpreter or a listed fix ends the
     exception.
     """
-    project_pins()
+    pins  = project_pins()
     audit = run(
         ["mise", "audit", "--no-global", "--json"],
         capture_output = True,
@@ -31,7 +31,18 @@ def main():
     unchecked = report["unchecked"]
     if not isinstance(findings, list) or not isinstance(unchecked, list):
         raise SystemExit("Invalid mise audit report")
-    if unchecked or audit.returncode and (not findings or audit.stderr):
+    # OSV has no source for core:rust. The crate scan covers Cargo.lock.
+    rust_only = (
+        len(unchecked) == 1
+        and "rust"     in pins
+        and isinstance(unchecked[0], dict)
+        and unchecked[0].get("tool")    == "rust"
+        and unchecked[0].get("version") == pins["rust"]
+    )
+    if (
+        (unchecked and not rust_only)
+        or audit.returncode and (not findings or audit.stderr)
+    ):
         raise SystemExit(f"Incomplete mise audit: {report}")
 
     failed = False

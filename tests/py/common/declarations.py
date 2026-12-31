@@ -9,7 +9,7 @@ render writes and the kit's source beside them.
 
 DECLARED = (
     ".*", "*.*", ".github/**",
-    ".mise/**", "LICENSE",
+    ".mise/**", "LICENSE", "crate/pyproject.toml",
     "docs/*", "docs/kit/package.json",
     "docs/pages/**", "docs/.vitepress/lib/measured/still-air.json"
 )

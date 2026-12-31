@@ -33,13 +33,10 @@ class Entry:
     @property
     def generation(self) -> tuple[str, str]:
         """
-        Keeps the newest downloads per platform, tools per subset and
-        compilations per backend and hardware as locks and source change.
+        Groups downloads by platform and tools by subset as locks change.
         """
         if self.key.startswith(("uv-", "bun-")):
             return self.ref, "-".join(self.key.split("-")[:3])
-        if self.key.startswith("jax-"):
-            return self.ref, self.key.rsplit("-", 2)[0]
         return self.ref, self.key.rpartition("-")[0]
 
     def delete(self) -> bool:
@@ -84,7 +81,7 @@ class Caches:
             (
                 entry for entry in self.entries
                 if entry.ref == "refs/heads/main"
-                and entry.key.startswith(("mise-", "uv-", "bun-", "jax-"))
+                and entry.key.startswith(("mise-", "uv-", "bun-"))
             ),
             key = attrgetter("generation", "created_at")
         )

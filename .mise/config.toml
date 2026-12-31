@@ -21,14 +21,13 @@ hint        = "Run `mise x -- uv venv --clear` and then `mise x -- uv sync`, whi
 run         = '''test .venv/bin/python -ef "$(mise which python)"'''
 
 [env]
-HAMILTON_AUTOLOAD_EXTENSIONS   = "0"
-JAX_COMPILATION_CACHE_DIR      = "{{config_root}}/.cache/jax"
-JAX_COMPILATION_CACHE_MAX_SIZE = "67108864" # 64 MiB against the 8.7 MB in 32 entries that full runs wrote, since JAX locks the cache through filelock only under a limit
-NPM_CONFIG_IGNORE_SCRIPTS      = "true"
-PROSE_CACHE_DIR                = "{{config_root}}/.cache/prose"
-PYTHONPYCACHEPREFIX            = "{{config_root}}/.cache/pycache"
-UV_LOCKED                      = "1"
-_.path                         = ".mise/bin"
+CARGO_DENY_DB_PATH           = "{{config_root}}/.cache/cargo-deny"
+HAMILTON_AUTOLOAD_EXTENSIONS = "0"
+NPM_CONFIG_IGNORE_SCRIPTS    = "true"
+PROSE_CACHE_DIR              = "{{config_root}}/.cache/prose"
+PYTHONPYCACHEPREFIX          = "{{config_root}}/.cache/pycache"
+UV_LOCKED                    = "1"
+_.path                       = ".mise/bin"
 
 [settings]
 activate_aggressive = true
@@ -49,7 +48,8 @@ py = [
     "!data/**",
     "!docs/.vitepress/.temp/**",
     "!docs/.vitepress/cache/**",
-    "!docs/.vitepress/dist/**"
+    "!docs/.vitepress/dist/**",
+    "!target/**"
 ]
 site = [
     ".github/**",
@@ -71,21 +71,26 @@ site = [
     "!**/node_modules/**",
     "!docs/.vitepress/.temp/**",
     "!docs/.vitepress/cache/**",
-    "!docs/.vitepress/dist/**"
+    "!docs/.vitepress/dist/**",
+    "!target/**"
 ]
 
 [tool_config]
 locked = true
 
 [tools]
-actionlint = "1.7.12"
-bun        = "1.5.0"
-gh         = "2.108.0"
-hk         = "2.19.0"
-lychee     = "0.24.2"
-node       = "26.15.1"
-python     = "3.15.3"
-ripgrep    = "16.0.0"
-taplo      = "0.10.0"
-uv         = "0.14.0"
-zizmor     = "1.33.1"
+actionlint   = "1.7.12"
+bun          = "1.5.0"
+cargo-deny   = "0.22.3"
+gh           = "2.108.0"
+hk           = "2.19.0"
+lychee       = "0.24.2"
+maturin      = "1.16.0"
+mr-boxington = "2.2.0"
+node         = "26.15.1"
+python       = "3.15.3"
+ripgrep      = "16.0.0"
+rust         = { components = "clippy, rustfmt", mr_boxington = true, profile = "minimal", version = "1.100.1" }
+taplo        = "0.10.0"
+uv           = "0.14.0"
+zizmor       = "1.33.1"

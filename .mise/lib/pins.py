@@ -15,7 +15,10 @@ def project_pins() -> dict[str, str]:
     project listing and the audit.
     """
     with Path(".mise/config.toml").open("rb") as manifest:
-        pins = load(manifest)["tools"]
+        pins = {
+            name: pin if isinstance(pin, str) else pin["version"]
+            for name, pin in load(manifest)["tools"].items()
+        }
     listing = run(["mise", "ls", "--project", "--json"], stdout=PIPE, text=True)
     if listing.returncode:
         raise SystemExit(listing.returncode)

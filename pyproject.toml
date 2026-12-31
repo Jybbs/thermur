@@ -9,11 +9,6 @@ dependencies = [
     "apache-hamilton",
     "bibtexparser",
     "cyclopts",
-    "diffrax",
-    "emcee",
-    "equinox",
-    "jax",
-    "lineax",
     "markdown-it-py",
     "mdit-py-plugins",
     "netcdf4",
@@ -25,6 +20,7 @@ dependencies = [
     "pyyaml",
     "scipy",
     "semver",
+    "thermur-core",
     "xarray"
 ]
 
@@ -33,9 +29,9 @@ description = "Flies a drone flock as a starling murmuration that breaks around 
 keywords = [
     "agent-based-modeling",
     "drones",
-    "jax",
     "multi-agent-systems",
     "python",
+    "rust",
     "simulation",
     "swarm-intelligence",
     "swarm-robotics",
@@ -85,7 +81,7 @@ relative_files = true
 source         = ["src/thermur"]
 
 [tool.hatch.build.targets.sdist]
-only-include = [".mise", "src", "uv.lock"]
+only-include = [".cargo", ".mise", "Cargo.lock", "Cargo.toml", "crate", "src", "uv.lock"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/thermur"]
@@ -101,7 +97,7 @@ template = "thermur.startup.imports:start"
 target-version = "3.15"
 
 [tool.prose.imports]
-first-party = ["thermur"]
+first-party = ["thermur", "thermur_core"]
 
 [tool.prose.rules.align-colons]
 align-docstring-entries = false
@@ -155,3 +151,6 @@ exclude-newer     = "P3D"
 python-downloads  = "never"
 python-preference = "only-system"
 required-version  = "==0.14.0"
+
+[tool.uv.sources]
+thermur-core = { path = "crate" }

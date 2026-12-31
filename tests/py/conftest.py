@@ -189,7 +189,7 @@ def pins(pytestconfig: Config) -> dict[str, str]:
     Returns:
         The `actions/checkout` commit, the minor `requires-python` sets as
         the floor, the runner image the first job runs on, the `minijinja`
-        release `uv.lock` resolves, the `node` major, `python`, and `uv`
+        release `uv.lock` resolves, the `node` major, `python`, `rust`, and `uv`
         mise pins, the `@types/node`, `knip`, and `vitest` releases the
         site pins, the `glob` release its `overrides` holds, the
         `@zag-js/toggle` release the kit pins as `toggle`, the
@@ -209,9 +209,11 @@ def pins(pytestconfig: Config) -> dict[str, str]:
         "glob"      : worktree.package.overrides["glob"],
         "image"     : next(job for _, _, job in worktree.jobs).image,
         "knip"      : site["knip"],
+        "maturin"   : tools["maturin"],
         "minijinja" : worktree.lock.versions["minijinja"],
         "node"      : worktree.config.node,
         "python"    : tools["python"],
+        "rust"      : tools["rust"]["version"],
         "toggle"    : kit["@zag-js/toggle"],
         "types"     : site["@types/node"],
         "uv"        : tools["uv"],

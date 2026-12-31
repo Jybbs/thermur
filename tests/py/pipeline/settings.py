@@ -302,7 +302,7 @@ def test_the_table_is_read_from_the_installed_clone(
 def test_the_table_sets_a_field_and_a_component(installed: Checkout):
     """
     Asserts that the table sets the stand-in field and the coupling slot,
-    which reads back as the component's own `Module` type.
+    which reads back as the component's own `Record` type.
     """
     settings = Tuned()
 

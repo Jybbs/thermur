@@ -14,7 +14,7 @@ jobs:
     steps:
       - name : Provision the tools the row's task runs
         uses : $/.github/actions/provision
-        with : { jax: "${{ matrix.task == 'py:coverage' }}", tools: "${{ matrix.tools }}" }
+        with : { tools: "${{ matrix.tools }}" }
 
       - name : Run the row's task
         env  : { DOMAIN: "${{ matrix.domain }}", GITHUB_TOKEN: "${{ github.token }}", TASK: "${{ matrix.task }}" }
@@ -36,17 +36,23 @@ jobs:
         include:
           - name  : 🪵 Lockfiles
             task  : lock:check
-            tools : &lockfiles bun gh python uv
+            tools : &lockfiles bun cargo-deny gh mr-boxington python rust uv
           - name  : ⛈️ Advisories
             task  : lock:scan
             tools : *lockfiles
           - name  : 🪻 Prose
             task  : py:check
-            tools : &package python ripgrep uv
+            tools : &package mr-boxington python ripgrep rust uv
+          - name  : 🦀 Rust
+            task  : rs:check
+            tools : *package
+          - name  : 🧪 Rust Tests
+            task  : rs:test
+            tools : *package
           - name   : 🕊️ Flight
             domain : flight
             task   : py:coverage
-            tests  : tests/py/cli tests/py/controller tests/py/environment tests/py/pipeline tests/py/startup
+            tests  : tests/py/cli tests/py/controller tests/py/core tests/py/environment tests/py/pipeline tests/py/startup
             tools  : *package
           - name   : 🌡️ Metrics
             domain : metrics

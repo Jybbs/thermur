@@ -19,8 +19,6 @@ repository holds:
 from common.declarations import RENDERED
 from common.edits        import append, edit
 from dataclasses         import asdict, fields
-from jax                 import numpy as jnp
-from jax.random          import key as seeded, uniform
 from json                import dumps, loads
 from numpy               import asarray, linalg, minimum
 from pathlib             import Path
@@ -63,15 +61,15 @@ from thermur.metrics.trials    import Trial
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
 from thermur.repo.schemas      import Finding
+from thermur_core              import seed as seeded, uniforms
 
 # `DATA`, `IDENTITY`, `KIT`, and `RULES` hold the pages whose regions the
 # render writes, from the fire data's records, the identity's, the kit's,
 # and the flight's.
-DATA     = Path("docs/pages/data/index.md")
-IDENTITY = Path("docs/pages/reference/identity.md")
-KIT      = Path("docs/pages/reference/kit.md")
-RULES    = Path("docs/pages/methods/rules.md")
-
+DATA       = Path("docs/pages/data/index.md")
+IDENTITY   = Path("docs/pages/reference/identity.md")
+KIT        = Path("docs/pages/reference/kit.md")
+RULES      = Path("docs/pages/methods/rules.md")
 pytestmark = mark.reads(*RENDERED)
 
 
@@ -128,7 +126,7 @@ def test_a_missing_or_edited_copy_drifts_and_is_written_again(checkout: Checkout
     outputs = Outputs(checkout=checkout)
     page    = Path("docs/pages/index.md")
     readme  = (checkout.root / ".github/README.md").stat().st_mtime_ns
-    (checkout.root / outputs.identity).unlink()
+    (checkout.root / outputs.identity).rename(checkout.root / "original.json")
     append(checkout, str(page), "\nTurns travel[^attanasi2014].\n")
 
     assert outputs.drifted == [outputs.identity, page]
@@ -146,7 +144,7 @@ def test_a_missing_page_refuses_each_of_its_regions(checkout: Checkout):
     Asserts that every region of a page the checkout no longer holds is
     refused, in the order the page's regions are declared.
     """
-    (checkout.root / DATA).unlink()
+    (checkout.root / DATA).rename(checkout.root / "original.md")
 
     assert [finding.message for finding in Outputs(checkout=checkout).refused] == [
         f"`{DATA}` does not carry the opening and then the closing marker of its "
@@ -373,9 +371,9 @@ def test_a_zig_drawn_in_place_of_the_key_steps_as_the_composite_does():
     plan      = settings.plan
     rim       = loads(Outputs().written[Outputs().parity])["flocks"]["rim"]["flock"]
     flock     = Flock(
-        **{name: jnp.asarray(value, dtype="float32") for name, value in rim.items()}
+        **{name: asarray(value, dtype="float32") for name, value in rim.items()}
     )
-    drawn = asarray(uniform(seeded(plan.seed), (len(rim["forces"]),)), dtype=float)
+    drawn = asarray(uniforms(seeded(plan.seed), len(rim["forces"])), dtype=float)
 
     assert flown(composite, drawn, flock, plan)["stepped"] == flown(
         composite,

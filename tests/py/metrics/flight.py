@@ -5,26 +5,26 @@ the first drone's turn, one step moving a flock along its old velocities,
 the replay ranking composites, and the helpers each statistic reads.
 """
 
-from common.drones  import flock_of, short, still_air
-from dataclasses    import replace
-from emcee.autocorr import function_1d, integrated_time
-from jax            import Array, jit
-from jax.numpy      import array
-from jax.random     import key, split
+from common.drones import flock_of, short, still_air
+from dataclasses   import replace
 from numpy         import (
     allclose,
     arange,
+    array,
     asarray,
     broadcast_to,
     clip,
     concat,
+    correlate,
     cos,
     deg2rad,
     diag,
     diff,
     exp,
+    float64,
     full,
     histogram,
+    hypot,
     isfinite,
     isnan,
     linalg,
@@ -32,6 +32,7 @@ from numpy         import (
     log,
     meshgrid,
     ndarray,
+    newaxis,
     ones,
     pi,
     sin,
@@ -56,21 +57,22 @@ from thermur.controller.components import (
     Constant,
     Delayed,
     HardSphere,
+    Home,
     InertialSpin,
     Marginal,
     Overdamped,
     Persistent,
     Projection,
     Quartic,
-    White
+    White,
+    Zig
 )
-from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
+from thermur.controller.schemas import Composite, Flock, Inbox, Radio, SKY_RAYS, across
 from thermur.environment.plant  import Plant
 from thermur.environment.wrf    import WrfOutput
 from thermur.metrics            import flight as flights
 from thermur.metrics.flight     import (
     Flight,
-    State,
     Turn,
     alpha_shape,
     alpha_simplices,
@@ -96,6 +98,7 @@ from thermur.metrics.flight     import (
 )
 from thermur.metrics.schemas   import Plan
 from thermur.pipeline.settings import Settings
+from thermur_core              import seed as key, split
 
 AIR   = still_air()
 STILL = Composite(
@@ -187,7 +190,7 @@ class Drawn(White):
     White noise holding as its force the uniform draw each step reads.
     """
 
-    def excited(self, draw: Array, **_: object) -> Array:
+    def excited(self, draw: ndarray, **_: object) -> ndarray:
         """
         Holds `draw` east as the force.
         """
@@ -228,7 +231,7 @@ def laid(
     )
 
 
-def pushed(flock: Flock) -> Array:
+def pushed(flock: Flock) -> ndarray:
     """
     Steps a flock laid out by hand once under `PUSHED` through still air,
     from where it stands and under no Brownian increment, reading each
@@ -472,19 +475,26 @@ def test_a_cloud_on_its_axes_reads_its_longest_axis_over_its_thinnest():
     assert_allclose(flight.group_speed_m_s, 10.0)
 
 
-def test_a_curve_integrates_over_the_window_emcee_takes():
+def test_a_curve_integrates_until_the_first_lag_five_times_its_time():
     """
     Asserts that a curve falling from one to a half and then to zero reads
     one plus twice the half, two steps, a curve holding at one, whose window
     never closes, reads its last lag, and a series of 4,096 values each half
-    the last plus noise reads from its own autocorrelation the time emcee's
-    `integrated_time` reads from the series.
+    the last plus noise closes the window at the first qualifying lag.
     """
     series = lfilter([1.0], [1.0, -0.5], default_rng(0).normal(size=4096))
 
     assert_allclose(integrated(asarray([1.0, 0.5, *zeros(20)]), 0.1), 0.2)
     assert_allclose(integrated(ones(4), 0.1), 0.7)
-    assert_allclose(integrated(function_1d(series), 1.0), integrated_time(series)[0])
+    centered = series - series.mean()
+    sums     = correlate(centered, centered, mode="full")[len(series)-1:]
+    curve    = sums / sums[0]
+    time     = 1.0
+    for lag, value in enumerate(curve[1:], start=1):
+        time += 2 * value
+        if lag >= 5 * time:
+            break
+    assert_allclose(integrated(curve, 1.0), time)
 
 
 def test_a_drone_points_at_each_neighbor_by_rank():
@@ -504,47 +514,6 @@ def test_a_drone_points_at_each_neighbor_by_rank():
     assert_allclose(linalg.norm(found, axis=-1), 1.0)
 
 
-def test_a_field_only_the_host_reads_compiles_nothing(
-    composite   : Composite,
-    monkeypatch : MonkeyPatch
-):
-    """
-    Asserts that changing the seed and every field only a statistic or a
-    setting reads flies on the compiled launch and scan, and that the flight
-    keeps the changed plan.
-    """
-    plan   = short(drones=43)
-    traces = []
-
-    def launched(*args: object) -> State:
-        """
-        Counts traces at launch.
-        """
-        traces.append("launch")
-        return opened(*args)
-
-    def scanned(**kwargs: object) -> tuple[State, Flock]:
-        """
-        Counts traces of the scan.
-        """
-        traces.append("scan")
-        return kept(**kwargs)
-
-    monkeypatch.setattr(flights, "opened", launched)
-    monkeypatch.setattr(flights, "kept", scanned)
-    Flight.flown(AIR, composite, plan)
-    changed = plan.changed(
-        airspeeds_m_s    = (6.0, 16.0),
-        seed             = 1,
-        settled_s        = 0.6,
-        shape_every_s    = 0.7,
-        turning_deg_s    = 3.0,
-        turning_window_s = 0.6
-    )
-    assert Flight.flown(AIR, composite, changed).plan == changed
-    assert traces == ["launch", "scan"]
-
-
 def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
     """
     Asserts that noise strong enough to carry a command past the plant's
@@ -562,6 +531,24 @@ def test_a_flight_holds_every_command_within_the_plant_s_speed_bounds():
     assert (commands[..., 2] <= plant.climb_m_s + 1e-4).all()
     assert (commands[..., 2] >= -plant.descent_m_s - 1e-4).all()
     assert allclose(abs(commands[..., 2]).max(), plant.climb_m_s)
+
+
+def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
+    composite   : Composite,
+    flight      : Flight,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that a flight resumed across chunks of six frames, the last
+    shorter, holds the frames a flight in one chunk holds.
+    """
+    plan = short()
+    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
+
+    chunked = Flight.flown(AIR, composite, plan)
+
+    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
+    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
 
 
 @mark.parametrize("speed_m_s", [10.0, 20.0, 40.0])
@@ -592,22 +579,26 @@ def test_a_turn_spreading_from_the_center_reads_a_speed_in_proportion(speed_m_s:
     )
 
 
-def test_a_flight_in_several_chunks_matches_one_in_a_single_chunk(
-    composite   : Composite,
-    flight      : Flight,
-    monkeypatch : MonkeyPatch
-):
+def test_a_flight_keeps_the_plan_its_statistics_read(composite: Composite):
     """
-    Asserts that a flight resumed across chunks of six frames, the last
-    shorter, holds the frames a flight in one chunk holds.
+    Asserts that changing the seed changes the flight and that the settings
+    only the statistics read stay on the plan.
     """
-    plan = short()
-    monkeypatch.setattr(flights, "CHUNK_S", 6 * plan.frame_s)
-
-    chunked = Flight.flown(AIR, composite, plan)
-
-    assert_allclose(chunked.frames.positions, flight.frames.positions, atol=1e-3)
-    assert_allclose(chunked.frames.velocities, flight.frames.velocities, atol=1e-4)
+    plan    = short(drones=43)
+    changed = plan.changed(
+        airspeeds_m_s    = (6.0, 16.0),
+        seed             = 1,
+        settled_s        = 0.6,
+        shape_every_s    = 0.7,
+        turning_deg_s    = 3.0,
+        turning_window_s = 0.6
+    )
+    flight = Flight.flown(AIR, composite, changed)
+    assert flight.plan == changed
+    assert not allclose(
+        flight.frames.positions,
+        Flight.flown(AIR, composite, plan).frames.positions
+    )
 
 
 def test_a_flight_repeats_from_its_seed_and_differs_across_seeds(
@@ -937,7 +928,9 @@ def test_a_push_across_the_command_keeps_each_drone_s_speed():
     the 10 m/s they commanded, the speed being the stepped command's part
     along the heading rather than its length of `sqrt(10^2 + 5^2)`.
     """
-    commands = pushed(flock_of(SPOTS.at[1, 1].set(SPOTS[0, 1] + 3.0), EAST))
+    positions       = SPOTS.copy()
+    positions[1, 1] = SPOTS[0, 1] + 3.0
+    commands        = pushed(flock_of(positions, EAST))
 
     assert_allclose(linalg.norm(commands[:2], axis=-1), 10.0, rtol=1e-5)
     assert abs(commands[1, 1]) > 1.0
@@ -1280,7 +1273,7 @@ def test_an_off_frame_turn_keeps_the_ranked_flank_across_chunks(
     """
     Asserts that an off-frame turn commands the initiators each seed
     records, that both measurements read that mask and the last frame before
-    onset, and that a second batch of seeds reuses the compiled scan.
+    onset, and that both batches fly in compiled code.
     """
     plan = short(
         drones      = 13,
@@ -1289,28 +1282,34 @@ def test_an_off_frame_turn_keeps_the_ranked_flank_across_chunks(
         turn_ramp_s = 0.0
     )
     monkeypatch.setattr(flights, "CHUNK_S", 0.5)
-    traces = []
+    native = flights.Flights
+    chunks = []
 
-    def launched(*args: object) -> State:
+    class Recorded:
         """
-        Counts traces at launch.
+        Delegates to compiled `Flights` while recording each flown chunk
+        size.
         """
-        traces.append("launch")
-        return opened(*args)
 
-    def scanned(**kwargs: object) -> tuple[State, Flock]:
-        """
-        Counts traces of the scan across all equal-sized chunks.
-        """
-        traces.append("scan")
-        return kept(**kwargs)
+        def __init__(self, *args: object):
+            self.inner = native(*args)
+            chunks.append([])
 
-    monkeypatch.setattr(flights, "opened", launched)
-    monkeypatch.setattr(flights, "kept", scanned)
+        def flown(self, count: int) -> dict:
+            chunks[-1].append(count)
+            return self.inner.flown(count)
+
+        def turns(self) -> dict:
+            return self.inner.turns()
+
+    def reject(*_args: object, **_kwargs: object):
+        raise AssertionError("Flight.flown entered the reference flight")
+
+    monkeypatch.setattr(flights, "Flights", Recorded)
+    monkeypatch.setattr(Flight, "reference", reject)
     flight = Flight.flown(AIR, composite, plan)
-    assert traces == ["launch", "scan"]
     repeat = Flight.flown(AIR, composite, plan.changed(seed=plan.seed + 1))
-    assert traces == ["launch", "scan"]
+    assert chunks == [[5, 5, 5, 5], [5, 5, 5, 5]]
     assert not allclose(flight.frames.positions, repeat.frames.positions)
     assert_array_equal(flight.turn.step, [53, 53])
     changed = linalg.norm(
@@ -1444,13 +1443,13 @@ def test_each_seed_of_the_batch_flies_as_it_does_alone(
     flight    : Flight
 ):
     """
-    Asserts that the frames `vmap` gives each seed match the frames one
-    flight of that seed's key gives with no batch.
+    Asserts that the frames of each seed match the frames one flight of that
+    seed's key gives with no batch.
     """
     plan = short()
 
     seed     = split(key(plan.seed), plan.seeds)[1]
-    _, alone = jit(kept, static_argnames=("count", "plan"))(
+    _, alone = kept(
         air       = AIR,
         composite = composite,
         count     = plan.frames,
@@ -1492,7 +1491,7 @@ def test_each_seed_reads_the_same_metrics_alone_as_in_a_batch(
         lambda held, count=2:
             keys[seed : seed + 1] if count == 1 else split(held, count)
     )
-    alone = Flight.flown(AIR, composite, short(seeds=1, **turning))
+    alone = Flight.reference(AIR, composite, short(seeds=1, **turning))
     drawn = ["uniform_anisotropy", "uniform_cosine_sq"]
 
     assert_array_equal(alone.turn.initiators[0], batched.turn.initiators[seed])
@@ -1581,7 +1580,7 @@ def test_each_step_of_a_flight_reads_a_draw_of_its_own(composite: Composite):
     one draw.
     """
     forces = asarray(
-        Flight.flown(
+        Flight.reference(
             AIR,
             replace(composite, noise=Drawn()),
             short(frame_every=1)
@@ -1631,26 +1630,46 @@ def test_flat_and_collapsed_flocks_keep_their_extent():
 
 
 @mark.parametrize(
-    "angles",
+    "noise",
     [
-        param([0.0, 1.0], id="too-few-frames"),
-        param([0.0, 0.0, 0.0], id="no-turn"),
-        param([1.0, 1.0, 1.0], id="no-angular-speed")
+        param(Drawn(), id="distinct-name"),
+        param(type(White.__name__, (Drawn,), {})(), id="built-in-name")
     ]
 )
-def test_a_turn_without_three_measurable_radii_reads_nan(angles: list[float]):
+def test_flown_rejects_custom_noise_subclasses(composite: Composite, noise: Drawn):
     """
-    Asserts that a short record, too little rotation, or a turn below the
-    rate floor leaves the variation in turning radii unreadable.
+    Asserts that only the reference flight accepts custom noise, even when
+    the subclass shares the name of a built-in slot.
     """
-    assert isnan(
-        turning_radius_cv(
-            initiators = zeros(3, dtype=bool),
-            plan       = short(turn_deg=60.0),
-            rotation   = exp(1j * asarray(angles)[:, None]) * ones(3),
-            velocities = ones((len(angles) - 1, 3, 3))
-        )
-    )
+    custom = replace(composite, noise=noise)
+    plan   = short(frame_every=1)
+    with raises(ValueError, match=type(noise).__name__):
+        Flight.flown(AIR, custom, plan)
+
+    forces = asarray(Flight.reference(AIR, custom, plan).frames.forces)
+    assert (forces[..., 0] > 0).any()
+    assert_array_equal(forces[..., 1:], 0)
+
+
+@mark.parametrize(
+    ("field", "component"),
+    [
+        param("plant", type("Plant", (Plant,), {})(), id="plant"),
+        param("radio", type("Radio", (Radio,), {})(), id="radio")
+    ]
+)
+def test_flown_rejects_subclasses_named_after_the_plant_or_radio(
+    component : Plant | Radio,
+    composite : Composite,
+    field     : str
+):
+    """
+    Asserts that a subclass cannot enter the compiled flight under its
+    parent's name, even when it has all the same fields.
+    """
+    custom = replace(composite, **{field: component})
+    with raises(ValueError, match=type(component).__name__):
+        Flight.flown(AIR, custom, short())
 
 
 def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
@@ -1694,6 +1713,29 @@ def test_headings_fluctuating_afresh_each_frame_relax_within_one_frame():
     )
 
     assert_allclose(flight.autocorrelation_s, plan.frame_s, rtol=0.1)
+
+
+@mark.parametrize(
+    "angles",
+    [
+        param([0.0, 1.0], id="too-few-frames"),
+        param([0.0, 0.0, 0.0], id="no-turn"),
+        param([1.0, 1.0, 1.0], id="no-angular-speed")
+    ]
+)
+def test_a_turn_without_three_measurable_radii_reads_nan(angles: list[float]):
+    """
+    Asserts that a short record, too little rotation, or a turn below the
+    rate floor leaves the variation in turning radii unreadable.
+    """
+    assert isnan(
+        turning_radius_cv(
+            initiators = zeros(3, dtype=bool),
+            plan       = short(turn_deg=60.0),
+            rotation   = exp(1j * asarray(angles)[:, None]) * ones(3),
+            velocities = ones((len(angles) - 1, 3, 3))
+        )
+    )
 
 
 def test_lines_of_three_drones_read_their_first_g_r_peak_over_shell_volume():
@@ -1744,6 +1786,69 @@ def test_long_flights_report_each_completed_batch_and_remainder(
     assert capsys.readouterr().out == ""
 
 
+def test_native_zig_matches_reference_across_chunks(
+    composite   : Composite,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that multi-step native `Zig` matches the NumPy reference across
+    a chunk boundary while neighbor-triggered zigs fire on multiple steps,
+    confirming the compiled flight draws a fresh RNG key at every step.
+    """
+    zig = Zig(
+        accel_m_s2 = 1.0,
+        branching  = 3.0,
+        cue_s      = 0.12,
+        reaction_s = 0.0
+    )
+    radio  = Radio(delay_s=0.02, loss=0.0, rate_hz=50.0)
+    zigged = replace(
+        composite,
+        noise = zig,
+        radio = radio,
+        roost = Home(height_m=150.0, radius_m=55.0)
+    )
+    plan = short(
+        drones           = 40,
+        duration_s       = 0.30,
+        frame_every      = 1,
+        seed             = 7,
+        seeds            = 2,
+        settled_s        = 0.0,
+        turning_window_s = 0.10
+    )
+    monkeypatch.setattr(flights, "CHUNK_S", 0.10)
+
+    native   = Flight.flown(AIR, zigged, plan)
+    expected = Flight.reference(AIR, zigged, plan)
+    copied   = abs(
+        asarray(native.frames.forces)[..., 0]
+        - (zig.refractory_s + zig.zig_s + zig.cue_s - radio.delay_s)
+    ) < 1e-4
+
+    assert copied[:, :5].any()
+    assert copied[:, 5:].any()
+    assert copied.any(axis=(0, 2)).sum() >= 3
+    assert_allclose(
+        asarray(native.frames.forces),
+        asarray(expected.frames.forces),
+        atol = 1e-4,
+        rtol = 0
+    )
+    assert_allclose(
+        asarray(native.frames.positions),
+        asarray(expected.frames.positions),
+        atol = 1e-3,
+        rtol = 0
+    )
+    assert_allclose(
+        asarray(native.frames.velocities),
+        asarray(expected.frames.velocities),
+        atol = 1e-3,
+        rtol = 0
+    )
+
+
 def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
     composite: Composite
 ):
@@ -1754,11 +1859,8 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
     """
     plan   = short()
     launch = plan.launched(key(plan.seed))
-    launch = replace(
-        launch,
-        positions  = launch.positions.at[0, 2].set(plan.step_s / 2),
-        velocities = launch.velocities.at[0, 2].set(-1.0)
-    )
+    launch.positions[0, 2]  = plan.step_s / 2
+    launch.velocities[0, 2] = -1.0
     still = zeros(launch.velocities.shape)
 
     moved = stepped(
@@ -1772,8 +1874,9 @@ def test_one_step_moves_each_drone_along_its_old_velocity_inside_the_plant(
         t         = array(0.0)
     )
 
-    expected = launch.positions + plan.step_s * launch.velocities
-    assert_allclose(moved.positions, expected.at[0, 2].set(0.0), rtol=1e-5)
+    expected       = launch.positions + plan.step_s * launch.velocities
+    expected[0, 2] = 0.0
+    assert_allclose(moved.positions, expected, rtol=1e-5)
     assert_allclose(composite.plant.held(moved.commands), moved.commands)
 
 
@@ -1814,25 +1917,6 @@ def test_orbital_roost_turns_a_radial_flock_without_bisecting():
     assert float(headings[:, -1, :, 0].mean()) > 0.0
 
 
-@mark.parametrize(
-    ("curve", "expected"),
-    [
-        param([1.0, 0.5, -0.1, 0.3], 2, id="crossing"),
-        param([1.0, 0.0], 1, id="zero"),
-        param([1.0, 0.5], 2, id="none")
-    ]
-)
-def test_the_first_zero_is_the_first_value_at_or_below_zero(
-    curve    : list[float],
-    expected : int
-):
-    """
-    Asserts that `first_zero` finds the first value at or below zero, or the
-    curve's length where none is.
-    """
-    assert first_zero(array(curve)) == expected
-
-
 def test_rearrangement_uses_each_seed_s_first_frame_across_batches(
     monkeypatch: MonkeyPatch
 ):
@@ -1870,6 +1954,25 @@ def test_rearrangement_uses_each_seed_s_first_frame_across_batches(
     assert_array_equal(flight.rearrangement_s, expected)
     assert sum(shape[0] for shape in calls) == plan.seeds * settled.shape[1]
     assert all(len(shape) == 3 and shape[0] <= 2 for shape in calls)
+
+
+@mark.parametrize(
+    ("curve", "expected"),
+    [
+        param([1.0, 0.5, -0.1, 0.3], 2, id="crossing"),
+        param([1.0, 0.0], 1, id="zero"),
+        param([1.0, 0.5], 2, id="none")
+    ]
+)
+def test_the_first_zero_is_the_first_value_at_or_below_zero(
+    curve    : list[float],
+    expected : int
+):
+    """
+    Asserts that `first_zero` finds the first value at or below zero, or the
+    curve's length where none is.
+    """
+    assert first_zero(array(curve)) == expected
 
 
 def test_response_uses_the_last_populated_shell():
@@ -1912,6 +2015,28 @@ def test_speeds_rising_along_a_rod_cross_zero_at_its_finite_size_point():
     assert curve[0] > 0 > curve[-1]
     assert_allclose(extent, linalg.norm([1000.0, 1.0, 1.0]))
     assert_allclose(zero, 1000.0 / (1 + 3**0.5), rtol=0.03)
+
+
+def test_stragglers_past_the_shape_s_reach_leave_the_border_density_alone():
+    """
+    Asserts that a jittered lattice reads the same border density, each
+    drone's from its nearest-neighbor distance, with five drones 8.7 m apart
+    along its diagonal from (20, 20, 20), which no tetrahedron narrower than
+    the reach holds, as without them.
+    """
+    lattice = gridded(*[linspace(0.0, 4.0, 5)] * 3) + default_rng(0).uniform(
+        -0.01,
+        0.01,
+        (125, 3)
+    )
+    strays = concat([lattice, 20.0 + 5.0 * arange(5.0)[:, None] * ones(3)])
+
+    assert_allclose(
+        *(
+            ratio_on_border(cloud, 1.5, KDTree(cloud).query(cloud, 2)[0][:, 1])
+            for cloud in (strays, lattice)
+        )
+    )
 
 
 @mark.parametrize(
@@ -2007,28 +2132,6 @@ def test_quartic_soliton_propagates_an_inward_flank_turn_at_starling_scale():
     assert float(spontaneous.spectral_peak_hz.mean()) <= 0.35
     assert float(q_reach.mean()) > float(overdamped[1].mean())
     assert float(q_speed.mean()) > float(overdamped[0].mean())
-
-
-def test_stragglers_past_the_shape_s_reach_leave_the_border_density_alone():
-    """
-    Asserts that a jittered lattice reads the same border density, each
-    drone's from its nearest-neighbor distance, with five drones 8.7 m apart
-    along its diagonal from (20, 20, 20), which no tetrahedron narrower than
-    the reach holds, as without them.
-    """
-    lattice = gridded(*[linspace(0.0, 4.0, 5)] * 3) + default_rng(0).uniform(
-        -0.01,
-        0.01,
-        (125, 3)
-    )
-    strays = concat([lattice, 20.0 + 5.0 * arange(5.0)[:, None] * ones(3)])
-
-    assert_allclose(
-        *(
-            ratio_on_border(cloud, 1.5, KDTree(cloud).query(cloud, 2)[0][:, 1])
-            for cloud in (strays, lattice)
-        )
-    )
 
 
 def test_stragglers_past_the_shape_s_reach_leave_the_crossing_speed_alone():
@@ -2247,6 +2350,28 @@ def test_the_statistics_table_holds_each_statistic_by_seed(flight: Flight):
     assert ((table.sky_visibility > 0) & (table.sky_visibility <= 1)).all()
 
 
+def test_the_still_statistics_hold_each_statistic_by_seed(flight: Flight):
+    """
+    Asserts that the still-air statistics hold one value per seed of each
+    statistic set beside a norm, the speed correlation by the share of the
+    extent at each bin's center, the largest radio group within the flock,
+    and the neighbors' anisotropy and cosine by rank on the flock and on its
+    uniform null.
+    """
+    table = flight.still_statistics
+
+    assert set(table.data_vars) == {
+        "aspect_ratio", "autocorrelation_s", "border_density", "connected",
+        "extent_m", "group_speed_m_s", "middle_aspect_ratio", "neighbor_anisotropy",
+        "neighbor_cosine_sq", "polarization", "rearrangement_s",
+        "spacing_m", "speed_correlation", "speed_correlation_ratio",
+        "uniform_anisotropy", "uniform_cosine_sq", "wave_speed_m_s"
+    }
+    assert dict(table.sizes) == {"rank": 7, "seed": 2, "share": 32}
+    assert_allclose(table.share[[0, -1]], (1 / 64, 1 - 1 / 64))
+    assert ((table.connected > 0) & (table.connected <= 1)).all()
+
+
 @mark.slow
 @mark.parametrize("drones", [100, 200, 400])
 def test_projection_holds_marginal_opacity_and_border_density_across_sizes(drones: int):
@@ -2272,26 +2397,32 @@ def test_projection_holds_marginal_opacity_and_border_density_across_sizes(drone
     assert 4.02 <= float(flown.group_aspect_ratios.mean(0)[2]) <= 6.94
 
 
-def test_the_still_statistics_hold_each_statistic_by_seed(flight: Flight):
+@mark.parametrize(("ramp_s", "steps"), [(0.29, 2), (0.3, 3), (0.9, 9)])
+def test_turn_spin_lasts_through_the_final_ramp_step(
+    composite : Composite,
+    ramp_s    : float,
+    steps     : int
+):
     """
-    Asserts that the still-air statistics hold one value per seed of each
-    statistic set beside a norm, the speed correlation by the share of the
-    extent at each bin's center, the largest radio group within the flock,
-    and the neighbors' anisotropy and cosine by rank on the flock and on its
-    uniform null.
+    Checks that the initiating flank spins through the last full step of the
+    ramp and stops one step later in both flights.
     """
-    table = flight.still_statistics
-
-    assert set(table.data_vars) == {
-        "aspect_ratio", "autocorrelation_s", "border_density", "connected",
-        "extent_m", "group_speed_m_s", "middle_aspect_ratio", "neighbor_anisotropy",
-        "neighbor_cosine_sq", "polarization", "rearrangement_s",
-        "spacing_m", "speed_correlation", "speed_correlation_ratio",
-        "uniform_anisotropy", "uniform_cosine_sq", "wave_speed_m_s"
-    }
-    assert dict(table.sizes) == {"rank": 7, "seed": 2, "share": 32}
-    assert_allclose(table.share[[0, -1]], (1 / 64, 1 - 1 / 64))
-    assert ((table.connected > 0) & (table.connected <= 1)).all()
+    plan = short(
+        frame_every = 1,
+        seeds       = 1,
+        starling_m  = short().nearest_m,
+        step_s      = 0.1,
+        turn_deg    = 90.0,
+        turn_ramp_s = ramp_s
+    )
+    assert plan.similarity == 1
+    last = round(plan.turn_at_s / plan.step_s) + steps - 1
+    for fly in (Flight.reference, Flight.flown):
+        flight = fly(AIR, composite, plan)
+        spins  = flight.frames.spins[0, last:last+2, :, 2][:, flight.turn.initiators[0]]
+        assert spins.shape[1] > 0
+        assert_allclose(spins[0], plan.turn_rad / plan.turn_ramp_s)
+        assert_array_equal(spins[1], 0)
 
 
 def test_two_clusters_past_the_radio_s_range_read_half_the_flock_connected():
@@ -2353,19 +2484,28 @@ def test_uniform_draws_repeat_with_a_negative_seed():
     assert (second != negative).any()
 
 
-def test_visibility_sums_each_silhouette_across_partial_blocks(
-    monkeypatch: MonkeyPatch
-):
+def test_visibility_sums_each_silhouette():
     """
-    Asserts that visibility summed in blocks matches the whole cloud's
-    where the last block of observers and silhouettes is partial, with a
-    coincident pair included.
+    Asserts that `mean_sky_visibility` matches an independent Beer-Lambert
+    calculation on a cloud containing a coincident pair.
     """
-    cloud    = default_rng(2).normal(size=(13, 3))
-    cloud[0] = cloud[-1]
-    expected = mean_sky_visibility(cloud)
+    cloud      = default_rng(2).normal(size=(13, 3))
+    cloud[0]   = cloud[-1]
+    projection = Projection()
+    rays       = SKY_RAYS.astype(float64)
+    offsets    = cloud[newaxis] - cloud[:, newaxis]
+    distances  = linalg.norm(offsets, axis=-1)
+    others     = distances > 0
+    bearings   = offsets / where(others, distances, 1.0)[..., newaxis]
+    hyp        = hypot(distances, projection.radius_m)
+    cap        = clip(projection.radius_m**2 / (hyp * (hyp + distances)), 1e-12, None)
+    depth      = where(
+        others[..., newaxis],
+        exp(-clip(1.0 - bearings @ rays.T, 0.0, None) / cap[..., newaxis]),
+        0.0
+    ).sum(1)
+    expected = float(exp(-projection.opacity_scale * depth).mean())
     assert 0 < expected < 1
-    monkeypatch.setattr(flights, "CLOUD_BLOCK", 4)
     assert_allclose(mean_sky_visibility(cloud), expected, rtol=1e-12)
 
 

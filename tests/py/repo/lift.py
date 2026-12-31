@@ -3,7 +3,7 @@ Pins what `lock:lift` reads from each package manager, each answering
 through a stand-in program over a copy of the checkout, and what the lift
 then prints, writes, and tries:
 
-- The pins `Tools`, `Locked`, `Scripts`, `Builds`, `Site`, `Actions`,
+- The pins `Tools`, `Locked`, `Scripts`, `Builds`, `Cargo`, `Site`, `Actions`,
   `Images`, and `Wrangler` report lagging, those `Site` reports including
   each pin of every package of the site's workspace and each exact release
   `overrides` gives a package, each newest release older than the window
@@ -41,6 +41,7 @@ from thermur.repo.checks   import ImageCheck, ParityCheck
 from thermur.repo.lift     import (
     Actions,
     Builds,
+    Cargo,
     Images,
     Lift,
     Locked,
@@ -181,6 +182,20 @@ def test_a_manager_reading_nothing_of_its_own_reports_no_lag(checkout: Checkout)
     assert Manager(checkout=checkout).lags == []
 
 
+def test_a_maturin_lift_updates_the_crate_build_requirement(checkout: Checkout):
+    """
+    Asserts that the crate builds with the same release of `maturin` that
+    mise installs after a lift.
+    """
+    current = checkout.config.maturin
+    for change in Tools(checkout=checkout).edits(current, "9.9.9", "maturin"):
+        change.write(checkout.root)
+
+    assert Config.read(checkout.root).maturin == "9.9.9"
+    crate = from_toml(checkout.read(Path("crate/pyproject.toml")))
+    assert crate["build-system"]["requires"] == ["maturin==9.9.9"]
+
+
 def test_a_python_lift_within_its_minor_leaves_its_floor(
     answer   : Callable[..., StandIn],
     checkout : Checkout
@@ -286,6 +301,20 @@ def test_images_reads_the_newest_version_of_the_image_s_family(
     assert ImageCheck(checkout=reread).findings == []
 
 
+def test_a_rust_lift_updates_the_workspace_requirement(checkout: Checkout):
+    """
+    Asserts that a Rust lift moves both the compiler and the version
+    inherited by each workspace member.
+    """
+    current = from_toml(checkout.read(CONFIG))["tools"]["rust"]["version"]
+    for change in Tools(checkout=checkout).edits(current, "1.999.0", "rust"):
+        change.write(checkout.root)
+
+    assert from_toml(checkout.read(CONFIG))["tools"]["rust"]["version"] == "1.999.0"
+    workspace = from_toml(checkout.read(Path("Cargo.toml")))["workspace"]
+    assert workspace["package"]["rust-version"] == "1.999.0"
+
+
 def test_an_action_under_a_subpath_reads_the_releases_of_its_repository(
     answer   : Callable[..., StandIn],
     checkout : Checkout
@@ -386,6 +415,49 @@ def test_builds_reads_each_build_pin_against_every_build_pin_unpinned(
     }
 
 
+def test_cargo_lifts_stable_workspace_pins_outside_the_window(
+    answer   : Callable[..., StandIn],
+    checkout : Checkout,
+    recent   : str
+):
+    """
+    Asserts that the newest eligible release wins regardless of listing
+    order, and a hold on the Rust crate leaves its Python namesake free.
+    """
+    file     = Path("Cargo.toml")
+    before   = from_toml(checkout.read(file))["workspace"]["dependencies"]
+    old      = NOW.isoformat()
+    releases = [
+        {"created_at": old, "version": "9.10.0"},
+        {"created_at": old, "version": "10.0.0-rc.1"},
+        {"created_at": old, "version": "9.9.0"},
+        {"created_at": recent, "version": "10.0.0"}
+    ]
+    mise = answer(
+        "mise",
+        answers = {
+            '"ls-remote --json cargo:numpy"' : printed(releases),
+            '"ls-remote --json cargo:pyo3"'  : printed(releases),
+            '"ls-remote --json cargo:"*'     : printed(
+                value = [{"created_at": old, "version": "0.0.1"}]
+            )
+        }
+    )
+    lags = Cargo(checkout=checkout).lags
+    assert mise.commands == [f"mise ls-remote --json cargo:{name}" for name in before]
+    assert [(lag.pin, lag.current, lag.newest, lag.published) for lag in lags] == [
+        (f"cargo:{name}", before[name].removeprefix("="), "9.10.0", NOW)
+        for name in ("numpy", "pyo3")
+    ]
+    python = Lag(current="1", newest="2", pin="numpy")
+    lift   = Lift(checkout=checkout, holds=("cargo:numpy",), lags=[*lags, python])
+    assert written(lift.lifted(), checkout.root) == [lags[1], python]
+    assert from_toml(checkout.read(file))["workspace"]["dependencies"] == {
+        **before,
+        "pyo3": "=9.10.0"
+    }
+
+
 def test_images_reports_no_row_for_a_label_holding_more_than_a_family_and_a_version(
     answer   : Callable[..., StandIn],
     checkout : Checkout,
@@ -413,6 +485,77 @@ def test_images_reports_no_row_for_a_label_holding_more_than_a_family_and_a_vers
     )
 
     assert Images(checkout=Checkout(root=checkout.root)).lags == []
+
+
+@mark.parametrize(
+    ("latest", "listed"),
+    [
+        param("9.0.0", True, id="behind"),
+        param(None, True, id="newest"),
+        param("9.0.0", False, id="unlisted")
+    ]
+)
+def test_scripts_reads_each_exact_pin_a_task_script_declares(
+    answer   : Callable[..., StandIn],
+    checkout : Checkout,
+    latest   : str | None,
+    listed   : bool,
+    pins     : dict[str, str]
+):
+    """
+    Asserts that `Scripts` reports the exact pin a task script declares
+    where `uv tree --outdated` names a newer release, beside that release's
+    upload and each advisory on the script it clears, and that writing its
+    edit lifts the pin in the script, whereas a pin at its newest release,
+    and one whose package the tree lists for no platform it resolves, make
+    no row.
+    """
+    pinned = pins["minijinja"]
+    audit  = {
+        "vulnerabilities": [
+            {
+                "id"           : "GHSA-m",
+                "dependency"   : {"name": "minijinja", "version": pinned},
+                "fix_versions" : ["9.0.0"]
+            }
+        ]
+    }
+    outdated = {
+        "resolution": {
+            "m": {
+                "kind"           : "package",
+                "latest_version" : latest,
+                "name"           : "minijinja",
+                "version"        : pinned
+            }
+        }
+        if listed
+        else {}
+    }
+    resolved = {
+        "resolution": {
+            "m": package("minijinja", uploaded="2026-10-15T00:00:00Z", version="9.0.0")
+        }
+    }
+    answer(
+        "uv",
+        answers = {
+            '"audit "*"--script "*'  : printed(audit),
+            '"tree "*"--outdated"*'  : printed(outdated),
+            '"tree "*"--no-locked"*' : printed(resolved)
+        }
+    )
+
+    lags = written(Scripts(checkout=checkout).lags, checkout.root)
+
+    assert [(lag.pin, lag.current, lag.advisories, lag.published) for lag in lags] == (
+        [("minijinja", pinned, ("GHSA-m",), datetime(2026, 10, 15, tzinfo=UTC))]
+        if latest and listed
+        else []
+    )
+    assert ('"minijinja==9.0.0"' in checkout.read(
+        Path(BRIEF)
+    )) is bool(latest and listed)
 
 
 def test_info_runs_bun_from_the_folder_holding_the_site_s_manifest(
@@ -514,77 +657,6 @@ def test_locked_reads_each_package_the_upgrade_moves(
             upgraded  = True
         )
     ]
-
-
-@mark.parametrize(
-    ("latest", "listed"),
-    [
-        param("9.0.0", True, id="behind"),
-        param(None, True, id="newest"),
-        param("9.0.0", False, id="unlisted")
-    ]
-)
-def test_scripts_reads_each_exact_pin_a_task_script_declares(
-    answer   : Callable[..., StandIn],
-    checkout : Checkout,
-    latest   : str | None,
-    listed   : bool,
-    pins     : dict[str, str]
-):
-    """
-    Asserts that `Scripts` reports the exact pin a task script declares
-    where `uv tree --outdated` names a newer release, beside that release's
-    upload and each advisory on the script it clears, and that writing its
-    edit lifts the pin in the script, whereas a pin at its newest release,
-    and one whose package the tree lists for no platform it resolves, make
-    no row.
-    """
-    pinned = pins["minijinja"]
-    audit  = {
-        "vulnerabilities": [
-            {
-                "id"           : "GHSA-m",
-                "dependency"   : {"name": "minijinja", "version": pinned},
-                "fix_versions" : ["9.0.0"]
-            }
-        ]
-    }
-    outdated = {
-        "resolution": {
-            "m": {
-                "kind"           : "package",
-                "latest_version" : latest,
-                "name"           : "minijinja",
-                "version"        : pinned
-            }
-        }
-        if listed
-        else {}
-    }
-    resolved = {
-        "resolution": {
-            "m": package("minijinja", uploaded="2026-10-15T00:00:00Z", version="9.0.0")
-        }
-    }
-    answer(
-        "uv",
-        answers = {
-            '"audit "*"--script "*'  : printed(audit),
-            '"tree "*"--outdated"*'  : printed(outdated),
-            '"tree "*"--no-locked"*' : printed(resolved)
-        }
-    )
-
-    lags = written(Scripts(checkout=checkout).lags, checkout.root)
-
-    assert [(lag.pin, lag.current, lag.advisories, lag.published) for lag in lags] == (
-        [("minijinja", pinned, ("GHSA-m",), datetime(2026, 10, 15, tzinfo=UTC))]
-        if latest and listed
-        else []
-    )
-    assert ('"minijinja==9.0.0"' in checkout.read(
-        Path(BRIEF)
-    )) is bool(latest and listed)
 
 
 def test_mise_and_bun_hold_their_resolves_to_the_window(checkout: Checkout):
@@ -1087,7 +1159,8 @@ def test_the_lift_gathers_each_managers_lags_in_the_order_they_are_declared(
         )
 
     assert [lag.pin for lag in Lift(checkout=checkout).lags] == [
-        "Actions", "Builds", "Images", "Locked", "Scripts", "Site", "Tools", "Wrangler"
+        "Actions", "Builds", "Cargo", "Images", "Locked",
+        "Scripts", "Site", "Tools", "Wrangler"
     ]
 
 
@@ -1446,6 +1519,8 @@ def test_tools_reads_each_tool_mise_reports_newer_and_the_floor(
         include = {"floor", "required_version", "target_version"}
     ) == {"floor": "3.99", "required_version": "==9.0.0", "target_version": "3.99"}
     assert from_toml(checkout.read(CONFIG))["tools"][lychee] == "9.9.9"
+    crate = from_toml(checkout.read(Path("crate/pyproject.toml")))
+    assert crate["project"]["requires-python"] == ">=3.99"
     assert '# requires-python = ">=3.99"' in checkout.read(Path(BRIEF))
     assert ParityCheck(checkout=Checkout(root=checkout.root)).findings == []
 

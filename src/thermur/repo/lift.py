@@ -17,6 +17,7 @@ from re                import escape, findall, fullmatch, search
 from semver            import Version
 from subprocess        import CalledProcessError
 from tempfile          import TemporaryDirectory
+from tomllib           import loads as from_toml
 from typing            import ClassVar
 
 from thermur.repo.checkout import Checkout
@@ -481,6 +482,45 @@ class Builds(Manager):
         ]
 
 
+class Cargo(Manager):
+    """
+    The shared crate versions in the workspace manifest, each named with the
+    `cargo:` prefix to distinguish it from a Python package.
+    """
+
+    @property
+    def lags(self) -> list[Lag]:
+        """
+        Lists each dependency behind its newest stable release older than
+        the window the checkout sets for new releases.
+        """
+        manifest  = Path("Cargo.toml")
+        workspace = from_toml(self.checkout.read(manifest))["workspace"]
+        lags      = []
+        for name, requirement in workspace["dependencies"].items():
+            current  = requirement.removeprefix("=")
+            pin      = f"cargo:{name}"
+            releases = {
+                Version.parse(row["version"]): row["created_at"]
+                for row in loads(self.read("mise", "ls-remote", "--json", pin))
+                if row.get("created_at") and self.aged(row["created_at"])
+                and Version.is_valid(row["version"])
+                and not Version.parse(row["version"]).prerelease
+            }
+            if releases and (newest := max(releases)) > Version.parse(current):
+                lags.append(
+                    Lag.declared(
+                        {manifest: rf'^{escape(name)}\s*=\s*"=?'},
+                        current   = current,
+                        newest    = str(newest),
+                        pin       = pin,
+                        published = releases[newest]
+                    )
+                )
+
+        return lags
+
+
 class Images(Manager):
     """
     GitHub, reporting the runner image the jobs run on against the newest
@@ -819,12 +859,13 @@ class Tools(Manager):
         Maps each file restating the minor of the `python` pin to the
         pattern the text ahead of that minor matches there, meaning
         the `requires-python` floor and the `target-version` in
-        `pyproject.toml`, the README's badge and the Python it requires,
-        and the `requires-python` of each task script whose inline metadata
-        declares one.
+        `pyproject.toml`, the crate's Python floor, the README's badge
+        and the Python it requires, and the `requires-python` of each task
+        script whose inline metadata declares one.
         """
         manifest = self.checkout.manifest
         return {
+            Path("crate/pyproject.toml"): r'^requires-python\s*=\s*">=',
             manifest.file   : r'(?:^requires-python\s*=\s*">=|^target-version\s*=\s*")',
             manifest.readme : r"(?:\[!\[Python |badge/python-|\*\*Python\*\*: )",
             **{
@@ -915,20 +956,23 @@ class Tools(Manager):
 
     def places(self, tool: str) -> dict[Path, str]:
         """
-        Maps each file declaring the pin on `tool` to the pattern the
-        text ahead of its release matches there. In `.mise/config.toml`
-        the pattern reaches past the opening of the inline table a
-        tool takes for an option, and in `pyproject.toml` it finds the
-        `required-version` restating the `uv` pin.
+        Maps each file declaring the pin on `tool` to the pattern the text
+        ahead of its release matches there. In `.mise/config.toml` the
+        pattern reaches past the opening of the inline table a tool takes
+        for an option, in `pyproject.toml` it finds the `required-version`
+        restating the `uv` pin, and in the crate's manifest the build
+        requirement restating the `maturin` pin. The workspace declares the
+        Rust version the crate requires.
         """
+        restated = {
+            "maturin" : {Path("crate/pyproject.toml"): r'^requires\s*=\s*\["maturin=='},
+            "rust"    : {Path("Cargo.toml"): r'^rust-version\s*=\s*"'},
+            "uv"      : {self.checkout.manifest.file: r'^required-version\s*=\s*"=='}
+        }
         return {
             self.checkout.config.file: rf'^"?{escape(tool)}"?\s*=\s*'
             r'(?:\{[^}\n]*?\bversion\s*=\s*)?"',
-            **(
-                {self.checkout.manifest.file: r'^required-version\s*=\s*"=='}
-                if tool == "uv"
-                else {}
-            )
+            **restated.get(tool, {})
         }
 
     def released(self, tool: str, version: str) -> str | None:
