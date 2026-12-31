@@ -106,11 +106,10 @@ class Air(Module):
         fractional grid indices, in the order of `axes`.
         """
         x, y, z = positions.T
-        times   = full_like(x, t, dtype=result_type(x, t, self.channels))
         return tuple(
             (point - start) / step
             for point, start, step in zip(
-                (times, z, y, x),
+                (full_like(x, t, dtype=result_type(x, t, self.channels)), z, y, x),
                 (0.0, *self.origin[1:]),
                 self.spacing,
                 strict = True

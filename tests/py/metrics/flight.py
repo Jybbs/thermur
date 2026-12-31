@@ -2084,14 +2084,13 @@ def test_the_frames_table_holds_each_kept_frame_at_its_time(flight: Flight):
 def test_the_heat_turn_preserves_each_still_air_frame(flight: Flight):
     """
     Asserts that enabling the heat turn at the plant's horizontal bound
-    leaves every position and velocity unchanged on the same seeds in
-    still air, so each statistic reads the same frames.
+    leaves every position and velocity unchanged on the same seeds in still
+    air, so each statistic reads the same frames.
     """
     base    = flight.composite
     enabled = replace(base, heat=Rising(bound_m_s2=base.plant.level_m_s2))
-    turned  = Flight.flown(AIR, enabled, flight.plan)
 
-    assert turned.dataset.identical(flight.dataset)
+    assert Flight.flown(AIR, enabled, flight.plan).dataset.identical(flight.dataset)
 
 
 def test_the_initiating_flank_banks_inward_and_reaches_the_flock(composite: Composite):
