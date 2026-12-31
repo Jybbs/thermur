@@ -171,13 +171,15 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "sample"  : tabled(Sample),
                 "threat"  : tabled(ParametricThreat)
             },
-            Path("docs/pages/methods/fit.md"): {"calibration": tabled(Calibration)},
-            Path("docs/pages/results/still-air.md") : {
+            Path("docs/pages/methods/fit.md")        : {
+                "calibration": tabled(Calibration)
+            },
+            Path("docs/pages/results/still-air.md")  : {
                 "anisotropy" : anisotropy_table(self.checkout.root / STILL_AIR),
                 "norms"      : normed(Norms.shipped()),
                 "sweep"      : tabled(Sweep)
             },
-            Path("docs/pages/methods/rules.md")     : {
+            Path("docs/pages/methods/rules.md")      : {
                 slot.name: tabled(
                     kind   = type(getattr(defaults, slot.name)),
                     filled = {"height_m": Plan().height_m}
