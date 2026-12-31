@@ -9,7 +9,7 @@ from equinox       import filter_jit, tree_at
 from jax           import Array, lax, tree, vmap
 from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, isfinite, linalg, linspace, newaxis, sqrt
 from jax.numpy     import zeros
-from jax.random    import key, normal, split
+from jax.random    import key, normal, split, uniform
 from numpy.testing import assert_allclose
 from pytest        import mark, param, raises
 
@@ -564,6 +564,45 @@ def test_a_rising_reading_turns_a_drone_across_its_ground_course(
     the bound, and at the bound from the onset on.
     """
     assert_allclose(heat(observation), expected, atol=1e-6, rtol=1e-4)
+
+
+@mark.parametrize(
+    ("low", "high"),
+    [
+        param(1.0, 1.0, id="at-the-drone-s-own-speed"),
+        param(0.5, 1.5, id="at-half-to-one-and-a-half-times-its-speed")
+    ]
+)
+def test_a_rising_reading_never_turns_a_drone_right_of_parallel_neighbors(
+    high : float,
+    low  : float
+):
+    """
+    Asserts that the heat turn points left on each of 200,000 random courses
+    whose seven heard neighbors fly parallel to the drone, each at a speed
+    from `low` to `high` times its own, where rounding alone separates their
+    mean heading from the course.
+    """
+    course_key, speed_key = split(key(0))
+    courses               = 8 * normal(course_key, (200_000, 3))
+    speeds = uniform(speed_key, (len(courses), 7), maxval=high, minval=low)
+    heat   = Rising(bound_m_s2=5.0)
+    view   = viewed([[10.0, 0.0, 0.0]] * speeds.shape[1], excess=6.0, rising=0.5)
+
+    turns = filter_jit(
+        vmap(
+            lambda course, speed: heat(
+                tree_at(
+                    lambda held: (held.ground, held.neighbors, held.velocity),
+                    view,
+                    (course, speed[:, newaxis] * course, course)
+                )
+            )
+        )
+    )(courses, speeds)
+
+    leftward = courses[:, 0] * turns[:, 1] - courses[:, 1] * turns[:, 0]
+    assert courses[leftward <= 0].tolist() == []
 
 
 @mark.parametrize(

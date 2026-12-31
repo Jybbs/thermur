@@ -1206,7 +1206,11 @@ class Rising(Component):
         headings = where(observation.heard[:, None], unit(observation.neighbors), 0.0)
         # Only opposing contributions can round a tie into a right turn.
         parts = headings[:, :2] * aside[:2]
-        side  = where(parts.sum() < -finfo(parts).eps * abs(parts).sum(), -aside, aside)
+        side  = where(
+            parts.sum() < -finfo(parts).resolution * abs(parts).sum(),
+            -aside,
+            aside
+        )
         return where(rate > 0, strength, 0.0) * side
 
 
