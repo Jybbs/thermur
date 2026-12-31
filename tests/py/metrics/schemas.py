@@ -8,7 +8,7 @@ from jax             import lax, vmap
 from jax.numpy       import arccos, array, asarray, cos, deg2rad, linalg, sin, sqrt
 from jax.random      import key, normal, split
 from math            import pi
-from numpy           import arange, ndarray
+from numpy           import arange, vectorize
 from numpy.testing   import assert_allclose
 from pydantic        import ValidationError
 from pytest          import mark, param, raises
@@ -171,11 +171,12 @@ def test_a_launch_s_density_falls_from_its_border_as_the_inverse_cube_of_sparsen
 
     whole = quad(density, 0.0, 1.0)[0]
 
-    def within(reach: ndarray) -> list[float]:
+    @vectorize
+    def within(reach: float) -> float:
         """
-        Integrates the share of drones inside each radius in `reach`.
+        Integrates the share of drones inside a radius of `reach`.
         """
-        return [quad(density, 0.0, min(radius, 1.0))[0] / whole for radius in reach]
+        return quad(density, 0.0, min(reach, 1.0))[0] / whole
 
     assert radii.max() <= 1 + 1e-5
     assert kstest(asarray(radii), within).pvalue > 0.05

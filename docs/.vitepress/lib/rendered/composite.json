@@ -83,19 +83,21 @@
     "clearance_sd": 4.0,
     "course_deg": 180.0,
     "cruise_m_s": 10.0,
+    "density_per_m3": 0.8,
     "drones": 1000,
+    "exclusion_m": 0.38,
     "neighbors": 7,
     "reach_m": 960.0,
     "scatter_deg": 10.0,
     "seed": 0,
     "spacing_m": 15.0,
-    "spacings": [
-      [
-        1000,
-        1.5533333333333335
-      ]
+    "sparseness_m": [
+      0.63,
+      0.78
     ],
     "step_s": 0.02,
-    "uniform": false
+    "stretch": 1.75,
+    "uniform": false,
+    "similarity_per_m": 2.2934722360391233
   }
 }
