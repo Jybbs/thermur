@@ -95,6 +95,38 @@ export const breadthAt = ({ flare, foot, high }: Pick<Column, 'flare' | 'foot' |
 }
 
 /**
+ * The plume's mean displacement east in pixels, before the flame sways.
+ */
+export const bent = (high: number, slope: number, rise: number): number =>
+  slope * rise * (0.55 + 0.55 * Math.min(1.15, rise / Math.max(36, high)))
+
+/**
+ * McCaffrey's three centerline fits (NBSIR 79-1910, Table 1) in kelvin,
+ * with height in meters divided by the two-fifths power of kilowatts.
+ * Their lower envelope joins the fits at their intersections. The bench
+ * sets the height where the plume's centerline excess falls to one kelvin.
+ */
+const PLUME_FACTOR = 21.6
+
+export const released = (height_m: number): number => (height_m ** (5 / 3) / PLUME_FACTOR) ** 1.5 / 1000
+
+/**
+ * Estimates excess air temperature in kelvin at a drone's offsets from
+ * the hearth in meters. The Gaussian falls to half the centerline rise
+ * at the drawn half-width, across both horizontal axes.
+ */
+export function excess(column: Column, scale: number, east: number, north: number, height: number): number {
+  if (height < 0 || scale <= 0 || column.height_m <= 0) return 0
+  const rise = height * scale
+  const ratio = height / column.height_m
+  const center = ratio === 0 ? 797 : Math.min(797, 62.9 / (ratio * PLUME_FACTOR ** 0.6), ratio ** (-5 / 3))
+  const across = east * scale - bent(column.high, column.slope, rise)
+  const radius = breadthAt(column, rise)
+  const squared = (across ** 2 + (north * scale) ** 2) / radius ** 2
+  return center * 2 ** -squared
+}
+
+/**
  * Shapes `plume` so its diamond stands at the pixels `x` and `y` of `view`,
  * held to the sky's bounds.
  */

@@ -11,7 +11,7 @@ import type { Browser } from './browser.ts'
  * arrows, no fire, no neighbor lines, the flight at its own speed, and the
  * plume a set fire is drawn as.
  */
-export const LOOK: Look = { drafts: false, lit: false, marked: false, pace: 1, plume: PLUME }
+export const LOOK: Look = { drafts: false, lit: false, marked: false, pace: 1, plume: PLUME, twin: false }
 
 /**
  * Counts the curves of the flame's licks drawn so far on the stand-in browser.
@@ -82,6 +82,7 @@ export function standing(positions: number[], reach = 45, ranks?: number[]): Pla
   const flight = {
     count: positions.length / 3,
     hearth: 1000,
+    north: 0,
     play: (dt: number) => {
       flight.seconds += dt
     },

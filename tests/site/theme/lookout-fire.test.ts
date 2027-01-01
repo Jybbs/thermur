@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PLUME } from '../../../docs/.vitepress/lib/lookout/crest.ts'
 import { DRONES } from '../../../docs/.vitepress/lib/lookout/flocks.ts'
 import LookoutFlight from '../../../docs/.vitepress/theme/lookout.ts'
-import { counted, fired, lit, resized, slider, spoken, timed } from '../common/bench.ts'
+import { counted, fired, key, lit, resized, slider, spoken, timed, watched } from '../common/bench.ts'
 import { RELEASED } from '../common/browser.ts'
 import { refusal, served } from '../common/lookout.ts'
 import { charted } from '../common/rules.ts'
@@ -35,7 +35,7 @@ async function keying(breadth: VueWrapper, begins: boolean): Promise<void> {
  * shows them.
  */
 const read = (widget: VueWrapper): { order: string | undefined; response: string } => ({
-  order: widget.get('.lookout-dial[role=meter]').attributes('aria-valuetext'),
+  order: widget.get('.lookout-dial[aria-label=Order]').attributes('aria-valuetext'),
   response: widget.get('.lookout-response .lookout-value').text()
 })
 
@@ -58,6 +58,19 @@ const restored = (widget: VueWrapper): Promise<void> => resized(widget, DRONES.s
 afterEach(() => {
   window.history.replaceState(null, '', '/')
   vi.unstubAllGlobals()
+})
+
+it('opens with Twin on and hides and restores the comparison without requesting another flight', async () => {
+  const { asked, widget } = await watched()
+  const twin = key(widget, 'Twin')
+  expect(twin.attributes('aria-pressed')).toBe('true')
+  expect(widget.get('[aria-label=Apart]').attributes('aria-valuetext')).toBe('0.0 m')
+  await twin.trigger('click')
+  expect(twin.attributes('aria-pressed')).toBe('false')
+  expect(widget.get('.lookout-bows').text()).toContain('Twin off')
+  await twin.trigger('click')
+  expect(widget.get('[aria-label=Apart]').attributes('aria-valuetext')).toBe('0.0 m')
+  expect(asked).toHaveLength(1)
 })
 
 describe('the Lookout left while a fire is in transit', () => {

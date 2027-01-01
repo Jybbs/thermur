@@ -66,16 +66,6 @@ function painted(
 const traced = () => ({ bird: vi.fn<(...drawn: unknown[]) => void>(), count: 3 })
 
 /**
- * Reads the groups two drones 45.5 meters apart split into where a group's
- * hops reach `reach` meters.
- */
-function grouped(reach: number): number {
-  const { readings, report } = logged()
-  new Lookout(traced(), standing([0, 0, 100, 45.5, 0, 100], reach), report, new Tones()).fit({ h: 200, w: 400 })
-  return readings.at(-1)!.groups
-}
-
-/**
  * Fits a Lookout of `flight` to `DRAWN`, with the readings it reports and the
  * birds it draws with.
  */
@@ -94,8 +84,11 @@ const lines = (lookout: Lookout, marks: ReturnType<typeof traced>): unknown[][] 
   painted(lookout, marks).stand.context['lineTo']!.mock.calls
 
 describe('Lookout', () => {
-  it('groups the drones within the reach the flight sets and splits those beyond it', () => {
-    expect([45, 46].map(reach => grouped(reach))).toEqual([2, 1])
+  it.each([
+    { groups: 2, reach: 45 },
+    { groups: 1, reach: 46 }
+  ])('counts $groups groups at a reach of $reach meters', ({ groups, reach }) => {
+    expect(fitted(standing([0, 0, 100, 45.5, 0, 100], reach)).readings.at(-1)!.groups).toBe(groups)
   })
 
   it('counts the groups of a flight of another size and reach played in its place', () => {
@@ -107,7 +100,7 @@ describe('Lookout', () => {
   it('reads the groups, the polarization, the time, and the view on its fit', () => {
     const { readings } = fitted(standing([0, 0, 100, 10, 0, 100, 500, 0, 100]))
     const view = expect.objectContaining({ ox, oy, scale }) as unknown
-    expect(readings).toEqual([{ groups: 2, polarization: 1, seconds: 0, view }])
+    expect(readings).toMatchObject([{ groups: 2, polarization: 1, seconds: 0, view }])
   })
 
   it('reads again only once the seconds between two readings pass', () => {
@@ -155,6 +148,30 @@ describe('Lookout’s view', () => {
 })
 
 describe('Lookout’s birds', () => {
+  it('samples the air in depth and colors only the heated drone, even while paused', () => {
+    const { lookout, marks, readings } = fitted(standing([1000, 0, 100, 1000, 1000, 100]))
+    lookout.dress({ ...LOOK, lit: true, plume: { ...PLUME, across: 0.5 } })
+    painted(lookout, marks)
+    const colors = marks.bird.mock.calls.map(drawn => drawn.at(-1))
+    expect(readings.at(-1)!.heated).toBe(0.5)
+    expect(colors[0]).not.toBe(colors[1])
+    lookout.dress(LOOK)
+    expect(readings.at(-1)).toMatchObject({ heat: 0, heated: 0, peak: 0 })
+  })
+
+  it('draws a clear twin first and measures the mean three-dimensional separation while both advance', () => {
+    const clear = standing([1003, 4, 100, 1000, 0, 103])
+    const flight = standing([1000, 0, 100, 1000, 0, 100])
+    const { lookout, marks, readings } = fitted({ ...flight, clear })
+    lookout.dress({ ...LOOK, twin: true })
+    lookout.step(0.1)
+    expect(clear.seconds).toBe(flight.seconds)
+    expect(readings.at(-1)!.apart).toBe(4)
+    expect(painted(lookout, marks).birds).toEqual([at(3, 100), at(0, 103), at(0, 100), at(0, 100)])
+    lookout.dress(LOOK)
+    expect(painted(lookout, marks).birds).toHaveLength(2)
+  })
+
   it('draws each drone the bird cast for it, as long as its share of the plane’s two lengths', () => {
     const { lookout, marks } = fitted(standing([1000, 0, 100, 1010, 0, 100, 1020, 0, 100, 1030, 0, 100]))
     painted(lookout, marks)

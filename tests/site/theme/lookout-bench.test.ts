@@ -145,18 +145,6 @@ describe('the bench’s keys', () => {
     expect(widget.findAll('.lookout-key').map(each => each.text())).toEqual(['Updrafts', 'Neighbors', 'Twin', 'Replay'])
   })
 
-  it('holds Twin off and inert with its reason in its title while the flock reads no heat', async () => {
-    const { widget } = await mounted()
-    const held = key(widget, 'Twin')
-    await held.trigger('click')
-    expect(held.attributes()).toMatchObject({
-      'aria-disabled': 'true',
-      'aria-pressed': 'false',
-      title: 'Waits on the heat the flock does not read yet'
-    })
-    expect(held.element.getAnimations()).toEqual([])
-  })
-
   it('flies the flight again from its start at Replay, the fire and the size kept', async () => {
     const { asked, widget } = await watched()
     await key(widget, 'Replay').trigger('click')
@@ -230,30 +218,41 @@ describe('the bench’s gauges', () => {
   it.each(AIRS)('reads the flock’s order from the flight, under “$unit” in $air', async ({ set, unit }) => {
     const { widget } = await mounted()
     await set(widget)
-    const order = widget.get('.lookout-dial[role=meter]')
+    const order = widget.get('.lookout-dial[aria-label=Order]')
     expect(order.attributes('aria-label')).toBe('Order')
     expect(order.attributes('aria-valuetext')).toMatch(new RegExp(`^[01]\\.\\d\\d ${unit}$`, 'u'))
   })
 
-  it.each(AIRS)('stands every gauge the fire’s heat or a twin would move at rest, in $air', async ({ set }) => {
-    const { widget } = await mounted()
-    await set(widget)
-    expect(gauged(widget, '.lookout-dial[role=img], .lookout-bow')).toEqual([
-      { label: 'Heat: no reading', role: 'img' },
-      { label: 'Peak ΔT: no reading', role: 'img' },
-      { label: 'Heated: no reading', role: 'img' },
-      { label: 'Apart: no reading', role: 'img' }
-    ])
+  it('updates heat at rest as the height changes and clears all three heat readings when the fire goes out', async () => {
+    const { widget } = await mounted(true)
+    const heat = (): number => Number(widget.get('[aria-label=Heat] .lookout-dial-value').text())
+    const initial = heat()
+    expect(initial).toBeGreaterThan(0)
+    expect(widget.get('[aria-label=Heated]').attributes('aria-valuenow')).not.toBe('0')
+    expect(widget.get('[aria-label="Peak ΔT"]').attributes('aria-valuetext')).toMatch(/^\+[1-9]/u)
+    slider(widget, 'Plume height').vm.$emit('change', 80)
+    await widget.vm.$nextTick()
+    expect(heat()).toBeGreaterThan(initial)
+    await fired(widget)
+    expect(heat()).toBe(0)
+    expect(widget.get('[aria-label="Peak ΔT"]').attributes('aria-valuetext')).toBe('0 Kelvin')
+    expect(widget.get('[aria-label=Heated]').attributes('aria-valuetext')).toBe('0%')
   })
 
-  it('reads the scale under Heat and Peak ΔT, and “Twin off” under Order and beside Apart', async () => {
+  it('marks the clear order and reports coincident same-seed flights until Twin is switched off', async () => {
     const { widget } = await mounted()
+    const order = widget.get('[aria-label=Order]')
+    expect(order.text()).toContain(`Clr ${order.attributes('aria-valuetext')!.split(' ')[0]}`)
+    expect(order.find('line[stroke="var(--th-series-2)"]').exists()).toBe(true)
+    expect(widget.get('[aria-label=Apart]').attributes('aria-valuetext')).toBe('0.0 m')
+    await key(widget, 'Twin').trigger('click')
     expect(widget.findAll('.lookout-dial > .lookout-label:last-child').map(under => under.text())).toEqual([
       '0–1.8k MW',
       '0–45 K',
       'Twin off'
     ])
-    expect(widget.findAll('.lookout-bow .lookout-value').map(value => value.text())).toEqual(['–', 'Twin off'])
+    expect(order.find('line[stroke="var(--th-series-2)"]').exists()).toBe(false)
+    expect(widget.findAll('.lookout-bow .lookout-value').at(-1)!.text()).toBe('Twin off')
   })
 
   it('reads a dash for the flock’s order and its time before a flight is in place', () => {

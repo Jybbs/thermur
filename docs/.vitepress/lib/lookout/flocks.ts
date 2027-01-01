@@ -28,8 +28,10 @@ export const DRONES = {
  * `thermur watch` alike, since the composite reads no heat from the air. A
  * flight flown in the page launches about `roost` where one is given and
  * arrives with its opening flown, so its first frame shows the flock spread.
- * A canceled `signal` stops the transfer or the opening and discards a late
- * answer before decoding or replaying it.
+ * A fire pairs that flight with one in clear air. The page flies both from
+ * the same seed, and the package serves the same frames for both, so a single
+ * request supplies two playbacks. A canceled `signal` stops the transfer or
+ * the opening and discards a late answer before decoding or replaying it.
  */
 export async function played(
   count: number,
@@ -43,10 +45,15 @@ export async function played(
   }
   signal?.throwIfAborted()
   if (served === null) {
-    const flying = new Flying(count, source.plan.seed)
-    if (roost) flying.roost(roost.height_m, roost.radius_m)
-    await flying.open(signal)
-    return flying
+    const launch = async (): Promise<Flying> => {
+      signal?.throwIfAborted()
+      const flying = new Flying(count, source.plan.seed)
+      if (roost) flying.roost(roost.height_m, roost.radius_m)
+      await flying.open(signal)
+      return flying
+    }
+    const flying = await launch()
+    return fire ? Object.assign(flying, { clear: await launch() }) : flying
   }
   const asked = new URLSearchParams({ drones: String(count), ...(fire && { fire: '1' }) })
   const answer = await fetch(`${served}?${asked}`, { signal })
@@ -54,7 +61,8 @@ export async function played(
   if (!answer.ok) throw new Error(`${served} answered ${answer.status} for ${count} drones`)
   const frames = (await answer.json()) as Watched
   signal?.throwIfAborted()
-  return new Replayed(frames)
+  const flight = new Replayed(frames)
+  return fire ? Object.assign(flight, { clear: new Replayed(frames) }) : flight
 }
 
 /**

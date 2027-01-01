@@ -132,6 +132,13 @@ describe('the fire beneath the flock', () => {
     burning.play(1)
     expect(Array.from(burning.positions)).toEqual(Array.from(clear.positions))
   })
+
+  it('pairs the fire with a separate clear-air flock at the same opening time', async () => {
+    const flight = await played(30, null, true)
+    expect(flight.clear!.seconds).toBe(flight.seconds)
+    expect(flight.clear!.positions).not.toBe(flight.positions)
+    expect(flight.clear!.positions).toEqual(flight.positions)
+  })
 })
 
 describe('the rail’s log scale', () => {

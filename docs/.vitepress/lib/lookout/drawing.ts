@@ -1,9 +1,10 @@
 import type { Marks } from '../canvas/marks.ts'
 import type { Geometry, Part } from '../canvas/part.ts'
-import type { Tones } from '../canvas/tones.ts'
+import { type Tones, translucent } from '../canvas/tones.ts'
+import { apart } from '../common.ts'
 import { type Scheme, seriesOf, shadeOf } from '../identity.ts'
 import { Blaze } from './blaze.ts'
-import { type Column, type Plume, type View, PLUME, shaped } from './crest.ts'
+import { type Column, type Plume, type View, PLUME, excess, released, shaped } from './crest.ts'
 import { type Playing, cast } from './flight.ts'
 import { Measures } from './measures.ts'
 import { Plane } from './plane.ts'
@@ -19,6 +20,7 @@ export interface Look {
   marked: boolean
   pace: number
   plume: Plume
+  twin: boolean
 }
 
 /**
@@ -26,7 +28,12 @@ export interface Look {
  * polarization, the simulated time, and the view the flight is drawn in.
  */
 export interface Reading {
+  apart: number
+  clear: number
   groups: number
+  heat: number
+  heated: number
+  peak: number
   polarization: number
   seconds: number
   view: View
@@ -40,6 +47,7 @@ export interface Reading {
 export const VIEW = { ink: 0.88, line: 1.2, read: 0.25, ring: 6 } as const
 
 const kin = { dark: seriesOf(1, 'dark'), light: seriesOf(1, 'light') } as const
+const clearInk = { dark: translucent(kin.dark, 0.5), light: translucent(kin.light, 0.48) } as const
 const zig = { dark: shadeOf('warning', 'dark'), light: shadeOf('lead', 'light') } as const
 
 /**
@@ -59,12 +67,22 @@ const zig = { dark: shadeOf('warning', 'dark'), light: shadeOf('lead', 'light') 
 export class Lookout implements Part {
   #birds: ReturnType<typeof cast>
   readonly #blaze: Blaze
-  #look: Look = { drafts: false, lit: false, marked: false, pace: 1, plume: PLUME }
+  #look: Look = { drafts: false, lit: false, marked: false, pace: 1, plume: PLUME, twin: false }
   readonly #marks: Pick<Marks, 'bird' | 'count'>
   #measures: Measures
   #plane = new Plane(0, 0)
   #playing: Playing
-  readonly #reading: Reading = { groups: 0, polarization: 0, seconds: 0, view: this.#plane }
+  readonly #reading: Reading = {
+    apart: 0,
+    clear: 0,
+    groups: 0,
+    heat: 0,
+    heated: 0,
+    peak: 0,
+    polarization: 0,
+    seconds: 0,
+    view: this.#plane
+  }
   readonly #report: (reading: Reading) => void
   #since = Infinity
   #standing: Column = shaped(PLUME, this.#plane)
@@ -98,14 +116,45 @@ export class Lookout implements Part {
    */
   #perch(): void {
     const { roost } = this.#plane
-    if (roost) this.#playing.roost?.(roost.height_m, roost.radius_m)
+    if (!roost) return
+    this.#playing.roost?.(roost.height_m, roost.radius_m)
+    this.#playing.clear?.roost?.(roost.height_m, roost.radius_m)
+  }
+
+  /**
+   * Samples the air at a drone's position without passing it to the controller.
+   */
+  #rise(at: number): number {
+    if (!this.#look.lit) return 0
+    const { hearth, north, positions } = this.#playing
+    return excess(
+      this.#standing,
+      this.#plane.scale,
+      positions[at]! - hearth,
+      positions[at + 1]! - north,
+      positions[at + 2]!
+    )
   }
 
   /**
    * Reports the measures, the time flown, and the view.
    */
   #read(): void {
-    const { positions, seconds, velocities } = this.#playing
+    const { clear = this.#playing, count, positions, seconds, velocities } = this.#playing
+    let distance = 0,
+      heated = 0,
+      peak = 0
+    for (let at = 0; at < positions.length; at += 3) {
+      const rise = this.#rise(at)
+      distance += apart(at, positions, clear.positions, at)
+      if (rise >= 1) heated++
+      peak = Math.max(peak, rise)
+    }
+    this.#reading.apart = distance / count
+    this.#reading.clear = this.#measures.polarization(clear.velocities)
+    this.#reading.heat = this.#look.lit && this.#plane.scale > 0 ? released(this.#standing.height_m) : 0
+    this.#reading.heated = heated / count
+    this.#reading.peak = peak
     this.#reading.groups = this.#measures.groups(positions)
     this.#reading.polarization = this.#measures.polarization(velocities)
     this.#reading.seconds = seconds
@@ -141,8 +190,10 @@ export class Lookout implements Part {
    * Draws the flight as `look` sets it.
    */
   dress(look: Look): void {
+    const changed = look.lit !== this.#look.lit || look.plume !== this.#look.plume
     this.#look = look
     this.#place()
+    if (changed) this.#read()
   }
 
   fit(g: Pick<Geometry, 'h' | 'w'>): void {
@@ -154,16 +205,30 @@ export class Lookout implements Part {
   }
 
   paint(ctx: CanvasRenderingContext2D, g: Geometry, dpr: number): void {
-    const { hearth, positions, velocities } = this.#playing
-    const { drafts, lit } = this.#look
-    const { bird, ox, oy, scale } = this.#plane
-    const { glyphs, lengths } = this.#birds
+    const { drafts, lit, twin } = this.#look
     this.#plane.paint(ctx, g.scheme, this.#tones, lit ? this.#standing : undefined)
     this.#plane.guide(ctx, g.scheme, Number(lit), this.#standing.x, this.#standing.y)
     this.#blaze.paint(ctx, this.#plane, this.#standing, g.scheme, lit, drafts)
     this.#trace(ctx, g.scheme)
-    const ink = this.#tones.ink(g.scheme, VIEW.ink)
+    if (twin) this.#flock(ctx, g.scheme, dpr, this.#playing.clear ?? this.#playing, true)
+    this.#flock(ctx, g.scheme, dpr, this.#playing, false)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  }
+
+  #flock(ctx: CanvasRenderingContext2D, scheme: Scheme, dpr: number, flight: Playing, twin: boolean): void {
+    const { hearth, positions, velocities } = flight
+    const { bird, ox, oy, scale } = this.#plane
+    const { glyphs, lengths } = this.#birds
+    const ink = this.#tones.ink(scheme, VIEW.ink)
     for (let at = 0, i = 0; at < positions.length; at += 3, i++) {
+      const rise = twin ? 0 : this.#rise(at)
+      const color = twin
+        ? clearInk[scheme]
+        : flight.cresting?.(i)
+          ? zig[scheme]
+          : rise >= 1
+            ? this.#tones.flock(scheme, rise / (1 + rise), 0.92)
+            : ink
       this.#marks.bird(
         ctx,
         dpr,
@@ -172,10 +237,9 @@ export class Lookout implements Part {
         oy - positions[at + 2]! * scale,
         Math.atan2(-velocities[at + 2]!, velocities[at]!),
         bird[0] + (bird[1] - bird[0]) * lengths[i]!,
-        this.#playing.cresting?.(i) ? zig[g.scheme] : ink
+        color
       )
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   }
 
   /**
@@ -196,7 +260,10 @@ export class Lookout implements Part {
 
   step(dt: number): void {
     const { pace } = this.#look
-    for (let turn = 0; turn < pace; turn++) this.#playing.play(dt)
+    for (let turn = 0; turn < pace; turn++) {
+      this.#playing.play(dt)
+      this.#playing.clear?.play(dt)
+    }
     this.#blaze.step(dt * pace)
     this.#since += dt
     if (this.#since < VIEW.read) return

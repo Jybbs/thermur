@@ -4,7 +4,7 @@ import { type VNode, h } from 'vue'
 import { type Column, type Plume, leaned, shaped } from '../lib/lookout/crest.ts'
 import type { Deck } from '../lib/lookout/deck.ts'
 import type { KeyKind } from '../lib/lookout/press.ts'
-import { type Gauge, bowed, dial } from './lookout-gauges.ts'
+import { dial, response } from './lookout-gauges.ts'
 
 /**
  * One key of the bench: its name, what a press does, the kind its press is
@@ -38,11 +38,9 @@ const PACES = [
   { value: '4', words: '4×' }
 ] as const
 /**
- * Why a key holds nothing to act on: the flock reads no heat for it to show,
- * or the flight playing holds no senders to join.
+ * Why a flight served by the package holds no neighbor lines.
  */
 const REASONS = {
-  heat: 'Waits on the heat the flock does not read yet',
   ranks: 'Shown on a flight flown in the page'
 } as const
 /**
@@ -182,45 +180,60 @@ const keys = (deck: Deck): VNode[] => {
         on: marked,
         reason: deck.ranked.value ? undefined : REASONS.ranks
       }),
-      key({ name: 'Twin', reason: REASONS.heat }),
+      key({ flip: () => deck.compare(), name: 'Twin', on: deck.twin.value }),
       key({ flip: () => void deck.fly(deck.size.value), kind: 'replay', name: 'Replay' })
     ])
   ]
 }
 
 /**
- * Draws the three dials and the flock's response, its order and its time read
- * from the flight playing, and each gauge the fire's heat or a twin flight
- * would move standing at rest.
+ * Reports heat release in megawatts, peak excess in kelvin, the heated
+ * fraction, and the mean distance in meters to the clear-air flock.
  */
 const readings = (deck: Deck): VNode[] => {
   const reading = deck.reading.value
   const order = reading?.polarization
+  const clear = deck.twin.value ? reading?.clear : undefined
+  const peak = reading?.peak
+  const lead = 'var(--th-lead)'
+  const hot = 'var(--lookout-hot)'
   return [
     h('div', { class: 'lookout-dials' }, [
-      dial({ ...unread('Heat', 'MW'), redline: 0.75 }, '0–1.8k MW'),
-      dial({ ...unread('Peak ΔT', 'Kelvin'), accent: 'var(--lookout-hot)', redline: 0.65 }, '0–45 K'),
       dial(
         {
-          accent: 'var(--th-lead)',
+          accent: lead,
+          name: 'Heat',
+          redline: 0.75,
+          text: reading?.heat.toFixed(0) ?? '–',
+          unit: 'MW',
+          ...(reading && { share: reading.heat / 1800 })
+        },
+        '0–1.8k MW'
+      ),
+      dial(
+        {
+          accent: hot,
+          name: 'Peak ΔT',
+          redline: 0.65,
+          text: peak === undefined ? '–' : peak > 0 ? `+${peak.toFixed(1)}` : '0',
+          unit: 'Kelvin',
+          ...(peak !== undefined && { share: peak / 45 })
+        },
+        '0–45 K'
+      ),
+      dial(
+        {
+          accent: lead,
           name: 'Order',
           text: order === undefined ? '–' : order.toFixed(2),
           unit: deck.lit.value ? 'Fire' : 'Clear',
+          ...(clear !== undefined && { clear }),
           ...(order !== undefined && { share: order })
         },
-        'Twin off'
+        deck.twin.value ? `Clr ${clear?.toFixed(2) ?? '–'}` : 'Twin off'
       )
     ]),
-    h('div', { class: 'lookout-response' }, [
-      h('span', { class: 'lookout-pair' }, [
-        h('span', { class: 'lookout-label' }, 'Flock response'),
-        h('span', { class: 'lookout-value' }, `Time ${reading?.seconds.toFixed(1) ?? '–'} s`)
-      ]),
-      h('div', { class: 'lookout-bows' }, [
-        bowed({ ...unread('Heated'), accent: 'var(--lookout-hot)' }, '100%'),
-        bowed({ ...unread('Apart'), accent: 'var(--th-series-2)', text: 'Twin off' }, '60 m')
-      ])
-    ])
+    response(reading, deck.twin.value)
   ]
 }
 
@@ -252,17 +265,6 @@ const shaper = (deck: Deck, { at, max, measure, min, name, set, step }: Shaper):
     })
   ])
 }
-
-/**
- * Builds the gauge of a reading the page holds no value for, which stands at
- * rest.
- */
-const unread = (name: string, unit?: string): Gauge => ({
-  accent: 'var(--th-lead)',
-  name,
-  text: '–',
-  ...(unit !== undefined && { unit })
-})
 
 /**
  * Draws the Plume Bench: the fire, the plume's shape, the gauges, the playback

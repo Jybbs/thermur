@@ -1,7 +1,7 @@
 import type { Tones } from '../canvas/tones.ts'
 import * as common from '../common.ts'
 import type { Scheme } from '../identity.ts'
-import { type Column, type View, breadthAt } from './crest.ts'
+import { type Column, type View, bent, breadthAt } from './crest.ts'
 import { type Updraft, drafted, shelled, spined } from './drafts.ts'
 import { Haze } from './haze.ts'
 import { hearthed } from './hearth.ts'
@@ -68,7 +68,7 @@ export class Blaze {
   #center(rise: number): number {
     const { girth, high } = this.#shape
     const u = Math.min(1.2, rise / Math.max(36, high))
-    const bend = this.#flue.slope * rise * (0.55 + 0.55 * Math.min(1.15, u))
+    const bend = bent(high, this.#flue.slope, rise)
     const sway =
       (4.5 + 7.5 * girth) * Math.sin(rise / 44 - this.#t * 2.35) * Math.min(1, u * 1.6) +
       (2.2 + 3.4 * girth) * Math.sin(rise / 23 - this.#t * 3.85 + 1.3) * u

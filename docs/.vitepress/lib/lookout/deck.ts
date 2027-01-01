@@ -41,6 +41,7 @@ export class Deck {
   readonly ranked = ref(false)
   readonly reading = shallowRef<Reading>()
   readonly size = ref<number>(DRONES.start)
+  readonly twin = ref(true)
   #drawing: LookoutStage | undefined
   #flown: number = DRONES.start
   #host: HTMLElement | undefined
@@ -59,7 +60,8 @@ export class Deck {
       lit: this.lit.value,
       marked: this.marked.value,
       pace: this.pace.value,
-      plume: this.plume.value
+      plume: this.plume.value,
+      twin: this.twin.value
     }
   }
 
@@ -101,6 +103,14 @@ export class Deck {
   destroy(): void {
     this.#request?.abort()
     this.#drawing?.destroy()
+  }
+
+  /**
+   * Shows or hides the clear-air flight without restarting either flock.
+   */
+  compare(): void {
+    this.twin.value = !this.twin.value
+    this.#drawing?.dress(this.#look)
   }
 
   /**

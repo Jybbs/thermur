@@ -36,6 +36,7 @@ const rested = (): Promise<void> =>
 export class Flying implements Playing {
   readonly count: number
   readonly hearth: number
+  readonly north: number
   readonly reach: number
   #clock = 0
   #flown: Flown
@@ -49,6 +50,7 @@ export class Flying implements Playing {
     this.#seed = seed
     this.#still = new Float64Array(count * 3)
     this.hearth = source.roost.center_m[0]!
+    this.north = source.roost.center_m[1]!
     this.reach = 3 * source.plan.spacing_m
     this.#flown = this.#launched(source)
   }

@@ -2,6 +2,7 @@ import { type VNode, h } from 'vue'
 
 import { clamp } from '../lib/common.ts'
 import { arc, point } from '../lib/lookout/dials.ts'
+import type { Reading } from '../lib/lookout/drawing.ts'
 
 /**
  * One gauge of the bench: its accent, its name, the reading it shows, the
@@ -11,6 +12,7 @@ import { arc, point } from '../lib/lookout/dials.ts'
  */
 export interface Gauge {
   accent: string
+  clear?: number
   name: string
   text: string
   redline?: number
@@ -41,7 +43,7 @@ const named = ({ name, share, text, unit = '' }: Gauge): Record<string, number |
         'aria-label': name,
         'aria-valuemax': 100,
         'aria-valuemin': 0,
-        'aria-valuenow': Math.round(share * 100),
+        'aria-valuenow': Math.round(clamp(share) * 100),
         'aria-valuetext': `${text} ${unit}`.trim(),
         role: 'meter'
       }
@@ -103,10 +105,54 @@ export const bowed = (gauge: Gauge, top: string): VNode => {
 }
 
 /**
- * Draws a dial of 240 degrees over the line `under` it: its red zone, its
- * ticks and its sweep filled to the share read, and its needle standing there,
- * at zero where no value is read. The needle turns by a style, so a new
- * reading moves it there over a moment.
+ * Shows the flight time, the heated fraction, and mean separation in meters
+ * from the clear-air twin while the comparison is visible.
+ */
+export const response = (reading: Reading | undefined, twin: boolean): VNode => {
+  const heated = reading?.heated
+  const distance = twin ? reading?.apart : undefined
+  return h('div', { class: 'lookout-response' }, [
+    h('span', { class: 'lookout-pair' }, [
+      h('span', { class: 'lookout-label' }, 'Flock response'),
+      h('span', { class: 'lookout-value' }, `Time ${reading?.seconds.toFixed(1) ?? '–'} s`)
+    ]),
+    h('div', { class: 'lookout-bows' }, [
+      bowed(
+        {
+          accent: 'var(--lookout-hot)',
+          name: 'Heated',
+          text: heated === undefined ? '–' : `${Math.round(heated * 100)}%`,
+          ...(heated !== undefined && { share: heated })
+        },
+        '100%'
+      ),
+      bowed(
+        {
+          accent: 'var(--th-series-2)',
+          name: 'Apart',
+          text: distance === undefined ? (twin ? '–' : 'Twin off') : `${distance.toFixed(1)} m`,
+          ...(distance !== undefined && { share: distance / 60 })
+        },
+        '60 m'
+      )
+    ])
+  ])
+}
+
+/**
+ * Marks the clear-air order on the rim of the dial.
+ */
+function compared(clear: number): VNode {
+  const { cx, cy, from, r, span } = FACE
+  const angle = from + clamp(clear) * span
+  const [x1, y1] = point(cx, cy, r - 4, angle)
+  const [x2, y2] = point(cx, cy, r + 5.5, angle)
+  return h('line', { stroke: 'var(--th-series-2)', 'stroke-width': 3, x1, x2, y1, y2 })
+}
+
+/**
+ * Draws the dial, its sweep and needle at the share read, and a tick at
+ * the clear-air order where the comparison is shown.
  */
 export const dial = (gauge: Gauge, under: string): VNode => {
   const { accent, name, redline = Infinity, share, text, unit } = gauge
@@ -122,6 +168,7 @@ export const dial = (gauge: Gauge, under: string): VNode => {
         : null,
       filled > 0.01 ? stroked(arc(cx, cy, r, from, from + filled * span), accent, 5) : null,
       ...ticked(accent, filled, redline),
+      gauge.clear === undefined ? null : compared(gauge.clear),
       h(
         'g',
         {

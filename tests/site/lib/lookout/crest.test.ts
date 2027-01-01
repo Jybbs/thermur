@@ -7,8 +7,10 @@ import {
   SHAPE,
   breadthAt,
   dragged,
+  excess,
   held,
   leaned,
+  released,
   shaped
 } from '../../../../docs/.vitepress/lib/lookout/crest.ts'
 
@@ -24,6 +26,37 @@ const VIEW = { left: 50, ox: 550, oy: 650, right: 1050, scale: 0.5, top: 50 } as
  */
 const near = (plume: Plume): unknown =>
   Object.fromEntries(Object.entries(plume).map(([measure, value]) => [measure, expect.closeTo(value, 12)]))
+
+describe('the plume temperature', () => {
+  const upright = shaped({ ...PLUME, across: 0.5 }, VIEW)
+
+  it('inverts the plume relation for a one-kelvin rise at its stated height', () => {
+    const kW = released(upright.height_m) * 1000
+    expect((21.6 * kW ** (2 / 3)) / upright.height_m ** (5 / 3)).toBeCloseTo(1, 10)
+  })
+
+  it.each([
+    { height: 0, kelvin: 797, region: 'flame' },
+    { height: 0.1, kelvin: 629, region: 'intermittent flame' },
+    { height: 1, kelvin: 21.6, region: 'plume' }
+  ])('reads McCaffrey’s $region at scaled height $height', ({ height, kelvin }) => {
+    const z = height * (1000 * released(upright.height_m)) ** 0.4
+    expect(excess(upright, VIEW.scale, 0, 0, z)).toBeCloseTo(kelvin, 8)
+  })
+
+  it('halves the rise at the drawn radius and warms the same point as the plume broadens', () => {
+    const height = upright.height_m
+    const radius = breadthAt(upright, height * VIEW.scale) / VIEW.scale
+    const broad = shaped({ ...PLUME, across: 0.5, breadth: 1.5 }, VIEW)
+    expect(excess(upright, VIEW.scale, 0, radius, height)).toBeCloseTo(0.5, 9)
+    expect(excess(broad, VIEW.scale, 0, radius, height)).toBeGreaterThan(0.5)
+  })
+
+  it('moves the warm side east with the lean', () => {
+    const east = shaped(PLUME, VIEW)
+    expect(excess(east, VIEW.scale, 150, 0, 500)).toBeGreaterThan(excess(east, VIEW.scale, -150, 0, 500))
+  })
+})
 
 describe('shaped', () => {
   it('stands the diamond at its shares of the sky', () => {
