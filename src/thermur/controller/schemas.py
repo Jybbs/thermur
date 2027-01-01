@@ -61,7 +61,7 @@ from scipy.spatial import KDTree
 from typing        import Annotated, ClassVar, Self
 
 from thermur.environment.air     import Air
-from thermur.environment.plant   import Plant
+from thermur.environment.plant   import Plant, capped
 from thermur.environment.schemas import Count, NonNegative, Positive, documented
 from thermur.pipeline.settings   import Settings
 
@@ -613,6 +613,18 @@ class Observation(Module):
     3)`, in the order of its rank.
     """
 
+    ground: Array
+    """
+    The drone's velocity over the ground, in meters per second, including
+    the wind and the lag between the command and the velocity.
+    """
+
+    heard: Array
+    """
+    Whether each neighbor rank holds a sender the drone heard, even when
+    that sender broadcast from the drone's own position.
+    """
+
     heard_distances: Array
     """
     The distance to each sender the drone's radio holds, `(n_slots,)`, in
@@ -640,6 +652,13 @@ class Observation(Module):
     position: Array
     """
     The drone's own east, north, and height above the ground, in meters.
+    """
+
+    rates: dict[str, Array]
+    """
+    The rate at which each channel of the air at the drone changes along
+    its path, as it moves over the ground at its velocity plus the wind, by
+    the channel's name, in the channel's unit per second.
     """
 
     spin: Array
@@ -701,7 +720,7 @@ class Observation(Module):
         Gathers the east, north, and upward wind at the drone's position, in
         meters per second.
         """
-        return stack([self.air[name] for name in ("u", "v", "w")], axis=-1)
+        return gathered(self.air)
 
     @classmethod
     def sensed(
@@ -721,8 +740,10 @@ class Observation(Module):
 
         A rank no heard sender fills reads as a neighbor sitting on the
         drone and flying its command, so it adds nothing to a sum of offsets
-        or of differences from the command, though it still counts toward a
-        mean over the neighbors.
+        or of differences from the command, though it still counts toward
+        a mean over the neighbors. The rate of each reading along the
+        drone's path is the derivative of the interpolated air at `t` in the
+        direction of the drone's velocity plus the wind and of one second.
 
         Args:
             air: The channels each drone reads at its position.
@@ -756,8 +777,10 @@ class Observation(Module):
 
         offsets       = told(inbox.positions, positions) - positions[:, newaxis]
         heard_offsets = where(inbox.heard[..., newaxis], apart, 0.0)
+        readings      = air.sampled(positions, t)
+        ground        = flock.velocities + gathered(readings)
         return cls(
-            air        = air.sampled(positions, t),
+            air        = readings,
             centrality = linalg.norm(
                 where(inbox.heard[..., newaxis], unit(apart), 0.0).sum(1),
                 axis = -1
@@ -767,11 +790,14 @@ class Observation(Module):
             distances       = linalg.norm(offsets, axis=-1),
             force           = flock.forces,
             forces          = told(inbox.forces, flock.forces),
+            ground          = ground,
+            heard           = filled,
             heard_distances = linalg.norm(heard_offsets, axis=-1),
             heard_offsets   = heard_offsets,
             neighbors       = told(inbox.velocities, flock.commands),
             offsets         = offsets,
             position        = positions,
+            rates           = air.rates(ground, positions, t),
             spin            = flock.spins,
             spins           = told(inbox.spins, flock.spins),
             velocity        = flock.commands,
@@ -961,6 +987,12 @@ class Composite(Module):
     The acceleration turning a drone toward its neighbors.
     """
 
+    heat: Component
+    """
+    The acceleration turning a drone off a path along which its reading of
+    the excess heat rises.
+    """
+
     noise: Noise
     """
     The random increments on each drone's command and the zig each drone
@@ -990,9 +1022,9 @@ class Composite(Module):
     def __call__(self, observation: Observation) -> tuple[Array, Array]:
         """
         Turns the cohesion, the contact, the noise, and the roost through
-        the heading, which reads the weights the coupling sets, then adds
-        the speed slot's acceleration, or keeps only the part across the
-        drone's command where the speed slot holds the speed fixed.
+        the heading, then adds the heat turn across the ground course and
+        the speed slot's acceleration. A fixed speed keeps only the part
+        across the drone's command.
 
         Returns:
             The rate of the drone's command, in meters per second squared,
@@ -1010,6 +1042,12 @@ class Composite(Module):
             + self.noise(observation)
             + self.roost(observation),
             weighted
+        )
+        turned = turned + capped(
+            high    = 0.0,
+            level   = self.plant.level_m_s2,
+            low     = 0.0,
+            vectors = self.heat(observation)
         )
         return (
             across(turned, observation.velocity) if self.speed.fixed
@@ -1074,7 +1112,7 @@ class Composite(Module):
         return Flock(
             commands   = commands,
             forces     = vmap(self.noise.relaxation)(observation),
-            positions  = flock.velocities + observation.wind,
+            positions  = observation.ground,
             spins      = spun,
             velocities = self.plant.tracked(flock.commands, flock.velocities)
         )
@@ -1219,6 +1257,14 @@ SKY_NEIGHBORS: ndarray = geodesic_neighbors(SKY_RAYS, 6)
 The six nearest angular neighbor rays on the sphere for each direction of
 `SKY_RAYS`.
 """
+
+
+def gathered(air: dict[str, Array]) -> Array:
+    """
+    Stacks the east, north, and upward wind out of the channels of `air`, in
+    meters per second, along a last axis.
+    """
+    return stack([air[name] for name in ("u", "v", "w")], axis=-1)
 
 
 def gridded(points: ndarray, range_m: float, slots: int) -> tuple[ndarray, ndarray]:

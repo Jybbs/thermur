@@ -19,6 +19,7 @@ from thermur.controller.components import (
     Cruise,
     HardSphere,
     Home,
+    Rising,
     Zig
 )
 from thermur.controller.schemas  import Radio
@@ -72,6 +73,12 @@ class Settings(
     heading: Consensus = Consensus()
     """
     The acceleration turning a drone toward its neighbors.
+    """
+
+    heat: Rising = Rising()
+    """
+    The acceleration turning a drone off a path along which its reading of
+    the excess heat rises.
     """
 
     noise: Zig = Zig()

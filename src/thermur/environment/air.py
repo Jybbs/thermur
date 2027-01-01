@@ -5,10 +5,23 @@ inside `jit` and `vmap`. `WrfOutput.air` builds it, the `air` step reads it,
 and `Air.still` builds the air of a flight through neither fire nor wind.
 """
 
-from equinox           import Module, field
-from functools         import partial
-from jax               import Array, vmap
-from jax.numpy         import asarray, full_like, zeros
+from equinox   import Module, field
+from functools import partial
+from jax       import Array, vmap
+from jax.numpy import (
+    asarray,
+    ceil,
+    clip,
+    floor,
+    full_like,
+    ix_,
+    moveaxis,
+    ones_like,
+    result_type,
+    stack,
+    where,
+    zeros
+)
 from jax.scipy.ndimage import map_coordinates
 from jax.typing        import ArrayLike
 from numpy             import allclose, diff, finfo
@@ -87,6 +100,80 @@ class Air(Module):
             )
         )
 
+    def indices(self, positions: Array, t: ArrayLike) -> tuple[Array, ...]:
+        """
+        Maps each drone's position and time since the first snapshot to
+        fractional grid indices, in the order of `axes`.
+        """
+        x, y, z = positions.T
+        return tuple(
+            (point - start) / step
+            for point, start, step in zip(
+                (full_like(x, t, dtype=result_type(x, t, self.channels)), z, y, x),
+                (0.0, *self.origin[1:]),
+                self.spacing,
+                strict = True
+            )
+        )
+
+    def rates(self, ground: Array, positions: Array, t: ArrayLike) -> dict[str, Array]:
+        """
+        Differentiates each interpolated reading along the drone's ground
+        velocity and through time. At a grid plane the slope comes from the
+        cell the drone enters, with the edge value held outside.
+
+        Taking differences at the corners before interpolating the slopes
+        keeps uniform air at zero rate and avoids rounding the two faces
+        separately when motion cancels a change over time. Interpolating
+        the magnitudes alongside the differences accounts for cancellation
+        within a slope as well as between axes.
+        """
+        points          = stack(self.indices(positions, t), axis=-1)
+        dtype           = result_type(points, ground, self.channels)
+        points          = points.astype(dtype)
+        east, north, up = ground.astype(dtype).T
+        motion          = stack((ones_like(up), up, north, east), axis=-1) / asarray(
+            self.spacing,
+            dtype = dtype
+        )
+
+        def along(direction: Array, point: Array) -> Array:
+            """
+            Reads the corners of one cell and sums each axis's directional
+            contribution from its interpolated corner differences.
+            """
+            lower = where(direction < 0, ceil(point) - 1, floor(point))
+            ends  = clip(
+                lower.astype("int32")[:, None] + asarray([0, 1]),
+                0,
+                asarray(self.channels.shape[1:])[:, None] - 1
+            )
+            corners   = self.channels[:, *ix_(*ends)].astype(dtype)
+            fractions = point - lower
+
+            def slope(axis: int) -> Array:
+                """
+                Interpolates the corner differences along `axis` and their
+                magnitudes over the remaining axes at `fractions`.
+                """
+                edge   = moveaxis(corners, axis + 1, 1)
+                change = edge[:, 1] - edge[:, 0]
+                values = stack((change, abs(change)))
+                for other in range(len(self.axes)):
+                    if other != axis:
+                        low, high = values[:, :, 0], values[:, :, 1]
+                        weight    = fractions[other]
+                        values    = (1 - weight) * low + weight * high
+
+                return values
+
+            slopes = stack([slope(axis) for axis in range(len(self.axes))])
+            total  = (direction[:, None] * slopes[:, 0]).sum(0)
+            scale  = (abs(direction[:, None]) * slopes[:, 1]).sum(0)
+            return where(abs(total) > finfo(dtype).resolution * scale, total, 0.0)
+
+        return dict(zip(self.names, vmap(along)(motion, points).T, strict=True))
+
     def sampled(self, positions: Array, t: ArrayLike) -> dict[str, Array]:
         """
         Reads every channel at each drone's position at the time `t` after
@@ -104,16 +191,7 @@ class Air(Module):
             Each channel's reading at each drone, `(n_drones,)`, by the
             channel's name.
         """
-        x, y, z = positions.T
-        indices = [
-            (point - start) / step
-            for point, start, step in zip(
-                (full_like(x, t), z, y, x),
-                (0.0, *self.origin[1:]),
-                self.spacing,
-                strict = True
-            )
-        ]
+        indices  = self.indices(positions, t)
         readings = vmap(
             partial(map_coordinates, coordinates=indices, mode="nearest", order=1)
         )(

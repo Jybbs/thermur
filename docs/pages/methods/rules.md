@@ -1,12 +1,12 @@
 # The Interaction Rules
 
-Each drone in *Thermur* steers by the sum of a few rules, and each rule reads only what that one drone senses. The controller has a slot for each part of the motion, meaning the heading a drone turns toward, the rate it aligns with each neighbor at, the random increments driving it, the force holding it at a spacing, the contact keeping two drones apart, the roost holding the flock over one place, and the speed it flies at. Each slot holds a rule borrowed from another physical system, a starling flock, a school of fish, or a swarm of active particles. An open slot starts from a default and flies each candidate rule against it, keeping a candidate only where the measurements favor it. In the flights below one candidate passes that test, the coupling weighted by motion salience, while every default slot still holds its baseline rule until the composite is calibrated as a whole.
+Each drone in *Thermur* steers by the sum of a few rules, and each rule reads only what that one drone senses. The controller has a slot for each part of the motion, meaning the heading a drone turns toward, the rate it aligns with each neighbor at, the random increments driving it, the force holding it at a spacing, the contact keeping two drones apart, the roost holding the flock over one place, the speed it flies at, and the turn away from rising heat. Each slot holds a rule borrowed from another physical system, a starling flock, a school of fish, or a swarm of active particles. An open slot starts from a default and flies each candidate rule against it, keeping a candidate only where the measurements favor it. In the flights below one candidate passes that test, the coupling weighted by motion salience, while every default slot still holds its baseline rule until the composite is calibrated as a whole.
 
 ## The Neighbors a Drone Senses
 
-A drone senses its seven nearest neighbors by rank rather than within a fixed range, the topological interaction measured in starling flocks[^ballerini2008a]. For each neighbor it reads the offset, the distance, and the velocity as its radio last heard them, together with the velocity a neighbor held half a second before that for the rule that reads a delay, and it reads its own position, its own command, and the excess temperature and the wind of the air at its position. A rule receives that view and nothing else.
+A drone senses its seven nearest neighbors by rank rather than within a fixed range, the topological interaction measured in starling flocks[^ballerini2008a]. For each neighbor it reads the offset, the distance, and the velocity as its radio last heard them, together with the velocity a neighbor held half a second before that for the rule that reads a delay, and it reads its own position, command, and velocity over the ground. At that position, it senses the wind, the excess temperature, and the rate at which that temperature excess changes along its path. A rule receives that view and nothing else.
 
-By rank a drone senses the seven nearest of the senders its radio holds, fewer only where it holds fewer than seven, whereas the number within a fixed range swings as a flock gathers and splits. The drawing below flies the front page's flock under a TypeScript copy of the default composite, whose step and radio the site's suite checks against the package's own from the same states and draws. The pointer acts as a falcon through a push the drawing adds beside the composite, whose default slots read no air. The marked bird's lines run to the nearest seven of the senders its radio holds, ranked by where the radio last heard them, and the upper strip counts them, whereas the ring counts the birds within the fixed range by the distance between the drones the drawing flies.
+By rank a drone senses the seven nearest of the senders its radio holds, fewer only where it holds fewer than seven, whereas the number within a fixed range swings as a flock gathers and splits. The drawing below flies the front page's flock under a TypeScript copy of the default composite, whose step and radio the site's suite checks against the package's own from the same states and draws. The pointer acts as a falcon through a push the drawing adds beside the composite, whose default slots add no response to heat. The marked bird's lines run to the nearest seven of the senders its radio holds, ranked by where the radio last heard them, and the upper strip counts them, whereas the ring counts the birds within the fixed range by the distance between the drones the drawing flies.
 
 <!-- neighbors -->
 
@@ -53,7 +53,7 @@ The table is written from the record each flight reads, set under `[tool.thermur
 
 ## The Starling Scale
 
-Each default the slots hold is a value a starling study states at a starling's scale, and a flight carries every one of them to the drones' scale through one factor. The drone flock is taken as the starling flock magnified at the cruise speed of 10 m/s the starling model flies[^hildenbrandt2010], by the launch's nearest-neighbor distance over the 0.69 m that model's flock of 781 birds holds. The launch's nearest-neighbor distance is the mean distance points at random hold at a given density[^hertz1909], 0.554 times the cube root of the volume per point, averaged over the density of the Gaussian cloud the plan launches, which at a launch spacing of 15 m gives 23.7 m and a factor of 34.4. At one speed a time scales by the same factor as a length, so a slot multiplies each length by the factor, divides each acceleration and each rate by it, divides a spring's stiffness by its square, and divides a noise's amplitude by its square root, which keeps the spread the noise drives in proportion to the spacing. `Composite.from_settings` scales every slot, so a value set under `[tool.thermur]` or through a flag reads at a starling's scale.
+A flight carries the values drawn from starling studies to the drones' scale through one factor. The drone flock is taken as the starling flock magnified at the cruise speed of 10 m/s the starling model flies[^hildenbrandt2010], by the launch's nearest-neighbor distance over the 0.69 m that model's flock of 781 birds holds. The launch's nearest-neighbor distance is the mean distance points at random hold at a given density[^hertz1909], 0.554 times the cube root of the volume per point, averaged over the density of the Gaussian cloud the plan launches, which at a launch spacing of 15 m gives 23.7 m and a factor of 34.4. At one speed a time scales by the same factor as a length, so a slot multiplies each length by the factor, divides each acceleration and each rate by it, divides a spring's stiffness by its square, and divides a noise's amplitude by its square root, which keeps the spread the noise drives in proportion to the spacing. Settings for these rules use the starling scale. The heat turn and the plant use the drone's own speeds and acceleration bounds, so those values stay the same at any spacing.
 
 ## The Plant and the Wind
 
@@ -108,6 +108,26 @@ The roost slot keeps the flock flat through the vertical part of the starling mo
 | `stiffness_per_s2` | `2.5` | at least 0 | The acceleration toward the band per meter outside it, in reciprocal square seconds, at a starling's scale, by default the starling model's vertical weight of 0.2 newtons per meter over its bird's mass of 80 grams, read per meter since the model multiplies it by the height away, although its table of parameters lists it in newtons |
 
 <!-- /roost -->
+
+## The Heat Turn
+
+The heat turn is off by default. Setting `bound_m_s2` to the plant's horizontal acceleration bound (*5 m/s² by default*) enables it at full strength.
+
+A drone reads the difference between the local air temperature and the ambient temperature at its height. The change in that reading along its path gives it a cue like the one a bacterium uses to follow a gradient during a run[^berg1972]. The rate includes both the change in the air over time and the change due to the drone's motion through it, including drift with the wind. Changes within the rounding error of opposing contributions count as zero. A steady or falling reading adds no turn.
+
+While the reading rises, the drone turns as a fish turns away from a tank wall[^gautrais2012]. The wall here is the 5 K onset of the metric coupling. Below the onset, the horizontal acceleration is 0.94 times the drone's horizontal ground speed divided by the time to reach the onset at the current rate. The lower of `bound_m_s2` and the plant's horizontal bound limits that acceleration. At or above the onset, the drone turns at that limit while the reading continues to rise.
+
+The turn points across the ground course toward the mean heading of the neighbors the drone hears. Each heading counts equally, regardless of speed. The drone turns left on a tie or when it hears no neighbors. With no horizontal motion over the ground, it has no course to turn across, so the rule adds nothing.
+
+<!-- heat -->
+
+| **Field** | **Default** | **Bound** | **Holds** |
+|---|---|---|---|
+| `bound_m_s2` | `0.0` | at least 0 | The largest turning acceleration, in meters per second squared, 0 by default, which turns the turn off, whereas the plant's bound on a horizontal acceleration, 5, turns it on at the bound the turn reads |
+| `onset_k` | `5.0` |  | The excess air temperature standing as the wall, in kelvin, by default the one past which `Metric` turns metric |
+| `turn` | `0.94` | at least 0 | The turn rate times the time the reading takes to reach `onset_k`, in radians, by default the strength fitted to fish turning from the wall of their tank |
+
+<!-- /heat -->
 
 ## The Speed
 
@@ -316,6 +336,10 @@ On every replayed flight the composite that flew it ranks first by one-step log-
 [^clausen2003]: Clausen and Jacquet 2003. "Optimized Link State Routing Protocol (OLSR)." RFC 3626. <https://doi.org/10.17487/RFC3626>
 
 [^clausen2011]: Clausen et al. 2011. "Mobile Ad Hoc Network (MANET) Neighborhood Discovery Protocol (NHDP)." RFC 6130. <https://doi.org/10.17487/RFC6130>
+
+[^berg1972]: Berg and Brown 1972. "Chemotaxis in *Escherichia coli* analysed by Three-dimensional Tracking." *Nature* 239(5374): 500–504. <https://doi.org/10.1038/239500a0>
+
+[^gautrais2012]: Gautrais et al. 2012. "Deciphering Interactions in Moving Animal Groups." *PLoS Computational Biology* 8(9): e1002678. <https://doi.org/10.1371/journal.pcbi.1002678>
 
 [^hemelrijk2011]: Hemelrijk and Hildenbrandt 2011. "Some causes of the variable shape of flocks of birds." *PLoS ONE* 6(8): e22479. <https://doi.org/10.1371/journal.pone.0022479>
 

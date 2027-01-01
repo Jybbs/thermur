@@ -9,7 +9,7 @@ from equinox       import filter_jit, tree_at
 from jax           import Array, lax, tree, vmap
 from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, isfinite, linalg, linspace, newaxis, sqrt
 from jax.numpy     import zeros
-from jax.random    import key, normal, split
+from jax.random    import key, normal, split, uniform
 from numpy.testing import assert_allclose
 from pytest        import mark, param, raises
 
@@ -35,6 +35,7 @@ from thermur.controller.components import (
     Persistent,
     Projection,
     Quartic,
+    Rising,
     Salient,
     Vectorial,
     Weighted,
@@ -398,6 +399,222 @@ def test_each_force_follows_its_source_s_form(
     and delayed velocities.
     """
     assert_allclose(component(observation), expected, atol=1e-6, rtol=1e-5)
+
+
+@mark.parametrize(
+    ("heat", "observation", "expected"),
+    [
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed([[10.0, 0.0, 0.0]], excess=4.0, rising=-0.5),
+            [0.0, 0.0, 0.0],
+            id = "falling"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed([[10.0, 0.0, 0.0]], excess=6.0, rising=0.0),
+            [0.0, 0.0, 0.0],
+            id = "holding-past-the-onset"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
+                [[10.0, 0.0, 0.0]],
+                excess    = 1.0,
+                rising    = 0.5,
+                neighbors = array([[10.0, 2.0, 0.0]])
+            ),
+            [0.0, 0.94 * 10.0 / 8.0, 0.0],
+            id = "rising-8-s-short-of-the-onset-neighbors-left"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
+                [[10.0, 0.0, 0.0]],
+                excess    = 1.0,
+                rising    = 0.5,
+                neighbors = array([[10.0, -2.0, 0.0]])
+            ),
+            [0.0, -0.94 * 10.0 / 8.0, 0.0],
+            id = "rising-8-s-short-of-the-onset-neighbors-right"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed([[10.0, 0.0, 0.0]], excess=1.0, rising=0.5),
+            [0.0, 0.94 * 10.0 / 8.0, 0.0],
+            id = "rising-neighbors-along-the-course-turns-left"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
+                [[10.0, 0.0, 0.0]],
+                excess    = 1.0,
+                rising    = 0.5,
+                neighbors = array([[10.0, -0.001, 0.0]])
+            ),
+            [0.0, -0.94 * 10.0 / 8.0, 0.0],
+            id = "rising-neighbor-just-right-of-the-course-turns-right"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
+                [[10.0, 0.0, 0.0], [20.0, 0.0, 0.0]],
+                excess    = 5.0,
+                rising    = 0.5,
+                neighbors = array([[10.0, 0.0, 0.0], [10.0, -1e-6, 0.0]])
+            ),
+            [0.0, -5.0, 0.0],
+            id = "rising-parallel-neighbor-preserves-a-small-rightward-heading"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
+                [[10.0, 0.0, 0.0], [20.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+                excess    = 5.0,
+                rising    = 0.5,
+                neighbors = array([[12.0, 5.0, 0.0], [3.0, -4.0, 0.0], [0.0, 1.0, 0.0]])
+            ),
+            [0.0, -5.0, 0.0],
+            id = "rising-averages-only-heard-headings-regardless-of-speed"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
+                [[7.0, 4.0, 0.0]],
+                excess   = 1.0,
+                rising   = 0.5,
+                velocity = (7.0, 4.0, 0.0)
+            ),
+            [-0.94 * 4.0 / 8.0, 0.94 * 7.0 / 8.0, 0.0],
+            id = "rising-parallel-on-a-diagonal-turns-left"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
+                [[7.0, 4.0, 0.0]],
+                excess    = 1.0,
+                rising    = 0.5,
+                neighbors = array([[7.004, 3.993, 0.0]]),
+                velocity  = (7.0, 4.0, 0.0)
+            ),
+            [0.94 * 4.0 / 8.0, -0.94 * 7.0 / 8.0, 0.0],
+            id = "rising-neighbor-just-right-of-a-diagonal-turns-right"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed([[0.0, 0.0, 0.0]], excess=1.0, rising=0.5),
+            [0.0, 0.94 * 10.0 / 8.0, 0.0],
+            id = "rising-hearing-no-neighbor-turns-left"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
+                [[10.0, 0.0, 0.0]],
+                excess   = 1.0,
+                rising   = 0.5,
+                velocity = (10.0, 0.0, 0.0),
+                air      = {"excess": array(1.0)}
+                | dict(zip("uvw", array([-10.0, 10.0, 0.0]), strict=True)),
+                neighbors = array([[10.0, 0.0, 0.0]])
+            ),
+            [0.94 * 10.0 / 8.0, 0.0, 0.0],
+            id = "rising-across-the-ground-course-in-wind"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed(
+                [[10.0, 0.0, 0.0]],
+                excess   = 1.0,
+                rising   = 0.5,
+                velocity = (6.0, 0.0, 8.0)
+            ),
+            [0.0, 0.94 * 6.0 / 8.0, 0.0],
+            id = "rising-in-a-climb-reads-the-horizontal-speed"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed([[10.0, 0.0, 0.0]], excess=4.9, rising=1.0),
+            [0.0, 5.0, 0.0],
+            id = "rising-fast-capped-at-the-bound"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed([[10.0, 0.0, 0.0]], excess=4.99, rising=1e-3),
+            [0.0, 0.94 * 10.0 * 1e-3 / 0.01, 0.0],
+            id = "rising-just-short-of-the-onset"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed([[10.0, 0.0, 0.0]], excess=5.0, rising=1e-3),
+            [0.0, 5.0, 0.0],
+            id = "rising-at-the-onset"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
+            viewed([[10.0, 0.0, 0.0]], excess=8.0, rising=1e-3),
+            [0.0, 5.0, 0.0],
+            id = "rising-past-the-onset"
+        ),
+        param(
+            Settings().heat,
+            viewed([[10.0, 0.0, 0.0]], excess=8.0, rising=1.0),
+            [0.0, 0.0, 0.0],
+            id = "the-settings-default-off"
+        )
+    ]
+)
+def test_a_rising_reading_turns_a_drone_across_its_ground_course(
+    expected    : list[float],
+    heat        : Rising,
+    observation : Observation
+):
+    """
+    Asserts that the heat turn adds nothing while the drone's reading of
+    the excess falls or holds, and while it rises turns the drone across its
+    ground course toward its heard neighbors' side, the left on a tie, by
+    `turn` times its ground speed over its time to reach the onset, at most
+    the bound, and at the bound from the onset on.
+    """
+    assert_allclose(heat(observation), expected, atol=1e-6, rtol=1e-4)
+
+
+@mark.parametrize(
+    ("low", "high"),
+    [
+        param(1.0, 1.0, id="at-the-drone-s-own-speed"),
+        param(0.5, 1.5, id="at-half-to-one-and-a-half-times-its-speed")
+    ]
+)
+def test_a_rising_reading_never_turns_a_drone_right_of_parallel_neighbors(
+    high : float,
+    low  : float
+):
+    """
+    Asserts that the heat turn points left on each of 200,000 random courses
+    whose seven heard neighbors fly parallel to the drone, each at a speed
+    from `low` to `high` times its own, where rounding alone separates their
+    mean heading from the course.
+    """
+    course_key, speed_key = split(key(0))
+    courses               = 8 * normal(course_key, (200_000, 3))
+    speeds = uniform(speed_key, (len(courses), 7), maxval=high, minval=low)
+    heat   = Rising(bound_m_s2=5.0)
+    view   = viewed([[10.0, 0.0, 0.0]] * speeds.shape[1], excess=6.0, rising=0.5)
+
+    turns = filter_jit(
+        vmap(
+            lambda course, speed: heat(
+                tree_at(
+                    lambda held: (held.ground, held.neighbors, held.velocity),
+                    view,
+                    (course, speed[:, newaxis] * course, course)
+                )
+            )
+        )
+    )(courses, speeds)
+
+    leftward = courses[:, 0] * turns[:, 1] - courses[:, 1] * turns[:, 0]
+    assert courses[leftward <= 0].tolist() == []
 
 
 @mark.parametrize(
@@ -1261,7 +1478,8 @@ def test_inertial_spin_and_quartic_defaults_match_the_three_dimensional_dispersi
             Marginal(amplitude=2.0, confinement_per_s=0.5),
             id = "marginal"
         ),
-        param(Overdamped(), Overdamped(), id="overdamped")
+        param(Overdamped(), Overdamped(), id="overdamped"),
+        param(Rising(bound_m_s2=5.0), Rising(bound_m_s2=5.0), id="rising")
     ]
 )
 def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(

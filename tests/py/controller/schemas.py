@@ -33,6 +33,7 @@ from lineax        import FunctionLinearOperator
 from math          import inf
 from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import Subtests, mark, param, raises
+from xarray        import Dataset
 
 from thermur.controller.components import (
     Centroid,
@@ -46,6 +47,7 @@ from thermur.controller.components import (
     Marginal,
     Overdamped,
     Persistent,
+    Rising,
     Salient,
     White,
     Zig
@@ -64,7 +66,9 @@ from thermur.controller.schemas import (
     unit,
     zorder
 )
-from thermur.pipeline.settings  import Settings
+from thermur.environment.air   import Air
+from thermur.environment.plant import Plant
+from thermur.pipeline.settings import Settings
 
 EASTWARD = flock_of(zeros((8, 3)), array([10.0, 0.0, 0.0]) * ones((8, 3)))
 """
@@ -278,6 +282,30 @@ def test_a_lone_drone_hears_no_sender_and_senses_only_itself():
         Observation.sensed(still_air(), 7, 10.0, flock, inbox, 0.0).offsets,
         0.0
     )
+
+
+def test_a_neighbor_at_the_drone_s_position_counts_but_an_empty_rank_does_not():
+    """
+    Asserts that a neighbor heard at zero distance sets the side of the
+    turn, even when the command filling two empty ranks points away.
+    """
+    flock = flock_of(
+        zeros((2, 3)),
+        array([[10.0, 0.0, 0.0], [0.0, -10.0, 0.0]]),
+        array([[0.0, 10.0, 0.0]] * 2)
+    )
+    sensed = Observation.sensed(
+        still_air(excess=6.0),
+        3,
+        10.0,
+        flock,
+        Inbox.from_broadcast(flock, UNBOUNDED, flock),
+        0.0
+    )
+    rising = replace(sensed, rates={"excess": ones(2)})
+
+    assert_array_equal(sensed.heard[0], [True, False, False])
+    assert_allclose(vmap(Rising(bound_m_s2=5.0))(rising)[0], [0.0, -5.0, 0.0])
 
 
 def test_a_noise_holding_no_state_leaves_it_as_it_stands():
@@ -869,6 +897,78 @@ def test_the_composite_adds_each_slot_holding_the_flock_to_its_sum(
     )
 
 
+@mark.parametrize(
+    ("wind", "expected"),
+    [
+        param(0.0, 0.001 * 10.0 + 0.01, id="still"),
+        param(-4.0, 0.001 * 6.0 + 0.01, id="headwind"),
+        param(5.0, 0.001 * 15.0 + 0.01, id="tailwind")
+    ]
+)
+def test_sensing_reads_each_channel_s_rate_along_the_drone_s_path(
+    expected : float,
+    wind     : float
+):
+    """
+    Asserts that each drone reads the rate at which the excess changes along
+    its path, the excess's rise over time beside its slope along the drone's
+    velocity plus the wind, through air warming by 0.01 K/s and by 0.001
+    K/m eastward, and that a channel holding one value reads no rate. The
+    command points north while the drone still flies east.
+    """
+    flock = flock_of(
+        full((8, 3), array([1000.0, 1000.0, 100.0])),
+        array([10.0, 0.0, 0.0]) * ones((8, 3)),
+        array([0.0, 10.0, 0.0]) * ones((8, 3))
+    )
+    times = array([0.0, 100.0])
+    easts = array([0.0, 4000.0])
+    air   = Air.from_dataset(
+        Dataset(
+            {
+                "excess": (
+                    ("Time", "height", "south_north", "west_east"),
+                    broadcast_to(
+                        0.01 * times[:, newaxis, newaxis, newaxis]
+                        + 0.001 * easts,
+                        (2, 2, 2, 2)
+                    )
+                ),
+                **{
+                    name: (
+                        ("Time", "height", "south_north", "west_east"),
+                        full((2, 2, 2, 2), value)
+                    )
+                    for name, value in zip("uvw", (wind, 0.0, 0.0), strict=True)
+                }
+            },
+            coords = {
+                "Time"        : times,
+                "west_east"   : easts,
+                "height"      : [0.0, 1000.0],
+                "south_north" : [0.0, 4000.0]
+            }
+        )
+    )
+
+    sensed = Observation.sensed(
+        air,
+        7,
+        10.0,
+        flock,
+        Inbox.from_broadcast(flock, UNBOUNDED, flock),
+        50.0
+    )
+
+    assert_allclose(sensed.rates["excess"], expected, rtol=1e-4)
+    assert_allclose(sensed.rates["u"], 0.0, atol=1e-7)
+    assert_allclose(
+        vmap(Rising(bound_m_s2=5.0))(sensed),
+        [[0.0, 0.94 * (10.0 + wind) * expected / 3.5, 0.0]] * 8,
+        rtol = 1e-5
+    )
+
+
 def test_sensing_reads_a_neighbor_out_of_range_as_one_on_the_drone():
     """
     Asserts that a rank no sender heard within the range fills reads as a
@@ -935,6 +1035,46 @@ def test_summing_a_neighbor_on_the_drone_stays_finite():
     zero, so a slot reading it stays finite.
     """
     assert_allclose(viewed([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]).bearings[0], 0.0)
+
+
+def test_the_composite_caps_the_turn_across_the_ground_course_in_wind():
+    """
+    Asserts that a drone commanding east but moving north over the ground
+    turns east at its plant's horizontal limit while above the onset.
+    """
+    view = viewed(
+        [[20.0, 0.0, 0.0]] * 7,
+        air = {"excess": array(6.0)}
+        | dict(zip("uvw", array([-10.0, 10.0, 0.0]), strict=True)),
+        rising = 0.5
+    )
+    base = composite(plant=Plant(level_m_s2=2.0))
+    turn = replace(base, heat=Rising(bound_m_s2=5.0))
+
+    assert_allclose(turn(view)[0] - base(view)[0], [2.0, 0.0, 0.0], atol=1e-6)
+
+
+def test_the_composite_carries_the_heat_turn_across_the_command():
+    """
+    Asserts that a composite whose heat slot turns adds that turn to
+    its command rate against the default composite, whose heat slot adds
+    nothing, for a drone at cruise over the roost's center whose reading of
+    the excess rises.
+    """
+    view = viewed(
+        [[20.0, 0.0, 0.0]] * 7,
+        excess    = 1.0,
+        rising    = 0.5,
+        cruise    = array(10.0),
+        neighbors = array([[10.0, -2.0, 0.0]] * 7),
+        position  = array([1000.0, 1000.0, 150.0])
+    )
+
+    assert_allclose(
+        composite(heat=Rising(bound_m_s2=5.0))(view)[0] - composite()(view)[0],
+        [0.0, -0.94 * 10.0 / 8.0, 0.0],
+        atol = 1e-5
+    )
 
 
 def test_the_curve_gives_each_drone_its_predecessor_even_at_a_tie():
@@ -1206,6 +1346,27 @@ def test_the_radio_s_range_acts_on_the_distance_as_each_packet_is_sent():
     inbox, sent = radio.heard(far, inbox, key(0), 0, sent, 2, 0.1)
     assert_allclose(inbox.positions[0, 0], [5.0, 0.0, 0.0])
     assert holds(inbox, 0, 1)
+
+
+def test_uniform_hot_air_never_turns_a_drone_between_grid_points():
+    """
+    Asserts that a constant reading above the onset stays flat as drones fly
+    between snapshots and grid points, where even a roundoff error giving a
+    positive rate would trigger the full turn.
+    """
+    positions = array([[850.0, 721.0, 356.0], [2200.0, 1200.0, 120.0]])
+    flock     = flock_of(positions, array([[4.0, 7.0, 0.0]] * 2))
+    sensed    = Observation.sensed(
+        still_air(excess=6.0),
+        1,
+        10.0,
+        flock,
+        Inbox.from_broadcast(flock, UNBOUNDED, flock),
+        21.0
+    )
+
+    assert_array_equal(sensed.rates["excess"], 0.0)
+    assert_array_equal(vmap(Rising(bound_m_s2=5.0))(sensed), 0.0)
 
 
 @mark.parametrize(

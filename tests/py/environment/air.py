@@ -7,7 +7,7 @@ each drone's position and time, and the still air `Air.still` builds.
 from equinox       import filter_jit
 from jax           import numpy
 from numpy         import arange, finfo, inf
-from numpy.testing import assert_allclose
+from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import Subtests, fixture, mark, param, raises
 from xarray        import DataArray, Dataset
 
@@ -116,6 +116,164 @@ def test_air_spreads_a_variable_along_an_axis_it_lacks():
 
     assert air.spacing == (1.0, 5.0, 1.0, 1.0)
     assert_allclose(air.channels[1, 0, :, 0, 0], [ground.item()] * 2)
+
+
+def test_integer_positions_keep_the_fractional_time_of_the_reading():
+    """
+    Asserts that a drone on a whole meter reads both the value and the slope
+    halfway between the snapshots.
+    """
+    grid  = linear(**{axis: [0.0, 1.0] for axis in Air.axes})
+    field = (grid.Time * grid.west_east).broadcast_like(grid)
+    air   = Air.from_dataset(Dataset({"excess": field}))
+    spots = numpy.array([[1, 0, 0]])
+
+    assert_array_equal(air.sampled(spots, 0.5)["excess"], [0.5])
+    assert_array_equal(air.rates(-spots, spots, 0.5)["excess"], [0.5])
+
+
+def test_rates_cancel_opposing_slopes_within_one_axis():
+    """
+    Asserts that the reading at 7 m north holds steady between a cooling
+    edge at -7 K/s and a warming edge at 6 K/s, 13 m apart. A separate
+    channel warming slowly at both edges keeps its positive rate.
+    """
+    grid = linear(
+        Time        = [0.0, 1.0],
+        height      = [0.0],
+        south_north = [0.0, 13.0],
+        west_east   = [0.0]
+    )
+    field = (8 + grid.Time * (grid.south_north - 7)).broadcast_like(grid)
+    air   = Air.from_dataset(Dataset({"excess": field, "slow": grid / 2**24}))
+
+    rates = filter_jit(air.rates)(
+        numpy.array([[1.0, 0.0, 0.0]]),
+        numpy.array([[0.0, 7.0, 0.0]]),
+        0.5
+    )
+
+    assert_array_equal(rates["excess"], [0.0])
+    assert_array_equal(rates["slow"], [1 / 2**24])
+
+
+def test_rates_follow_the_entered_cell_at_each_grid_plane():
+    """
+    Asserts that the eastward slope changes from one to three at the middle
+    column, and motion out of either end holds the edge value.
+    """
+    grid = linear(
+        Time        = [0.0],
+        height      = [0.0],
+        south_north = [0.0],
+        west_east   = [0.0, 1.0, 2.0]
+    )
+
+    rates = filter_jit(Air.from_dataset(Dataset({"excess": (grid / 4)**2})).rates)(
+        numpy.array([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]] * 3),
+        numpy.array([[x, 0.0, 0.0] for x in (0, 0, 1, 1, 2, 2)]),
+        0.0
+    )
+
+    assert_array_equal(rates["excess"], [1, 0, 3, -1, 0, -3])
+
+
+@mark.parametrize(
+    ("position", "ground", "expected"),
+    [
+        param([10.0, 40.0, 7.5], [10.0, 0.0, 0.0], 0.0, id="west-flying-east"),
+        param([500.0, 40.0, 7.5], [-10.0, 0.0, 0.0], 0.0, id="east-flying-west"),
+        param([40.0, -100.0, 7.5], [0.0, 10.0, 0.0], 0.0, id="south-flying-north"),
+        param([40.0, 70.0, 7.5], [0.0, -10.0, 0.0], 0.0, id="north-flying-south"),
+        param([40.0, 40.0, 2.5], [0.0, 0.0, 5.0], 0.0, id="below-climbing"),
+        param([40.0, 40.0, 50.0], [0.0, 0.0, -5.0], 0.0, id="above-descending"),
+        param(
+            [10.0, 40.0, 7.5],
+            [10.0, 10.0, 0.0],
+            30.0,
+            id = "west-flying-northeast-reads-the-northward-slope"
+        )
+    ]
+)
+def test_rates_hold_the_edge_value_for_a_drone_flying_in_from_outside_the_grid(
+    expected : float,
+    ground   : list[float],
+    position : list[float]
+):
+    """
+    Asserts that a drone outside the grid and flying toward it reads no
+    change along the axis it lies outside on, where its reading holds the
+    edge value, in a field sloping 4 K/m east, 3 K/m north, and 2 K/m up,
+    and still reads the slope along an axis it lies inside on.
+    """
+    field = linear(
+        Time        = [0.0],
+        height      = [5.0, 10.0, 15.0],
+        south_north = [20.0, 60.0],
+        west_east   = [20.0, 60.0, 100.0]
+    )
+
+    rates = filter_jit(Air.from_dataset(Dataset({"excess": field})).rates)(
+        numpy.array([ground]),
+        numpy.array([position]),
+        0.0
+    )
+
+    assert_array_equal(rates["excess"], [expected])
+
+
+def test_rates_interpolate_each_slope_on_the_other_axes():
+    """
+    Asserts that for time times easting plus height times northing, the
+    warming rate equals the easting, and each spatial slope varies with the
+    other coordinate in its product.
+    """
+    grid  = linear(**{axis: [0.0, 1.0] for axis in Air.axes})
+    field = grid.Time * grid.west_east + grid.height * grid.south_north
+
+    rates = filter_jit(Air.from_dataset(Dataset({"excess": field})).rates)(
+        numpy.array([[2.0, -1.0, 3.0]]),
+        numpy.array([[0.25, 0.5, 0.75]]),
+        0.125
+    )
+
+    assert_array_equal(rates["excess"], [0.25 + 2 * 0.125 - 0.75 + 3 * 0.5])
+
+
+def test_rates_stay_zero_when_motion_cancels_the_warming():
+    """
+    Asserts that two drones moving along paths of constant temperature
+    between grid points read exactly zero change, while a stationary drone
+    at the same point reads the full warming of one kelvin per second.
+    """
+    field  = linear(**{axis: [0.0, 1.0] for axis in Air.axes})
+    air    = Air.from_dataset(Dataset({"excess": field}))
+    ground = numpy.array([[-1, 1, 0], [0, -1, 1], [0, 0, 0]])
+
+    rates = filter_jit(air.rates)(ground, numpy.full((3, 3), 0.7), 0.3)
+
+    assert_array_equal(rates["excess"], [0.0, 0.0, 1.0])
+
+
+def test_rates_stay_zero_when_motion_cancels_warming_on_a_non_unit_grid():
+    """
+    Asserts that motion west and north cancels warming of 1/64 K/s exactly,
+    even when the grid velocities round in single precision.
+    """
+    field = linear(
+        Time        = [0.0, 15.0],
+        height      = [20.0, 40.0],
+        south_north = [20.0, 60.0],
+        west_east   = [20.0, 60.0]
+    )
+
+    rates = filter_jit(Air.from_dataset(Dataset({"excess": field / 64})).rates)(
+        numpy.array([[-10.0, 13.0, 0.0]]),
+        numpy.array([[40.0, 40.0, 30.0]]),
+        7.5
+    )
+
+    assert_array_equal(rates["excess"], [0.0])
 
 
 def test_sampling_counts_time_from_the_first_snapshot():

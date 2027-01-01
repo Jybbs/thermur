@@ -2,7 +2,7 @@
 Holds the components filling each slot of the controller, each borrowed from
 another physical system and cited on the page that explains the choice among
 them, meaning the headings, the couplings, the noises, the cohesions, the
-one contact, the roost, and the speeds.
+one contact, the roost, the speeds, and the one heat turn.
 """
 
 from equinox import tree_at
@@ -23,6 +23,7 @@ from jax.numpy  import (
     linalg,
     log1p,
     maximum,
+    minimum,
     select,
     sqrt,
     square,
@@ -1150,6 +1151,67 @@ class Quartic(InertialSpin):
         differences = observation.neighbors - observation.velocity
         growth = self.quartic * square(differences).sum(-1) / square(observation.cruise)
         return observation.weights * (1 + growth) @ differences
+
+
+@documented
+class Rising(Component):
+    """
+    The turn off a path along which the drone's own reading of the excess
+    heat rises, read as a bacterium reads a gradient across its path from
+    the change in what it senses as it swims, taken across the drone's
+    ground course at the rate fish turn from the wall of their tank, the
+    onset of `Metric` standing as the wall.
+
+    The turn adds nothing while the reading falls or holds. While it
+    rises, the turn takes `turn` times the drone's ground speed over the
+    time the reading takes to reach `onset_k` at its present rate, at most
+    `bound_m_s2`, and `bound_m_s2` itself once the reading stands at or
+    past the onset. It points toward the side of the ground course the mean
+    heading of the neighbors the drone hears lies on, the left where that
+    heading lies along the course or the drone hears none.
+    """
+
+    bound_m_s2: NonNegative = 0.0
+    """
+    The largest turning acceleration, in meters per second squared, 0 by
+    default, which turns the turn off, whereas the plant's bound on a
+    horizontal acceleration, 5, turns it on at the bound the turn reads.
+    """
+
+    onset_k: float = Metric().onset_k
+    """
+    The excess air temperature standing as the wall, in kelvin, by default
+    the one past which `Metric` turns metric.
+    """
+
+    turn: NonNegative = 0.94
+    """
+    The turn rate times the time the reading takes to reach `onset_k`, in
+    radians, by default the strength fitted to fish turning from the wall
+    of their tank.
+    """
+
+    def __call__(self, observation: Observation) -> Array:
+        """
+        Turns the drone across its ground course toward its heard neighbors'
+        side while its reading of the excess rises, by `turn` times its
+        ground speed over its time to reach `onset_k`, at most `bound_m_s2`.
+        """
+        rate     = observation.rates["excess"]
+        short    = self.onset_k - observation.air["excess"]
+        speed    = linalg.norm(observation.ground[:2])
+        turn     = self.turn * speed * rate / where(short > 0, short, 1.0)
+        strength = where(short > 0, minimum(turn, self.bound_m_s2), self.bound_m_s2)
+        aside    = left(observation.ground)
+        headings = where(observation.heard[:, None], unit(observation.neighbors), 0.0)
+        # Only opposing contributions can round a tie into a right turn.
+        parts = headings[:, :2] * aside[:2]
+        side  = where(
+            parts.sum() < -finfo(parts).resolution * abs(parts).sum(),
+            -aside,
+            aside
+        )
+        return where(rate > 0, strength, 0.0) * side
 
 
 @documented

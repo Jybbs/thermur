@@ -62,6 +62,7 @@ from thermur.controller.components import (
     Persistent,
     Projection,
     Quartic,
+    Rising,
     White
 )
 from thermur.controller.schemas import Composite, Flock, Inbox, Radio, across
@@ -103,6 +104,7 @@ STILL = Composite(
     contact  = HardSphere(weight_m_s2=0.0),
     coupling = Constant(coupling_per_s=0.0),
     heading  = Overdamped(),
+    heat     = Rising(),
     noise    = White(),
     plant    = Plant(),
     radio    = Radio(delay_s=0.0, loss=0.0),
@@ -119,6 +121,7 @@ PUSHED = Composite(
     contact  = HardSphere(sphere_m=5.0, weight_m_s2=250.0),
     coupling = Constant(coupling_per_s=0.0),
     heading  = InertialSpin(friction=1.0, inertia_s=0.02),
+    heat     = Rising(),
     noise    = White(amplitude=0.0),
     plant    = Plant(),
     radio    = Radio(delay_s=0.0, loss=0.0),
@@ -1969,6 +1972,7 @@ def test_quartic_soliton_propagates_an_inward_flank_turn_at_starling_scale():
         contact  = HardSphere(),
         coupling = Constant(),
         heading  = Quartic(),
+        heat     = Rising(),
         noise    = White(amplitude=1.6),
         plant    = Plant(
             climb_m_s       = 10.0,
@@ -2075,6 +2079,18 @@ def test_the_frames_table_holds_each_kept_frame_at_its_time(flight: Flight):
     assert table.positions.dims == ("seed", "time", "drone", "axis")
     assert table.positions.shape == (2, 20, 12, 3)
     assert_allclose(table.time, 0.1 * arange(1, 21))
+
+
+def test_the_heat_turn_preserves_each_still_air_frame(flight: Flight):
+    """
+    Asserts that enabling the heat turn at the plant's horizontal bound
+    leaves every position and velocity unchanged on the same seeds in still
+    air, so each statistic reads the same frames.
+    """
+    base    = flight.composite
+    enabled = replace(base, heat=Rising(bound_m_s2=base.plant.level_m_s2))
+
+    assert Flight.flown(AIR, enabled, flight.plan).dataset.identical(flight.dataset)
 
 
 def test_the_initiating_flank_banks_inward_and_reaches_the_flock(composite: Composite):

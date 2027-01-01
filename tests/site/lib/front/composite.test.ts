@@ -211,4 +211,9 @@ describe('Composite', () => {
     const fixed = { ...model, speed: { ...model.speed, fixed: true } }
     expect(() => new Composite(4, fixed)).toThrow('The speed slot holds the speed fixed')
   })
+
+  it('refuses a model whose heat slot turns', () => {
+    const turning = { ...model, heat: { ...model.heat, bound_m_s2: 5 } }
+    expect(() => new Composite(4, turning)).toThrow('The heat slot turns')
+  })
 })
