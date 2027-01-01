@@ -490,6 +490,18 @@ def test_each_force_follows_its_source_s_form(
         ),
         param(
             Rising(bound_m_s2=5.0),
+            viewed(
+                [[7.0, 4.0, 0.0]],
+                excess    = 1.0,
+                rising    = 0.5,
+                neighbors = array([[7.004, 3.993, 0.0]]),
+                velocity  = (7.0, 4.0, 0.0)
+            ),
+            [0.94 * 4.0 / 8.0, -0.94 * 7.0 / 8.0, 0.0],
+            id = "rising-neighbor-just-right-of-a-diagonal-turns-right"
+        ),
+        param(
+            Rising(bound_m_s2=5.0),
             viewed([[0.0, 0.0, 0.0]], excess=1.0, rising=0.5),
             [0.0, 0.94 * 10.0 / 8.0, 0.0],
             id = "rising-hearing-no-neighbor-turns-left"
