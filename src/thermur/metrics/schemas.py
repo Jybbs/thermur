@@ -6,8 +6,8 @@ the seeds of one flight, which the settings nest as `plan`.
 from collections.abc import Mapping
 from jax             import Array
 from jax.numpy  import (
-    array, cbrt, cos, deg2rad, finfo, linalg, maximum, minimum, pi, sin, stack,
-    where, zeros_like
+    argsort, array, cbrt, concatenate, cos, cumsum, deg2rad, finfo, interp, linalg,
+    linspace, maximum, minimum, pi, sin, stack, tril, where, zeros, zeros_like
 )
 from jax.random import normal, split
 from math       import gamma, prod, radians
@@ -51,10 +51,11 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     clearance_sd: Positive = 4.0
     """
-    The vertical standard deviations of the launch cloud its center sits at
-    least above the ground, by default 4, past which a Gaussian draw falls
-    for 0.003% of drones, so about one flock of 2,000 in 16 sets a drone on
-    the ground.
+    The vertical standard deviations of the Gaussian reference cloud the
+    launch's center sits at least above the ground, by default 4, which
+    clears the uniform launch's lowest drone at every flock size at the
+    default `density_per_m3` of 0.8 and `starling_m` of 0.69, where its
+    vertical semi-axis reaches 2.47 of those deviations.
     """
 
     course_deg: float = 180.0
@@ -67,6 +68,13 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     The speed each drone launches and cruises at, in meters per second.
     """
 
+    density_per_m3: Positive = 0.8
+    """
+    The number of birds per cubic meter of the starling flock the uniform
+    launch takes its spacing from, by default that of the flock of 781 birds
+    in Table 1 of Ballerini and others' 2008 study in Animal Behaviour.
+    """
+
     drones: Count = 1000
     """
     The size of the flock, by default near the median of the ten starling
@@ -76,6 +84,14 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     duration_s: Positive = 120.0
     """
     The length of the flight, in seconds.
+    """
+
+    exclusion_m: NonNegative = 0.38
+    """
+    The distance a starling keeps from its neighbors, in meters, the hard
+    core measured on the same study's flocks. No two drones of a uniform
+    launch start nearer than this scaled by `similarity`, unless too few
+    candidates stand that far apart.
     """
 
     frame_every: Count = 25
@@ -134,7 +150,19 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     spacing_m: Positive = 15.0
     """
-    The launch cloud's cube root of the volume per drone, in meters.
+    The cube root of the volume per drone of the Gaussian reference cloud,
+    whose ellipsoid at one standard deviation holds it, in meters, which
+    the starling scale and the launch's height read and the uniform
+    launch's spacing scales in proportion to.
+    """
+
+    sparseness_m: tuple[Positive, Positive] = (0.63, 0.78)
+    """
+    The mean distance from a starling to its nearest neighbor at the border
+    and at the center of its flock, in meters, read off Figure 6a of the
+    same study for the flock of 781 birds. A uniform launch's density falls
+    from the border inward as the inverse cube of this distance, running
+    linearly between the two.
     """
 
     starling_m: Positive = 0.69
@@ -147,6 +175,16 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     step_s: Positive = 0.02
     """
     The step of the integrator, in seconds.
+    """
+
+    stretch: Annotated[float, Field(ge=1)] = 1.75
+    """
+    The length of the region a drone of a uniform launch holds clear along
+    the course over its length across it and up. A value above 1 leaves
+    fewer nearest neighbors ahead and astern than abeam. The default leaves
+    about 0.7 of an even share ahead and astern and 1.1 abeam, as Figure 2a
+    of Ballerini and others' 2008 study in the Proceedings of the National
+    Academy of Sciences maps them.
     """
 
     turn_at_s: NonNegative = 25.0
@@ -184,11 +222,19 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     for a turn, in seconds, longer than a step's noise on either.
     """
 
+    uniform: bool = False
+    """
+    Whether the flock launches inside a bounded ellipsoid at a starling
+    flock's scaled density, denser at its border, with a least distance
+    between drones, rather than from the Gaussian reference cloud.
+    """
+
     @property
     def depth_m(self) -> float:
         """
-        Computes the cloud's vertical standard deviation, in meters, the
-        thin axis of `axes` scaled to hold `spacing_m` cubed for each drone.
+        Computes the reference cloud's vertical standard deviation, in
+        meters, the thin axis of `axes` scaled to hold `spacing_m` cubed for
+        each drone.
         """
         return (
             self.axes[2]
@@ -221,10 +267,19 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         return max(self.center_m[2], self.clearance_sd * self.depth_m)
 
     @property
+    def launch_m(self) -> float:
+        """
+        Computes the nominal spacing of the uniform launch in meters, the
+        cube root of the volume per bird at `density_per_m3` scaled by
+        `similarity`, the same at every flock size.
+        """
+        return self.similarity * self.density_per_m3 ** (-1 / 3)
+
+    @property
     def nearest_m(self) -> float:
         """
-        Computes the mean distance from a launched drone to its nearest
-        neighbor, in meters, as the cloud's density sets it.
+        Computes the mean distance from a drone of the reference cloud to
+        its nearest neighbor, in meters, as that cloud's density sets it.
 
         Points scattered at random at a density `n` lie a mean `gamma(4 /
         3) * (4 * pi * n / 3) ** (-1 / 3)` from their nearest neighbor, and
@@ -252,8 +307,9 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     @property
     def similarity(self) -> float:
         """
-        Divides `nearest_m` by `starling_m`, the factor by which the launch
-        magnifies the starling flock at the same speed.
+        Divides the reference cloud's `nearest_m` by `starling_m`, the
+        factor by which the controller scales a starling flock at the same
+        speed.
         """
         return self.nearest_m / self.starling_m
 
@@ -310,6 +366,38 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         """
         return max(self.framed(self.turning_window_s), 1)
 
+    def borne(self, key: Array, semiaxes: Array) -> Array:
+        """
+        Places each drone of a uniform launch inside the unit ball, whose
+        axes run along the course, across it, and up, and which `semiaxes`
+        stretches to meters.
+
+        The draw takes twice as many candidates as drones. Each is the
+        first three of five Gaussian draws over the length of all five, a
+        point uniform on the sphere in five dimensions, whose projection
+        onto three falls uniformly inside the unit ball. Each candidate's
+        radius then moves so that the density follows `sparseness_m` from
+        the border inward. A candidate is passed over where any earlier
+        one lies within `exclusion_m` scaled by `similarity`, that distance
+        lengthened by `stretch` along the course. The first candidates left
+        are the drones, filled out in the order drawn where too few are
+        left.
+        """
+        drawn          = unit(normal(key, (2 * self.drones, 5)))[:, :3]
+        radii          = linalg.norm(drawn, axis=1, keepdims=True)
+        border, center = self.sparseness_m
+        shells         = linspace(0.0, 1.0, 257)
+        density        = shells**2 / (center - (center - border) * shells) ** 3
+        held           = concatenate([zeros(1), cumsum(density[1:] + density[:-1])])
+        moved          = interp(radii**3, held / held[-1], shells)
+        points         = drawn * moved / maximum(radii, finfo(radii.dtype).tiny)
+        scaled         = points * semiaxes / array([self.stretch, 1.0, 1.0])
+        gaps           = linalg.norm(scaled[:, None] - scaled, axis=-1)
+        return points[argsort(
+            tril(gaps < self.similarity * self.exclusion_m, k=-1).any(axis=1),
+            stable = True
+        )[:self.drones]]
+
     def changed(self, **changes: object) -> Self:
         """
         Builds the plan carrying `changes`, validated as a plan built from
@@ -335,23 +423,28 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
     def launched(self, key: Array) -> Flock:
         """
-        Draws a flock in the thin horizontal cloud `axes` shapes, as
-        Gaussian offsets whose ellipsoid at one standard deviation holds
-        `spacing_m` cubed for each drone, clipped to `reach_m` horizontally
-        about the center, centered at `height_m` and any drone the draw sets
-        under the ground set on it, flying the course within `scatter_deg`
-        and climbing where it was drawn under the ground, each commanding
-        the velocity it launches at.
+        Draws a flock inside the ellipsoid `axes` shapes, which holds
+        `launch_m` cubed for each drone, as `borne` places it, or from
+        the Gaussian reference cloud when `uniform` is off. Both draws are
+        clipped to `reach_m` horizontally about the center, centered at
+        `height_m` and any drone the draw sets under the ground set on it,
+        flying the course within `scatter_deg` and climbing where it was
+        drawn under the ground, each commanding the velocity it launches at.
         """
         where_key, heading_key = split(key)
         lengths                = array(self.axes) / cbrt(array(self.axes).prod())
-        scale  = self.spacing_m * cbrt(array(self.drones * 3 / (4 * pi)))
+        spacing                = self.launch_m if self.uniform else self.spacing_m
+        scale  = spacing * cbrt(array(self.drones * 3 / (4 * pi)))
         shape  = (self.drones, 3)
         course = horizontal(self.course_deg)
         basis  = stack(
             [course, horizontal(self.course_deg + 90), array([0.0, 0.0, 1.0])]
         )
-        offsets = normal(where_key, shape) * lengths * scale @ basis
+        drawn = (
+            self.borne(where_key, lengths * scale) if self.uniform
+            else normal(where_key, shape)
+        )
+        offsets = drawn * lengths * scale @ basis
         reach   = linalg.norm(offsets[:, :2], axis=1, keepdims=True)
         offsets = offsets.at[:, :2].multiply(
             minimum(1.0, self.reach_m / maximum(reach, finfo(reach.dtype).tiny))

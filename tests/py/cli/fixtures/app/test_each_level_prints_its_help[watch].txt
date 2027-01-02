@@ -116,22 +116,35 @@ Serves the Lookout on flights the graph flies.
 │                               lowest the launch's center takes, which        │
 │                               clearance_sd raises for a deeper cloud.        │
 │                               [default: (1000.0, 1000.0, 150.0)]             │
-│ --plan.clearance-sd FLOAT     The vertical standard deviations of the launch │
-│                               cloud its center sits at least above the       │
-│                               ground, by default 4, past which a Gaussian    │
-│                               draw falls for 0.003% of drones, so about one  │
-│                               flock of 2,000 in 16 sets a drone on the       │
-│                               ground. [default: 4.0]                         │
+│ --plan.clearance-sd FLOAT     The vertical standard deviations of the        │
+│                               Gaussian reference cloud the launch's center   │
+│                               sits at least above the ground, by default 4,  │
+│                               which clears the uniform launch's lowest drone │
+│                               at every flock size at the default             │
+│                               density_per_m3 of 0.8 and starling_m of 0.69,  │
+│                               where its vertical semi-axis reaches 2.47 of   │
+│                               those deviations. [default: 4.0]               │
 │ --plan.course-deg FLOAT       The launch heading in degrees counterclockwise │
 │                               from east, by default west. [default: 180.0]   │
 │ --plan.cruise-m-s FLOAT       The speed each drone launches and cruises at,  │
 │                               in meters per second. [default: 10.0]          │
+│ --plan.density-per-m3 FLOAT   The number of birds per cubic meter of the     │
+│                               starling flock the uniform launch takes its    │
+│                               spacing from, by default that of the flock of  │
+│                               781 birds in Table 1 of Ballerini and others'  │
+│                               2008 study in Animal Behaviour. [default: 0.8] │
 │ --plan.drones INT             The size of the flock, by default near the     │
 │                               median of the ten starling flocks of 448 to    │
 │                               2,631 birds the topological interaction was    │
 │                               measured on. [default: 1000]                   │
 │ --plan.duration-s FLOAT       The length of the flight, in seconds.          │
 │                               [default: 120.0]                               │
+│ --plan.exclusion-m FLOAT      The distance a starling keeps from its         │
+│                               neighbors, in meters, the hard core measured   │
+│                               on the same study's flocks. No two drones of a │
+│                               uniform launch start nearer than this scaled   │
+│                               by similarity, unless too few candidates stand │
+│                               that far apart. [default: 0.38]                │
 │ --plan.frame-every INT        The number of steps between two kept frames.   │
 │                               [default: 25]                                  │
 │ --plan.neighbors INT          The number of topological neighbors each drone │
@@ -158,14 +171,35 @@ Serves the Lookout on flights the graph flies.
 │                               second between the measurements a study of the │
 │                               starling model averages a flock's shape over.  │
 │                               [default: 1.0]                                 │
-│ --plan.spacing-m FLOAT        The launch cloud's cube root of the volume per │
-│                               drone, in meters. [default: 15.0]              │
+│ --plan.spacing-m FLOAT        The cube root of the volume per drone of the   │
+│                               Gaussian reference cloud, whose ellipsoid at   │
+│                               one standard deviation holds it, in meters,    │
+│                               which the starling scale and the launch's      │
+│                               height read and the uniform launch's spacing   │
+│                               scales in proportion to. [default: 15.0]       │
+│ --plan.sparseness-m FLOAT     The mean distance from a starling to its       │
+│   FLOAT                       nearest neighbor at the border and at the      │
+│                               center of its flock, in meters, read off       │
+│                               Figure 6a of the same study for the flock of   │
+│                               781 birds. A uniform launch's density falls    │
+│                               from the border inward as the inverse cube of  │
+│                               this distance, running linearly between the    │
+│                               two. [default: (0.63, 0.78)]                   │
 │ --plan.starling-m FLOAT       The nearest-neighbor distance of the starling  │
 │                               flock the controller's values are taken at, in │
 │                               meters, by default that of the starling        │
 │                               model's flock of 781 birds. [default: 0.69]    │
 │ --plan.step-s FLOAT           The step of the integrator, in seconds.        │
 │                               [default: 0.02]                                │
+│ --plan.stretch FLOAT          The length of the region a drone of a uniform  │
+│                               launch holds clear along the course over its   │
+│                               length across it and up. A value above 1       │
+│                               leaves fewer nearest neighbors ahead and       │
+│                               astern than abeam. The default leaves about    │
+│                               0.7 of an even share ahead and astern and 1.1  │
+│                               abeam, as Figure 2a of Ballerini and others'   │
+│                               2008 study in the Proceedings of the National  │
+│                               Academy of Sciences maps them. [default: 1.75] │
 │ --plan.turn-at-s FLOAT        The moment the initiating flank starts the     │
 │                               turn, in seconds. [default: 25.0]              │
 │ --plan.turn-deg FLOAT         The angle the initiating flank banks inward    │
@@ -187,6 +221,11 @@ Serves the Lookout on flights the graph flies.
 │   FLOAT                       or a drone's heading is read for a turn, in    │
 │                               seconds, longer than a step's noise on either. │
 │                               [default: 5.0]                                 │
+│ --plan.uniform                Whether the flock launches inside a bounded    │
+│   --plan.no-uniform           ellipsoid at a starling flock's scaled         │
+│                               density, denser at its border, with a least    │
+│                               distance between drones, rather than from the  │
+│                               Gaussian reference cloud. [default: False]     │
 │ --plant.climb-m-s FLOAT       The fastest climb a command holds, in meters   │
 │                               per second, PX4's MPC_Z_VEL_MAX_UP. [default:  │
 │                               3.0]                                           │

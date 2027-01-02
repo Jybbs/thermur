@@ -7,6 +7,7 @@ trial and the rules page's charts read.
 """
 
 from dataclasses import replace
+from functools   import cache
 from math        import inf
 from numpy       import isfinite, sqrt
 from pydantic    import BaseModel, InstanceOf
@@ -173,6 +174,85 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         """
         return f"{self.slot}_trial"
 
+    @classmethod
+    def compare_launches(
+        cls,
+        air           : Air,
+        composite     : Composite,
+        plan          : Plan,
+        *,
+        follow_launch : bool
+    ) -> Dataset:
+        """
+        Compares the uniform launch with the Gaussian reference over the
+        listed trials' conditions, flying each distinct plan once per draw.
+        The two launches share their seeds, the controller, and the air.
+        Only turn reach stays outside the joint verdict.
+
+        Raises:
+            ValueError: Where the plan reuses the selection seed or supplies
+                        other than eight launches.
+        """
+        if plan.seeds != 8 or plan.seed == Plan().seed:
+            raise ValueError("The launch comparison needs eight seeds from a new seed")
+
+        @cache
+        def paired(run: Plan) -> Dataset:
+            """
+            Flies both launches at one condition, following its height
+            unless the settings hold the band at a fixed height.
+            """
+            held = composite
+            if follow_launch:
+                held = replace(held, roost=replace(held.roost, height_m=run.height_m))
+            return concat(
+                [
+                    Flight.flown(air, held, run.changed(uniform=uniform)).statistics
+                    for uniform in (False, True)
+                ],
+                DataArray([REFERENCE, "uniform"], dims="candidate")
+            )
+
+        scores  = {}
+        reaches = {}
+        for trial in cls.listed():
+            base  = plan.changed(drones=trial.drones, duration_s=trial.duration_s)
+            names = sorted({measure.statistic for measure in trial.measures})
+            table = concat(
+                [paired(
+                    base.changed(**changes)
+                )[names] for changes in trial.conditions.values()],
+                DataArray(list(trial.conditions), dims="condition")
+            )
+            for measure in trial.measures:
+                condition = measure.condition
+                if measure.statistic == "turn_reach":
+                    angle          = trial.conditions[condition]["turn_deg"]
+                    reaches[angle] = table.turn_reach.sel(
+                        condition = condition,
+                        drop      = True
+                    )
+                else:
+                    label = f"{trial.slot}.{measure.statistic}.{condition or 'spread'}"
+                    scores[label] = measure.score(table)
+
+        reach = concat(
+            list(reaches.values()),
+            DataArray(list(reaches), dims="turn_deg")
+        )
+        means  = reach.mean("seed", skipna=False)
+        result = compared(
+            scores = concat(
+                list(scores.values()),
+                DataArray(list(scores), dims="measure")
+            )
+        )
+        return result.assign(
+            turn_reach         = means,
+            turn_reach_by_seed = reach,
+            under_one_percent  = (means < 0.01).all()
+        )
+
     def composites(
         self,
         composite  : Composite,
@@ -212,27 +292,8 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Returns:
             Whether each candidate is favored, by candidate.
         """
-        scores = summarized(
-            values = concat(
-                [measure.score(table) for measure in self.measures],
-                "measure"
-            )
-        )
-        error     = scores["error"]
-        margin    = sqrt(error**2 + error.sel(candidate=REFERENCE) ** 2)
-        mean      = scores["mean"]
-        reference = mean.sel(candidate=REFERENCE)
-        gain      = mean - reference
-        not_worse = (
-            (gain >= -margin)
-            | isfinite(mean) & ~isfinite(reference)
-            | ~isfinite(mean) & ~isfinite(reference)
-        )
-        return (
-            not_worse.all("measure")
-            & ((gain > margin) | isfinite(mean) & ~isfinite(reference)).any("measure")
-            & table.candidate.isin(list(self.candidates))
-        )
+        scores = concat([measure.score(table) for measure in self.measures], "measure")
+        return compared(scores).favored & table.candidate.isin(list(self.candidates))
 
     def flown(
         self,
@@ -401,6 +462,31 @@ class Trial(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 slot = "speed"
             )
         ]
+
+
+def compared(scores: DataArray) -> Dataset:
+    """
+    Compares scores with the reference by the combined standard error,
+    keeping a candidate with at least one gain and no loss beyond it.
+    """
+    summary   = summarized(scores)
+    error     = summary["error"]
+    margin    = sqrt(error**2 + error.sel(candidate=REFERENCE) ** 2)
+    mean      = summary["mean"]
+    reference = mean.sel(candidate=REFERENCE)
+    gain      = mean - reference
+    not_worse = (
+        (gain >= -margin)
+        | isfinite(mean) & ~isfinite(reference)
+        | ~isfinite(mean) & ~isfinite(reference)
+    )
+    better = (gain > margin) | isfinite(mean) & ~isfinite(reference)
+    return summary.assign(
+        favored = not_worse.all("measure") & better.any("measure"),
+        gain    = gain,
+        margin  = margin,
+        score   = scores
+    )
 
 
 def summarized(values: DataArray) -> Dataset:
