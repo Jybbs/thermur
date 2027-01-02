@@ -1,9 +1,8 @@
 """
 Holds `WrfOutput`, the WRF-SFIRE output a run reads, beside `checked`,
-`destaggered`, `distances`, `extremes`, `spans`, and `unfilled`, the
-functions it applies to a field, along one dimension, or to one snapshot.
-The `wrf_output` step builds the record, and the `air` and `quiet_air` steps
-read it.
+`destaggered`, `distances`, `extremes`, `open_local`, `spans`, and
+`unfilled`, which open the file and process its fields. The `wrf_output`
+step builds the record, and the `air` and `quiet_air` steps read it.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +27,7 @@ from xarray             import (
     open_dataset,
     zeros_like
 )
+from xarray.backends.locks import HDF5_LOCK, NETCDFC_LOCK, combine_locks
 
 from thermur.environment.air    import Air
 from thermur.environment.ranged import RangedBackend
@@ -44,7 +44,7 @@ from thermur.environment.schemas import (
     Sample,
     Span
 )
-from thermur.pipeline.files    import staged
+from thermur.pipeline.files    import DEFAULT_COMPRESSION, staged
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
 
@@ -398,7 +398,7 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         geopotential, leaving every other value unread until a caller reads
         it.
         """
-        full = open_dataset(path, engine="netcdf4")
+        full = open_local(path)
         try:
             output = cls.from_dataset(full, crop=crop)
             output.dataset.set_close(full.close)
@@ -441,7 +441,7 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                 pinned = sample.window_digest is not None
             )
             if remote
-            else open_dataset(source, engine="netcdf4")
+            else open_local(source)
         ) as full:
             output = cls.from_dataset(
                 full,
@@ -487,11 +487,11 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
     def write(self, path: Path, *, sample: Sample) -> Path:
         """
         Writes the cropped output to `path` as one NetCDF-4 file through
-        netCDF4, each data variable compressed with zlib, `XTIME`
-        restored from the snapshots' times, the license and the source
-        `Sample.attributes` composes for `sample`, and WRF's grid attributes
-        giving the sizes the crop keeps, so `from_path` reads the file as it
-        reads a simulation.
+        netCDF4, each data variable compressed with zlib at level 4 behind
+        a byte shuffle, `XTIME` restored from the snapshots' times, the
+        license and the source `Sample.attributes` composes for `sample`,
+        and WRF's grid attributes giving the sizes the crop keeps, so
+        `from_path` reads the file as it reads a simulation.
 
         Returns:
             `path`, once written.
@@ -516,8 +516,10 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         with staged(path) as temporary:
             written.to_netcdf(
                 temporary,
-                encoding = {name: {"zlib": True} for name in written.data_vars},
-                engine   = "netcdf4"
+                encoding = {name: dict(
+                    DEFAULT_COMPRESSION
+                ) for name in written.data_vars},
+                engine = "netcdf4"
             )
         return path
 
@@ -592,6 +594,21 @@ def extremes(field: DataArray) -> Range:
     value is missing.
     """
     return float(field.min(skipna=False)), float(field.max(skipna=False))
+
+
+def open_local(path: Path | str) -> Dataset:
+    """
+    Opens the simulation at `path` lazily with its own file handle.
+
+    xarray shares read-only HDF5 handles by path with its default lock.
+    Combining the same library locks explicitly keeps their protection while
+    letting a new reader see a replacement at the same path.
+    """
+    return open_dataset(
+        path,
+        engine = "netcdf4",
+        lock   = combine_locks([NETCDFC_LOCK, HDF5_LOCK])
+    )
 
 
 def spans(coordinate: DataArray, *, bounds: Span) -> dict[str, slice]:
