@@ -26,6 +26,31 @@ const PRESS = {
   '--th-fill-press-wait': 20
 } as const
 
+/**
+ * The time a pressed key takes to squash and the time it takes to spring back.
+ */
+const KEY = { '--th-spring': '620ms', '--th-squash': '90ms' } as const
+
+describe('a pressed key’s timings', () => {
+  it.for(Object.entries(KEY))('sets %s at %s', ([property, time]) => {
+    expect(computed('', property, ':root', motion)).toBe(time)
+  })
+
+  it.for(Object.keys(KEY))('sets %s to nothing for a reader who prefers reduced motion', property => {
+    expect(computed('', property, ':root', motion, true)).toBe('0s')
+  })
+
+  it('springs past its end and settles on it', () => {
+    const stops = computed('', '--th-spring-curve', ':root', motion)
+      .replaceAll(/[^\d.,]/gu, '')
+      .split(',')
+      .map(Number)
+    expect([stops[0], stops.at(-1)]).toEqual([0, 1])
+    expect(Math.max(...stops)).toBeGreaterThan(1.1)
+    expect(Math.min(...stops.slice(stops.indexOf(Math.max(...stops))))).toBeLessThan(1)
+  })
+})
+
 describe('the fill’s timings', () => {
   it.for(Object.entries({ ...TIMES, ...PRESS }))('scales %s by the fill’s pace', ([property, time]) => {
     expect(computed('', property, ':root', motion)).toBe(`calc(${time}ms * 1)`)

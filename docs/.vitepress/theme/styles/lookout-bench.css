@@ -1,0 +1,277 @@
+.lookout-bench {
+  align-content : stretch;
+  background    : var(--vp-c-bg-soft);
+  border        : 1px solid var(--vp-c-divider);
+  border-radius : 10px;
+  display       : grid;
+  gap           : 9px;
+  min-width     : 0;
+  padding       : 12px;
+}
+
+.lookout-pair {
+  align-items     : baseline;
+  display         : flex;
+  gap             : 8px;
+  justify-content : space-between;
+}
+
+.lookout-bench > .lookout-pair { align-items : center; }
+
+.lookout-bench > .lookout-pair > span {
+  display : grid;
+  gap     : 2px;
+}
+
+.lookout-shape {
+  font-size      : 0.74rem;
+  letter-spacing : 0.05em;
+  line-height    : 1.15;
+}
+
+.lookout-value {
+  font-size      : 0.64rem;
+  letter-spacing : 0.06em;
+  line-height    : 1;
+}
+
+.lookout-bench .lookout-rule {
+  border     : 0;
+  border-top : 1px solid var(--vp-c-divider);
+  margin     : 0;
+}
+
+.lookout-fire,
+.lookout-key,
+.lookout-pace .kit-radios-item {
+  --lookout-reply : var(--th-lead);
+  isolation       : isolate;
+  position        : relative;
+}
+
+.lookout-fire,
+.lookout-key {
+  background  : var(--vp-c-bg);
+  color       : var(--vp-c-text-1);
+  cursor      : pointer;
+  font-size   : 0.61rem;
+  line-height : 1;
+  white-space : nowrap;
+}
+
+.lookout-fire {
+  border-radius : 999px;
+  flex          : none;
+  min-height    : 32px;
+  min-width     : 116px;
+  padding       : 4px 12px 4px 34px;
+}
+
+.lookout-fire[aria-pressed='true'] {
+  background   : var(--th-lead);
+  border-color : var(--th-lead);
+  color        : var(--th-ground);
+  padding      : 4px 34px 4px 12px;
+}
+
+.lookout-fire > .lookout-mark {
+  background    : var(--lookout-rim);
+  border-radius : 50%;
+  fill          : currentcolor;
+  height        : 24px;
+  left          : 3px;
+  padding       : 5px;
+  position      : absolute;
+  top           : calc(50% - 12px);
+  width         : 24px;
+}
+
+.lookout-fire[aria-pressed='true'] > .lookout-mark {
+  background : var(--th-ground);
+  color      : var(--th-lead);
+  left       : calc(100% - 27px);
+}
+
+.lookout-bench > :is(.lookout-pair, .lookout-rule, .lookout-shapers, .lookout-pace, .lookout-keys) {
+  align-self : center;
+}
+
+.lookout-shapers {
+  display : grid;
+  gap     : 7px;
+}
+
+.lookout-shaper {
+  display : grid;
+  gap     : 3px;
+}
+
+.lookout-shaper :is(.lookout-label, .lookout-value) { line-height : 1.15; }
+
+.lookout-shaper .lookout-label {
+  font-size      : 0.6rem;
+  letter-spacing : 0.08em;
+}
+
+.lookout-shaper .lookout-value {
+  font-size      : 0.66rem;
+  letter-spacing : 0.04em;
+}
+
+.lookout-shaper .kit-slider {
+  display : flex;
+  width   : 100%;
+}
+
+.lookout-shaper .kit-slider-control { height : 1rem; }
+
+.lookout-shaper .kit-slider-track {
+  background : var(--vp-c-bg);
+  box-shadow : inset 0 0 0 1px var(--lookout-tick);
+  height     : 8px;
+}
+
+.lookout-shaper .kit-slider-thumb {
+  background : var(--th-lead);
+  height     : 16px;
+  width      : 16px;
+}
+
+.lookout-pace {
+  background : var(--vp-c-bg);
+  display    : grid;
+  gap        : 2px;
+}
+
+.lookout-pace .kit-radios-item {
+  color       : var(--vp-c-text-1);
+  font-size   : 0.62rem;
+  line-height : 1;
+  min-height  : 28px;
+  padding     : 4px 6px;
+  white-space : nowrap;
+}
+
+.lookout-pace .kit-radios-item[data-state='checked'] { color : var(--th-ground); }
+
+.lookout-pace .kit-radios-thumb {
+  background : var(--th-lead);
+  box-shadow : none;
+}
+
+.lookout-keys {
+  display               : grid;
+  gap                   : 5px;
+  grid-template-columns : repeat(4, minmax(0, auto));
+}
+
+.lookout-key {
+  align-items     : center;
+  border          : 1px solid var(--vp-c-divider);
+  border-radius   : 16px;
+  display         : inline-flex;
+  flex-direction  : column;
+  gap             : 6px;
+  justify-content : center;
+  min-height      : 42px;
+  padding         : 8px 6px 7px;
+}
+
+.lookout-key-lines { --lookout-reply : var(--th-series-2); }
+
+.lookout-key:hover { border-color : var(--lookout-reply); }
+
+.lookout-key:focus-visible {
+  outline        : 2px solid var(--th-lead);
+  outline-offset : 2px;
+}
+
+.lookout-key[aria-pressed='true'] {
+  background   : color-mix(in oklab, var(--lookout-reply) 16%, var(--vp-c-bg));
+  border-color : var(--lookout-reply);
+}
+
+.lookout-key-lines[aria-pressed='true'] { background : color-mix(in oklab, var(--lookout-reply) 12%, var(--vp-c-bg)); }
+
+.lookout-key[aria-disabled='true'] {
+  border-color : var(--vp-c-divider);
+  color        : var(--vp-c-text-2);
+  cursor       : not-allowed;
+}
+
+.lookout-key-track {
+  background    : var(--lookout-rim);
+  border-radius : 999px;
+  display       : block;
+  height        : 6px;
+  position      : relative;
+  width         : 24px;
+}
+
+.lookout-key-track .lookout-mark {
+  background    : var(--vp-c-text-2);
+  border-radius : 50%;
+  height        : 10px;
+  left          : -1px;
+  position      : absolute;
+  top           : -2px;
+  width         : 10px;
+}
+
+[aria-pressed='true'] > .lookout-key-track { background : color-mix(in oklab, var(--lookout-reply) 42%, transparent); }
+
+[aria-pressed='true'] > .lookout-key-track .lookout-mark {
+  background : var(--lookout-reply);
+  left       : 15px;
+}
+
+.lookout-key > .lookout-mark {
+  fill            : none;
+  height          : 12px;
+  margin-block    : -3px;
+  stroke          : currentcolor;
+  stroke-linecap  : round;
+  stroke-linejoin : round;
+  stroke-width    : 1.6;
+  width           : 12px;
+}
+
+.lookout-flood {
+  border-radius  : inherit;
+  inset          : 0;
+  overflow       : hidden;
+  pointer-events : none;
+  position       : absolute;
+  z-index        : -1;
+}
+
+.lookout-flood > i {
+  background    : color-mix(in oklab, var(--lookout-reply) 34%, transparent);
+  border-radius : 50%;
+  position      : absolute;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-paused='true']) :is(.lookout-fire, .lookout-key, .lookout-pace .kit-radios-item) {
+    transition : scale var(--th-spring) var(--th-spring-curve),
+                 border-color calc(var(--th-settle) * 5 / 6) var(--th-settle-curve);
+  }
+
+  :root:not([data-paused='true']) :is(.lookout-fire, .lookout-key, .lookout-pace .kit-radios-item):active {
+    scale               : 1.08 0.82;
+    transition-duration : var(--th-squash);
+  }
+
+  :root:not([data-paused='true']) .lookout-key[aria-disabled='true']:active { scale : none; }
+
+  :root:not([data-paused='true']) :is(.lookout-fire > .lookout-mark, .lookout-key-track .lookout-mark) {
+    transition : left var(--th-spring) var(--th-spring-curve),
+                 background-color var(--th-settle) var(--th-settle-curve);
+  }
+
+  :root:not([data-paused='true']) .lookout-key-track .lookout-mark {
+    transition-duration : calc(var(--th-spring) * 0.84), calc(var(--th-settle) * 5 / 6);
+  }
+
+  :root:not([data-paused='true']) .lookout-pace .kit-radios-thumb { --transition-duration : 0s; }
+}

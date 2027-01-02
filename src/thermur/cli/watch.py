@@ -59,7 +59,8 @@ class Flights:
 class Watching(SimpleHTTPRequestHandler):
     """
     Serves the built site, and at `/flight?drones=N` the flight of `N`
-    drones `flown` flies through the graph.
+    drones `flown` flies through the graph, the same with `fire=1` or
+    without.
     """
 
     def __init__(
@@ -79,9 +80,10 @@ class Watching(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         """
-        Answers `/flight` with the flight its `drones` names, or a 400 where
-        it names a size outside 20 to 3,000 or a flock the plan refuses, and
-        every other path with the site's file there.
+        Answers `/flight` with the flight its `drones` names, the same with
+        `fire=1` or without, or a 400 where `drones` names a size outside 20
+        to 5,000 or a flock the plan refuses, and every other path with the
+        site's file there.
         """
         address = urlsplit(self.path)
         if address.path != "/flight":
@@ -90,9 +92,9 @@ class Watching(SimpleHTTPRequestHandler):
         sizes = parse_qs(address.query, keep_blank_values=True).get("drones", [])
         if len(sizes) != 1 or not (
             len(sizes[0]) <= 4 and sizes[0].isascii() and sizes[0].isdecimal()
-            and 20 <= int(sizes[0]) <= 3000
+            and 20 <= int(sizes[0]) <= 5000
         ):
-            self.send_error(400, "`drones` must name one whole number from 20 to 3000")
+            self.send_error(400, "`drones` must name one whole number from 20 to 5000")
             return
         with suppress(ConnectionError):
             try:
@@ -123,9 +125,9 @@ def flown(drones: int, graph: Graph) -> bytes:
     """
     Flies one flight of `drones` drones from the plan's seed through
     `graph`, laid out as the Lookout replays it: the flock's size, the
-    seconds between two frames, the launch spacing in meters, and each
-    frame's positions and velocities in turn, flat and rounded to the
-    centimeter.
+    seconds between two frames, the launch spacing in meters, the roost's
+    center in meters east and north, and each frame's positions and
+    velocities in turn, flat and rounded to the centimeter.
 
     Args:
         drones: The flock's size.
@@ -143,6 +145,7 @@ def flown(drones: int, graph: Graph) -> bytes:
         {
             "drones"    : drones,
             "frame_s"   : plan.frame_s,
+            "roost_m"   : settings.roost.center_m,
             "spacing_m" : plan.spacing_m,
             **{
                 name: around(asarray(frames[name][0], dtype=float), 2).ravel().tolist()

@@ -37,6 +37,13 @@ describe('pageData', () => {
     })
   })
 
+  it('drops the outline and the sidebar beside the Lookout’s page and classes it for the theme to widen', async () => {
+    const page = { frontmatter: { kept: true }, relativePath: 'methods/lookout.md' }
+    expect(await pageData(page, REPOSITORY, DOCS)).toEqual({
+      frontmatter: { aside: false, kept: true, pageClass: 'lookout-page', sidebar: false }
+    })
+  })
+
   it.for(['methods/index.md', 'methods/alarm.md'])('leaves %s as it was written', async relativePath => {
     expect(await pageData({ frontmatter: {}, relativePath }, REPOSITORY, DOCS)).toBeUndefined()
   })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { home } from '../../../../docs/.vitepress/lib/front/slots.ts'
+import { cresting, home } from '../../../../docs/.vitepress/lib/front/slots.ts'
 import model from '../../../../docs/.vitepress/lib/rendered/composite.json' with { type: 'json' }
 
 /**
@@ -24,6 +24,24 @@ function at(
   )
   return into
 }
+
+/**
+ * A zig resting 30 seconds after pushing back for 10 and to its side for 8.
+ */
+const ZIG = { ...model.noise, back_s: 10, refractory_s: 30, side_s: 8 }
+
+describe('cresting', () => {
+  it.each([
+    { countdown: 48, crests: true, where: 'as the push to its side starts' },
+    { countdown: 44.01, crests: true, where: 'just inside the first half of that push' },
+    { countdown: 44, crests: false, where: 'at the end of the first half of that push' },
+    { countdown: 48.01, crests: false, where: 'past the start of that push' },
+    { countdown: 35, crests: false, where: 'pushing back' },
+    { countdown: 0, crests: false, where: 'at rest' }
+  ])('reads $crests for a drone $where', ({ countdown, crests }) => {
+    expect(cresting(ZIG, countdown, 0.5)).toBe(crests)
+  })
+})
 
 /**
  * The roost's chiral orbital return outside its inner free disk and its pull
