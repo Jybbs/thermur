@@ -84,23 +84,10 @@ const lines = (lookout: Lookout, marks: ReturnType<typeof traced>): unknown[][] 
   painted(lookout, marks).stand.context['lineTo']!.mock.calls
 
 describe('Lookout', () => {
-  it.each([
-    { groups: 2, reach: 45 },
-    { groups: 1, reach: 46 }
-  ])('counts $groups groups at a reach of $reach meters', ({ groups, reach }) => {
-    expect(fitted(standing([0, 0, 100, 45.5, 0, 100], reach)).readings.at(-1)!.groups).toBe(groups)
-  })
-
-  it('counts the groups of a flight of another size and reach played in its place', () => {
-    const { lookout, readings } = fitted(standing([0, 0, 100, 500, 0, 100, 1000, 0, 100]))
-    lookout.play(standing([0, 0, 100, 10, 0, 100, 20, 0, 100, 30, 0, 100, 900, 0, 100], 870))
-    expect(readings.at(-1)!.groups).toBe(1)
-  })
-
-  it('reads the groups, the polarization, the time, and the view on its fit', () => {
+  it('reads the polarization, the time, and the view on its fit', () => {
     const { readings } = fitted(standing([0, 0, 100, 10, 0, 100, 500, 0, 100]))
     const view = expect.objectContaining({ ox, oy, scale }) as unknown
-    expect(readings).toMatchObject([{ groups: 2, polarization: 1, seconds: 0, view }])
+    expect(readings).toMatchObject([{ polarization: 1, seconds: 0, view }])
   })
 
   it('reads again only once the seconds between two readings pass', () => {
@@ -282,7 +269,7 @@ describe('Lookout’s plane', () => {
 
 describe('Lookout’s neighbor lines', () => {
   it('joins the first drone to each sender it ranks, skipping a place that holds none', () => {
-    const { lookout, marks } = fitted(standing(RANKED, 45, [1, -1, 2]))
+    const { lookout, marks } = fitted(standing(RANKED, [1, -1, 2]))
     const bare = lines(lookout, marks)
     lookout.dress({ ...LOOK, marked: true })
     const { stand } = painted(lookout, marks)

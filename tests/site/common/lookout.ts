@@ -74,11 +74,11 @@ export const served = (count: number): Response => Response.json(framed(count))
 export const WATCHED = new Plane(800, 1200, DRONES.start, new Replayed(framed(DRONES.start)).extent)
 
 /**
- * A flight of the drones standing still at `positions`, groups of them
- * reaching `reach` meters, its clock moved on by `play`, the first drone
- * ranking the senders `ranks` names where any are given.
+ * A flight of the drones standing still at `positions`, its clock moved on by
+ * `play`, the first drone ranking the senders `ranks` names where any are
+ * given.
  */
-export function standing(positions: number[], reach = 45, ranks?: number[]): Playing {
+export function standing(positions: number[], ranks?: number[]): Playing {
   const flight = {
     count: positions.length / 3,
     hearth: 1000,
@@ -87,7 +87,6 @@ export function standing(positions: number[], reach = 45, ranks?: number[]): Pla
       flight.seconds += dt
     },
     positions,
-    reach,
     seconds: 0,
     velocities: positions.map((_, at) => Number(at % 3 === 0)),
     ...(ranks && { ranks })

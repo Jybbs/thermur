@@ -129,8 +129,10 @@ const WOBBLE = {
 
 /**
  * The motion the bench's keys answer a press with, each key's animations kept
- * apart, so a second press of one key ends its own and leaves the others
- * running. It plays nothing for a reader who prefers reduced motion or while
+ * apart and the speeds counted as one key, so a second press of one key ends
+ * its own and leaves the others running, and a press of one speed ends what
+ * the speed before still plays. It plays nothing for a reader who prefers
+ * reduced motion or while
  * the page's pause is on, and `clear` ends every animation in flight and takes
  * each flood it spread out of the page.
  */
@@ -175,12 +177,13 @@ export class Presses {
   }
 
   /**
-   * Pours `thumb` from the pixels `from` to under the speed `key`: it
-   * stretches flat across the way between them, gathers narrow and tall past
-   * the key, falls back wide, and settles, the key's words darkening until it
-   * arrives. A press of the speed it already stands under pours nothing.
+   * Pours `thumb` from the pixels `from` to under the speed `key`, among the
+   * animations of the `speeds` it is one of: it stretches flat across the way
+   * between them, gathers narrow and tall past the key, falls back wide, and
+   * settles, the key's words darkening until it arrives. A press of the speed
+   * it already stands under pours nothing.
    */
-  #pour(key: HTMLElement, thumb: Element, from: number): void {
+  #pour(speeds: Element, key: HTMLElement, thumb: Element, from: number): void {
     const [to, wide] = [key.offsetLeft, key.offsetWidth]
     const way = Math.sign(to - from)
     if (!way) return
@@ -193,25 +196,27 @@ export class Presses {
         { left: `${to - way * POUR.back}px`, offset: 0.84, scale: '1 0.95', width: `${wide + 4}px` },
         { left: `${to}px`, scale: '1 1', width: `${wide}px` }
       ],
-      key,
+      speeds,
       thumb,
       POUR.timing
     )
-    this.#play(POUR.ink.frames, key, key, POUR.ink.timing)
+    this.#play(POUR.ink.frames, speeds, key, POUR.ink.timing)
   }
 
   /**
    * Plays the squash on `key`, a key of `kind` the press left on or off, and
    * what its kind plays on its `mark`, a speed's thumb pouring from the pixels
-   * `from`, ending what an earlier press of the key still plays.
+   * `from`, ending what an earlier press of `pressed` still plays. A speed's
+   * `pressed` is the group of speeds it is one of, and any other key's is the
+   * key.
    */
-  #reply(key: HTMLElement, kind: KeyKind, mark: HTMLElement, on: boolean, from: number): void {
-    this.#stop(key)
+  #reply(pressed: HTMLElement, key: HTMLElement, kind: KeyKind, mark: HTMLElement, on: boolean, from: number): void {
+    this.#stop(pressed)
     if (still()) return
-    this.#play(WOBBLE.frames, key, key, WOBBLE.timing)
-    if (kind === 'pace') return this.#pour(key, mark, from)
+    this.#play(WOBBLE.frames, pressed, key, WOBBLE.timing)
+    if (kind === 'pace') return this.#pour(pressed, key, mark, from)
     const { flood, frames, ms } = REPLIES[kind]
-    this.#play(frames(on), key, mark, { duration: ms })
+    this.#play(frames(on), pressed, mark, { duration: ms })
     if (flood === 'always' || on) this.#flood(mark, key)
   }
 
@@ -240,7 +245,7 @@ export class Presses {
     const mark = pressed.querySelector<HTMLElement>(MARKS)!
     const from = mark.offsetLeft
     await nextTick()
-    this.#reply(key, kind, mark, key.matches(ON), from)
+    this.#reply(pressed, key, kind, mark, key.matches(ON), from)
   }
 
   clear(): void {

@@ -6,7 +6,7 @@ import { type Scheme, seriesOf, shadeOf } from '../identity.ts'
 import { Blaze } from './blaze.ts'
 import { type Column, type Plume, type View, PLUME, excess, released, shaped } from './crest.ts'
 import { type Playing, cast } from './flight.ts'
-import { Measures } from './measures.ts'
+import { polarization } from './measures.ts'
 import { Plane } from './plane.ts'
 
 /**
@@ -24,13 +24,15 @@ export interface Look {
 }
 
 /**
- * What the Lookout reads from the flight it plays: the number of groups, the
- * polarization, the simulated time, and the view the flight is drawn in.
+ * What the Lookout reads from the flight it plays: the mean meters each drone
+ * flies from its place in the clear-air flight, that flight's polarization,
+ * the fire's heat release in megawatts, the share of drones heated by 1 K or
+ * more, the largest rise among them in kelvin, the polarization, the simulated
+ * time, and the view the flight is drawn in.
  */
 export interface Reading {
   apart: number
   clear: number
-  groups: number
   heat: number
   heated: number
   peak: number
@@ -69,13 +71,11 @@ export class Lookout implements Part {
   readonly #blaze: Blaze
   #look: Look = { drafts: false, lit: false, marked: false, pace: 1, plume: PLUME, twin: false }
   readonly #marks: Pick<Marks, 'bird' | 'count'>
-  #measures: Measures
   #plane = new Plane(0, 0)
   #playing: Playing
   readonly #reading: Reading = {
     apart: 0,
     clear: 0,
-    groups: 0,
     heat: 0,
     heated: 0,
     peak: 0,
@@ -99,7 +99,6 @@ export class Lookout implements Part {
     this.#tones = tones
     this.#marks = marks
     this.#blaze = new Blaze(tones)
-    this.#measures = new Measures(playing.count, playing.reach)
     this.#birds = cast(playing.count, marks.count)
   }
 
@@ -151,12 +150,11 @@ export class Lookout implements Part {
       peak = Math.max(peak, rise)
     }
     this.#reading.apart = distance / count
-    this.#reading.clear = this.#measures.polarization(clear.velocities)
+    this.#reading.clear = polarization(clear.velocities)
     this.#reading.heat = this.#look.lit && this.#plane.scale > 0 ? released(this.#standing.height_m) : 0
     this.#reading.heated = heated / count
     this.#reading.peak = peak
-    this.#reading.groups = this.#measures.groups(positions)
-    this.#reading.polarization = this.#measures.polarization(velocities)
+    this.#reading.polarization = polarization(velocities)
     this.#reading.seconds = seconds
     this.#reading.view = this.#plane
     this.#report(this.#reading)
@@ -248,7 +246,6 @@ export class Lookout implements Part {
    */
   play(playing: Playing): void {
     this.#playing = playing
-    this.#measures = new Measures(playing.count, playing.reach)
     this.#birds = cast(playing.count, this.#marks.count)
     this.#plane = new Plane(this.#plane.h, this.#plane.w, playing.count, playing.extent)
     this.#blaze.restart()

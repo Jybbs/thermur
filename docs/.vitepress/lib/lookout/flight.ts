@@ -54,9 +54,7 @@ export const fitted = ({ across_m, height_m, top_m }: Extent, perch: number, sky
  * drone's east, north, and height at three places of each in meters, and the
  * time it has flown, moved on by `play`. Its `hearth` and `north` give the
  * roost's center in meters east and north. Its optional clear-air twin
- * flies from the same seed. Its `reach` is the longest hop two
- * drones of one group sit apart by, three of the flight's launch spacings as
- * the package's `Flight.grouped` sets it. Its `ranks` are the senders its first
+ * flies from the same seed. Its `ranks` are the senders its first
  * drone ranks, `-1` past the last, left out where a flight does not hold them.
  * Its `cresting` tells whether a drone is early in a zig's push to its side,
  * left out where a flight does not hold its drones' zigs. Its `roost` sets the
@@ -72,7 +70,6 @@ export interface Playing {
   readonly hearth: number
   readonly north: number
   readonly positions: ArrayLike<number>
-  readonly reach: number
   readonly seconds: number
   readonly velocities: ArrayLike<number>
   play: (dt: number) => void

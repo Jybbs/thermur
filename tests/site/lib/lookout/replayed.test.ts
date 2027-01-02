@@ -21,7 +21,6 @@ describe('Replayed', () => {
     expect([...flight.positions]).toEqual([0, 0, 100])
     expect(flight.seconds).toBe(0.5)
     expect(flight.count).toBe(1)
-    expect(flight.reach).toBe(45)
     expect(flight.hearth).toBe(1000)
   })
 

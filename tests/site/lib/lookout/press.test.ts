@@ -12,14 +12,15 @@ const BED = '<span class="lookout-flood"></span>'
 
 /**
  * One key of each kind the bench carries, as the bench draws it: the capsule
- * that sets the fire, a switch, the key that flies the flight again, and the
+ * that sets the fire, a switch, the key that flies the flight again, and two
  * speeds over the thumb that slides under them.
  */
 const KEYS = {
   fire: `<button aria-pressed="false" data-press="fire" id="fire">${BED}<svg class="lookout-mark"></svg></button>`,
   pace:
     '<div data-press="pace" id="pace"><span class="kit-radios-thumb"></span>' +
-    '<label data-state="checked" id="speed"><span id="words">2×</span><input type="radio"></label></div>',
+    '<label data-state="checked" id="speed"><span id="words">2×</span><input type="radio"></label>' +
+    '<label id="faster"><input type="radio"></label></div>',
   replay: `<button data-press="replay" id="replay">${BED}<svg class="lookout-mark"></svg></button>`,
   switch: `<button aria-pressed="false" data-press="switch" id="switch">${BED}<i class="lookout-mark"></i></button>`
 } as const
@@ -171,6 +172,16 @@ describe('Presses’ pour between the speeds', () => {
     const presses = benched(KEYS.pace)
     await pressed(presses, '#speed input')
     expect([playing('#speed'), playing('.kit-radios-thumb')]).toEqual([1, 0])
+    presses.clear()
+  })
+
+  it('ends the pour and the words of the speed before at a press of another speed', async () => {
+    const presses = benched(KEYS.pace)
+    rowed('#speed', 120, 110)
+    rowed('#faster', 240, 110)
+    await pressed(presses, '#speed input')
+    await pressed(presses, '#faster input')
+    expect([playing('#speed'), playing('#faster'), playing('.kit-radios-thumb')]).toEqual([0, 2, 1])
     presses.clear()
   })
 })
