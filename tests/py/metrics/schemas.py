@@ -286,6 +286,22 @@ def test_a_launch_scatters_each_heading_about_the_course_by_scatter_deg():
     )
 
 
+def test_a_launch_short_of_clear_candidates_fills_out_in_the_order_drawn():
+    """
+    Asserts that a launch of 64 drones whose clear distance spans its whole
+    cloud, where the first candidate alone stands clear, fills out with the
+    candidates drawn after it in their order, the 64 drones a launch holding
+    none clear of another takes.
+    """
+    crowded = Plan(drones=64, exclusion_m=1000.0, uniform=True)
+    drawn   = crowded.changed(exclusion_m=0.0)
+
+    assert_allclose(
+        crowded.launched(key(crowded.seed)).positions,
+        drawn.launched(key(crowded.seed)).positions
+    )
+
+
 def test_a_launch_stays_within_reach_m_of_its_center():
     """
     Asserts that a flock of 2,000 with a `reach_m` of 200 launches no drone

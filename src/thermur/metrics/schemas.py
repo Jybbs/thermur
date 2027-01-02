@@ -53,8 +53,9 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     """
     The vertical standard deviations of the Gaussian reference cloud the
     launch's center sits at least above the ground, by default 4, which
-    clears the uniform launch's lowest drone at every flock size, its
-    vertical semi-axis reaching 2.47 of those deviations.
+    clears the uniform launch's lowest drone at every flock size at the
+    default `density_per_m3` of 0.8 and `starling_m` of 0.69, where its
+    vertical semi-axis reaches 2.47 of those deviations.
     """
 
     course_deg: float = 180.0
@@ -392,8 +393,10 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
         points         = drawn * moved / maximum(radii, finfo(radii.dtype).tiny)
         scaled         = points * semiaxes / array([self.stretch, 1.0, 1.0])
         gaps           = linalg.norm(scaled[:, None] - scaled, axis=-1)
-        clear_m        = self.similarity * self.exclusion_m
-        return points[argsort(tril(gaps < clear_m, k=-1).any(axis=1))[:self.drones]]
+        return points[argsort(
+            tril(gaps < self.similarity * self.exclusion_m, k=-1).any(axis=1),
+            stable = True
+        )[:self.drones]]
 
     def changed(self, **changes: object) -> Self:
         """

@@ -24,6 +24,17 @@ function mean(values: number[]): number {
   return values.reduce((sum, value) => sum + value, 0) / values.length
 }
 
+/**
+ * Launches four drones from `plan` with `draws` and then zeros, and reads
+ * each drone's position.
+ */
+function placed(draws: number[], plan: typeof uniform): number[][] {
+  const next = draws.values()
+  const positions = new Float64Array(12)
+  launched(() => next.next().value ?? 0, plan, positions, new Float64Array(12))
+  return Array.from({ length: 4 }, (_, at) => [...positions.subarray(3 * at, 3 * at + 3)])
+}
+
 describe('launched', () => {
   it.for([0, 30])('uses the Gaussian offsets and heading draws at %i degrees of scatter', scatter => {
     const plan = { ...model.plan, course_deg: 90, uniform: false, scatter_deg: scatter }
@@ -79,6 +90,12 @@ describe('the uniform launch’s clear distance', () => {
     const clear = plan.similarity_per_m * plan.spacing_m * plan.exclusion_m
     expect(clear).toBeCloseTo(13.07, 2)
     expect(gaps.reduce((least, gap) => Math.min(least, gap))).toBeGreaterThanOrEqual(clear * (1 - 1e-6))
+  })
+
+  it('fills a launch short of clear candidates out with those passed over, in the order drawn', () => {
+    const candidates = [1, 1, -1, -1, 1, -1, 1, -1].flatMap((end, at) => [end, 0, 0, Math.floor(at / 2) / 10, 0])
+    const drawn = placed(candidates, { ...uniform, exclusion_m: 0 })
+    expect(placed(candidates, uniform)).toEqual([0, 2, 1, 3].map(at => drawn[at]))
   })
 
   it('raises a cloud of 2000 drones by the reference cloud’s depth and leaves one of 100 at the plan’s height', () => {
