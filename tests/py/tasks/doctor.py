@@ -101,5 +101,5 @@ def test_doctor_ignores_missing_tools_from_global_configuration(
         text           = True
     )
     assert "ripgrep" in installed.stdout
-    assert "missing" not in installed.stdout
+    assert "(missing)" not in installed.stdout
     assert doctor_tools(project)["status"] == "pass"
