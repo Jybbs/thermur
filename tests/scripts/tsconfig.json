@@ -1,0 +1,16 @@
+{
+    "compilerOptions" : {
+        "allowImportingTsExtensions" : true,
+        "lib"                        : ["ESNext"],
+        "module"                     : "preserve",
+        "moduleResolution"           : "bundler",
+        "noEmit"                     : true,
+        "noUncheckedIndexedAccess"   : true,
+        "paths"                      : { "#scripts/*": ["../../.github/scripts/*"] },
+        "strict"                     : true,
+        "target"                     : "ESNext",
+        "types"                      : ["bun"],
+        "verbatimModuleSyntax"       : true
+    },
+    "include"         : ["**/*.ts", "../../.github/scripts/**/*.ts"]
+}

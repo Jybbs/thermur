@@ -4,6 +4,7 @@ settings name, or the dataset the parametric threat builds where they name
 none, and the air a flight samples from it with the fire and without.
 """
 
+from contextlib import closing
 from hamilton.function_modifiers import cache
 
 from thermur.environment.air   import Air
@@ -29,8 +30,11 @@ def quiet_air(environment_digest: str, wrf_output: WrfOutput) -> Air:
 def wrf_output(settings: Settings) -> WrfOutput:
     """
     Opens the output the settings name, cropped before any other field
-    loads, reading only the times and the base-state geopotential, or wraps
-    the dataset the threat builds, again on every run, since the cache reads
-    the path of a file rather than what the file holds.
+    loads, loads the cropped fields into memory, and closes the file, or
+    wraps the dataset the threat builds, again on every run, since the cache
+    reads the path of a file rather than what the file holds.
     """
-    return WrfOutput.from_settings(settings)
+    output = WrfOutput.from_settings(settings)
+    with closing(output.dataset):
+        output.dataset.load()
+    return output

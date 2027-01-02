@@ -7,6 +7,7 @@ reads that air back from the cache.
 from common.declarations      import PACKAGED
 from common.drones            import small
 from common.runs              import computed
+from contextlib               import nullcontext
 from hamilton.caching.adapter import CachingBehavior
 from numpy.testing            import assert_allclose, assert_array_equal
 from pathlib import Path
@@ -61,15 +62,18 @@ def test_a_second_run_reads_the_air_back_from_the_cache(
     assert_array_equal(second.channels, first.channels)
 
 
+@mark.parametrize("held", [False, True], ids=["closed", "open"])
 def test_an_output_changed_on_disk_lays_its_air_out_again(
     clone    : Checkout,
+    held     : bool,
     settings : Settings,
     tmp_path : Path
 ):
     """
     Asserts that a run reads the air back from the cache while the file at
     the path the settings name holds the same values, and lays it out again
-    once the file at that path holds other ones.
+    once the file at that path holds other ones, even while a reader still
+    has the original open.
     """
     path    = tmp_path / "wrfout.nc"
     dataset = settings.threat.dataset
@@ -77,15 +81,18 @@ def test_an_output_changed_on_disk_lays_its_air_out_again(
     settings = settings.model_copy(update={"simulation": path})
     first    = graphed(clone, settings).compute("air")["air"]
 
-    unchanged = graphed(clone, settings)
-    unchanged.compute("air")
+    replacement = tmp_path / "next.nc"
+    dataset.assign(T=dataset.T + 1).to_netcdf(replacement, engine="netcdf4")
+    with WrfOutput.from_settings(settings).dataset if held else nullcontext():
+        replacement.replace(path)
+        changed = graphed(clone, settings)
+        second  = changed.compute("air")["air"]
 
-    dataset.assign(T=dataset.T + 1).to_netcdf(tmp_path / "next.nc", engine="netcdf4")
-    (tmp_path / "next.nc").replace(path)
-    changed = graphed(clone, settings)
-    second  = changed.compute("air")["air"]
+        unchanged = graphed(clone, settings)
+        repeated  = unchanged.compute("air")["air"]
 
     assert "air" not in computed(unchanged)
+    assert_array_equal(repeated.channels, second.channels)
     assert "air" in computed(changed)
     temperature = first.names.index("temperature")
     assert (second.channels[temperature] > first.channels[temperature]).all()

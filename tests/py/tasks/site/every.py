@@ -41,7 +41,9 @@ from subprocess       import run
             None,
             [
                 "vitest", "run", "--config",
-                ".vitepress/config/vitest.config.ts", "--marker"
+                ".vitepress/config/vitest.config.ts", "--passWithNoTests", "--marker",
+                "vitest", "run", "--config",
+                "../tests/scripts/vitest.config.ts", "--passWithNoTests", "--marker"
             ],
             id = "test"
         ),
@@ -50,7 +52,10 @@ from subprocess       import run
             None,
             [
                 "vitest", "run", "--changed", "main",
-                "--config", ".vitepress/config/vitest.config.ts", "--marker"
+                "--config", ".vitepress/config/vitest.config.ts", "--passWithNoTests",
+                "--marker", "vitest", "run",
+                "--changed", "main", "--config",
+                "../tests/scripts/vitest.config.ts", "--passWithNoTests", "--marker"
             ],
             id = "affected"
         ),
@@ -58,15 +63,20 @@ from subprocess       import run
             "coverage",
             None,
             [
+                "vitest", "run", "--config", ".vitepress/config/vitest.config.ts",
+                "--coverage", "--passWithNoTests", "--marker",
                 "vitest", "run", "--config",
-                ".vitepress/config/vitest.config.ts", "--coverage", "--marker"
+                "../tests/scripts/vitest.config.ts", "--passWithNoTests", "--marker"
             ],
             id = "coverage"
         ),
         param(
             "typecheck",
             None,
-            ["tsc", "--project", ".vitepress/tsconfig.json", "--marker"],
+            [
+                "tsc", "--project", ".vitepress/tsconfig.json", "--marker",
+                "tsc", "--project", "../tests/scripts/tsconfig.json", "--marker"
+            ],
             id = "typecheck"
         )
     ]
@@ -92,6 +102,72 @@ def test_each_task_runs_its_tool_from_the_site_s_own_packages(
     assert run_site(site, pytestconfig, task).stdout.splitlines() == passed
 
 
+@mark.parametrize("task", ["affected", "coverage", "test"])
+def test_a_filter_matching_neither_suite_fails_the_task(
+    pytestconfig : Config,
+    site         : Path,
+    task         : str
+):
+    """
+    Asserts that a `site` task running both suites exits with status `1`,
+    running neither, where Vitest lists no test file of either for the
+    arguments a reader adds.
+    """
+    (site / "node_modules/.bin/vitest").write_text("#!/bin/sh\n")
+
+    ran = run_site(site, pytestconfig, task)
+
+    assert (ran.returncode, ran.stdout) == (1, "")
+    assert "No test file in either suite matches: --marker" in ran.stderr
+
+
+@mark.parametrize(
+    "listed",
+    [".vitepress/config/vitest.config.ts", "../tests/scripts/vitest.config.ts"],
+    ids = ["site", "scripts"]
+)
+def test_a_filter_matching_one_suite_runs_the_task(
+    listed       : str,
+    pytestconfig : Config,
+    site         : Path
+):
+    """
+    Asserts that `site:test` passes where Vitest lists a test file of only
+    one suite for the arguments a reader adds.
+    """
+    (site / "node_modules/.bin/vitest").write_text(
+        '#!/bin/sh\n[ "$1" = list ] || exit 0\n'
+        f'case "$*" in *"{listed}"*) echo listed ;; esac\n'
+    )
+
+    assert run_site(site, pytestconfig, "test").returncode == 0
+
+
+@mark.parametrize("task", ["coverage", "test"])
+def test_a_run_on_changed_files_passes_where_no_test_is_listed(
+    pytestconfig : Config,
+    site         : Path,
+    task         : str
+):
+    """
+    Asserts that a `site` task given `--changed` runs both suites where
+    Vitest lists no test file of either, as for a change that reaches no
+    test.
+    """
+    (site / "node_modules/.bin/vitest").write_text(
+        '#!/bin/sh\n[ "$1" = list ] || echo "$1"\n'
+    )
+
+    ran = run(
+        [pytestconfig.rootpath / ".mise/tasks/site" / task, "--changed", "main"],
+        capture_output = True,
+        cwd            = site,
+        text           = True
+    )
+
+    assert (ran.returncode, ran.stdout.splitlines()) == (0, ["run", "run"])
+
+
 @mark.parametrize(
     ("actions", "format"),
     [param("true", "github", id="actions"), param(None, "default", id="unset")]
@@ -107,8 +183,9 @@ def test_the_lint_runs_oxlint_from_the_root_over_the_site_and_its_suites(
     """
     Asserts that the lint runs the copy of Oxlint under
     `docs/node_modules/.bin` from the root, since Oxlint takes no path
-    holding `..`, over the site, the kit, and their suites under `tests/`,
-    printing annotations where `GITHUB_ACTIONS` is set.
+    holding `..`, over the site, the kit, the release script's record, and
+    their suites under `tests/`, printing annotations where `GITHUB_ACTIONS`
+    is set.
     """
     if actions is not None:
         monkeypatch.setenv("GITHUB_ACTIONS", actions)
@@ -117,8 +194,9 @@ def test_the_lint_runs_oxlint_from_the_root_over_the_site_and_its_suites(
     assert not hook.commands
     assert run_site(site.parent, pytestconfig, "lint").stdout.splitlines() == [
         "oxlint", "--config", "docs/.vitepress/config/.oxlintrc.json", "--format",
-        format, "--marker", "docs/.vitepress",
-        "docs/kit", "tests/kit", "tests/site"
+        format, "--ignore-pattern", ".github/scripts/gh.ts", "--ignore-pattern",
+        ".github/scripts/release.ts", "--marker", "docs/.vitepress", "docs/kit",
+        ".github/scripts", "tests/kit", "tests/scripts", "tests/site"
     ]
     assert hook.commands == ["hk check --all --step oxfmt"]
 

@@ -5,6 +5,7 @@ import { expect, it } from 'vitest'
 
 import vitest from '../../../docs/.vitepress/config/vitest.config.ts'
 import { repoRoot } from '../../../docs/.vitepress/lib/paths.ts'
+import scripts from '../../scripts/vitest.config.ts'
 
 const root = repoRoot(import.meta.url)
 
@@ -25,13 +26,14 @@ it('runs every test file git tracks under tests/', () => {
     cwd: root,
     encoding: 'utf8'
   })
+  const globs = [
+    ...vitest.test!.include!.map(glob => path.join(root, 'docs', glob)),
+    ...scripts.test!.include!.map(glob => path.join(scripts.root!, glob))
+  ]
   const missed = tracked
     .split('\n')
     .filter(Boolean)
-    .filter(
-      file =>
-        !vitest.test!.include!.some(glob => path.matchesGlob(path.join(root, file), path.join(root, 'docs', glob)))
-    )
+    .filter(file => !globs.some(glob => path.matchesGlob(path.join(root, file), glob)))
 
   expect(missed).toEqual([])
 })

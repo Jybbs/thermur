@@ -15,5 +15,7 @@
         "import/extensions"           : ["error", "always", { "ignorePackages": true }],
         "import/no-unassigned-import" : ["error", { "allow": ["**/*.css"] }],
         "vitest/no-standalone-expect" : ["error", { "additionalTestBlockFunctions": ["test", "test.for"] }]
-    }
+    },
+
+    "overrides": [{ "files": ["**/tests/scripts/release.test.ts"], "rules": { "eslint/max-lines": "off" } }]
 }

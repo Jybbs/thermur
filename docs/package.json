@@ -6,24 +6,25 @@
     "devDependencies" : {
         "@resvg/resvg-js"     : "2.6.2",
         "@thermur/kit"        : "workspace:*",
+        "@types/bun"          : "1.5.0",
         "@types/culori"       : "4.0.1",
-        "@types/node"         : "26.6.6",
-        "@vitest/coverage-v8" : "5.1.0",
-        "@vue/test-utils"     : "2.5.1",
+        "@types/node"         : "26.6.12",
+        "@vitest/coverage-v8" : "5.1.2",
+        "@vue/test-utils"     : "2.6.0",
         "@vue/tsconfig"       : "0.9.1",
         "culori"              : "4.0.2",
         "happy-dom"           : "21.0.4",
-        "katex"               : "0.19.1",
-        "knip"                : "6.45.1",
-        "oxfmt"               : "0.83.0",
-        "oxlint"              : "1.98.0",
-        "satori"              : "0.63.2",
+        "katex"               : "0.19.4",
+        "knip"                : "6.59.0",
+        "oxfmt"               : "0.84.0",
+        "oxlint"              : "1.99.0",
+        "satori"              : "0.67.1",
         "smol-toml"           : "1.9.1",
         "typescript"          : "7.1.2",
-        "vite"                : "8.3.8",
+        "vite"                : "8.4.6",
         "vitepress"           : "2.0.0-alpha.21",
-        "vitest"              : "5.1.0",
-        "vue"                 : "3.5.45"
+        "vitest"              : "5.1.2",
+        "vue"                 : "3.5.48"
     },
     "knip"            : {
         "rules"      : { "cycles": "error" },
@@ -33,13 +34,14 @@
                 "typescript"         : { "config": [".vitepress/tsconfig.json"] },
                 "vitest"             : { "config": [".vitepress/config/vitest.config.ts"] }
             },
-            "../tests/kit"  : {},
-            "../tests/site" : {}
+            "../tests/kit"     : {},
+            "../tests/scripts" : {},
+            "../tests/site"    : {}
         }
     },
     "overrides"       : {
-        "fflate"    : "0.8.3",
-        "glob"      : "14.0.6",
-        "minimatch" : "11.0.10"
+        "fflate"    : "0.8.4",
+        "glob"      : "15.0.17",
+        "minimatch" : "11.0.28"
     }
 }

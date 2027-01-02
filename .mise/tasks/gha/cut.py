@@ -3,7 +3,7 @@
 """
 Keeps one draft GitHub release open for the `[project].version` that
 `pyproject.toml` declares, as the `gha:cut` task the draft job of `🐦‍⬛
-Draft` runs on the runner's own interpreter and the `gh` it carries.
+Draft` runs on the runner's own interpreter and the `gh` mise pins.
 `Draft.cut` creates the draft where no release carries the version, replaces
 a draft's notes with the ones GitHub generates now where only a draft
 carries it, sending its tag and target beside them since GitHub moves a

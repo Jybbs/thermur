@@ -14,17 +14,32 @@ the dataset a parametric threat builds:
   file a cut writes
 """
 
-from common.served  import Served
-from contextlib     import AbstractContextManager, closing, nullcontext
-from itertools      import count
-from netCDF4        import Dataset as NetcdfFile
-from numpy          import arange, array, finfo, float32, inf, isfinite, isnan, nan, sqrt, zeros
-from numpy.testing  import assert_allclose
-from pathlib        import Path
-from pytest         import MonkeyPatch, fixture, mark, param, raises
-from threading      import Barrier, get_ident
-from xarray         import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
-from xarray.testing import assert_identical
+from collections.abc import Mapping
+from common.served   import Served
+from contextlib      import AbstractContextManager, closing, nullcontext
+from itertools       import count
+from netCDF4         import Dataset as NetcdfFile
+from numpy           import (
+    arange,
+    array,
+    finfo,
+    float32,
+    inf,
+    isfinite,
+    isnan,
+    nan,
+    sqrt,
+    zeros
+)
+from numpy.testing         import assert_allclose
+from pathlib               import Path
+from pytest                import FixtureRequest, MonkeyPatch, fixture, mark, param, raises
+from shutil                import copyfile
+from threading             import Barrier, get_ident
+from xarray                import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
+from xarray.backends       import NetCDF4DataStore
+from xarray.backends.locks import HDF5_LOCK, NETCDFC_LOCK
+from xarray.testing        import assert_identical
 
 from thermur.environment import wrf
 from thermur.environment.schemas import (
@@ -85,11 +100,11 @@ def threat() -> ParametricThreat:
 
 
 @fixture
-def developing(tmp_path: Path) -> Path:
+def developing(request: FixtureRequest, tmp_path: Path) -> Path:
     """
     Writes a threat whose front advances 2 m each second over 10 snapshots
-    15 s apart to disk in the 64-bit offset format, its `Time` unlimited, as
-    WRF writes a full simulation a sample is cut from.
+    15 s apart to disk with `Time` unlimited, in the 64-bit offset format
+    unless a case requests another format.
     """
     path = tmp_path / Sample().simulation
     ParametricThreat(
@@ -104,7 +119,7 @@ def developing(tmp_path: Path) -> Path:
     ).dataset.to_netcdf(
         path,
         engine         = "netcdf4",
-        format         = "NETCDF3_64BIT",
+        format         = getattr(request, "param", "NETCDF3_64BIT"),
         unlimited_dims = ["Time"]
     )
     return path
@@ -298,21 +313,30 @@ def test_a_cut_is_written_compressed_and_reads_back_as_the_output_cut(
 ):
     """
     Asserts that a written output reads back through `from_path` as the
-    dataset it held, each data variable compressed with zlib, `XTIME`
-    holding each snapshot's time in minutes, WRF's grid attributes giving
-    the sizes of the levels, the rows, and the columns the crop keeps rather
-    than those of the output it was cut from, and the sample's license and
-    source.
+    dataset it held, preserving each field bit for bit, including negative
+    zero in the wind. Each data variable uses zlib at level 4 behind a
+    byte shuffle, with `XTIME` holding each snapshot's time in minutes,
+    WRF's grid attributes giving the sizes of the levels, the rows, and the
+    columns the crop keeps rather than those of the output it was cut from,
+    and the sample's license and source.
     """
     data   = threat.dataset
     output = WrfOutput.from_dataset(
-        data.assign_attrs({"BOTTOM-TOP_GRID_DIMENSION": data.sizes["bottom_top_stag"]}),
+        data.assign(U=full_like(data.U, -0.0)).assign_attrs(
+            {"BOTTOM-TOP_GRID_DIMENSION": data.sizes["bottom_top_stag"]}
+        ),
         crop = crop
     )
     path = output.write(tmp_path / "samples" / "wrf_sample.nc", sample=Sample())
 
     with open_dataset(path, engine="netcdf4") as written:
-        assert all(written[name].encoding["zlib"] for name in written.data_vars)
+        assert {
+            (key, written[name].encoding[key])
+            for name in written.data_vars
+            for key in ("complevel", "shuffle", "zlib")
+        } == {("complevel", 4), ("shuffle", True), ("zlib", True)}
+        for name, field in output.dataset.data_vars.items():
+            assert written[name].values.tobytes() == field.values.tobytes()
         assert written.XTIME.values.tolist() == [0.0, 0.25, 0.5]
         assert written.XTIME.attrs["description"] == "minutes since simulation start"
         assert written.attrs["BOTTOM-TOP_GRID_DIMENSION"].dtype == "int32"
@@ -461,7 +485,7 @@ def test_a_failed_crop_closes_the_local_handle(crop: Crop, monkeypatch: MonkeyPa
     closed = []
     full   = Dataset()
     full.set_close(lambda: closed.append(True))
-    monkeypatch.setattr(wrf, "open_dataset", lambda path, engine: full)
+    monkeypatch.setattr(wrf, "open_local", lambda path: full)
     with raises(KeyError):
         WrfOutput.from_path(Path("missing"), crop=crop)
     assert closed == [True]
@@ -522,6 +546,57 @@ def test_a_local_crop_reads_on_the_calling_thread(
     WrfOutput.from_sample(str(developing), sample=sample, settings=Settings(crop=crop))
     assert len(calls) >= len(WrfOutput.variables) - 1
     assert set(calls) == {get_ident()}
+
+
+@mark.parametrize("developing", ["NETCDF4"], indirect=True)
+def test_a_local_cut_rejects_replaced_wind_while_the_original_is_open(
+    crop       : Crop,
+    developing : Path,
+    sample     : Sample
+):
+    """
+    Asserts that a cut checks the replacement's digest when only the
+    vertical wind in the window changed, leaving the plume figures intact.
+    """
+    replacement = copyfile(developing, developing.with_name("next.nc"))
+    with NetcdfFile(replacement, "r+") as written:
+        written["W"][1, 0, 0, 0] = 1.0
+
+    with open_dataset(developing, engine="netcdf4"):
+        replacement.replace(developing)
+        with raises(
+            ValueError,
+            match = f"rather than the pinned `{sample.window_digest}`"
+        ):
+            WrfOutput.from_sample(
+                str(developing),
+                sample   = sample,
+                settings = Settings(crop=crop)
+            )
+
+
+@mark.parametrize("developing", ["NETCDF4"], indirect=True)
+def test_a_local_open_holds_both_library_locks(
+    developing  : Path,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that xarray holds both library locks while reading attributes
+    from the local file.
+    """
+    get_attrs = NetCDF4DataStore.get_attrs
+    held      = set()
+
+    def tracked(store: NetCDF4DataStore) -> Mapping[str, object]:
+        """
+        Records the HDF5 and netCDF-C lock states at each read.
+        """
+        held.add((HDF5_LOCK.locked(), NETCDFC_LOCK.locked()))
+        return get_attrs(store)
+
+    monkeypatch.setattr(NetCDF4DataStore, "get_attrs", tracked)
+    wrf.open_local(developing).close()
+    assert held == {(True, True)}
 
 
 def test_a_sample_is_cut_over_its_window_and_checked(
@@ -732,6 +807,26 @@ def test_an_output_lacking_a_variable_is_refused_naming_it(
     """
     with raises(KeyError, match="tr17_1"):
         WrfOutput.from_dataset(threat.dataset.drop_vars("tr17_1"), crop=crop)
+
+
+def test_an_output_on_disk_can_be_replaced_while_open(
+    crop     : Crop,
+    threat   : ParametricThreat,
+    tmp_path : Path
+):
+    """
+    Asserts that each reader sees the temperatures of the file it opened.
+    """
+    path        = tmp_path / "wrfout.nc"
+    replacement = tmp_path / "next.nc"
+    dataset     = threat.dataset
+    dataset.to_netcdf(path, engine="netcdf4")
+    dataset.assign(T=dataset.T + 1).to_netcdf(replacement, engine="netcdf4")
+
+    with WrfOutput.from_path(path, crop=crop).dataset as original:
+        replacement.replace(path)
+        with WrfOutput.from_path(path, crop=crop).dataset as current:
+            assert_allclose(current.T.values, original.T.values + 1)
 
 
 def test_an_output_on_disk_keeps_every_field_unloaded(
