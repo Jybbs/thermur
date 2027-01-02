@@ -182,7 +182,7 @@ def sample_sweep(
                     }
                 }
             },
-            "A sample reads 2 means, 1 standard errors, and 2 seed counts",
+            "A sample's means, standard errors, and seed counts number 2, 1, and 2",
             id = "ragged-ranks"
         ),
         param(
@@ -780,8 +780,10 @@ def test_connectivity_covers_single_and_multiple_sizes_and_control():
                 sizes      = (10, 30),
                 speed_corr = SpeedTrend(p=0.01, rho=0.8),
                 statistics = {
-                    "polarization": {"flocking": readings([0.95, 0.97], [10, 30])},
-                    "speed_correlation_ratio": {
+                    "polarization"            : {
+                        "flocking": readings([0.95, 0.97], [10, 30])
+                    },
+                    "speed_correlation_ratio" : {
                         "flocking" : readings([0.30, 0.20], [10, 30]),
                         CONTROL    : readings([0.35, None], [10, 30])
                     }
@@ -800,7 +802,9 @@ def test_connectivity_covers_single_and_multiple_sizes_and_control():
                 sizes      = (100, 300),
                 speed_corr = SpeedTrend(p=0.4, rho=-0.1),
                 statistics = {
-                    "extent_m": {"flocking": readings([100.0, 200.0], [100, 300])},
+                    "extent_m"                : {
+                        "flocking": readings([100.0, 200.0], [100, 300])
+                    },
                     "speed_correlation_m"     : {
                         "flocking": readings([40.0, 90.0], [100, 300])
                     },
@@ -852,8 +856,10 @@ def test_connectivity_covers_single_and_multiple_sizes_and_control():
                 sizes      = (100, 300),
                 speed_corr = SpeedTrend(p=0.4, rho=-0.1),
                 statistics = {
-                    "extent_m": {"flocking": readings([100.0, None], [100, 300])},
-                    "speed_correlation_ratio": {
+                    "extent_m"                : {
+                        "flocking": readings([100.0, None], [100, 300])
+                    },
+                    "speed_correlation_ratio" : {
                         "flocking": readings([0.40, 0.45], [100, 300])
                     }
                 }
@@ -1088,6 +1094,61 @@ def test_empty_sweep_reports_missing_measurements():
         "shape", "spacing", "turning_wave"
     ):
         assert "recorded no" in regions[key]
+
+
+@mark.parametrize(
+    ("changed", "claim", "region"),
+    [
+        param(
+            {"runs": {"10": SweepRun(duration_s=620.0, seeds=1)}},
+            "wider than 1 seed shows is outside what it measured",
+            "sweep_limits",
+            id = "reach"
+        ),
+        param(
+            {"runs": {"10": SweepRun(duration_s=620.0, seeds=1)}},
+            "`mise measure` averages the single seed for every statistic",
+            "run",
+            id = "seed-summary"
+        ),
+        param(
+            {
+                "settings": SweepSettings.from_defaults().model_copy(
+                    update = {"neighbors": 1}
+                )
+            },
+            "read each drone's 1 nearest neighbor, the radio",
+            "run",
+            id = "neighbors"
+        ),
+        param(
+            {"speed_by_size": SpeedTrend(p=0.5, rho=0.1)},
+            "across the 1 flight, where starlings show none",
+            "group_speed",
+            id = "flights"
+        )
+    ]
+)
+def test_a_count_of_one_takes_its_noun_in_the_singular(
+    changed : dict[str, object],
+    claim   : str,
+    region  : str
+):
+    """
+    Asserts that a sweep of one seed at one size, of one nearest neighbor,
+    or of one flight behind its speed correlation states each count with its
+    noun in the singular.
+    """
+    single = {
+        "flocking" : readings([0.8], [10], seeds=[1]),
+        CONTROL    : readings([0.8], [10], seeds=[1])
+    }
+    sweep = sample_sweep(
+        sizes      = (10,),
+        statistics = {"group_speed_m_s": single, "polarization": single}
+    ).model_copy(update=changed)
+
+    assert claim in sweep.regions[region]
 
 
 def test_equal_endpoints_do_not_hide_intermediate_readings():
@@ -1595,6 +1656,65 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
     assert "recorded the seeds behind only some of its means and runs" in unlaunched
 
 
+def test_scaling_table_divides_by_norm_keeps_above_and_marks_unread():
+    """
+    Asserts that `scaling` divides normal statistics by their norm figure,
+    keeps lower-bound norms as measured, marks unread sizes, and appends any
+    extra normed statistic in sorted order.
+    """
+    sweep = StillAir(
+        norms = Norms.shipped().root
+        | {
+            "custom_floor" : Norm(
+                above  = True,
+                doi    = "10.1/f",
+                figure = 2.0,
+                system = "starlings",
+                unit   = ""
+            ),
+            "custom_ratio" : Norm(
+                doi    = "10.1/c",
+                figure = 2.0,
+                system = "starlings",
+                unit   = ""
+            )
+        },
+        sizes      = (10, 30),
+        statistics = {
+            "border_density" : {
+                "flocking": (
+                    SweepPoint(mean=1.059, size=10),
+                    SweepPoint(mean=None, size=30)
+                )
+            },
+            "custom_floor"   : {
+                "flocking": (
+                    SweepPoint(mean=3.0, size=10),
+                    SweepPoint(mean=5.0, size=30)
+                )
+            },
+            "custom_ratio"   : {
+                "flocking": (
+                    SweepPoint(mean=3.0, size=10),
+                    SweepPoint(mean=4.0, size=30)
+                )
+            },
+            "polarization"   : {
+                "flocking": (
+                    SweepPoint(mean=0.8558, size=10),
+                    SweepPoint(mean=0.8315, size=30)
+                )
+            }
+        }
+    )
+
+    assert sweep.scaling.splitlines() == [
+        "| **Statistic** | **10** | **30** |", "|---|---|---|",
+        "| `polarization` | 0.89 | 0.87 |", "| `border_density` | 1.06 | unread |",
+        "| `custom_floor` | 3.00 | 5.00 |", "| `custom_ratio` | 1.50 | 2.00 |"
+    ]
+
+
 @mark.parametrize(
     ("settings", "summary"),
     [
@@ -1722,63 +1842,73 @@ def test_a_run_summary_reads_the_settings_its_sweep_flew_under(
     ) == summary
 
 
-def test_scaling_table_divides_by_norm_keeps_above_and_marks_unread():
+def test_shape_covers_longer_shorter_and_straddling_norms():
     """
-    Asserts that `scaling` divides normal statistics by their norm figure,
-    keeps lower-bound norms as measured, marks unread sizes, and appends any
-    extra normed statistic in sorted order.
+    Asserts that `shape` adjusts its opening comparison and ratio formatting
+    across longer, shorter, and norm-straddling aspect ratios.
     """
-    sweep = StillAir(
-        norms = Norms.shipped().root
-        | {
-            "custom_floor" : Norm(
-                above  = True,
-                doi    = "10.1/f",
-                figure = 2.0,
-                system = "starlings",
-                unit   = ""
-            ),
-            "custom_ratio" : Norm(
-                doi    = "10.1/c",
-                figure = 2.0,
-                system = "starlings",
-                unit   = ""
-            )
-        },
-        sizes      = (10, 30),
+    longer = sample_sweep(
+        sizes      = (10, 3000),
         statistics = {
-            "border_density" : {
+            "aspect_ratio"        : {
                 "flocking": (
-                    SweepPoint(mean=1.059, size=10),
-                    SweepPoint(mean=None, size=30)
+                    SweepPoint(mean=44.5338, size=10),
+                    SweepPoint(mean=23.7454, size=3000)
                 )
             },
-            "custom_floor"   : {
+            "middle_aspect_ratio" : {
                 "flocking": (
-                    SweepPoint(mean=3.0, size=10),
-                    SweepPoint(mean=5.0, size=30)
-                )
-            },
-            "custom_ratio"   : {
-                "flocking": (
-                    SweepPoint(mean=3.0, size=10),
-                    SweepPoint(mean=4.0, size=30)
-                )
-            },
-            "polarization"   : {
-                "flocking": (
-                    SweepPoint(mean=0.8558, size=10),
-                    SweepPoint(mean=0.8315, size=30)
+                    SweepPoint(mean=6.4295, size=10),
+                    SweepPoint(mean=10.621, size=3000)
                 )
             }
         }
+    ).shape
+    assert longer.startswith("The flock is longer than a starling flock, ")
+    assert "24 to 45 times its thinnest against the starlings' 5.6" in longer
+    assert "6.4 to 10.6, stands at 2.3 to 3.8 times the starlings' 2.8." in longer
+
+    shorter = sample_sweep(
+        sizes      = (10,),
+        statistics = {
+            "aspect_ratio"        : {"flocking": (SweepPoint(mean=3.2, size=10),)},
+            "middle_aspect_ratio" : {"flocking": (SweepPoint(mean=2.8, size=10),)}
+        }
+    ).shape
+    assert shorter.startswith("The flock is shorter than a starling flock, ")
+    assert "3.2 times its thinnest" in shorter
+
+    straddling = sample_sweep(
+        sizes      = (10, 100),
+        statistics = {
+            "aspect_ratio"        : {
+                "flocking": (
+                    SweepPoint(mean=4.0, size=10),
+                    SweepPoint(mean=8.0, size=100)
+                )
+            },
+            "middle_aspect_ratio" : {
+                "flocking": (
+                    SweepPoint(mean=2.0, size=10),
+                    SweepPoint(mean=3.0, size=100)
+                )
+            }
+        }
+    ).shape
+    assert straddling.startswith(
+        "Across sizes, the flock's longest axis measures 4.0 to 8.0 times its thinnest"
     )
 
-    assert sweep.scaling.splitlines() == [
-        "| **Statistic** | **10** | **30** |", "|---|---|---|",
-        "| `polarization` | 0.89 | 0.87 |", "| `border_density` | 1.06 | unread |",
-        "| `custom_floor` | 3.00 | 5.00 |", "| `custom_ratio` | 1.50 | 2.00 |"
-    ]
+    at_norm = sample_sweep(
+        sizes      = (10,),
+        statistics = {
+            "aspect_ratio"        : {"flocking": (SweepPoint(mean=5.6, size=10),)},
+            "middle_aspect_ratio" : {"flocking": (SweepPoint(mean=2.8, size=10),)}
+        }
+    ).shape
+    assert at_norm.startswith(
+        "Across sizes, the flock's longest axis measures 5.6 times its thinnest"
+    )
 
 
 @mark.parametrize(
@@ -1867,151 +1997,12 @@ def test_a_region_claims_only_the_sizes_its_flights_measured(
     assert claim in sweep.regions[region]
 
 
-def test_shape_covers_longer_shorter_and_straddling_norms():
-    """
-    Asserts that `shape` adjusts its opening comparison and ratio formatting
-    across longer, shorter, and norm-straddling aspect ratios.
-    """
-    longer = sample_sweep(
-        sizes      = (10, 3000),
-        statistics = {
-            "aspect_ratio"        : {
-                "flocking": (
-                    SweepPoint(mean=44.5338, size=10),
-                    SweepPoint(mean=23.7454, size=3000)
-                )
-            },
-            "middle_aspect_ratio" : {
-                "flocking": (
-                    SweepPoint(mean=6.4295, size=10),
-                    SweepPoint(mean=10.621, size=3000)
-                )
-            }
-        }
-    ).shape
-    assert longer.startswith("The flock is longer than a starling flock, ")
-    assert "24 to 45 times its thinnest against the starlings' 5.6" in longer
-    assert "6.4 to 10.6, stands at 2.3 to 3.8 times the starlings' 2.8." in longer
-
-    shorter = sample_sweep(
-        sizes      = (10,),
-        statistics = {
-            "aspect_ratio"        : {"flocking": (SweepPoint(mean=3.2, size=10),)},
-            "middle_aspect_ratio" : {"flocking": (SweepPoint(mean=2.8, size=10),)}
-        }
-    ).shape
-    assert shorter.startswith("The flock is shorter than a starling flock, ")
-    assert "3.2 times its thinnest" in shorter
-
-    straddling = sample_sweep(
-        sizes      = (10, 100),
-        statistics = {
-            "aspect_ratio"        : {
-                "flocking": (
-                    SweepPoint(mean=4.0, size=10),
-                    SweepPoint(mean=8.0, size=100)
-                )
-            },
-            "middle_aspect_ratio" : {
-                "flocking": (
-                    SweepPoint(mean=2.0, size=10),
-                    SweepPoint(mean=3.0, size=100)
-                )
-            }
-        }
-    ).shape
-    assert straddling.startswith(
-        "Across sizes, the flock's longest axis measures 4.0 to 8.0 times its thinnest"
-    )
-
-    at_norm = sample_sweep(
-        sizes      = (10,),
-        statistics = {
-            "aspect_ratio"        : {"flocking": (SweepPoint(mean=5.6, size=10),)},
-            "middle_aspect_ratio" : {"flocking": (SweepPoint(mean=2.8, size=10),)}
-        }
-    ).shape
-    assert at_norm.startswith(
-        "Across sizes, the flock's longest axis measures 5.6 times its thinnest"
-    )
-
-
 def test_slope_requires_a_nonnegative_standard_error():
     """
     Pins that a slope can be negative while its standard error cannot.
     """
     with raises(ValidationError, match="error"):
         SweepSlope(error=-0.1, slope=-0.2)
-
-
-@mark.parametrize(
-    ("error", "verdict"),
-    [
-        param(
-            0.25,
-            "the border reads 0.50, each below an even density by at least 2 "
-            "standard errors, so the core is denser",
-            id = "exactly-two"
-        ),
-        param(
-            0.26,
-            "the border reads 0.50, below an even density, so the core is denser",
-            id = "under-two"
-        )
-    ]
-)
-def test_a_border_two_standard_errors_under_even_reads_as_at_least_two(
-    error   : float,
-    verdict : str
-):
-    """
-    Asserts that a border density exactly two standard errors below an even
-    density reads as at least two, never as more than two, and that one
-    short of two states no count.
-    """
-    spacing = sample_sweep(
-        sizes      = (100,),
-        statistics = {
-            "border_density" : {"flocking": readings([0.5], [100], errors=[error])},
-            "spacing_m"      : {"flocking": readings([20.0], [100])}
-        }
-    ).spacing
-
-    assert verdict in spacing
-
-
-@mark.parametrize(
-    ("runs", "reach"),
-    [
-        param(
-            None,
-            "The sweep's sizes stop at 3,000 drones and its seeds at 10 a size, so "
-            "a trend past 3,000 or a spread across launches wider than 10 seeds "
-            "show is outside what it measured.",
-            id = "counted"
-        ),
-        param(
-            {
-                "10"   : SweepRun(duration_s=140.0, seeds=10),
-                "3000" : SweepRun(duration_s=140.0)
-            },
-            "The sweep's sizes stop at 3,000 drones, so a trend past 3,000 is "
-            "outside what it measured, and so is a spread across launches wider "
-            "than its seeds show, whose count this sweep did not record.",
-            id = "uncounted"
-        )
-    ]
-)
-def test_the_reach_names_the_largest_size_and_the_seeds_the_sweep_recorded(
-    reach : str,
-    runs  : dict[str, SweepRun] | None
-):
-    """
-    Asserts that `reach` names the largest size the sweep flew and the most
-    seeds a size launched, and states no seed count where a run recorded
-    none.
-    """
-    assert sample_sweep(runs=runs, sizes=(10, 3000)).reach == reach
 
 
 def test_spacing_covers_norm_membership_and_border_density_regimes():
@@ -2287,6 +2278,76 @@ def test_spacing_covers_norm_membership_and_border_density_regimes():
     assert "apart against" not in at_alpha
 
 
+@mark.parametrize(
+    ("error", "verdict"),
+    [
+        param(
+            0.25,
+            "the border reads 0.50, each below an even density by at least 2 "
+            "standard errors, so the core is denser",
+            id = "exactly-two"
+        ),
+        param(
+            0.26,
+            "the border reads 0.50, below an even density, so the core is denser",
+            id = "under-two"
+        )
+    ]
+)
+def test_a_border_two_standard_errors_under_even_reads_as_at_least_two(
+    error   : float,
+    verdict : str
+):
+    """
+    Asserts that a border density exactly two standard errors below an even
+    density reads as at least two, never as more than two, and that one
+    short of two states no count.
+    """
+    spacing = sample_sweep(
+        sizes      = (100,),
+        statistics = {
+            "border_density" : {"flocking": readings([0.5], [100], errors=[error])},
+            "spacing_m"      : {"flocking": readings([20.0], [100])}
+        }
+    ).spacing
+
+    assert verdict in spacing
+
+
+@mark.parametrize(
+    ("runs", "reach"),
+    [
+        param(
+            None,
+            "The sweep's sizes stop at 3,000 drones and its seeds at 10 a size, so "
+            "a trend past 3,000 or a spread across launches wider than 10 seeds "
+            "show is outside what it measured.",
+            id = "counted"
+        ),
+        param(
+            {
+                "10"   : SweepRun(duration_s=140.0, seeds=10),
+                "3000" : SweepRun(duration_s=140.0)
+            },
+            "The sweep's sizes stop at 3,000 drones, so a trend past 3,000 is "
+            "outside what it measured, and so is a spread across launches wider "
+            "than its seeds show, whose count this sweep did not record.",
+            id = "uncounted"
+        )
+    ]
+)
+def test_the_reach_names_the_largest_size_and_the_seeds_the_sweep_recorded(
+    reach : str,
+    runs  : dict[str, SweepRun] | None
+):
+    """
+    Asserts that `reach` names the largest size the sweep flew and the most
+    seeds a size launched, and states no seed count where a run recorded
+    none.
+    """
+    assert sample_sweep(runs=runs, sizes=(10, 3000)).reach == reach
+
+
 def test_spacing_reports_border_density_without_spacing():
     """
     Pins the border reading when only the spacing measurements are missing.
@@ -2323,6 +2384,27 @@ def test_the_border_reads_the_launch_spacing_its_sweep_flew_under():
     ).spacing
 
     assert "where neighbors sit within the α-shape's 60 m" in spacing
+
+
+def test_the_run_digest_moves_with_a_saved_norm_no_region_reads():
+    """
+    Asserts that two sweeps differing only in the polarization norm saved
+    beside them render every region alike when set against the norms the
+    package ships, except the run's, which its digest alone sets apart, so a
+    saved norm the site's widget divides by drifts the page.
+    """
+    shipped = Norms.shipped().root
+    saved   = sample_sweep(
+        sizes      = (10,),
+        statistics = {"polarization": {"flocking": readings([0.8], [10])}}
+    )
+    lowered = shipped["polarization"].model_copy(update={"figure": 0.9})
+    moved   = saved.model_copy(update={"norms": shipped | {"polarization": lowered}})
+    stale   = saved.against(shipped)
+    fresh   = moved.against(shipped)
+
+    assert [name for name in stale if stale[name] != fresh[name]] == ["run"]
+    assert stale["run"].split("<!--")[0] == fresh["run"].split("<!--")[0]
 
 
 @mark.parametrize(

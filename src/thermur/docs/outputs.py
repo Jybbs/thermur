@@ -172,9 +172,7 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "threat"  : tabled(ParametricThreat)
             },
             Path("docs/pages/results/still-air.md")  : {
-                **StillAir.read(self.checkout.root).model_copy(
-                    update = {"norms": norms.root}
-                ).regions,
+                **StillAir.read(self.checkout.root).against(norms.root),
                 "norms" : normed(norms),
                 "sweep" : tabled(Sweep)
             },

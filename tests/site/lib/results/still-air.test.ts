@@ -86,8 +86,8 @@ describe('companion chart scales', () => {
       { error: null, mean: 20, size: 100 }
     ])
 
-    expect(low).toBeLessThan(9.5)
-    expect(high).toBeGreaterThan(20)
+    expect(low).toBeCloseTo(8.45, 10)
+    expect(high).toBeCloseTo(21.05, 10)
     expect(ticks.length).toBeGreaterThan(0)
     expect(ticks.length).toBeLessThanOrEqual(3)
     expect(Math.min(...ticks)).toBeGreaterThanOrEqual(low)
@@ -98,22 +98,37 @@ describe('companion chart scales', () => {
 describe('a companion domain holding a single value', () => {
   it.for([
     {
+      domain: [8.991, 10.989],
       name: 'one value',
       points: [
         { error: null, mean: 9.99, size: 10 },
         { error: 0, mean: 9.99, size: 30 }
       ]
     },
-    { name: 'zero throughout', points: [{ error: null, mean: 0, size: 10 }] },
-    { name: 'no measured mean', points: [{ error: null, mean: null, size: 10 }] }
-  ])('lays a domain of $name out wider than a point, with a tick inside it', ({ points }) => {
+    { domain: [-0.1, 0.1], name: 'zero throughout', points: [{ error: null, mean: 0, size: 10 }] }
+  ])('lays a domain of $name out a tenth wider each side, with a tick inside it', ({ domain, points }) => {
     const { high, low, ticks } = stillAir.companionScale(points)
 
-    expect(Number.isFinite(low)).toBe(true)
-    expect(Number.isFinite(high)).toBe(true)
-    expect(high).toBeGreaterThan(low)
+    expect(low).toBeCloseTo(domain[0]!, 10)
+    expect(high).toBeCloseTo(domain[1]!, 10)
     expect(ticks.length).toBeGreaterThan(0)
-    expect(ticks.every(tick => Number.isFinite(tick))).toBe(true)
+    expect(Math.min(...ticks)).toBeGreaterThanOrEqual(low)
+    expect(Math.max(...ticks)).toBeLessThanOrEqual(high)
+  })
+})
+
+describe('a companion chart measuring nothing', () => {
+  it.for([
+    { name: 'no point', points: [] },
+    {
+      name: 'no measured mean',
+      points: [
+        { error: null, mean: null, size: 10 },
+        { error: 0.5, mean: null, size: 30 }
+      ]
+    }
+  ])('reads zero to one with no margin where it holds $name', ({ points }) => {
+    expect(stillAir.companionScale(points)).toEqual({ high: 1, low: 0, ticks: [0, 0.4, 0.8] })
   })
 })
 

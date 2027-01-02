@@ -53,7 +53,7 @@ The run summary below is written from the measured sweep, and `mise render` rewr
 
 The figures and the table below come from one run of `thermur fly sweep` at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, 10 seeds each, beside the same seeds flown again with the speed slot commanding each drone the cruise speed. Each pilot lasted 120 s over 2 seeds. Every pilot seed contributed to both relaxation times. Each size flew a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below 10 of the slower relaxation time the pilot read at every size. By the pilot's reading, the settled run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads, it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. Each run was set to span 10 of the slower relaxation time past the settling. The rearrangement time and the anisotropy read each drone's 7 nearest neighbors, the radio joins two drones within 50 m of each other in one group, and the border keeps each tetrahedron narrower than 3 launch spacings of 15 m, 45 m. The flocking means include all 10 seeds at every size except border density at 10 drones (2) and turning wave speed at 10 drones (9). The sweep did not record how many seeds contributed to each fixed-speed control mean.
 
-<!-- Sweep SHA-256 27d2677d81ca70bcf329d9b376ceb88cb79152a5f4b02c13fd5d6c05cd5f4293 -->
+<!-- Sweep SHA-256 67ff2760ae4ac7289bf85b39e9a11ccb64725ea8e3c7936831b5556fa86aa334 -->
 
 <!-- /run -->
 

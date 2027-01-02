@@ -962,6 +962,29 @@ def test_a_bad_anisotropy_table_names_the_measured_file(
     assert "anisotropy" in finding.message.lower()
 
 
+@mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
+def test_a_hand_changed_saved_norm_is_named_on_the_run_region(checkout: Checkout):
+    """
+    Asserts that moving the polarization norm `still-air.json` saves, which
+    the site's widget divides by while the page is set against the norms the
+    package ships, makes `RenderCheck` name the run region of the still-air
+    page alone, through the digest that region carries.
+    """
+    file  = checkout.root / STILL_AIR
+    swept = loads(file.read_text(encoding="utf-8"))
+    swept["norms"]["polarization"]["figure"] += 0.01
+    file.write_text(dumps(swept), encoding="utf-8")
+
+    page = Path("docs/pages/results/still-air.md")
+    assert RenderCheck(checkout=checkout).findings == [
+        Finding(
+            file    = page,
+            message = f"The `run` region of `{page}` has drifted from the "
+            "declaration it is written from, which `mise render` writes again"
+        )
+    ]
+
+
 @mark.parametrize(
     ("statistic", "flight", "index", "quoting"),
     [
@@ -1048,8 +1071,8 @@ def test_a_hand_changed_still_air_sweep_is_named_on_the_page(
                 }
             },
             f"`anisotropy.flocking.10.neighbor` in `{STILL_AIR}`: Value error, A "
-            "sample reads 2 means, 1 standard errors, and 2 seed counts, where each "
-            "rank takes one of each",
+            "sample's means, standard errors, and seed counts number 2, 1, and 2, "
+            "where each rank takes one of each",
             id = "ragged-ranks"
         ),
         param(

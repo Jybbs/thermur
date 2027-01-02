@@ -109,9 +109,9 @@ class RankSample(SweepRecord):
         """
         if len({len(self.error), len(self.mean), len(self.seeds)}) > 1:
             raise ValueError(
-                f"A sample reads {len(self.mean)} means, {len(self.error)} "
-                f"standard errors, and {len(self.seeds)} seed counts, where each "
-                "rank takes one of each"
+                "A sample's means, standard errors, and seed counts number "
+                f"{len(self.mean)}, {len(self.error)}, and {len(self.seeds)}, "
+                "where each rank takes one of each"
             )
 
         return self
@@ -897,7 +897,9 @@ class StillAir(
             return f"{lead}."
 
         if all(point.seeds is not None for point in flocking):
-            scope = f"across the {sum(point.seeds for point in flocking):,} flights"
+            flights = sum(point.seeds for point in flocking)
+            unit    = "flight" if flights == 1 else "flights"
+            scope   = f"across the {flights:,} {unit}"
         else:
             scope = "across the flights that measured a speed"
 
@@ -1009,10 +1011,11 @@ class StillAir(
             )
 
         most = max(launched.values())
+        show = "seed shows" if most == 1 else "seeds show"
         return (
             f"The sweep's sizes stop at {largest} drones and its seeds at {most} "
             f"a size, so a trend past {largest} or a spread across launches "
-            f"wider than {most} seeds show is outside what it measured."
+            f"wider than {most} {show} is outside what it measured."
         )
 
     @property
@@ -1030,26 +1033,11 @@ class StillAir(
     @property
     def regions(self) -> dict[str, str]:
         """
-        Returns every rendered region The Flock in Still Air reads from the
-        measured sweep, keyed by region marker name. The run's digest covers
-        even chart points the prose does not quote.
+        Renders every region The Flock in Still Air reads from the measured
+        sweep, keyed by region marker name, each set against the norms saved
+        beside the sweep.
         """
-        data   = dumps(self.model_dump(mode="json"), sort_keys=True)
-        digest = sha256(data.encode()).hexdigest()
-        return {
-            "alignment"    : self.alignment,
-            "anisotropy"   : self.anisotropy_section,
-            "connectivity" : self.connectivity,
-            "correlation"  : self.correlation,
-            "criticality"  : self.criticality,
-            "group_speed"  : self.group_speed,
-            "run"          : f"{self.run_summary}\n\n<!-- Sweep SHA-256 {digest} -->",
-            "scaling"      : self.scaling,
-            "shape"        : self.shape,
-            "spacing"      : self.spacing,
-            "sweep_limits" : self.reach,
-            "turning_wave" : self.turning_wave
-        }
+        return self.against(self.norms)
 
     @property
     def run_summary(self) -> str:
@@ -1174,11 +1162,12 @@ class StillAir(
             "while by the rearrangement time the run itself reads, it spans "
             f"{oxford(run_items)}."
         )
-        reads = (
+        nearest = "neighbor" if flown.neighbors == 1 else "neighbors"
+        reads   = (
             f"Each run was set to span {flown.spans:g} of the slower relaxation "
             "time past the settling. The rearrangement time and the anisotropy "
             "read each drone's "
-            f"{flown.neighbors} nearest neighbors, the radio joins two drones "
+            f"{flown.neighbors} nearest {nearest}, the radio joins two drones "
             f"within {flown.range_m:g} m of each other in one group, and the "
             "border keeps each tetrahedron narrower than "
             f"{flown.alpha_m / flown.spacing_m:g} launch spacings of "
@@ -1275,7 +1264,9 @@ class StillAir(
         flock_short = self.shortfalls("flocking")
         counts      = set(launched.values())
         whole       = (
-            f"all {min(counts)} seeds"
+            "the single seed"
+            if counts == {1}
+            else f"all {min(counts)} seeds"
             if len(counts) == 1
             else "every seed its size launched"
         )
@@ -1559,6 +1550,38 @@ class StillAir(
 
         return f"{first_sentence} {control_sentence}"
 
+    def against(self, norms: dict[str, Norm]) -> dict[str, str]:
+        """
+        Renders every region The Flock in Still Air reads from the measured
+        sweep, keyed by region marker name, each set against `norms` in
+        place of the copy saved beside the sweep.
+
+        The run's digest covers the sweep as its file saves it and then as
+        `norms` set it, so it moves with a chart point the prose does not
+        quote and with a saved norm, which the site's widget divides each
+        statistic by though no region reads it.
+        """
+        sweep = self.model_copy(update={"norms": norms})
+        data  = dumps(
+            [record.model_dump(mode="json") for record in (self, sweep)],
+            sort_keys = True
+        )
+        digest = sha256(data.encode()).hexdigest()
+        return {
+            "alignment"    : sweep.alignment,
+            "anisotropy"   : sweep.anisotropy_section,
+            "connectivity" : sweep.connectivity,
+            "correlation"  : sweep.correlation,
+            "criticality"  : sweep.criticality,
+            "group_speed"  : sweep.group_speed,
+            "run"          : f"{sweep.run_summary}\n\n<!-- Sweep SHA-256 {digest} -->",
+            "scaling"      : sweep.scaling,
+            "shape"        : sweep.shape,
+            "spacing"      : sweep.spacing,
+            "sweep_limits" : sweep.reach,
+            "turning_wave" : sweep.turning_wave
+        }
+
     def beneath(self, statistic: str) -> bool:
         """
         Reads whether the flock measured `statistic` under a norm and every
@@ -1755,7 +1778,8 @@ class StillAir(
 
         total = self.launched.get(size)
         if total is not None and point.seeds < total:
-            return f" across {point.seeds} of the {total} seeds"
+            unit = "seed" if total == 1 else "seeds"
+            return f" across {point.seeds} of the {total} {unit}"
         if total == 1:
             return " across the single seed"
         if total is not None:
