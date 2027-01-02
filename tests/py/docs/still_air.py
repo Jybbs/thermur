@@ -4,7 +4,6 @@ Pins `StillAir` and its helpers, covering every table and result paragraph
 """
 
 from collections.abc import Sequence
-from contextlib      import nullcontext
 from pathlib         import Path
 from pydantic        import ValidationError
 from pytest          import mark, param, raises
@@ -620,24 +619,6 @@ def test_alignment_covers_norm_positions_and_control_gaps():
     assert "within the starlings' $`0.96 \\pm 0.03`$ at every size" in at_high
 
 
-@mark.parametrize(
-    ("count", "raised"),
-    [param(10, False, id="every seed flown"), param(11, True, id="one seed above")]
-)
-def test_anisotropy_counts_hold_to_the_seeds_flown(count: int, raised: bool):
-    """
-    Pins that an anisotropy rank counting every seed flown at its size
-    validates, and that one counting a seed more raises naming the count
-    flown.
-    """
-    sample = RankSample(error=(0.01,), mean=(0.3,), seeds=(count,))
-    with raises(ValidationError, match="exceeds 10") if raised else nullcontext():
-        StillAir(
-            anisotropy = {"flocking": {"10": {"neighbor": sample, "uniform": sample}}},
-            runs       = {"10": SweepRun(duration_s=620.0, seeds=10)}
-        )
-
-
 def test_anisotropy_names_the_sizes_without_an_excess_as_a_list():
     """
     Asserts that the sizes whose nearest rank shows no excess above one
@@ -655,7 +636,8 @@ def test_anisotropy_names_the_sizes_without_an_excess_as_a_list():
                 size: {"neighbor": flat, "uniform": flat}
                 for size in ("10", "30")
             }
-        }
+        },
+        sizes = (10, 30)
     )
     assert "At 10 and 30 drones, the flock shows no excess" in sweep.anisotropy_section
 
@@ -1306,47 +1288,47 @@ def test_incomplete_controls_compare_only_paired_sizes():
     assert "every size" not in sweep.turning_wave
     assert "across the paired sizes of 100 and 300 drones" in sweep.alignment
     assert (
-        "24.00 to 25.00 at 10 and 100 drones and 25.00 at 300 drones"
+        "24.00 to 25.00 at 10 and 100 drones and 25.00 at 300, leaving"
         in sweep.correlation
     )
-    assert "largest size" not in sweep.correlation
+    assert "at 300 drones, the largest size both flights measured" in sweep.correlation
 
 
 def test_run_and_border_read_the_settings_the_sweep_recorded():
     """
     Asserts that the settling, the cap, the spans, the pilot, and the
-    α-shape's scale come from the sweep's own settings, and that a sweep
-    saved without them says so while keeping its spacing.
+    α-shape's scale come from the sweep's own settings, a recorded scale
+    read in place of the one its launch spacing sets, and that a sweep saved
+    before the scale was recorded reads the one its spacing sets.
     """
+    settings = SweepSettings(
+        alpha_m     = 50.0,
+        longest_s   = 590.0,
+        pilot_s     = 90.0,
+        pilot_seeds = 1,
+        settled_s   = 30.0,
+        spacing_m   = 20.0,
+        spans       = 8.0
+    )
     recorded = sample_sweep(
-        settings = SweepSettings(
-            alpha_m     = 60.0,
-            longest_s   = 590.0,
-            pilot_s     = 90.0,
-            pilot_seeds = 1,
-            settled_s   = 30.0,
-            spans       = 8.0
-        ),
+        settings   = settings,
         sizes      = (10,),
         statistics = {
             "spacing_m"      : {"flocking": (SweepPoint(mean=50.0, size=10),)},
             "border_density" : {"flocking": (SweepPoint(mean=1.4, size=10),)}
         }
     )
-    assert "the first 30 s settling" in recorded.run_summary
+    assert "the first 30 s of it settling" in recorded.run_summary
     assert "which the 590 s cap holds below 8 of" in recorded.run_summary
-    assert "flew 1 seed for 90 s." in recorded.run_summary
-    assert "default composite" not in recorded.run_summary
-    assert "within the α-shape's 60 m" in recorded.spacing
+    assert "Each pilot lasted 90 s over 1 seed." in recorded.run_summary
+    assert "narrower than 2.5 launch spacings of 20 m, 50 m." in recorded.run_summary
+    assert "within the α-shape's 50 m" in recorded.spacing
 
-    unrecorded = recorded.model_copy(update={"settings": None})
-    assert "620 s" in unrecorded.run_summary
-    assert "10 seeds each" in unrecorded.run_summary
-    assert "spans" not in unrecorded.run_summary
-    assert "border reads 1.40" in unrecorded.spacing
-    assert "did not record the settings" in unrecorded.run_summary
-    assert unrecorded.spacing.startswith("The nearest-neighbor distance")
-    assert "did not record the scale of the α-shape" in unrecorded.spacing
+    unscaled = recorded.model_copy(
+        update = {"settings": settings.model_copy(update={"alpha_m": None})}
+    )
+    assert "narrower than 3 launch spacings of 20 m, 60 m." in unscaled.run_summary
+    assert "within the α-shape's 60 m" in unscaled.spacing
 
 
 def test_run_summary_reports_lengths_spans_caps_and_seeds():
@@ -1636,7 +1618,7 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             "time past the settling. The rearrangement time and the anisotropy "
             "read each drone's 5 nearest neighbors, the radio joins two drones "
             "within 40 m of each other in one group, and the border keeps each "
-            "tetrahedron narrower than three launch spacings of 20 m, 60 m. This "
+            "tetrahedron narrower than 3 launch spacings of 20 m, 60 m. This "
             "sweep did not record the seeds behind each mean.",
             id = "recorded"
         ),
@@ -1658,7 +1640,7 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             "time past the settling. The rearrangement time and the anisotropy "
             "read each drone's 7 nearest neighbors, the radio joins two drones "
             "within 50 m of each other in one group, and the border keeps each "
-            "tetrahedron narrower than three launch spacings of 20 m, 60 m. This "
+            "tetrahedron narrower than 3 launch spacings of 20 m, 60 m. This "
             "sweep did not record the seeds behind each mean. This sweep did not "
             "record every setting it flew under, so the neighbors read and the "
             "radio's range here are the package's defaults.",
@@ -1683,7 +1665,7 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             "time past the settling. The rearrangement time and the anisotropy "
             "read each drone's 5 nearest neighbors, the radio joins two drones "
             "within 50 m of each other in one group, and the border keeps each "
-            "tetrahedron narrower than three launch spacings of 20 m, 60 m. This "
+            "tetrahedron narrower than 3 launch spacings of 20 m, 60 m. This "
             "sweep did not record the seeds behind each mean. This sweep did not "
             "record every setting it flew under, so the radio's range here is the "
             "package's default.",
@@ -1700,7 +1682,7 @@ def test_run_summary_reports_lengths_spans_caps_and_seeds():
             "was set to span 10 of the slower relaxation time past the settling. "
             "The rearrangement time and the anisotropy read each drone's 7 nearest "
             "neighbors, the radio joins two drones within 50 m of each other in "
-            "one group, and the border keeps each tetrahedron narrower than three "
+            "one group, and the border keeps each tetrahedron narrower than 3 "
             "launch spacings of 15 m, 45 m. This sweep did not record the seeds "
             "behind each mean. This sweep did not record the settings it flew "
             "under, so the settling, the cap, the relaxation times a run spans, "

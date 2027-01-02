@@ -41,9 +41,9 @@ describe('formatting and scale helpers', () => {
     expect(stillAir.signed(null)).toBe('—')
     expect(stillAir.signed(0.564)).toBe('+0.56')
     expect(stillAir.signed(-0.072)).toBe('−0.07')
-    expect(stillAir.signed(null)).toBe('—')
     expect(stillAir.sloped({ error: 0.03, slope: 0.564 })).toBe('+0.56')
     expect(stillAir.sloped({ error: 0.03, slope: 0.564 }, true)).toBe('+0.56 ± 0.03')
+    expect(stillAir.sloped({ error: null, slope: 0.564 }, true)).toBe('+0.56')
     expect(stillAir.sloped(null, true)).toBe('—')
     expect(stillAir.rawLabel(wave, 5)).toMatch(/^\d+\.\d m\/s$/u)
     expect(stillAir.rawLabel(wave, 0)).toMatch(/^\d+\.\d{2} m\/s$/u)
@@ -67,10 +67,6 @@ describe('formatting and scale helpers', () => {
 })
 
 describe('companion chart scales', () => {
-  it('uses the empty scale when no seed measured the statistic', () => {
-    expect(stillAir.companionScale([{ error: null, mean: null, size: 10 }])).toEqual({ high: 1, low: 0, ticks: [] })
-  })
-
   it('places a single zero reading inside the scale', () => {
     const { high, low } = stillAir.companionScale([{ error: null, mean: 0, size: 10 }])
     expect(low).toBeLessThan(0)

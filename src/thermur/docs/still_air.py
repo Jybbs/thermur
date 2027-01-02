@@ -863,8 +863,7 @@ class StillAir(
                 ("spans", "the relaxation times a run spans"),
                 ("neighbors", "the neighbors read"),
                 ("range_m", "the radio's range"),
-                ("spacing_m", "the launch spacing"),
-                ("alpha_m", "the scale of the α-shape")
+                ("spacing_m", "the launch spacing")
             )
             if name not in self.recorded
         ]
@@ -873,7 +872,8 @@ class StillAir(
     def flown(self) -> SweepSettings:
         """
         Reads the settings the sweep recorded, filling each one it left out
-        with the package's default.
+        with the package's default, the scale of the α-shape following the
+        launch spacing the sweep recorded.
         """
         recorded = self.recorded
         return SweepSettings.from_defaults(
@@ -1180,8 +1180,9 @@ class StillAir(
             "read each drone's "
             f"{flown.neighbors} nearest neighbors, the radio joins two drones "
             f"within {flown.range_m:g} m of each other in one group, and the "
-            "border keeps each tetrahedron narrower than three launch spacings "
-            f"of {flown.spacing_m:g} m, {flown.alpha_m:g} m."
+            "border keeps each tetrahedron narrower than "
+            f"{flown.alpha_m / flown.spacing_m:g} launch spacings of "
+            f"{flown.spacing_m:g} m, {flown.alpha_m:g} m."
         )
         defaulted = self.defaulted
         if not defaulted:
