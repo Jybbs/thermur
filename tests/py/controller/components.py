@@ -10,7 +10,8 @@ from jax           import Array, lax, tree, vmap
 from jax.numpy     import argsort, array, concatenate, exp, flatnonzero, isfinite, linalg, linspace, newaxis, sqrt
 from jax.numpy     import zeros
 from jax.random    import key, normal, split
-from numpy.testing import assert_allclose
+from numpy         import float32, spacing
+from numpy.testing import assert_allclose, assert_array_equal
 from pytest        import mark, param, raises
 
 from thermur.controller.components import (
@@ -36,6 +37,7 @@ from thermur.controller.components import (
     Projection,
     Quartic,
     Salient,
+    Upwind,
     Vectorial,
     Weighted,
     White,
@@ -1261,7 +1263,8 @@ def test_inertial_spin_and_quartic_defaults_match_the_three_dimensional_dispersi
             Marginal(amplitude=2.0, confinement_per_s=0.5),
             id = "marginal"
         ),
-        param(Overdamped(), Overdamped(), id="overdamped")
+        param(Overdamped(), Overdamped(), id="overdamped"),
+        param(Upwind(), Upwind(), id="upwind")
     ]
 )
 def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
@@ -1271,7 +1274,8 @@ def test_each_slot_carried_to_a_flock_four_times_the_size_scales_its_values(
     """
     Asserts that each slot holding a starling flock's values multiplies its
     lengths and times by the factor, divides its accelerations and rates by
-    it, its stiffness by its square, and its noise by its square root.
+    it, its stiffness by its square, and its noise by its square root, and
+    that a slot holding a drone's own values stays as it stands.
     """
     assert_allclose(tree.leaves(component.scaled(4.0)), tree.leaves(expected))
 
@@ -1356,3 +1360,175 @@ def test_projection_steers_toward_silhouette_edges_and_regulates_opacity():
     )
     assert float(sparse_border[0]) > 0.0
     assert float(dense_core[0]) < 0.0
+
+
+@mark.parametrize(
+    "plant",
+    [
+        param(Plant(), id="default"),
+        param(Plant(descent_m_s=4.0, level_m_s2=2.0), id="set")
+    ]
+)
+def test_upwind_holds_the_plant_s_bounds_by_default(plant: Plant):
+    """
+    Asserts that the push starts past the fastest descent the command of
+    the plant it is planted in holds and reaches that plant's bound on a
+    horizontal acceleration 3 m/s past it, and that a bound the push sets
+    holds whatever the plant.
+    """
+    upwind = Upwind().planted(plant)
+    set_up = Upwind(bound_m_s2=1.0, descent_m_s=2.0).planted(plant)
+
+    assert upwind.descent_m_s == plant.descent_m_s
+    assert upwind.bound_m_s2 == plant.level_m_s2
+    assert upwind.ramp_m_s == 3.0
+    assert (set_up.bound_m_s2, set_up.descent_m_s) == (1.0, 2.0)
+
+
+def test_upwind_reads_air_holding_the_descent_bound_as_at_it():
+    """
+    Asserts that the push adds nothing on a drone in air holding the plant's
+    3 m/s descent bound at every grid point, read through the `lift` channel
+    the push adds to the air, though the interpolation rounds the upward
+    wind there past the bound.
+    """
+    upwind = Upwind(bound_m_s2=5.0, descent_m_s=3.0)
+    read   = upwind.channeled(still_air(wind=(3.0, 4.0, 3.0))).sampled(
+        array([[0.0, 100.0, 300.0]]),
+        0.0
+    )
+
+    assert float(read["w"][0]) > 3.0
+    assert_array_equal(
+        upwind(
+            viewed(
+                [[1.0, 0.0, 0.0]],
+                air = {name: reading[0] for name, reading in read.items()}
+            )
+        ),
+        zeros(3)
+    )
+
+
+@mark.parametrize(
+    ("ramp_m_s", "step", "push"),
+    [
+        param(1e-9, -1, 0.0, id="a-step-under-the-bound"),
+        param(1e-9, 0, 0.0, id="at-the-bound"),
+        param(1e-9, 1, 5.0, id="a-step-past-the-bound"),
+        param(0.000004, 17, 5.0, id="past-a-narrow-ramp")
+    ]
+)
+def test_upwind_pushes_wherever_the_air_rises_past_the_descent_bound(
+    push     : float,
+    ramp_m_s : float,
+    step     : int
+):
+    """
+    Asserts that the push in air rising `step` single-precision steps past
+    the plant's 3 m/s descent bound at every grid point, read through the
+    `lift` channel, starts exactly where `FireHead.scored` reads rising air,
+    none at or under the bound and the plant's full 5 m/s^2 against the wind
+    one step past it over a ramp narrower than the step, and reaches that
+    full push at 3.000004 m/s over a ramp of 0.000004 m/s.
+    """
+    upwind = Upwind(ramp_m_s=ramp_m_s)
+    bound  = float32(Plant().descent_m_s)
+    rise   = bound + step * spacing(bound)
+    read   = upwind.channeled(still_air(wind=(0.0, 5.0, rise))).sampled(
+        array([[0.0, 100.0, 300.0]]),
+        0.0
+    )
+
+    assert_array_equal(
+        upwind(
+            viewed(
+                [[1.0, 0.0, 0.0]],
+                air = {name: reading[0] for name, reading in read.items()}
+            )
+        ),
+        [0.0, -push, 0.0]
+    )
+
+
+@mark.parametrize(
+    ("upwind", "expected"),
+    [
+        param(Upwind(), [0.0, -5.0, 0.0], id="the-default-plant-s-bounds"),
+        param(Upwind(bound_m_s2=0.0), [0.0, 0.0, 0.0], id="idle")
+    ]
+)
+def test_upwind_called_outside_a_composite_reads_the_default_plant(
+    expected : list[float],
+    upwind   : Upwind
+):
+    """
+    Asserts that a push no composite planted reads each bound it leaves
+    `None` from the default plant, so in air rising 3 m/s past the 3 m/s
+    descent bound and blowing 5 m/s north it pushes south at exactly the
+    plant's 5 m/s^2, and at no strength pushes none.
+    """
+    assert_array_equal(
+        upwind(viewed([[1.0, 0.0, 0.0]], wind=(0.0, 5.0, 6.0))),
+        expected
+    )
+
+
+@mark.parametrize(
+    ("wind", "expected"),
+    [
+        param((3.0, 4.0, -2.0), (0.0, 0.0, 0.0), id="sinking"),
+        param((3.0, 4.0, 0.0), (0.0, 0.0, 0.0), id="level"),
+        param((3.0, 4.0, 3.0), (0.0, 0.0, 0.0), id="at-the-descent-bound"),
+        param((3.0, 4.0, 3.03), (-0.03, -0.04, 0.0), id="just-past-the-bound"),
+        param((3.0, 4.0, 4.5), (-1.5, -2.0, 0.0), id="halfway-up-the-ramp"),
+        param((3.0, 4.0, 6.0), (-3.0, -4.0, 0.0), id="at-the-ramp-s-top"),
+        param((3.0, 4.0, 9.0), (-3.0, -4.0, 0.0), id="past-the-ramp-s-top"),
+        param((-2.0, 0.0, 6.0), (5.0, 0.0, 0.0), id="in-a-westward-wind"),
+        param((0.0, 0.0, 9.0), (0.0, 0.0, 0.0), id="in-no-horizontal-wind")
+    ]
+)
+def test_upwind_pushes_against_the_horizontal_wind_past_the_descent_bound(
+    expected : tuple[float, float, float],
+    wind     : tuple[float, float, float]
+):
+    """
+    Asserts that the push adds nothing while the air rises no faster than
+    the plant's 3 m/s descent bound, rises in proportion past it to the
+    plant's 5 m/s^2 horizontal bound 3 m/s past it, holds that bound beyond,
+    points horizontally against the wind, and takes no direction from rising
+    air holding no horizontal wind.
+    """
+    assert_allclose(
+        Upwind().planted(Plant())(viewed([[1.0, 0.0, 0.0]], wind=wind)),
+        expected,
+        atol = 1e-5
+    )
+
+
+@mark.parametrize(
+    "changes",
+    [
+        param({"excess": 40.0}, id="hotter-air"),
+        param({"offsets": [[0.0, 30.0, -20.0], [5.0, 0.0, 0.0]]}, id="other-neighbors"),
+        param({"position": array([40.0, 3000.0, 480.0])}, id="another-position"),
+        param({"velocity": (0.0, -7.0, 2.0)}, id="another-command"),
+        param({"force": array([1.2, -1.0, 0.0])}, id="a-zig-under-way")
+    ]
+)
+def test_upwind_reads_only_the_wind_at_the_drone_s_own_position(
+    changes: dict[str, object]
+):
+    """
+    Asserts that the push on a drone in one wind stays as it stands whatever
+    else the drone senses, meaning the heat, its neighbors, its position,
+    its command, and its noise state.
+    """
+    upwind = Upwind().planted(Plant())
+    wind   = (3.0, 4.0, 4.5)
+
+    assert_allclose(
+        upwind(viewed(**{"wind": wind, "offsets": [[1.0, 0.0, 0.0]]} | changes)),
+        upwind(viewed([[1.0, 0.0, 0.0]], wind=wind)),
+        rtol = 0
+    )

@@ -49,6 +49,43 @@ def air() -> Air:
     return Air.from_dataset(Dataset({"linear": field, "negated": -field}))
 
 
+@mark.parametrize(
+    ("coordinates", "extent"),
+    [
+        param(
+            {
+                "Time"        : [30.0, 40.0],
+                "height"      : [5.0, 10.0, 15.0],
+                "south_north" : [20.0, 60.0],
+                "west_east"   : [20.0, 60.0, 100.0]
+            },
+            ((0.0, 10.0), (5.0, 15.0), (20.0, 60.0), (20.0, 100.0)),
+            id = "grid"
+        ),
+        param(
+            {
+                "Time"        : [30.0],
+                "height"      : [5.0],
+                "south_north" : [20.0],
+                "west_east"   : [20.0, 60.0]
+            },
+            ((-inf, inf), (-inf, inf), (-inf, inf), (20.0, 60.0)),
+            id = "one-point"
+        )
+    ]
+)
+def test_air_spans_its_grid_from_the_first_snapshot(
+    coordinates : dict[str, list[float]],
+    extent      : tuple[tuple[float, float], ...]
+):
+    """
+    Asserts that the extent runs from the first to the last point along each
+    axis, the time counted from the first snapshot, and that an axis holding
+    one point is unbounded.
+    """
+    assert Air.from_dataset(Dataset({"field": linear(**coordinates)})).extent == extent
+
+
 def test_air_clips_an_infinite_value_to_half_the_largest_finite_one():
     """
     Asserts that an infinite value becomes half the largest finite value in
@@ -116,6 +153,21 @@ def test_air_spreads_a_variable_along_an_axis_it_lacks():
 
     assert air.spacing == (1.0, 5.0, 1.0, 1.0)
     assert_allclose(air.channels[1, 0, :, 0, 0], [ground.item()] * 2)
+
+
+def test_lifted_air_holds_the_rise_past_the_descent_at_every_point():
+    """
+    Asserts that lifted air keeps each channel it held and holds, as `lift`
+    after them, the upward wind less the descent at every point of the
+    grid, and that lifting it again replaces that channel rather than adding
+    a second.
+    """
+    still  = Air.still()
+    rising = still.lifted(1.0).lifted(3.0)
+
+    assert rising.names == (*still.names, "lift")
+    assert_allclose(rising.channels[:-1], still.channels)
+    assert_allclose(rising.channels[-1], still.channels[still.names.index("w")] - 3.0)
 
 
 def test_sampling_counts_time_from_the_first_snapshot():

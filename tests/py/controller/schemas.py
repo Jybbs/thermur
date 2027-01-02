@@ -47,6 +47,7 @@ from thermur.controller.components import (
     Overdamped,
     Persistent,
     Salient,
+    Upwind,
     White,
     Zig
 )
@@ -64,7 +65,8 @@ from thermur.controller.schemas import (
     unit,
     zorder
 )
-from thermur.pipeline.settings  import Settings
+from thermur.environment.plant import Plant
+from thermur.pipeline.settings import Settings
 
 EASTWARD = flock_of(zeros((8, 3)), array([10.0, 0.0, 0.0]) * ones((8, 3)))
 """
@@ -618,6 +620,46 @@ def test_exciting_the_flock_counts_down_and_starts_a_zig_at_the_rim():
     )
 
 
+def test_exciting_the_flock_starts_no_zig_on_a_drone_the_updraft_pushes():
+    """
+    Asserts that resting drones over the roost's center, in air rising past
+    the descent bound whose push turns each command harder than a zig would,
+    start no zig, the roost turning none of them, so one step of the noise
+    leaves the state a composite holding the updraft slot idle leaves.
+    """
+    built = composite()
+    idle  = composite(updraft=Upwind(bound_m_s2=0.0))
+    flock = flock_of(
+        array(
+            [
+                [1000.0, 1000.0, 150.0],
+                [1000.0, 1005.0, 150.0],
+                [1005.0, 1000.0, 150.0]
+            ]
+        ),
+        array([10.0, 0.0, 0.0]) * ones((3, 3))
+    )
+    sensed = Observation.sensed(
+        still_air(wind=(0.0, 5.0, 6.0)),
+        2,
+        10.0,
+        flock,
+        Inbox.from_broadcast(flock, built.radio, flock),
+        0.0
+    )
+
+    excited = built.excited(flock, key(0), sensed, 0.1)
+
+    assert_allclose(
+        vmap(built)(sensed)[0] - vmap(idle)(sensed)[0],
+        [[0.0, -built.plant.level_m_s2, 0.0]] * 3,
+        atol = 1e-5
+    )
+    assert built.plant.level_m_s2 >= built.noise.accel_m_s2
+    assert_array_equal(excited.forces, zeros((3, 3)))
+    assert_array_equal(excited.forces, idle.excited(flock, key(0), sensed, 0.1).forces)
+
+
 def test_from_settings_keeps_a_roost_height_the_settings_set():
     """
     Asserts that a roost height set in the settings holds in the composite,
@@ -867,6 +909,97 @@ def test_the_composite_adds_each_slot_holding_the_flock_to_its_sum(
         getattr(Composite.from_settings(Settings()), slot)(view),
         atol = 1e-5
     )
+
+
+@mark.parametrize(
+    ("velocity", "wind", "expected"),
+    [
+        param(
+            (10.0, 0.0, 0.0),
+            (0.0, 5.0, 6.0),
+            (0.0, -5.0, 0.0),
+            id = "across-the-wind"
+        ),
+        param((6.0, 8.0, 0.0), (5.0, 0.0, 6.0), (-3.2, 2.4, 0.0), id="aslant-the-wind"),
+        param((0.0, -10.0, 0.0), (0.0, 5.0, 6.0), (0.0, 0.0, 0.0), id="upwind"),
+        param((10.0, 0.0, 0.0), (0.0, 5.0, 3.0), (0.0, 0.0, 0.0), id="at-the-bound")
+    ]
+)
+def test_the_composite_turns_a_drone_upwind_in_air_rising_past_the_descent_bound(
+    expected : tuple[float, float, float],
+    velocity : tuple[float, float, float],
+    wind     : tuple[float, float, float]
+):
+    """
+    Asserts that the composite's command rate carries the part of the
+    updraft slot's push across the drone's command, against a composite
+    holding that slot idle, which turns the drone toward the side the wind
+    blows from, leaves one already flying upwind as it flies, and adds
+    nothing in air rising no faster than the descent bound.
+    """
+    view = viewed([[20.0, 0.0, 0.0]] * 7, velocity=velocity, wind=wind)
+
+    assert_allclose(
+        composite()(view)[0] - composite(updraft=Upwind(bound_m_s2=0.0))(view)[0],
+        expected,
+        atol = 1e-5
+    )
+
+
+@mark.parametrize(
+    ("rising", "expected"),
+    [
+        param(4.0, 0.0, id="at-the-plant-s-descent-bound"),
+        param(5.5, 1.0, id="halfway-up-the-ramp"),
+        param(7.0, 2.0, id="at-the-ramp-s-top"),
+        param(9.0, 2.0, id="past-the-ramp-s-top")
+    ]
+)
+def test_the_composite_bounds_the_updraft_s_push_by_its_own_plant(
+    expected : float,
+    rising   : float
+):
+    """
+    Asserts that the updraft slot, its bounds left unset, starts the push
+    past the 4 m/s descent bound of the plant the composite flies with and
+    holds it to that plant's 2 m/s^2 horizontal bound, rather than to the
+    default plant's.
+    """
+    plant = Plant(descent_m_s=4.0, level_m_s2=2.0)
+    view  = viewed([[20.0, 0.0, 0.0]] * 7, wind=(0.0, 5.0, rising))
+
+    assert_allclose(
+        composite(plant=plant, updraft=Upwind())(view)[0]
+        - composite(plant=plant, updraft=Upwind(bound_m_s2=0.0))(view)[0],
+        (0.0, -expected, 0.0),
+        atol = 1e-5
+    )
+
+
+@mark.parametrize(
+    ("plant", "updraft", "descent_m_s"),
+    [
+        param(Plant(), Upwind(), 3.0, id="the-default-plant"),
+        param(Plant(descent_m_s=4.0), Upwind(), 4.0, id="its-own-plant"),
+        param(Plant(descent_m_s=4.0), Upwind(descent_m_s=2.0), 2.0, id="a-set-bound")
+    ]
+)
+def test_the_composite_adds_the_lift_its_updraft_reads_past_its_descent_bound(
+    descent_m_s : float,
+    plant       : Plant,
+    updraft     : Upwind
+):
+    """
+    Asserts that the composite adds to the air the `lift` channel its
+    updraft reads, the upward wind less the descent bound the updraft starts
+    past, the plant's where the updraft leaves it unset.
+    """
+    air = still_air(wind=(0.0, 5.0, 6.0))
+
+    lifted = composite(plant=plant, updraft=updraft).channeled(air)
+
+    assert lifted.names == (*air.names, "lift")
+    assert_allclose(lifted.channels[-1], 6.0 - descent_m_s)
 
 
 def test_sensing_reads_a_neighbor_out_of_range_as_one_on_the_drone():

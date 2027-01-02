@@ -104,20 +104,24 @@ def viewed(
     offsets  : list[list[float]],
     excess   : float = 0.0,
     velocity : tuple[float, float, float] = (10.0, 0.0, 0.0),
+    wind     : tuple[float, float, float] = (0.0, 0.0, 0.0),
     **fields : object
 ) -> Observation:
     """
     Builds one drone's view of neighbors at `offsets`, each flying as the
     drone does, resting, and aligning at a rate of one, the drone at the
-    center of the default launch and its radio holding those neighbors
-    alone, unless `fields` says otherwise.
+    center of the default launch, in air holding `excess` and `wind`, east,
+    north, and up, and its radio holding those neighbors alone, unless
+    `fields` says otherwise.
     """
     spots     = array(offsets)
     own       = array(velocity)
     distances = linalg.norm(spots, axis=-1)
     return Observation(
         **{
-            "air": {"excess": asarray(excess)} | dict.fromkeys("uvw", asarray(0.0)),
+            "air"             : {"excess": asarray(excess)} | dict(
+                zip("uvw", asarray(wind), strict=True)
+            ),
             "centrality"      : linalg.norm(unit(spots).sum(0))
             / max(int((distances > 0).sum()), 1),
             "cruise"          : linalg.norm(own),

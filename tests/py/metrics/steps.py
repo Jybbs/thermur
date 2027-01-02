@@ -1,18 +1,21 @@
 """
 Pins the flight's steps, meaning the reference flight the settings describe,
-its frames and statistics as tables, one trial step per open slot, and the
-sweep through still air.
+its frames and statistics as tables, the fire head's scores, one trial step
+per open slot, the sweep through still air, and the ablation of the updraft
+slot.
 """
 
 from common.declarations import PACKAGED
 from common.drones       import short, small, still_air
 from numpy.testing       import assert_array_equal
-from pytest              import MonkeyPatch, mark, raises
+from pytest              import MonkeyPatch, mark, param, raises
 from unittest.mock       import create_autospec
 from xarray              import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.metrics            import steps
+from thermur.metrics.ablation   import Ablation
+from thermur.metrics.fire_head  import FireHead
 from thermur.metrics.flight     import Flight
 from thermur.metrics.sweep      import Sweep
 from thermur.metrics.trials     import Trial
@@ -62,6 +65,41 @@ def test_a_trial_step_flies_its_trial_against_the_settings_composite(
         composite,
         settings.plan,
         follow_launch = True
+    )
+
+
+@mark.parametrize(
+    ("height_m", "follows"),
+    [param(None, True, id="unset-band"), param(175.0, False, id="set-band")]
+)
+def test_the_ablation_step_flies_the_settings_composite_through_the_air(
+    follows     : bool,
+    height_m    : float | None,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that the ablation step passes `Ablation.flown` the air, the
+    composite it reads, and the plan the settings hold, each still-air
+    size's band following its launch only where the settings leave the
+    band's height unset, returning the tree the ablation returns.
+    """
+    settings  = Settings(plan=short(), roost={"height_m": height_m})
+    air       = still_air()
+    composite = Composite.from_settings(settings)
+    tree      = DataTree()
+    monkeypatch.setattr(
+        Ablation,
+        "flown",
+        replaced := create_autospec(Ablation.flown, return_value=tree)
+    )
+
+    assert steps.ablation(air, composite, "digest", settings) is tree
+    replaced.assert_called_once_with(
+        Ablation(),
+        air,
+        composite,
+        settings.plan,
+        follow_launch = follows
     )
 
 
@@ -115,6 +153,27 @@ def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):
     nodes = Graph(checkout=clone).driver.graph.nodes
 
     assert {trial.name for trial in Trial.listed()} <= set(nodes)
+
+
+def test_the_fire_head_step_flies_both_airs(monkeypatch: MonkeyPatch):
+    """
+    Asserts that the `fire_head` step passes `FireHead.flown` the air,
+    the composite, the plan the settings hold, and the air with no fire,
+    returning the scores it returns.
+    """
+    settings  = Settings(plan=short())
+    air       = still_air()
+    quiet     = still_air(excess=1.0)
+    composite = Composite.from_settings(settings)
+    scores    = Dataset()
+    monkeypatch.setattr(
+        FireHead,
+        "flown",
+        replaced := create_autospec(FireHead.flown, return_value=scores)
+    )
+
+    assert steps.fire_head(air, composite, "digest", quiet, settings) is scores
+    replaced.assert_called_once_with(FireHead(), air, composite, settings.plan, quiet)
 
 
 def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):

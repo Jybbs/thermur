@@ -5,13 +5,14 @@ inside `jit` and `vmap`. `WrfOutput.air` builds it, the `air` step reads it,
 and `Air.still` builds the air of a flight through neither fire nor wind.
 """
 
+from dataclasses       import replace
 from equinox           import Module, field
 from functools         import partial
 from jax               import Array, vmap
-from jax.numpy         import asarray, full_like, zeros
+from jax.numpy         import asarray, concatenate, full_like, zeros
 from jax.scipy.ndimage import map_coordinates
 from jax.typing        import ArrayLike
-from numpy             import allclose, diff, finfo
+from numpy             import allclose, diff, finfo, inf
 from typing            import ClassVar, Self
 from xarray            import Dataset
 
@@ -54,6 +55,24 @@ class Air(Module):
     `origin` along it.
     """
 
+    @property
+    def extent(self) -> tuple[tuple[float, float], ...]:
+        """
+        Lays out the first and the last point the grid holds along each
+        axis, the time counted from the first snapshot as `sampled` counts
+        it. An axis holding one point is unbounded, since `sampled` reads
+        that point everywhere along it.
+        """
+        return tuple(
+            (start, start + step * (points - 1)) if points > 1 else (-inf, inf)
+            for start, step, points in zip(
+                (0.0, *self.origin[1:]),
+                self.spacing,
+                self.channels.shape[1:],
+                strict = True
+            )
+        )
+
     @classmethod
     def from_dataset(cls, channels: Dataset) -> Self:
         """
@@ -85,6 +104,28 @@ class Air(Module):
             spacing  = tuple(
                 float(step[0]) if step.size else 1.0 for step in steps.values()
             )
+        )
+
+    def lifted(self, descent_m_s: float) -> Self:
+        """
+        Adds the `lift` channel, the upward wind `w` less `descent_m_s`
+        at each point of the grid, in place of any `lift` channel the air
+        holds. The weights `sampled` interpolates with are never negative,
+        so a reading of `lift` rises above zero only where a point of the
+        grid around the position does, whereas a reading of `w` in air
+        holding `descent_m_s` everywhere can round past it.
+        """
+        kept = [index for index, name in enumerate(self.names) if name != "lift"]
+        rise = self.channels[self.names.index("w")]
+        return replace(
+            self,
+            channels = concatenate(
+                [
+                    self.channels[asarray(kept)],
+                    (rise - asarray(descent_m_s, rise.dtype))[None]
+                ]
+            ),
+            names = (*(self.names[index] for index in kept), "lift")
         )
 
     def sampled(self, positions: Array, t: ArrayLike) -> dict[str, Array]:

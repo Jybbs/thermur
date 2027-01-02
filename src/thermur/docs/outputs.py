@@ -148,15 +148,17 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         on the Data page the fields `Sample`, `Crop`, `Ranges`, and
         `ParametricThreat` declare beside the plume dataset's credit as
         `credited` lays it out, on The Interaction Rules the fields `Plan`,
-        the contact, the plant, the radio, and the roost declare beside
-        those of each open slot's default and each of its candidates, every
-        one named for its component, on The Visual Identity the identity as
-        `specimens` lays it out, on The Kit the pieces each declaration in
-        the clone records, and on The Flock in Still Air each norm `Norms`
-        declares beside the fields `Sweep` declares and the anisotropy
-        measured on the sweep.
+        the contact, the plant, the radio, the roost, and the updraft
+        declare, each default left to the launch or the plant read from it,
+        beside those of each open slot's default and each of its candidates,
+        every one named for its component, on The Visual Identity the
+        identity as `specimens` lays it out, on The Kit the pieces each
+        declaration in the clone records, and on The Flock in Still Air each
+        norm `Norms` declares beside the fields `Sweep` declares and the
+        anisotropy measured on the sweep.
         """
         defaults = Settings()
+        planted  = defaults.updraft.planted(defaults.plant)
         return {
             Path("docs/pages/reference/identity.md") : specimens(Identity.shipped()),
             Path("docs/pages/reference/kit.md")      : {
@@ -178,6 +180,9 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 slot.name: tabled(
                     kind   = type(getattr(defaults, slot.name)),
                     filled = {"height_m": Plan().height_m}
+                    | {field.name: getattr(planted, field.name) for field in fields(
+                        planted
+                    )}
                 )
                 for slot in fields(Composite)
                 if slot.name not in {trial.slot for trial in Trial.listed()}
@@ -246,6 +251,7 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             for slot in fields(Composite)
             if (component := getattr(composite, slot.name))
         }
+        model["updraft"] |= asdict(composite.updraft.planted(composite.plant))
         # A drawing chooses its flock size, so its launch sets an unset band height.
         model["roost"]["height_m"] = settings.roost.height_m
         return {

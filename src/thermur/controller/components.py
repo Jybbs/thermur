@@ -2,11 +2,12 @@
 Holds the components filling each slot of the controller, each borrowed from
 another physical system and cited on the page that explains the choice among
 them, meaning the headings, the couplings, the noises, the cohesions, the
-one contact, the roost, and the speeds.
+one contact, the roost, the speeds, and the updraft's push.
 """
 
-from equinox import tree_at
-from jax     import Array, grad, hessian
+from dataclasses import replace
+from equinox     import tree_at
+from jax         import Array, grad, hessian
 from jax.numpy  import (
     arctan2,
     array,
@@ -45,6 +46,7 @@ from thermur.controller.schemas  import (
     torque,
     unit
 )
+from thermur.environment.air     import Air
 from thermur.environment.plant   import Plant
 from thermur.environment.schemas import NonNegative, Positive, documented
 
@@ -1226,6 +1228,82 @@ class Salient(Component):
             lambda coupling: coupling.coupling_per_s,
             self,
             self.coupling_per_s / factor
+        )
+
+
+@documented
+class Upwind(Component):
+    """
+    The push steering a drone horizontally against the wind at its position
+    once the air there rises faster than the plant descends, where no
+    vertical command holds the drone's height.
+
+    The push reads the wind at the drone's own position alone, and a drone
+    in rising air holding no horizontal wind takes none.
+    """
+
+    bound_m_s2: NonNegative | None = None
+    """
+    The push at full strength, in meters per second squared, none at zero,
+    or `None` for the composite's plant's bound on a horizontal
+    acceleration, the default plant's outside a composite.
+    """
+
+    descent_m_s: Positive | None = None
+    """
+    The upward wind the push starts past, in meters per second, or `None`
+    for the fastest descent the composite's plant's command holds, the
+    default plant's outside a composite.
+    """
+
+    ramp_m_s: Positive = 3.0
+    """
+    The upward wind past `descent_m_s` at which the push reaches
+    `bound_m_s2`, in meters per second.
+    """
+
+    def __call__(self, observation: Observation) -> Array:
+        """
+        Multiplies `bound_m_s2` by the share of `ramp_m_s` the upward wind
+        has risen past `descent_m_s`, held between zero and one, against the
+        direction of the horizontal wind, each bound `planted` left `None`
+        read from the default `Plant`.
+
+        The rise past `descent_m_s` is the `lift` channel `channeled` adds,
+        taken at each grid point before `Air.sampled` interpolates it, where
+        the drone's air holds one, and the upward wind less `descent_m_s`
+        where it holds none.
+        """
+        bounds = self.planted(Plant())
+        wind   = observation.wind
+        lift   = observation.air.get("lift", wind[2] - bounds.descent_m_s)
+        return (
+            -bounds.bound_m_s2
+            * clip(lift / bounds.ramp_m_s, 0.0, 1.0)
+            * unit(wind * asarray([1.0, 1.0, 0.0]))
+        )
+
+    def channeled(self, air: Air) -> Air:
+        """
+        Adds the `lift` channel `Air.lifted` lays out past `descent_m_s`,
+        or past the default `Plant`'s descent bound where `planted` left
+        it `None`.
+        """
+        return air.lifted(self.planted(Plant()).descent_m_s)
+
+    def planted(self, plant: Plant) -> Self:
+        """
+        Fills `bound_m_s2` with the horizontal acceleration bound of `plant`
+        and `descent_m_s` with its descent bound, each only where it is
+        `None`.
+        """
+        bounds = {"bound_m_s2": plant.level_m_s2, "descent_m_s": plant.descent_m_s}
+        return replace(
+            self,
+            **{name: bound for name, bound in bounds.items() if getattr(
+                self,
+                name
+            ) is None}
         )
 
 

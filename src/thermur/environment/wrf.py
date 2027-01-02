@@ -2,7 +2,7 @@
 Holds `WrfOutput`, the WRF-SFIRE output a run reads, beside `checked`,
 `destaggered`, `distances`, `extremes`, `open_local`, `spans`, and
 `unfilled`, which open the file and process its fields. The `wrf_output`
-step builds the record and the `air` step reads it.
+step builds the record, and the `air` and `quiet_air` steps read it.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -18,7 +18,15 @@ from pydantic           import BaseModel, InstanceOf
 from scipy.ndimage      import distance_transform_edt
 from typing             import ClassVar, Self
 from urllib.parse       import urlsplit
-from xarray             import DataArray, Dataset, Variable, apply_ufunc, open_dataset
+from xarray             import (
+    DataArray,
+    Dataset,
+    Variable,
+    apply_ufunc,
+    full_like,
+    open_dataset,
+    zeros_like
+)
 from xarray.backends.locks import HDF5_LOCK, NETCDFC_LOCK, combine_locks
 
 from thermur.environment.air    import Air
@@ -242,6 +250,24 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                 "heated_k"    : excess.where(self.burning).max(Air.axes[1:]),
                 "hottest_k"   : self.aloft.temperature.max(Air.axes[1:])
             }
+        )
+
+    @property
+    def quiet(self) -> Air:
+        """
+        Lays out the air the same winds blow through with no fire, the
+        ambient profile at every point in the place of the air temperature,
+        no excess, no smoke, and the front at infinity, which `Air` holds at
+        a finite value.
+        """
+        temperature = self.ambient.broadcast_like(self.aloft.temperature)
+        return Air.from_dataset(
+            self.aloft.assign(
+                excess      = zeros_like(temperature),
+                front       = full_like(self.front, inf),
+                smoke       = zeros_like(temperature),
+                temperature = temperature
+            )
         )
 
     @property

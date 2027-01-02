@@ -9,6 +9,7 @@ from importlib.resources import read_text
 from pydantic            import BaseModel, RootModel, model_validator
 from tomllib             import loads
 from typing              import Literal, Self
+from xarray              import DataArray
 
 from thermur.environment.schemas import Count, Positive
 
@@ -83,6 +84,16 @@ class Norm(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
 
         reach = self.spread or 0.0
         return self.figure - reach, self.figure + reach
+
+    def departure(self, values: DataArray) -> DataArray:
+        """
+        Measures how far each of `values` sits from `figure`, in the unit of
+        `figure`, none at or past it for a norm holding only a lower bound.
+        """
+        return (
+            (self.figure - values).clip(min=0.0) if self.above
+            else abs(values - self.figure)
+        )
 
     def holds(self, value: float) -> bool:
         """

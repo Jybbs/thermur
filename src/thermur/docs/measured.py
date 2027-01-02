@@ -6,14 +6,13 @@ of the sweep a run saved, and `MEASURED` and `STILL_AIR`, the files the
 `docs:measure` task writes them into.
 """
 
-from math        import isnan
-from numpy       import flatnonzero, interp, isfinite
-from pathlib     import Path
-from scipy.stats import spearmanr
-from xarray      import Dataset, open_dataset, open_datatree
+from math    import isnan
+from numpy   import isfinite
+from pathlib import Path
+from xarray  import DataArray, Dataset, concat, open_dataset, open_datatree
 
 from thermur.metrics.norms  import Norms
-from thermur.metrics.sweep  import CONTROL, Sweep
+from thermur.metrics.sweep  import CONTROL, Sweep, size_correlation, third_rank
 from thermur.metrics.trials import Trial, summarized
 
 MEASURED = Path("docs/.vitepress/lib/measured/trials.json")
@@ -51,7 +50,6 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
         an error only where at least two seeds contributed, and `above`
         records whether the first mean exceeds a third before rounding.
     """
-    third = 1 / 3
     found = {}
     for size, table in tables.items():
         if "neighbor_anisotropy" not in table and "uniform_anisotropy" not in table:
@@ -64,22 +62,16 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
             summary = summarized(values)
             errors  = summary["error"].where(counts >= 2)
             means   = summary["mean"].values
-            under   = flatnonzero(means <= third)
-            rank    = None
-            if under.size and under[0] and isfinite(means[:under[0]]).all():
-                pair = [under[0], under[0] - 1]
-                rank = round(
-                    float(interp(third, means[pair], table["rank"].values[pair])),
-                    DIGITS
-                )
             found[str(size)][kind] = {
                 "error" : [nullable(float(value)) for value in errors.round(
                     DIGITS
                 ).values],
                 "mean"  : [nullable(float(value)) for value in means.round(DIGITS)],
-                "rank"  : rank,
+                "rank"  : nullable(
+                    value = round(third_rank(means, table["rank"].values), DIGITS)
+                ),
                 "seeds" : counts.values.tolist(),
-                "above" : bool(means[0] > third) if isfinite(means[0]) else None
+                "above" : bool(means[0] > 1 / 3) if isfinite(means[0]) else None
             }
 
     return found
@@ -154,12 +146,12 @@ def swept(run: Path) -> dict[str, object]:
     }
     sizes    = list(tables["flocking"])
     flocking = tables["flocking"]
-    speeds   = [
-        (size, float(value))
-        for size, table in flocking.items()
-        for value in table["group_speed_m_s"].values
-    ]
-    ranked = spearmanr(*zip(*speeds, strict=True))
+    ranked   = size_correlation(
+        concat(
+            [table["group_speed_m_s"] for table in flocking.values()],
+            DataArray(sizes, dims="size")
+        )
+    )
     return {
         "anisotropy" : {flight: anisotropic(table) for flight, table in tables.items()},
         "norms"      : Norms.shipped().model_dump(mode="json"),
@@ -178,11 +170,8 @@ def swept(run: Path) -> dict[str, object]:
                  .to_dataframe()
                  .to_dict("index")
         ),
-        "speed_by_size" : {
-            "p"   : round(float(ranked.pvalue), DIGITS),
-            "rho" : round(float(ranked.statistic), DIGITS)
-        },
-        "statistics"    : {
+        "speed_by_size": {name: round(value, DIGITS) for name, value in ranked.items()},
+        "statistics": {
             str(name): {
                 flight: [
                     {"size": size} | {

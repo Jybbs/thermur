@@ -384,6 +384,14 @@ class Flight(Module):
         ]
 
     @property
+    def largest_share(self) -> ndarray:
+        """
+        Divides the size of the largest group the last frame splits into by
+        the flock's size, one value per seed.
+        """
+        return asarray([bincount(labels).max() / labels.size for labels in self.groups])
+
+    @property
     def last(self) -> Flock:
         """
         Keeps the last ten frames, which the neighbor statistics read.
@@ -1364,7 +1372,8 @@ def kept(
     holds.
 
     Args:
-        air: The channels each drone reads.
+        air: The channels each drone reads, to which `Composite.channeled`
+             adds those the composite reads.
         composite: The slots the flock flies under.
         count: The frames to fly.
         first: The frame the flight resumes at.
@@ -1388,6 +1397,7 @@ def kept(
         shape = state[0].shapes,
         tol   = plan.resolution_s
     )
+    channeled = composite.channeled(air)
     radio     = composite.radio
     lag       = round(composite.lag_s / plan.step_s)
     turn_step = round(plan.turn_at_s / plan.step_s)
@@ -1411,7 +1421,8 @@ def kept(
             plan.step_s
         )
         moved = stepped(
-            air       = air,
+            air       = channeled,
+            channeled = True,
             composite = composite,
             flock     = flock,
             inbox     = heard,
@@ -1752,14 +1763,17 @@ def replayed(
     times     : ndarray
 ) -> Array:
     """
-    Replays a batch of seeds and frames through one compiled drift.
+    Replays a batch of seeds and frames through one compiled drift, in `air`
+    holding each channel `Composite.channeled` adds.
     """
+    channeled = composite.channeled(air)
+
     def drift(earlier: Flock, flock: Flock, sent: Flock, t: Array) -> Array:
         """
         Computes the drift across each command of one flock at `t`.
         """
         sensed = Observation.sensed(
-            air    = air,
+            air    = channeled,
             count  = neighbors,
             cruise = cruise,
             flock  = flock,
@@ -1835,7 +1849,9 @@ def stepped(
     key       : Array,
     path      : AbstractPath | Callable[[Array, Array], Flock],
     plan      : Plan,
-    t         : Array
+    t         : Array,
+    *,
+    channeled : bool = False
 ) -> Flock:
     """
     Moves one flock through one step of the composite, sensing once from
@@ -1860,12 +1876,15 @@ def stepped(
               of the step's two ends returning them.
         plan: The plan the flock flies to.
         t: The time, in seconds since the flight started.
+        channeled: Whether `air` already holds the channels
+                   `Composite.channeled` adds, prepared once before scanning
+                   in `kept`.
 
     Returns:
         The flock at `t + plan.step_s`.
     """
     sensed = Observation.sensed(
-        air    = air,
+        air    = air if channeled else composite.channeled(air),
         count  = plan.neighbors,
         cruise = plan.cruise_m_s,
         flock  = flock,

@@ -1,6 +1,6 @@
 # The Interaction Rules
 
-Each drone in *Thermur* steers by the sum of a few rules, and each rule reads only what that one drone senses. The controller has a slot for each part of the motion, meaning the heading a drone turns toward, the rate it aligns with each neighbor at, the random increments driving it, the force holding it at a spacing, the contact keeping two drones apart, the roost holding the flock over one place, and the speed it flies at. Each slot holds a rule borrowed from another physical system, a starling flock, a school of fish, or a swarm of active particles. An open slot starts from a default and flies each candidate rule against it, keeping a candidate only where the measurements favor it. In the flights below one candidate passes that test, the coupling weighted by motion salience, while every default slot still holds its baseline rule until the composite is calibrated as a whole.
+Each drone in *Thermur* steers by the sum of a few rules, and each rule reads only what that one drone senses. The controller has a slot for each part of the motion, meaning the heading a drone turns toward, the rate it aligns with each neighbor at, the random increments driving it, the force holding it at a spacing, the contact keeping two drones apart, the roost holding the flock over one place, the push steering it out of air rising faster than it descends, and the speed it flies at. Each slot holds a rule borrowed from another physical system, a starling flock, a school of fish, or a swarm of active particles. An open slot starts from a default and flies each candidate rule against it, keeping a candidate only where the measurements favor it. In the flights below one candidate passes that test, the coupling weighted by motion salience, while every default slot still holds its baseline rule until the composite is calibrated as a whole.
 
 ## The Neighbors a Drone Senses
 
@@ -53,7 +53,7 @@ The table is written from the record each flight reads, set under `[tool.thermur
 
 ## The Starling Scale
 
-Each default the slots hold is a value a starling study states at a starling's scale, and a flight carries every one of them to the drones' scale through one factor. The drone flock is taken as the starling flock magnified at the cruise speed of 10 m/s the starling model flies[^hildenbrandt2010], by the launch's nearest-neighbor distance over the 0.69 m that model's flock of 781 birds holds. The launch's nearest-neighbor distance is the mean distance points at random hold at a given density[^hertz1909], 0.554 times the cube root of the volume per point, averaged over the density of the Gaussian cloud the plan launches, which at a launch spacing of 15 m gives 23.7 m and a factor of 34.4. At one speed a time scales by the same factor as a length, so a slot multiplies each length by the factor, divides each acceleration and each rate by it, divides a spring's stiffness by its square, and divides a noise's amplitude by its square root, which keeps the spread the noise drives in proportion to the spacing. `Composite.from_settings` scales every slot, so a value set under `[tool.thermur]` or through a flag reads at a starling's scale.
+Each default the slots hold, except the unscaled updraft bounds below, is a value a starling study states at a starling's scale, and a flight carries each of them to the drones' scale through one factor. The drone flock is taken as the starling flock magnified at the cruise speed of 10 m/s the starling model flies[^hildenbrandt2010], by the launch's nearest-neighbor distance over the 0.69 m that model's flock of 781 birds holds. The launch's nearest-neighbor distance is the mean distance points at random hold at a given density[^hertz1909], 0.554 times the cube root of the volume per point, averaged over the density of the Gaussian cloud the plan launches, which at a launch spacing of 15 m gives 23.7 m and a factor of 34.4. At one speed a time scales by the same factor as a length, so a slot multiplies each length by the factor, divides each acceleration and each rate by it, divides a spring's stiffness by its square, and divides a noise's amplitude by its square root, which keeps the spread the noise drives in proportion to the spacing. `Composite.from_settings` scales those slots while leaving the updraft bounds unchanged, so a value set for a scaled slot under `[tool.thermur]` or through a flag reads at a starling's scale.
 
 ## The Plant and the Wind
 
@@ -108,6 +108,28 @@ The roost slot keeps the flock flat through the vertical part of the starling mo
 | `stiffness_per_s2` | `2.5` | at least 0 | The acceleration toward the band per meter outside it, in reciprocal square seconds, at a starling's scale, by default the starling model's vertical weight of 0.2 newtons per meter over its bird's mass of 80 grams, read per meter since the model multiplies it by the height away, although its table of parameters lists it in newtons |
 
 <!-- /roost -->
+
+## The Updraft
+
+The plant limits a drone's descent to 3 m/s, so no vertical command can hold its height in air rising faster than that. The updraft slot then pushes the drone horizontally against the wind at its position. The push rises linearly from zero at the descent bound to the plant's horizontal bound of 5 m/s² when the air rises 3 m/s faster. It stays at full strength beyond that point. Both bounds come from the composite's plant, or the default plant outside a composite, unless the slot sets its own. The starling scale leaves both bounds unchanged.
+
+The push depends only on the east, north, and upward wind at the drone's position. It vanishes in still air, in the parametric threat's air, and wherever there is no horizontal wind. Subtracting the descent bound at each grid point before interpolating keeps the push at zero in air rising exactly at the bound, even when the interpolated wind rounds upward. The heading combines the push with the roost's pull, while the zig reads the roost's turn alone, so the push itself starts no zig.
+
+With the sample set as the [simulation](../data/index.md), `thermur fly ablation` flies the same seeds with the push active and idle, launching and roosting over the advancing fire head. Only drone-time inside the grid contributes to the air readings. Each fire score needs at least two seeds with readings for both composites, and only those seeds enter the two means and their standard errors. The push qualifies only if mean excess heat and the share of drone-time in air rising past the descent bound both fall by more than the combined standard error. The share of drones in the largest group at the end may fall by at most its combined error.
+
+The same comparison in still air covers each flock size in [The Flock in Still Air](../results/still-air.md). The estimates are the means across seeds, the rank where mean neighbor anisotropy falls to a third, and the rank correlation of group speed with size across all flights. The push is kept only if no estimate moves farther from its norm by more than the combined jackknife standard error of the two departures across seeds.
+
+The table below comes from the slot's record, set under `[tool.thermur.updraft]` or through an `--updraft.` flag of `thermur fly`, and `mise render` rewrites it.
+
+<!-- updraft -->
+
+| **Field** | **Default** | **Bound** | **Holds** |
+|---|---|---|---|
+| `bound_m_s2` | `5.0` | at least 0 | The push at full strength, in meters per second squared, none at zero, or `None` for the composite's plant's bound on a horizontal acceleration, the default plant's outside a composite |
+| `descent_m_s` | `3.0` | above 0 | The upward wind the push starts past, in meters per second, or `None` for the fastest descent the composite's plant's command holds, the default plant's outside a composite |
+| `ramp_m_s` | `3.0` | above 0 | The upward wind past `descent_m_s` at which the push reaches `bound_m_s2`, in meters per second |
+
+<!-- /updraft -->
 
 ## The Speed
 
