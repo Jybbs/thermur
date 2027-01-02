@@ -1,7 +1,7 @@
 """
 Pins the flight's steps, meaning the reference flight the settings describe,
-its frames and statistics as tables, one trial step per open slot, and the
-sweep through still air.
+its frames and statistics as tables, the fire head's scores, one trial step
+per open slot, and the sweep through still air.
 """
 
 from common.declarations import PACKAGED
@@ -13,6 +13,7 @@ from xarray              import DataTree, Dataset
 
 from thermur.controller.schemas import Composite
 from thermur.metrics            import steps
+from thermur.metrics.fire_head  import FireHead
 from thermur.metrics.flight     import Flight
 from thermur.metrics.sweep      import Sweep
 from thermur.metrics.trials     import Trial
@@ -115,6 +116,27 @@ def test_each_open_slot_is_tried_by_a_step_of_its_own(clone: Checkout):
     nodes = Graph(checkout=clone).driver.graph.nodes
 
     assert {trial.name for trial in Trial.listed()} <= set(nodes)
+
+
+def test_the_fire_head_step_flies_both_airs(monkeypatch: MonkeyPatch):
+    """
+    Asserts that the `fire_head` step passes `FireHead.flown` the air,
+    the composite, the plan the settings hold, and the air with no fire,
+    returning the scores it returns.
+    """
+    settings  = Settings(plan=short())
+    air       = still_air()
+    quiet     = still_air(excess=1.0)
+    composite = Composite.from_settings(settings)
+    scores    = Dataset()
+    monkeypatch.setattr(
+        FireHead,
+        "flown",
+        replaced := create_autospec(FireHead.flown, return_value=scores)
+    )
+
+    assert steps.fire_head(air, composite, "digest", quiet, settings) is scores
+    replaced.assert_called_once_with(FireHead(), air, composite, settings.plan, quiet)
 
 
 def test_the_graph_flies_the_plan_the_settings_hold(clone: Checkout):

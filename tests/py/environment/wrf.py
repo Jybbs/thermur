@@ -14,12 +14,23 @@ the dataset a parametric threat builds:
   file a cut writes
 """
 
-from collections.abc       import Mapping
-from common.served         import Served
-from contextlib            import AbstractContextManager, closing, nullcontext
-from itertools             import count
-from netCDF4               import Dataset as NetcdfFile
-from numpy                 import arange, array, float32, inf, isfinite, isnan, nan, sqrt, zeros
+from collections.abc import Mapping
+from common.served   import Served
+from contextlib      import AbstractContextManager, closing, nullcontext
+from itertools       import count
+from netCDF4         import Dataset as NetcdfFile
+from numpy           import (
+    arange,
+    array,
+    finfo,
+    float32,
+    inf,
+    isfinite,
+    isnan,
+    nan,
+    sqrt,
+    zeros
+)
 from numpy.testing         import assert_allclose
 from pathlib               import Path
 from pytest                import FixtureRequest, MonkeyPatch, fixture, mark, param, raises
@@ -1139,6 +1150,51 @@ def test_the_air_lays_out_every_channel_finitely(output: WrfOutput):
     assert isfinite(air.channels).all()
 
 
+@mark.parametrize("laid", [param("air", id="air"), param("quiet", id="quiet")])
+def test_the_air_spans_a_window_of_single_precision_snapshots(
+    crop   : Crop,
+    laid   : str,
+    threat : ParametricThreat
+):
+    """
+    Asserts that the air and the quiet air of the 9 snapshots 0.005 s apart
+    that a window from 0.599 s to 0.641 s keeps are laid out, spanning the
+    first snapshot to the last, though their single-precision times round
+    unevenly across the 8 gaps between them.
+    """
+    output = WrfOutput.from_threat(
+        threat.model_copy(
+            update = {
+                "grid": threat.grid.model_copy(
+                    update = {"interval_s": 0.005, "snapshots": 129}
+                )
+            }
+        ),
+        crop = crop.model_copy(update={"window_s": (0.599, 0.641)})
+    )
+    times = output.dataset.Time.values
+
+    assert getattr(output, laid).extent[0] == (0.0, float(times[-1]) - float(times[0]))
+
+
+def test_the_air_temperature_is_the_potential_temperature_at_its_pressure(
+    output : WrfOutput,
+    threat : ParametricThreat
+):
+    """
+    Asserts that the air temperature is `T` plus 300 K scaled by the Exner
+    function of the pressure `P` plus `PB`, which the threat's base state
+    sets to its dry adiabatic profile.
+    """
+    potential = threat.dataset.T.isel(bottom_top=slice(7)) + BASE_K
+
+    assert_allclose(
+        output.temperature.values,
+        (potential * exner(threat.grid.heights.isel(bottom_top=slice(7)))).values,
+        rtol = 1e-5
+    )
+
+
 @mark.parametrize(
     ("values", "held"),
     [
@@ -1229,21 +1285,36 @@ def test_a_height_outside_its_range_is_refused(
         output.heights
 
 
-def test_the_air_temperature_is_the_potential_temperature_at_its_pressure(
-    output : WrfOutput,
+def test_the_conversions_read_each_perturbation_and_the_ground(
+    crop   : Crop,
     threat : ParametricThreat
 ):
     """
-    Asserts that the air temperature is `T` plus 300 K scaled by the Exner
-    function of the pressure `P` plus `PB`, which the threat's base state
-    sets to its dry adiabatic profile.
+    Asserts that the air temperature reads the perturbation pressure beside
+    the base state, and that the height reads the perturbation geopotential
+    beside the base state, measured from the ground's own.
     """
-    potential = threat.dataset.T.isel(bottom_top=slice(7)) + BASE_K
+    data   = threat.dataset
+    output = WrfOutput.from_dataset(
+        data.assign(
+            P   = data.P + 500.0,
+            PH  = data.PHB * 0.5,
+            PHB = data.PHB + GRAVITY_M_S2 * 100.0
+        ),
+        crop = crop
+    )
+    levels   = data.isel(bottom_top=slice(output.dataset.sizes["bottom_top"]))
+    exponent = DRY_AIR_J_KG_K / HEAT_CAPACITY_J_KG_K
 
     assert_allclose(
         output.temperature.values,
-        (potential * exner(threat.grid.heights.isel(bottom_top=slice(7)))).values,
+        ((levels.T + BASE_K) * ((levels.PB + 500.0) / REFERENCE_PA) ** exponent).values,
         rtol = 1e-5
+    )
+    assert_allclose(
+        output.heights.isel(Time=0, south_north=0, west_east=0).values,
+        1.5 * threat.grid.heights.isel(bottom_top=levels.bottom_top).values,
+        rtol = 1e-4
     )
 
 
@@ -1357,39 +1428,6 @@ def test_a_wind_outside_its_range_is_refused_naming_its_axis(
         match = f"`{variable.lower()}` .* outside the range from -113.3 to 113.3 m/s"
     ):
         output.wind
-
-
-def test_the_conversions_read_each_perturbation_and_the_ground(
-    crop   : Crop,
-    threat : ParametricThreat
-):
-    """
-    Asserts that the air temperature reads the perturbation pressure beside
-    the base state, and that the height reads the perturbation geopotential
-    beside the base state, measured from the ground's own.
-    """
-    data   = threat.dataset
-    output = WrfOutput.from_dataset(
-        data.assign(
-            P   = data.P + 500.0,
-            PH  = data.PHB * 0.5,
-            PHB = data.PHB + GRAVITY_M_S2 * 100.0
-        ),
-        crop = crop
-    )
-    levels   = data.isel(bottom_top=slice(output.dataset.sizes["bottom_top"]))
-    exponent = DRY_AIR_J_KG_K / HEAT_CAPACITY_J_KG_K
-
-    assert_allclose(
-        output.temperature.values,
-        ((levels.T + BASE_K) * ((levels.PB + 500.0) / REFERENCE_PA) ** exponent).values,
-        rtol = 1e-5
-    )
-    assert_allclose(
-        output.heights.isel(Time=0, south_north=0, west_east=0).values,
-        1.5 * threat.grid.heights.isel(bottom_top=levels.bottom_top).values,
-        rtol = 1e-4
-    )
 
 
 def test_the_default_settings_lay_out_the_default_threat():
@@ -1593,6 +1631,50 @@ def test_the_plume_reads_the_convection_in_air_the_smoke_has_not_reached(
     ).plume
 
     assert_allclose(plume.convected_k[1:], plume.heated_k[1:])
+
+
+def test_the_quiet_air_keeps_the_winds_and_holds_no_fire(
+    crop   : Crop,
+    threat : ParametricThreat
+):
+    """
+    Asserts that the air with no fire names the channels the air does and
+    carries its winds, here 3 m/s east, 2 m/s south, and 0.5 m/s up, holds
+    the ambient temperature at each height and snapshot over every row
+    and column, and reads no excess, no smoke, and the front at half the
+    largest finite single-precision value, where `Air.from_dataset` holds an
+    infinite one.
+    """
+    data   = threat.dataset
+    output = WrfOutput.from_dataset(
+        data.assign(U=data.U + 3.0, V=data.V - 2.0, W=data.W + 0.5),
+        crop = crop
+    )
+    air    = dict(zip(output.air.names, output.air.channels, strict=True))
+    quiet  = output.quiet
+    values = dict(zip(quiet.names, quiet.channels, strict=True))
+    winds  = array([values[wind] for wind in "uvw"])
+
+    assert quiet.names == output.air.names
+    assert_allclose(winds, array([air[wind] for wind in "uvw"]))
+    assert_allclose(
+        winds - array([3.0, -2.0, 0.5])[:, None, None, None, None],
+        0.0,
+        atol = 1e-6
+    )
+    assert_allclose(values["excess"], 0.0)
+    assert_allclose(values["smoke"], 0.0)
+    assert_allclose(
+        values["temperature"] - values["temperature"][..., :1, :1],
+        0.0,
+        atol = 1e-4
+    )
+    assert_allclose(
+        values["temperature"][..., 0, 0],
+        output.ambient.transpose("Time", "height").values,
+        rtol = 1e-6
+    )
+    assert (values["front"] == finfo("float32").max / 2).all()
 
 
 @mark.parametrize(

@@ -1655,16 +1655,16 @@ def test_a_turn_without_three_measurable_radii_reads_nan(angles: list[float]):
 
 def test_giant_fraction_and_sky_visibility_follow_flock_geometry():
     """
-    Asserts that `giant_fraction` reads the share of drones in the largest
-    connected component under `reach_m`, and `mean_sky_visibility` is
-    scale-invariant, approaches one for widely separated drones, and falls
-    as the flock tightens.
+    Asserts that `giant_fraction` reads the share of drones in the
+    largest connected component under `reach_m`, once per seed, and
+    `mean_sky_visibility` is scale-invariant, approaches one for widely
+    separated drones, and falls as the flock tightens.
     """
     cluster = stack([10.0 * arange(9), zeros(9), zeros(9)], -1)
     stray   = stack([10.0 * arange(3), full(3, 200.0), zeros(3)], -1)
     flight  = laid(concat([cluster, stray]), [10.0, 0.0, 0.0])
 
-    assert_allclose(flight.giant_fraction, 0.75)
+    assert_allclose(flight.giant_fraction, [0.75, 0.75])
 
     lattice = gridded(*[linspace(0.0, 4.0, 4)] * 3)
     tight   = mean_sky_visibility(lattice, opacity_scale=3.0, radius_m=0.32)
