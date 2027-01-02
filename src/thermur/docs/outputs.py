@@ -4,8 +4,9 @@ and every Markdown page git tracks, which `repo:audit` holds the committed
 copies to, beside `tabled`, which lays a record's fields out as the table a
 page's region holds, `specimens`, which lays out the identity as the regions
 of The Visual Identity, `pieces`, which lays out the kit's pieces as the
-region of The Kit, and `credited`, which lays out the plume dataset's credit
-as the lines closing the Data page.
+region of The Kit, `credited`, which lays out the plume dataset's credit as
+the lines closing the Data page, and `windowed`, which lays out each window
+cut from the dataset beside the set holding it.
 """
 
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
@@ -27,12 +28,13 @@ from thermur.controller.schemas import (
     Composite, Flock, Inbox, Observation, Radio, unit, zorder
 )
 from thermur.docs.kit        import Piece
-from thermur.docs.measured   import STILL_AIR
+from thermur.docs.measured   import HELD_OUT, STILL_AIR
 from thermur.docs.pages      import Page
 from thermur.environment.air import Air
 from thermur.environment.schemas import (
     BASE_K,
     Crop,
+    Fires,
     GRAVITY_M_S2,
     HEAT_CAPACITY_J_KG_K,
     ParametricThreat,
@@ -146,15 +148,17 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
         Renders the body of each region the render task writes into a
         page, by the page's path and then by the region's name, meaning
         on the Data page the fields `Sample`, `Crop`, `Ranges`, and
-        `ParametricThreat` declare beside the plume dataset's credit as
-        `credited` lays it out, on The Interaction Rules the fields `Plan`,
+        `ParametricThreat` declare beside the plume dataset's credit
+        as `credited` lays it out and every window `Fires` declares as
+        `windowed` lays it out, on The Interaction Rules the fields `Plan`,
         the contact, the plant, the radio, and the roost declare beside
         those of each open slot's default and each of its candidates, every
         one named for its component, on The Visual Identity the identity as
         `specimens` lays it out, on The Kit the pieces each declaration in
         the clone records, and on The Flock in Still Air each norm `Norms`
         declares beside the fields `Sweep` declares and the anisotropy
-        measured on the sweep.
+        measured on the sweep. The Escape From Fire carries the measured
+        spread across the held-out fires.
         """
         defaults = Settings()
         return {
@@ -165,9 +169,13 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
             Path("docs/pages/data/index.md")         : {
                 "credits" : credited(Sample()),
                 "crop"    : tabled(Crop),
+                "fires"   : windowed(Fires()),
                 "ranges"  : tabled(Ranges),
                 "sample"  : tabled(Sample),
                 "threat"  : tabled(ParametricThreat)
+            },
+            Path("docs/pages/results/escape.md")     : {
+                "held-out": fire_table(self.checkout.root / HELD_OUT)
             },
             Path("docs/pages/results/still-air.md")  : {
                 "anisotropy" : anisotropy_table(self.checkout.root / STILL_AIR),
@@ -463,6 +471,33 @@ def fielded(
                 bounded(resolved),
                 " ".join(str(resolved.get("description", "")).split()).removesuffix(".")
             )
+
+
+def fire_table(path: Path) -> str:
+    """
+    Sets the deviation across fires beside the error across seeds for each
+    score and condition in the measured run at `path`.
+    """
+    if not path.is_file():
+        return "No measurements across all six windows are recorded here."
+
+    run   = loads(path.read_text(encoding="utf-8"))
+    scope = (
+        f"Each flight used {run['drones']:,} drones for {run['duration_s']:g} s "
+        f"over {run['seeds']} seeds drawn from seed `{run['seed']}`."
+    )
+    return scope + "\n\n" + markdown_table(
+        header = ["Statistic", "Path", "Mean", "SD Across Fires", "SE Across Seeds"],
+        rows   = (
+            [
+                f"`{name}`",
+                f"`{condition}`",
+                *("unavailable" if value is None else str(value) for value in values)
+            ]
+            for name, paths in run["scores"].items()
+            for condition, values in paths.items()
+        )
+    )
 
 
 def flown(
@@ -992,6 +1027,45 @@ def tabled(kind: type, filled: Mapping[str, object] = {}) -> str:
             for name, default, bound, holds in rows
         )
     )
+
+
+def windowed(fires: Fires) -> str:
+    """
+    Lays out each window `fires` holds as a row of a Markdown table, by the
+    simulation it is cut from, the wind, the sounding, the fuel, and the
+    fireline length that simulation was run under, the snapshots and the
+    rectangle the window keeps, and the set holding it, above one line for
+    each held-out pick giving the reason for it.
+    """
+    table = markdown_table(
+        header = [
+            "Simulation", "Wind", "Sounding", "Fuel", "Fireline", "Window", "Set"
+        ],
+        rows = (
+            [
+                f"`{window.simulation}`",
+                f"{window.conditions.wind_m_s:g} m/s",
+                f"`{window.conditions.sounding}`",
+                str(window.conditions.fuel),
+                f"{window.conditions.fireline_km:g} km",
+                ", ".join(
+                    f"{low:,.0f} to {high:,.0f} {unit}"
+                    for (low, high), unit in (
+                        (window.window_s, "s"),
+                        (window.x_m, "m east"),
+                        (window.y_m, "m north")
+                    )
+                ),
+                held
+            ]
+            for held, windows in fires.sets.items()
+            for window in windows
+        )
+    )
+    reasons = "\n".join(
+        f"- `{pick.window.simulation}`: {pick.reason}" for pick in fires.held_out
+    )
+    return f"{table}\n\n{reasons}"
 
 
 def zigged(

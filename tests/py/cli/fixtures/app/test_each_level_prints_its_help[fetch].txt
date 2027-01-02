@@ -3,5 +3,6 @@ Usage: thermur fetch COMMAND
 Fetches the data a run reads into the clone's data/ folder.
 
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ sample  Fetches the WRF-SFIRE sample into the clone's data/ folder.          │
+│ held-out  Fetches the held-out windows into the clone's data/ folder.        │
+│ sample    Fetches the WRF-SFIRE sample into the clone's data/ folder.        │
 ╰──────────────────────────────────────────────────────────────────────────────╯

@@ -8,10 +8,12 @@ render writes and the kit's source beside them.
 """
 
 DECLARED = (
-    ".*", "*.*", ".github/**",
-    ".mise/**", "LICENSE",
-    "docs/*", "docs/kit/package.json",
-    "docs/pages/**", "docs/.vitepress/lib/measured/still-air.json"
+    ".*", "*.*",
+    ".github/**", ".mise/**",
+    "LICENSE", "docs/*",
+    "docs/kit/package.json", "docs/pages/**",
+    "docs/.vitepress/lib/measured/still-air.json",
+    "docs/.vitepress/lib/measured/held-out.json"
 )
 
 PACKAGED = (*DECLARED, "src/**")

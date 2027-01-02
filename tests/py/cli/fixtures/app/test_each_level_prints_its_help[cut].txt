@@ -3,5 +3,6 @@ Usage: thermur cut COMMAND
 Cuts the data a run reads out of a full output.
 
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ sample  Cuts the WRF-SFIRE sample into the clone's data/ folder.             │
+│ held-out  Cuts one held-out window into the clone's data/ folder.            │
+│ sample    Cuts the WRF-SFIRE sample into the clone's data/ folder.           │
 ╰──────────────────────────────────────────────────────────────────────────────╯

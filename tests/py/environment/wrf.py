@@ -12,11 +12,14 @@ the dataset a parametric threat builds:
   functions applied along one dimension or one snapshot
 - The figures a plume measures, the sample cut over its window, and the
   file a cut writes
+- The head of the fire's front at a time into the window, and the fetched
+  window read from the clone
 """
 
-from collections.abc       import Mapping
+from collections.abc       import Callable, Mapping
 from common.served         import Served
 from contextlib            import AbstractContextManager, closing, nullcontext
+from hashlib               import sha256
 from itertools             import count
 from netCDF4               import Dataset as NetcdfFile
 from numpy                 import arange, array, float32, inf, isfinite, isnan, nan, sqrt, zeros
@@ -25,10 +28,11 @@ from pathlib               import Path
 from pytest                import FixtureRequest, MonkeyPatch, fixture, mark, param, raises
 from shutil                import copyfile
 from threading             import Barrier, get_ident
+from typing                import BinaryIO
 from xarray                import DataArray, Dataset, Variable, full_like, open_dataset, zeros_like
 from xarray.backends       import NetCDF4DataStore
 from xarray.backends.locks import HDF5_LOCK, NETCDFC_LOCK
-from xarray.testing        import assert_identical
+from xarray.testing        import assert_equal, assert_identical
 
 from thermur.environment import wrf
 from thermur.environment.schemas import (
@@ -511,6 +515,122 @@ def test_a_remote_crop_loads_variables_at_once(
     assert next(arrivals) >= 2
 
 
+def test_a_fetched_window_holding_other_bytes_than_its_pin_is_refused(
+    crop        : Crop,
+    monkeypatch : MonkeyPatch,
+    threat      : ParametricThreat,
+    tmp_path    : Path
+):
+    """
+    Asserts that a file standing at a fetched window's path whose digest
+    differs from the one pinned for that window, as another simulation's
+    window copied there does, is refused before it is opened, naming the
+    file and both digests.
+    """
+    window = Sample(file=Path("wrf_W3F7R4.nc"), simulation="wrfout_W3F7R4")
+    (tmp_path / window.folder).mkdir(parents=True)
+    threat.dataset.to_netcdf(tmp_path / window.path, engine="netcdf4")
+    monkeypatch.setattr(
+        Checkout,
+        "installed",
+        classmethod(lambda _: Checkout(root=tmp_path))
+    )
+    found = sha256((tmp_path / window.path).read_bytes()).hexdigest()
+
+    with raises(
+        ValueError,
+        match = f"`wrf_W3F7R4.nc` hashes to `{found}` rather than the pinned "
+        f"`{window.digest}`"
+    ):
+        WrfOutput.from_fetched(window, crop=crop)
+
+
+def test_a_fetched_window_is_read_from_the_clone(
+    crop        : Crop,
+    monkeypatch : MonkeyPatch,
+    output      : WrfOutput,
+    threat      : ParametricThreat,
+    tmp_path    : Path
+):
+    """
+    Asserts that a fetched window is opened from the folder and the file its
+    record names under the clone the package was installed from, with its
+    cropped fields loaded and its source closed before it returns.
+    """
+    path = tmp_path / Sample().folder / "wrf_W3F7R4.nc"
+    path.parent.mkdir(parents=True)
+    threat.dataset.to_netcdf(path, engine="netcdf4")
+    monkeypatch.setattr(
+        Checkout,
+        "installed",
+        classmethod(lambda _: Checkout(root=tmp_path))
+    )
+    window = Sample(
+        digest = sha256(path.read_bytes()).hexdigest(),
+        file   = Path(path.name)
+    )
+
+    fetched = WrfOutput.from_fetched(window, crop=crop).dataset
+
+    assert all(field.variable._in_memory for field in fetched.data_vars.values())
+    assert fetched._close is None
+    assert_identical(fetched, output.dataset)
+
+
+def test_a_fetched_window_replaced_once_verified_is_read_as_verified(
+    crop        : Crop,
+    monkeypatch : MonkeyPatch,
+    output      : WrfOutput,
+    threat      : ParametricThreat,
+    tmp_path    : Path
+):
+    """
+    Asserts that a fetched window is opened from the very bytes its digest
+    was verified over, so a file put in its place after the verification and
+    before the opening is never read as that window.
+    """
+    path = tmp_path / Sample().folder / "wrf_W3F7R4.nc"
+    path.parent.mkdir(parents=True)
+    threat.dataset.to_netcdf(path, engine="netcdf4")
+    monkeypatch.setattr(
+        Checkout,
+        "installed",
+        classmethod(lambda _: Checkout(root=tmp_path))
+    )
+    verify = Sample.verify
+
+    def replaced(sample: Sample, file: BinaryIO, /):
+        """
+        Verifies `file` as `Sample.verify` does, then writes another
+        simulation's air over the window's path.
+        """
+        verify(sample, file)
+        threat.dataset.assign(T=threat.dataset.T + 1.0).to_netcdf(
+            path,
+            engine = "netcdf4"
+        )
+
+    monkeypatch.setattr(Sample, "verify", replaced)
+    window = Sample(
+        digest = sha256(path.read_bytes()).hexdigest(),
+        file   = Path(path.name)
+    )
+
+    assert_identical(
+        WrfOutput.from_fetched(window, crop=crop).dataset.load(),
+        output.dataset
+    )
+
+
+def test_a_head_is_refused_in_a_snapshot_where_no_cell_burns(output: WrfOutput):
+    """
+    Asserts that the front has no head in the first snapshot, which the
+    threat's front has not yet entered, the error naming the time asked.
+    """
+    with raises(ValueError, match="No cell burns 0 s into the window"):
+        output.head(0.0)
+
+
 def test_a_local_crop_reads_on_the_calling_thread(
     crop        : Crop,
     developing  : Path,
@@ -588,26 +708,6 @@ def test_a_local_open_holds_both_library_locks(
     assert held == {(True, True)}
 
 
-def test_a_sample_is_cut_over_its_window_and_checked(
-    crop       : Crop,
-    developing : Path,
-    sample     : Sample
-):
-    """
-    Asserts that a sample is cut from the full output over the window its
-    times bound, under the settings' crop, and taken where the window holds
-    its figures over a two-minute flight.
-    """
-    cut = WrfOutput.from_sample(
-        str(developing),
-        sample   = sample,
-        settings = Settings(crop=crop)
-    )
-
-    assert cut.dataset.Time.values.tolist() == list(sample.times_s)
-    assert cut.dataset.sizes["west_east"] == 20
-
-
 @mark.enable_socket
 @mark.allow_hosts(["127.0.0.1"])
 def test_a_replacement_of_the_same_size_in_the_middle_of_a_cut_is_refused(
@@ -681,6 +781,26 @@ def test_a_cut_no_digest_pins_is_refused_naming_how_to_pin_it(
         )
 
 
+def test_a_sample_is_cut_over_its_window_and_checked(
+    crop       : Crop,
+    developing : Path,
+    sample     : Sample
+):
+    """
+    Asserts that a sample is cut from the full output over the window its
+    times bound, under the settings' crop, and taken where the window holds
+    its figures over a two-minute flight.
+    """
+    cut = WrfOutput.from_sample(
+        str(developing),
+        sample   = sample,
+        settings = Settings(crop=crop)
+    )
+
+    assert cut.dataset.Time.values.tolist() == list(sample.times_s)
+    assert cut.dataset.sizes["west_east"] == 20
+
+
 def test_a_sample_s_run_record_reloads_to_the_rectangle_it_was_cut_to(
     crop       : Crop,
     developing : Path,
@@ -729,24 +849,6 @@ def test_a_sample_s_run_record_reloads_to_the_rectangle_it_was_cut_to(
         )
 
 
-def test_a_sample_whose_window_misses_its_figures_is_refused(
-    crop       : Crop,
-    developing : Path
-):
-    """
-    Asserts that a cut whose window opens before the fire is lit, and spans
-    less than the flight, is refused naming both.
-    """
-    sample = Sample(burning_m2=(0.0, 33600.0), hottest_k=319.8, times_s=(0.0, 135.0))
-
-    with raises(ValueError, match="no cell burns, .* spans 135 s, short of 150 s"):
-        WrfOutput.from_sample(
-            str(developing),
-            sample   = sample,
-            settings = Settings(crop=crop, plan={"duration_s": 150.0})
-        )
-
-
 @mark.parametrize(
     ("crop", "sizes"),
     [
@@ -784,6 +886,152 @@ def test_a_threat_s_run_record_reloads_to_the_grid_it_read(
         dataset = WrfOutput.from_settings(settings).dataset
 
         assert (dataset.sizes["west_east"], dataset.sizes["south_north"]) == sizes
+
+
+def test_a_sample_whose_window_misses_its_figures_is_refused(
+    crop       : Crop,
+    developing : Path
+):
+    """
+    Asserts that a cut whose window opens before the fire is lit, and spans
+    less than the flight, is refused naming both.
+    """
+    sample = Sample(burning_m2=(0.0, 33600.0), hottest_k=319.8, times_s=(0.0, 135.0))
+
+    with raises(ValueError, match="no cell burns, .* spans 135 s, short of 150 s"):
+        WrfOutput.from_sample(
+            str(developing),
+            sample   = sample,
+            settings = Settings(crop=crop, plan={"duration_s": 150.0})
+        )
+
+
+def test_a_window_cut_away_from_the_domain_s_edges_keeps_its_place_once_reopened(
+    crop     : Crop,
+    threat   : ParametricThreat,
+    tmp_path : Path
+):
+    """
+    Asserts that a window cropped away from the domain's western and
+    southern edges, written and opened again, keeps each mass point's and
+    each staggered point's distance from those edges, so a crop of the
+    reopened window keeps the points the same crop of the simulation keeps.
+    """
+    window = crop.model_copy(update={"x_m": (100.0, 300.0), "y_m": (60.0, 100.0)})
+    cut    = WrfOutput.from_dataset(threat.dataset, crop=window)
+    path   = cut.write(tmp_path / "window.nc", sample=Sample())
+
+    with closing(WrfOutput.from_path(path, crop=window).dataset) as reopened:
+        assert_equal(reopened.coords.to_dataset(), cut.dataset.coords.to_dataset())
+
+
+@mark.parametrize(
+    ("crop", "message"),
+    [
+        param(
+            Crop(floor_m=5.0, levels=5, spacing_m=20.0),
+            "cover 10 to .* short of the band from 5 to 85 m",
+            id = "below-the-lowest-level"
+        ),
+        param(
+            Crop(floor_m=20.0, levels=20, spacing_m=20.0),
+            "short of the band from 20 to 400 m",
+            id = "above-the-highest-level"
+        ),
+        param(
+            Crop(floor_m=10.0, levels=12, spacing_m=20.001),
+            "short of the band from 10 to 230.011 m",
+            id = "a-centimeter-above-the-highest-level"
+        )
+    ]
+)
+def test_the_air_aloft_refuses_heights_its_levels_do_not_reach(
+    crop    : Crop,
+    message : str,
+    threat  : ParametricThreat
+):
+    """
+    Asserts that regridding onto fixed heights beginning below the lowest
+    level, or ending above the highest the crop keeps, is refused rather
+    than read as the value at the column's edge.
+    """
+    with raises(ValueError, match=message):
+        WrfOutput.from_threat(threat, crop=crop).aloft
+
+
+def test_a_window_the_clone_lacks_is_refused_naming_how_to_get_it(
+    crop        : Crop,
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path
+):
+    """
+    Asserts that a window the clone holds no file of raises the error naming
+    that file beside the simulation it is cut from.
+    """
+    monkeypatch.setattr(
+        Checkout,
+        "installed",
+        classmethod(lambda _: Checkout(root=tmp_path))
+    )
+
+    with raises(
+        FileNotFoundError,
+        match = "holds no `data/samples/wrf_W3F7R4.nc`. Fetch it, or cut it from "
+        "`wrfout_W3F7R4`"
+    ):
+        WrfOutput.from_fetched(
+            Sample(file=Path("wrf_W3F7R4.nc"), simulation="wrfout_W3F7R4"),
+            crop = crop
+        )
+
+
+@mark.parametrize(
+    "scale",
+    [
+        param(3.0, id="starting-above-the-floor"),
+        param(0.25, id="ending-below-the-top")
+    ]
+)
+def test_the_air_aloft_refuses_a_band_one_column_misses(
+    crop   : Crop,
+    scale  : float,
+    threat : ParametricThreat
+):
+    """
+    Asserts that the air aloft is refused where one column alone starts
+    above the band or ends below it, every other column covering the band.
+    """
+    with raises(ValueError, match="short of the band"):
+        WrfOutput.from_dataset(scaled(threat, scale=scale), crop=crop).aloft
+
+
+@mark.parametrize(
+    "level_m",
+    [
+        param(20.004, id="starting-two-millimeters-above-the-floor"),
+        param(19.9998, id="ending-two-millimeters-below-the-top")
+    ]
+)
+def test_the_air_aloft_refuses_a_band_missed_by_two_millimeters(level_m: float):
+    """
+    Asserts that the air aloft compares a column's extent to the band to
+    the millimeter, refusing levels whose lowest center sits 2 mm above the
+    floor or whose highest center sits 2 mm below the top.
+    """
+    threat = ParametricThreat(
+        edge_m = 10.0,
+        grid   = Grid(
+            columns   = 20,
+            level_m   = level_m,
+            levels    = 12,
+            rows      = 3,
+            snapshots = 3
+        )
+    )
+    crop = Crop(floor_m=10.0, levels=12, spacing_m=20.0)
+
+    with raises(ValueError, match="short of the band"):
+        WrfOutput.from_threat(threat, crop=crop).aloft
 
 
 def test_an_output_lacking_a_variable_is_refused_naming_it(
@@ -836,104 +1084,33 @@ def test_an_output_on_disk_keeps_every_field_unloaded(
 
 
 @mark.parametrize(
-    ("crop", "message"),
+    "opened",
     [
         param(
-            Crop(floor_m=5.0, levels=5, spacing_m=20.0),
-            "cover 10 to .* short of the band from 5 to 85 m",
-            id = "below-the-lowest-level"
+            lambda path, crop: WrfOutput.from_path(path, crop=crop),
+            id = "named-positionally"
         ),
         param(
-            Crop(floor_m=20.0, levels=20, spacing_m=20.0),
-            "short of the band from 20 to 400 m",
-            id = "above-the-highest-level"
-        ),
-        param(
-            Crop(floor_m=10.0, levels=12, spacing_m=20.001),
-            "short of the band from 10 to 230.011 m",
-            id = "a-centimeter-above-the-highest-level"
+            lambda path, crop: WrfOutput.from_path(crop=crop, path=path),
+            id = "named-by-keyword"
         )
     ]
 )
-def test_the_air_aloft_refuses_heights_its_levels_do_not_reach(
-    crop    : Crop,
-    message : str,
-    threat  : ParametricThreat
-):
-    """
-    Asserts that regridding onto fixed heights beginning below the lowest
-    level, or ending above the highest the crop keeps, is refused rather
-    than read as the value at the column's edge.
-    """
-    with raises(ValueError, match=message):
-        WrfOutput.from_threat(threat, crop=crop).aloft
-
-
 def test_an_output_on_disk_reads_as_the_dataset_it_holds(
     crop     : Crop,
+    opened   : Callable[[Path, Crop], WrfOutput],
     output   : WrfOutput,
     threat   : ParametricThreat,
     tmp_path : Path
 ):
     """
     Asserts that an output opened from a NetCDF file reads as the same
-    dataset the threat builds, cropped alike.
+    dataset the threat builds, cropped alike, whether the file's path is
+    passed positionally or as the `path` keyword.
     """
     threat.dataset.to_netcdf(path := tmp_path / "wrfout.nc", engine="netcdf4")
 
-    assert_identical(
-        WrfOutput.from_path(path, crop=crop).dataset.load(),
-        output.dataset
-    )
-
-
-@mark.parametrize(
-    "scale",
-    [
-        param(3.0, id="starting-above-the-floor"),
-        param(0.25, id="ending-below-the-top")
-    ]
-)
-def test_the_air_aloft_refuses_a_band_one_column_misses(
-    crop   : Crop,
-    scale  : float,
-    threat : ParametricThreat
-):
-    """
-    Asserts that the air aloft is refused where one column alone starts
-    above the band or ends below it, every other column covering the band.
-    """
-    with raises(ValueError, match="short of the band"):
-        WrfOutput.from_dataset(scaled(threat, scale=scale), crop=crop).aloft
-
-
-@mark.parametrize(
-    "level_m",
-    [
-        param(20.004, id="starting-two-millimeters-above-the-floor"),
-        param(19.9998, id="ending-two-millimeters-below-the-top")
-    ]
-)
-def test_the_air_aloft_refuses_a_band_missed_by_two_millimeters(level_m: float):
-    """
-    Asserts that the air aloft compares a column's extent to the band to
-    the millimeter, refusing levels whose lowest center sits 2 mm above the
-    floor or whose highest center sits 2 mm below the top.
-    """
-    threat = ParametricThreat(
-        edge_m = 10.0,
-        grid   = Grid(
-            columns   = 20,
-            level_m   = level_m,
-            levels    = 12,
-            rows      = 3,
-            snapshots = 3
-        )
-    )
-    crop = Crop(floor_m=10.0, levels=12, spacing_m=20.0)
-
-    with raises(ValueError, match="short of the band"):
-        WrfOutput.from_threat(threat, crop=crop).aloft
+    assert_identical(opened(path, crop).dataset.load(), output.dataset)
 
 
 def test_destaggering_averages_each_pair_of_faces():
@@ -949,87 +1126,6 @@ def test_destaggering_averages_each_pair_of_faces():
     assert averaged.dims == ("x",)
     assert averaged.values.tolist() == [1.0, 4.0]
     assert "x" not in averaged.coords
-
-
-def test_each_wind_is_averaged_from_its_faces_onto_the_mass_points(
-    crop   : Crop,
-    threat : ParametricThreat
-):
-    """
-    Asserts that `u`, `v`, and `w` take the mean of the two faces of each
-    cell along the dimension the component is staggered on.
-    """
-    dataset = threat.dataset
-    faces   = {
-        "U" : ("west_east_stag", 21),
-        "V" : ("south_north_stag", 4),
-        "W" : ("bottom_top_stag", 13)
-    }
-    wind = WrfOutput.from_dataset(
-        dataset.assign(
-            {
-                name: DataArray(
-                    arange(size, dtype="float32"),
-                    dims = dimension
-                ).broadcast_like(
-                    dataset[name]
-                )
-                for name, (dimension, size) in faces.items()
-            }
-        ),
-        crop = crop
-    ).wind.isel(Time=0)
-
-    assert_allclose(wind.u.isel(bottom_top=0, south_north=0).values, arange(20) + 0.5)
-    assert_allclose(wind.v.isel(bottom_top=0, west_east=0).values, arange(3) + 0.5)
-    assert_allclose(wind.w.isel(south_north=0, west_east=0).values, arange(7) + 0.5)
-
-
-def test_the_air_aloft_is_each_column_interpolated_onto_the_fixed_heights(
-    crop   : Crop,
-    output : WrfOutput,
-    threat : ParametricThreat
-):
-    """
-    Asserts that each field on the fixed heights is its column interpolated
-    linearly in height, exact here, since the threat's air temperature in a
-    column is linear in height and its smoke tracer constant along it.
-    """
-    aloft  = output.aloft
-    column = threat.dataset.isel(bottom_top=0, south_north=0, west_east=3)
-
-    assert aloft.temperature.dims == ("Time", "height", "south_north", "west_east")
-    assert_allclose(
-        aloft.temperature.isel(south_north=0, west_east=3).values,
-        ((column.T + BASE_K) * exner(crop.heights)).values,
-        rtol = 1e-5
-    )
-    assert_allclose(
-        output.smoke.isel(south_north=0, west_east=3).values,
-        column.tr17_1.broadcast_like(crop.heights).transpose("Time", "height").values,
-        rtol = 1e-5
-    )
-
-
-def test_the_air_aloft_takes_a_band_beginning_on_the_level_it_reads():
-    """
-    Asserts that a band beginning at the lowest level's center is regridded,
-    though that center lands a fraction of a micrometer above it in single
-    precision on levels 7.2 m deep.
-    """
-    threat = ParametricThreat(
-        edge_m = 10.0,
-        grid   = Grid(
-            columns   = 6,
-            level_m   = 7.2,
-            levels    = 4,
-            rows      = 2,
-            snapshots = 2
-        )
-    )
-    crop = Crop(floor_m=3.6, levels=2, spacing_m=7.2)
-
-    assert WrfOutput.from_threat(threat, crop=crop).aloft.sizes["height"] == 2
 
 
 @mark.parametrize(
@@ -1113,30 +1209,66 @@ def test_a_crop_keeps_the_window_the_neighborhood_and_the_band(
     assert "XTIME" not in dataset
 
 
-def test_the_air_aloft_takes_a_band_ending_on_the_levels_it_reads(
-    threat: ParametricThreat
+def test_each_wind_is_averaged_from_its_faces_onto_the_mass_points(
+    crop   : Crop,
+    threat : ParametricThreat
 ):
     """
-    Asserts that a band beginning at the lowest level's center and ending
-    at the highest's is regridded, though those centers land tens of
-    micrometers off in single precision.
+    Asserts that `u`, `v`, and `w` take the mean of the two faces of each
+    cell along the dimension the component is staggered on.
     """
-    crop = Crop(floor_m=10.0, levels=12, spacing_m=20.0)
+    dataset = threat.dataset
+    faces   = {
+        "U" : ("west_east_stag", 21),
+        "V" : ("south_north_stag", 4),
+        "W" : ("bottom_top_stag", 13)
+    }
+    wind = WrfOutput.from_dataset(
+        dataset.assign(
+            {
+                name: DataArray(
+                    arange(size, dtype="float32"),
+                    dims = dimension
+                ).broadcast_like(
+                    dataset[name]
+                )
+                for name, (dimension, size) in faces.items()
+            }
+        ),
+        crop = crop
+    ).wind.isel(Time=0)
 
-    assert WrfOutput.from_threat(threat, crop=crop).aloft.sizes["height"] == 12
+    assert_allclose(wind.u.isel(bottom_top=0, south_north=0).values, arange(20) + 0.5)
+    assert_allclose(wind.v.isel(bottom_top=0, west_east=0).values, arange(3) + 0.5)
+    assert_allclose(wind.w.isel(south_north=0, west_east=0).values, arange(7) + 0.5)
 
 
-def test_the_air_lays_out_every_channel_finitely(output: WrfOutput):
+def test_quiet_air_keeps_the_wind_and_grid_but_removes_the_fire(
+    crop   : Crop,
+    threat : ParametricThreat
+):
     """
-    Asserts that the air holds the winds, the smoke, the air temperature,
-    its excess, and the distance to the front, every value finite even in
-    the snapshot where nothing burns.
+    Asserts that the quiet flight reads the original wind, ambient
+    temperature, no smoke or heat excess, and no nearby front.
     """
-    air = output.air
+    data   = threat.dataset
+    output = WrfOutput.from_dataset(
+        data.assign(U=data.U + 1, V=data.V - 2, W=data.W + 3),
+        crop = crop
+    )
+    fire, quiet = output.air, output.quiet
 
-    assert air.names == ("u", "v", "w", "smoke", "temperature", "excess", "front")
-    assert air.channels.shape == (7, 3, 5, 3, 20)
-    assert isfinite(air.channels).all()
+    assert (quiet.names, quiet.spacing, quiet.origin) == (
+        fire.names, fire.spacing, fire.origin
+    )
+    assert_allclose(quiet.channels[:3], fire.channels[:3])
+    for name in ("excess", "smoke"):
+        assert_allclose(quiet.channels[quiet.names.index(name)], 0.0)
+    assert_allclose(
+        quiet.channels[quiet.names.index("temperature")],
+        output.ambient.broadcast_like(output.aloft.temperature)
+    )
+    assert (quiet.channels[quiet.names.index("front")] > threat.grid.length_m).all()
 
 
 @mark.parametrize(
@@ -1229,20 +1361,28 @@ def test_a_height_outside_its_range_is_refused(
         output.heights
 
 
-def test_the_air_temperature_is_the_potential_temperature_at_its_pressure(
+def test_the_air_aloft_is_each_column_interpolated_onto_the_fixed_heights(
+    crop   : Crop,
     output : WrfOutput,
     threat : ParametricThreat
 ):
     """
-    Asserts that the air temperature is `T` plus 300 K scaled by the Exner
-    function of the pressure `P` plus `PB`, which the threat's base state
-    sets to its dry adiabatic profile.
+    Asserts that each field on the fixed heights is its column interpolated
+    linearly in height, exact here, since the threat's air temperature in a
+    column is linear in height and its smoke tracer constant along it.
     """
-    potential = threat.dataset.T.isel(bottom_top=slice(7)) + BASE_K
+    aloft  = output.aloft
+    column = threat.dataset.isel(bottom_top=0, south_north=0, west_east=3)
 
+    assert aloft.temperature.dims == ("Time", "height", "south_north", "west_east")
     assert_allclose(
-        output.temperature.values,
-        (potential * exner(threat.grid.heights.isel(bottom_top=slice(7)))).values,
+        aloft.temperature.isel(south_north=0, west_east=3).values,
+        ((column.T + BASE_K) * exner(crop.heights)).values,
+        rtol = 1e-5
+    )
+    assert_allclose(
+        output.smoke.isel(south_north=0, west_east=3).values,
+        column.tr17_1.broadcast_like(crop.heights).transpose("Time", "height").values,
         rtol = 1e-5
     )
 
@@ -1357,6 +1497,71 @@ def test_a_wind_outside_its_range_is_refused_naming_its_axis(
         match = f"`{variable.lower()}` .* outside the range from -113.3 to 113.3 m/s"
     ):
         output.wind
+
+
+def test_the_air_aloft_takes_a_band_beginning_on_the_level_it_reads():
+    """
+    Asserts that a band beginning at the lowest level's center is regridded,
+    though that center lands a fraction of a micrometer above it in single
+    precision on levels 7.2 m deep.
+    """
+    threat = ParametricThreat(
+        edge_m = 10.0,
+        grid   = Grid(
+            columns   = 6,
+            level_m   = 7.2,
+            levels    = 4,
+            rows      = 2,
+            snapshots = 2
+        )
+    )
+    crop = Crop(floor_m=3.6, levels=2, spacing_m=7.2)
+
+    assert WrfOutput.from_threat(threat, crop=crop).aloft.sizes["height"] == 2
+
+
+def test_the_air_aloft_takes_a_band_ending_on_the_levels_it_reads(
+    threat: ParametricThreat
+):
+    """
+    Asserts that a band beginning at the lowest level's center and ending
+    at the highest's is regridded, though those centers land tens of
+    micrometers off in single precision.
+    """
+    crop = Crop(floor_m=10.0, levels=12, spacing_m=20.0)
+
+    assert WrfOutput.from_threat(threat, crop=crop).aloft.sizes["height"] == 12
+
+
+def test_the_air_lays_out_every_channel_finitely(output: WrfOutput):
+    """
+    Asserts that the air holds the winds, the smoke, the air temperature,
+    its excess, and the distance to the front, every value finite even in
+    the snapshot where nothing burns.
+    """
+    air = output.air
+
+    assert air.names == ("u", "v", "w", "smoke", "temperature", "excess", "front")
+    assert air.channels.shape == (7, 3, 5, 3, 20)
+    assert isfinite(air.channels).all()
+
+
+def test_the_air_temperature_is_the_potential_temperature_at_its_pressure(
+    output : WrfOutput,
+    threat : ParametricThreat
+):
+    """
+    Asserts that the air temperature is `T` plus 300 K scaled by the Exner
+    function of the pressure `P` plus `PB`, which the threat's base state
+    sets to its dry adiabatic profile.
+    """
+    potential = threat.dataset.T.isel(bottom_top=slice(7)) + BASE_K
+
+    assert_allclose(
+        output.temperature.values,
+        (potential * exner(threat.grid.heights.isel(bottom_top=slice(7)))).values,
+        rtol = 1e-5
+    )
 
 
 def test_the_conversions_read_each_perturbation_and_the_ground(
@@ -1539,6 +1744,102 @@ def test_the_front_reads_only_a_flux_above_zero_as_burning(
     assert_allclose(front.isel(south_north=1, west_east=1), 40.0 * sqrt(2))
 
 
+@mark.parametrize(
+    ("bounds", "mass", "staggered"),
+    [
+        param((50.0, 110.0), slice(1, 3), slice(1, 4), id="a-span"),
+        param((60.0, 100.0), slice(1, 3), slice(1, 4), id="bounds-on-the-points"),
+        param((60.0, 60.0), slice(1, 2), slice(1, 3), id="bounds-on-one-point"),
+        param(None, slice(0, 4), slice(0, 5), id="no-span")
+    ]
+)
+def test_a_span_keeps_the_mass_points_inside_it_and_the_faces_bounding_them(
+    bounds    : Span,
+    mass      : slice,
+    staggered : slice
+):
+    """
+    Asserts that a span keeps each mass point whose coordinate falls inside
+    its bounds and the staggered points either side of them, and every point
+    where it names no bounds.
+    """
+    coordinate = Dataset(coords={"x": [20.0, 60.0, 100.0, 140.0]}).x
+
+    assert spans(coordinate, bounds=bounds) == {"x": mass, "x_stag": staggered}
+
+
+def test_the_head_counts_its_time_from_the_window_s_first_snapshot(
+    crop   : Crop,
+    threat : ParametricThreat
+):
+    """
+    Asserts that a window whose first snapshot falls 4,680 s into its
+    simulation has the head 15 s in that the same window starting at zero
+    has.
+    """
+    data   = threat.dataset
+    output = WrfOutput.from_dataset(data.assign(XTIME=data.XTIME + 78), crop=crop)
+
+    assert output.dataset.Time.values.tolist() == [4680.0, 4695.0, 4710.0]
+    assert output.head(15.0) == (140.0, 60.0)
+
+
+def test_the_head_is_centered_on_the_rows_burning_in_its_own_column(
+    crop   : Crop,
+    threat : ParametricThreat
+):
+    """
+    Asserts that the head sits midway across the two rows burning in the
+    easternmost burning column, at 20 m and 60 m north, whatever burns in a
+    column west of it.
+    """
+    data = threat.dataset
+    flux = zeros_like(data.GRNHFX)
+    flux[{"south_north": 0, "west_east": 3}] = 1.0
+    flux[{"south_north": 1, "west_east": 3}] = 1.0
+    flux[{"south_north": 2, "west_east": 1}] = 1.0
+
+    output = WrfOutput.from_dataset(data.assign(GRNHFX=flux), crop=crop)
+
+    assert output.head(0.0) == (140.0, 40.0)
+
+
+@mark.parametrize(
+    ("burning", "north_m"),
+    [
+        param((0, 3, 4), 160.0, id="the-longer-run-north"),
+        param((0, 1, 2, 4), 60.0, id="the-longer-run-south"),
+        param((0, 4), 20.0, id="the-southern-of-two-runs-alike")
+    ]
+)
+def test_the_head_sits_on_the_longest_run_of_rows_burning_in_its_column(
+    burning : tuple[int, ...],
+    crop    : Crop,
+    north_m : float
+):
+    """
+    Asserts that where the rows burning in the easternmost burning column
+    break into runs, the head sits midway across the longest run, or the
+    southernmost of runs alike, and so on a burning cell, rather than
+    between runs, where no cell burns.
+    """
+    data = ParametricThreat(
+        edge_m = 10.0,
+        grid   = Grid(
+            columns   = 20,
+            levels    = 12,
+            rows      = 5,
+            snapshots = 3
+        )
+    ).dataset
+    flux = zeros_like(data.GRNHFX)
+    flux[{"south_north": list(burning), "west_east": 3}] = 1.0
+
+    output = WrfOutput.from_dataset(data.assign(GRNHFX=flux), crop=crop)
+
+    assert output.head(0.0) == (140.0, north_m)
+
+
 def test_the_height_above_the_ground_is_each_level_s_center(
     output : WrfOutput,
     threat : ParametricThreat
@@ -1593,30 +1894,6 @@ def test_the_plume_reads_the_convection_in_air_the_smoke_has_not_reached(
     ).plume
 
     assert_allclose(plume.convected_k[1:], plume.heated_k[1:])
-
-
-@mark.parametrize(
-    ("bounds", "mass", "staggered"),
-    [
-        param((50.0, 110.0), slice(1, 3), slice(1, 4), id="a-span"),
-        param((60.0, 100.0), slice(1, 3), slice(1, 4), id="bounds-on-the-points"),
-        param((60.0, 60.0), slice(1, 2), slice(1, 3), id="bounds-on-one-point"),
-        param(None, slice(0, 4), slice(0, 5), id="no-span")
-    ]
-)
-def test_a_span_keeps_the_mass_points_inside_it_and_the_faces_bounding_them(
-    bounds    : Span,
-    mass      : slice,
-    staggered : slice
-):
-    """
-    Asserts that a span keeps each mass point whose coordinate falls inside
-    its bounds and the staggered points either side of them, and every point
-    where it names no bounds.
-    """
-    coordinate = Dataset(coords={"x": [20.0, 60.0, 100.0, 140.0]}).x
-
-    assert spans(coordinate, bounds=bounds) == {"x": mass, "x_stag": staggered}
 
 
 def test_the_settings_choose_the_simulation_or_the_threat(
@@ -1685,6 +1962,29 @@ def test_the_settings_naming_a_missing_simulation_raise(
 
     with raises(FileNotFoundError, match="absent.nc"):
         WrfOutput.from_settings(settings)
+
+
+@mark.parametrize(
+    ("at_s", "head"),
+    [
+        param(15.0, (140.0, 60.0), id="at-a-snapshot"),
+        param(29.0, (140.0, 60.0), id="before-the-next-snapshot"),
+        param(30.0, (300.0, 60.0), id="at-the-last-snapshot"),
+        param(45.0, (300.0, 60.0), id="past-the-last-snapshot")
+    ]
+)
+def test_the_head_is_read_in_the_last_snapshot_at_or_before_its_time(
+    at_s   : float,
+    head   : tuple[float, float],
+    output : WrfOutput
+):
+    """
+    Asserts that the head stands at the easternmost burning column, 140 m
+    after 15 s and 300 m after 30 s of a front advancing 10 m each second,
+    and midway across the three burning rows, in the last snapshot written
+    at or before the time asked.
+    """
+    assert output.head(at_s) == head
 
 
 def test_the_times_keep_no_attribute_of_xtime(crop: Crop, threat: ParametricThreat):

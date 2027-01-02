@@ -6,11 +6,13 @@ and size it reads out of the sweep a run saved.
 
 from numpy   import array, nan
 from pathlib import Path
+from pytest  import raises
 from xarray  import DataTree, Dataset
 
-from thermur.docs.measured  import anisotropic, measured, swept
-from thermur.metrics.sweep  import CONTROL
-from thermur.metrics.trials import REFERENCE
+from thermur.docs.measured       import anisotropic, held_out_scores, measured, swept
+from thermur.environment.schemas import Fires
+from thermur.metrics.sweep       import CONTROL
+from thermur.metrics.trials      import REFERENCE
 
 
 def test_a_crossing_reads_the_means_before_rounding():
@@ -76,6 +78,50 @@ def test_no_rank_is_inferred_across_missing_data():
     assert found["100"]["neighbor"]["rank"] is None
     assert found["100"]["uniform"]["mean"] == [0.6, None, 0.2]
     assert found["100"]["uniform"]["seeds"] == [2, 0, 2]
+
+
+def test_the_fire_scores_keep_their_paths_and_both_kinds_of_spread(tmp_path: Path):
+    """
+    Asserts that the recorded figures are read by name, the individual
+    drones stay in the run while their summary across each seed is read,
+    a missing error stays blank, and a run on the sample cannot supply the
+    held-out table.
+    """
+    table = Dataset(
+        {
+            "excess_k"  : (("condition", "figure"), [[1.0, 2.0, 3.0], [nan, 1.0, 2.0]]),
+            "hot_max_s" : (("condition", "figure"), [[0.5, 4.0, 1.5], [0.0, 0.0, 0.0]]),
+            "hot_s"     : (("condition", "figure", "drone"), [[[0.0]] * 3] * 2),
+            "spacing_m" : ("figure", [4.0, 5.0, 6.0])
+        },
+        coords = {
+            "condition" : ["fire", "quiet"],
+            "figure"    : ["error", "mean", "deviation"]
+        },
+        attrs = {
+            "drones"     : 100,
+            "seed"       : 8,
+            "seeds"      : 4,
+            "duration_s" : 120.0,
+            "fires"      : list(Fires().windows)
+        }
+    )
+    path = tmp_path / "held_out_spread.nc"
+    table.to_netcdf(path)
+
+    assert held_out_scores(tmp_path) == {
+        "drones"     : 100,
+        "seed"       : 8,
+        "seeds"      : 4,
+        "duration_s" : 120.0,
+        "scores"     : {
+            "excess_k"  : {"fire": [2.0, 3.0, 1.0], "quiet": [1.0, 2.0, None]},
+            "hot_max_s" : {"fire": [4.0, 1.5, 0.5], "quiet": [0.0, 0.0, 0.0]}
+        }
+    }
+    table.assign_attrs(fires=[Fires().sample.simulation]).to_netcdf(path)
+    with raises(ValueError, match="held-out set"):
+        held_out_scores(tmp_path)
 
 
 def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):

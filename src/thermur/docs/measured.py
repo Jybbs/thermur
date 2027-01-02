@@ -1,9 +1,9 @@
 """
-Holds `measured`, which reads the means and standard errors the charts
-on The Interaction Rules draw out of the coupling and heading trials a
-run saved, `swept`, which reads those The Flock in Still Air draws out
-of the sweep a run saved, and `MEASURED` and `STILL_AIR`, the files the
-`docs:measure` task writes them into.
+Holds `measured`, which reads the means and standard errors the charts on
+The Interaction Rules draw out of the coupling and heading trials a run
+saved, `swept`, which reads those The Flock in Still Air draws out of the
+sweep a run saved, and `held_out_scores`, which reads the paired scores on
+The Escape From Fire.
 """
 
 from math        import isnan
@@ -12,9 +12,10 @@ from pathlib     import Path
 from scipy.stats import spearmanr
 from xarray      import Dataset, open_dataset, open_datatree
 
-from thermur.metrics.norms  import Norms
-from thermur.metrics.sweep  import CONTROL, Sweep
-from thermur.metrics.trials import Trial, summarized
+from thermur.environment.schemas import Fires
+from thermur.metrics.norms       import Norms
+from thermur.metrics.sweep       import CONTROL, Sweep
+from thermur.metrics.trials      import Trial, summarized
 
 MEASURED = Path("docs/.vitepress/lib/measured/trials.json")
 """
@@ -26,6 +27,11 @@ STILL_AIR = MEASURED.with_name("still-air.json")
 """
 The file the still-air page's figures read the sweep's means from,
 relative to the clone's root.
+"""
+
+HELD_OUT = MEASURED.with_name("held-out.json")
+"""
+The file The Escape From Fire reads the held-out scores from.
 """
 
 DIGITS = 4
@@ -83,6 +89,37 @@ def anisotropic(tables: dict[int, Dataset]) -> dict[str, dict[str, dict[str, obj
             }
 
     return found
+
+
+def held_out_scores(run: Path) -> dict[str, object]:
+    """
+    Reads each scalar fire score and its spread by condition. The individual
+    drones' doses and exposure times stay in the recorded table.
+    """
+    with open_dataset(run / "held_out_spread.nc") as table:
+        if table.attrs.get("fires") != list(Fires().windows):
+            raise ValueError("The recorded fires differ from the held-out set")
+
+        return {
+            "drones"     : int(table.attrs["drones"]),
+            "duration_s" : float(table.attrs["duration_s"]),
+            "seed"       : int(table.attrs["seed"]),
+            "seeds"      : int(table.attrs["seeds"]),
+            "scores"     : {
+                name: {
+                    condition: [
+                        nullable(float(value))
+                        for value in score.sel(
+                            condition = condition,
+                            figure    = ["mean", "deviation", "error"]
+                        ).round(DIGITS).values
+                    ]
+                    for condition in table.condition.values.tolist()
+                }
+                for name, score in table.data_vars.items()
+                if set(score.dims) == {"condition", "figure"}
+            }
+        }
 
 
 def measured(run: Path) -> dict[str, dict[str, dict[str, dict[str, float]]]]:

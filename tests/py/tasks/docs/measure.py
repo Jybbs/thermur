@@ -1,7 +1,6 @@
 """
-Pins what `docs:measure` writes and prints, meaning the trials and the sweep
-of the run its argument names, each written where its page's charts read it
-and only where the run saved it, failing on a run that saved neither.
+Pins what `docs:measure` writes and prints for the trials, sweep, and
+held-out scores the run its argument names saved.
 """
 
 from collections.abc import Callable
@@ -19,6 +18,7 @@ from thermur.docs import measured
     [
         param(("coupling_trial.nc",), id="trials"),
         param(("sweep.nc",), id="sweep"),
+        param(("held_out_spread.nc",), id="held-out"),
         param(("coupling_trial.nc", "sweep.nc"), id="both"),
         param((), id="neither")
     ]
@@ -31,10 +31,8 @@ def test_the_task_writes_what_the_run_named_saved_and_prints_where(
     tmp_path    : Path
 ):
     """
-    Asserts that the task writes what `measured` and `swept` read from the
-    run its first argument names into each chart file, creating its folder,
-    for each table the run saved, and prints each file's path, exiting
-    naming the run and writing nothing where it saved neither.
+    Asserts that the task writes each saved table to the file its page reads
+    and prints the path, failing where the run saved none.
     """
     run = tmp_path / "runs" / "one"
     run.mkdir(parents=True)
@@ -44,10 +42,11 @@ def test_the_task_writes_what_the_run_named_saved_and_prints_where(
     monkeypatch.setattr("sys.argv", ["measure", "runs/one"])
     monkeypatch.setattr(measured, "measured", lambda run: {"trials": str(run)})
     monkeypatch.setattr(measured, "swept", lambda run: {"sweep": str(run)})
+    monkeypatch.setattr(measured, "held_out_scores", lambda run: {"fires": str(run)})
 
     with nullcontext() if tables else raises(
         SystemExit,
-        match = "runs/one holds neither"
+        match = "runs/one holds no trials, sweep, or held-out scores"
     ):
         load_task(".mise/tasks/docs/measure.py").main()
 
@@ -55,7 +54,8 @@ def test_the_task_writes_what_the_run_named_saved_and_prints_where(
         path: read
         for path, read, table in (
             (measured.MEASURED, {"trials": "runs/one"}, "coupling_trial.nc"),
-            (measured.STILL_AIR, {"sweep": "runs/one"}, "sweep.nc")
+            (measured.STILL_AIR, {"sweep": "runs/one"}, "sweep.nc"),
+            (measured.HELD_OUT, {"fires": "runs/one"}, "held_out_spread.nc")
         )
         if table in tables
     }
@@ -63,5 +63,5 @@ def test_the_task_writes_what_the_run_named_saved_and_prints_where(
     assert {path: loads(path.read_text()) for path in written} == written
     assert all(
         path.exists() == (path in written)
-        for path in (measured.MEASURED, measured.STILL_AIR)
+        for path in (measured.MEASURED, measured.STILL_AIR, measured.HELD_OUT)
     )

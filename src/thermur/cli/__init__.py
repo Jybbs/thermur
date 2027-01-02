@@ -19,6 +19,10 @@ app.command(
     )
 )
 app["cut"].command(
+    "thermur.cli.cut:held_out",
+    help = "Cuts one held-out window into the clone's `data/` folder."
+)
+app["cut"].command(
     "thermur.cli.cut:sample",
     help = "Cuts the WRF-SFIRE sample into the clone's `data/` folder."
 )
@@ -27,6 +31,10 @@ app.command(
         help = "Fetches the data a run reads into the clone's `data/` folder.",
         name = "fetch"
     )
+)
+app["fetch"].command(
+    "thermur.cli.fetch:held_out",
+    help = "Fetches the held-out windows into the clone's `data/` folder."
 )
 app["fetch"].command(
     "thermur.cli.fetch:sample",

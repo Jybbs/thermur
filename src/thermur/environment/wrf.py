@@ -1,24 +1,26 @@
 """
 Holds `WrfOutput`, the WRF-SFIRE output a run reads, beside `checked`,
-`destaggered`, `distances`, `extremes`, `open_local`, `spans`, and
-`unfilled`, which open the file and process its fields. The `wrf_output`
-step builds the record and the `air` step reads it.
+`destaggered`, `distances`, `extremes`, `open_local`, `spans`,
+and `unfilled`, which open the file and process its fields. The
+`wrf_output` step builds the record and the `air` step reads it, and the
+`held_out_outputs` step builds one for each held-out window.
 """
 
 from concurrent.futures import ThreadPoolExecutor
 from functools          import cached_property, partial
 from hashlib            import sha256
+from io                 import BytesIO
 from json               import dumps
 from math               import prod
 from netCDF4            import default_fillvals
-from numpy              import arange, full, inf, int32, interp, ndarray, zeros
+from numpy              import arange, bincount, full, inf, int32, interp, ndarray, zeros
 from operator           import methodcaller
-from pathlib            import Path, PurePosixPath
+from pathlib            import Path
 from pydantic           import BaseModel, InstanceOf
-from scipy.ndimage      import distance_transform_edt
+from scipy.ndimage      import distance_transform_edt, label
 from typing             import ClassVar, Self
 from urllib.parse       import urlsplit
-from xarray             import DataArray, Dataset, Variable, apply_ufunc, open_dataset
+from xarray             import DataArray, Dataset, Variable, apply_ufunc, full_like, open_dataset, zeros_like
 from xarray.backends.locks import HDF5_LOCK, NETCDFC_LOCK, combine_locks
 
 from thermur.environment.air    import Air
@@ -34,7 +36,8 @@ from thermur.environment.schemas import (
     Range,
     Ranges,
     Sample,
-    Span
+    Span,
+    output_name
 )
 from thermur.pipeline.files    import DEFAULT_COMPRESSION, staged
 from thermur.pipeline.settings import Settings
@@ -245,6 +248,22 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         )
 
     @property
+    def quiet(self) -> Air:
+        """
+        Keeps the wind but removes the fire cues, with the temperature at
+        the ambient profile, no smoke or excess heat, and no burning ground.
+        """
+        temperature = self.ambient.broadcast_like(self.aloft.temperature)
+        return Air.from_dataset(
+            self.aloft.assign(
+                excess      = zeros_like(temperature),
+                front       = full_like(self.front, inf),
+                smoke       = zeros_like(temperature),
+                temperature = temperature
+            )
+        )
+
+    @property
     def sampling(self) -> tuple[float, float]:
         """
         Reads the spacing of the rows and of the columns of mass points, in
@@ -310,6 +329,12 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         value but the times `XTIME` holds and the base-state geopotential of
         the first snapshot loads.
 
+        Each point's distance from the domain's western or southern edge is
+        counted from the `DX` and `DY` spacing where `dataset` carries no
+        coordinate along that dimension, as a simulation carries none, and
+        read from the coordinate a cut writes otherwise, so a window cropped
+        away from an edge keeps its place in the domain.
+
         The levels kept are read from the lowest height above the ground
         that geopotential gives each level, keeping one level more than
         the first to reach the top of the band, since the perturbation
@@ -327,8 +352,9 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
             Time = placed.XTIME.drop_attrs() * 60,
             **{
                 **{
-                    name           : (arange(placed.sizes[name]) + 0.5) * spacing,
-                    f"{name}_stag" : arange(placed.sizes[f"{name}_stag"]) * spacing
+                    dimension: (arange(placed.sizes[dimension]) + offset) * spacing
+                    for dimension, offset in ((name, 0.5), (f"{name}_stag", 0.0))
+                    if dimension not in placed.indexes
                 }
                 for name, spacing in spacings.items()
             }
@@ -365,12 +391,40 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         )
 
     @classmethod
-    def from_path(cls, path: Path, *, crop: Crop) -> Self:
+    def from_fetched(cls, sample: Sample, *, crop: Crop) -> Self:
         """
-        Opens the WRF-SFIRE output at `path` through netCDF4 and crops it
-        as `from_dataset` does, which reads the times and the base-state
-        geopotential, leaving every other value unread until a caller reads
-        it.
+        Reads the file a fetch or a cut of `sample` wrote under the clone
+        into memory once, and opens those same bytes as `from_path` opens an
+        output, once `Sample.verify` holds them to the digest `sample` pins.
+        Loads the crop and closes the source before opening the next window.
+
+        Raises:
+            FileNotFoundError: Where the clone holds no such file, naming
+                               the file beside the simulation it is cut
+                               from.
+            ValueError: Where the file's digest differs from the pinned one.
+        """
+        path = Checkout.installed().root / sample.path
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"The clone holds no `{sample.path}`. Fetch it, or cut it from "
+                f"`{sample.simulation}`"
+            )
+        contents = path.read_bytes()
+        sample.verify(BytesIO(contents))
+
+        output = cls.from_path(contents, crop=crop)
+        with output.dataset:
+            output.dataset.load()
+        return output
+
+    @classmethod
+    def from_path(cls, path: Path | bytes, *, crop: Crop) -> Self:
+        """
+        Opens the WRF-SFIRE output at `path`, or the one `path` holds where
+        it is a file's bytes, through netCDF4 and crops it as `from_dataset`
+        does, which reads the times and the base-state geopotential, leaving
+        every other value unread until a caller reads it.
         """
         full = open_local(path)
         try:
@@ -400,10 +454,8 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
                         `Sample.check` holds it to, or `Sample.confirm`
                         refuses its digest.
         """
-        address = urlsplit(source)
-        remote  = address.scheme in ("http", "https")
-        name    = PurePosixPath(address.path).name if remote else Path(source).name
-        if name != sample.simulation:
+        remote = urlsplit(source).scheme in ("http", "https")
+        if (name := output_name(source)) != sample.simulation:
             raise ValueError(
                 f"`{name}` is not `{sample.simulation}`, the output the sample is cut "
                 "from"
@@ -457,6 +509,40 @@ class WrfOutput(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings
         `from_dataset` crops a simulation.
         """
         return cls.from_dataset(threat.dataset, crop=crop)
+
+    def head(self, at_s: float) -> tuple[float, float]:
+        """
+        Finds where the fire's front stands `at_s` after the first snapshot,
+        in the last snapshot at or before then, as the middle of the longest
+        unbroken run of rows `burning` marks in the easternmost column
+        any cell burns in, the southernmost of runs alike, since the plume
+        dataset lights each fire on a line across a wind from the west and
+        the parametric threat's front advances east.
+
+        Returns:
+            The front's head, east of the domain's western edge and north
+            of its southern one, in meters.
+
+        Raises:
+            ValueError: Where no cell burns in that snapshot.
+        """
+        burning = self.burning.sel(
+            Time   = float(self.dataset.Time[0]) + at_s,
+            method = "ffill"
+        )
+        columns = burning.west_east[burning.any("south_north")]
+        if not columns.size:
+            raise ValueError(
+                f"No cell burns {at_s:g} s into the window, so no front has a head "
+                "there"
+            )
+
+        leading = burning.sel(west_east=columns[-1])
+        runs    = label(leading.values)[0]
+        return (
+            float(columns[-1]),
+            float(leading.south_north[runs == bincount(runs)[1:].argmax() + 1].mean())
+        )
 
     def write(self, path: Path, *, sample: Sample) -> Path:
         """
@@ -570,9 +656,10 @@ def extremes(field: DataArray) -> Range:
     return float(field.min(skipna=False)), float(field.max(skipna=False))
 
 
-def open_local(path: Path | str) -> Dataset:
+def open_local(path: Path | bytes | str) -> Dataset:
     """
-    Opens the simulation at `path` lazily with its own file handle.
+    Opens the simulation at `path`, or the one `path` holds where it is a
+    file's bytes, lazily with its own file handle.
 
     xarray shares read-only HDF5 handles by path with its default lock.
     Combining the same library locks explicitly keeps their protection while
