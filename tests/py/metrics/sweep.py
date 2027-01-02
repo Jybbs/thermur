@@ -21,10 +21,9 @@ from thermur.pipeline.settings  import Settings
 @mark.slow
 def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
     """
-    Asserts that a sweep of two sizes holds each size's statistics under
-    the size, beside its control holding every drone at the cruise speed,
-    each run no longer than the settling plus `longest_s`, and that the tree
-    carries the settings the sweep flew under.
+    Asserts that a sweep of two sizes holds each size's statistics under the
+    size, beside its control holding every drone at the cruise speed, each
+    run no longer than the settling plus `longest_s`.
     """
     plan  = short()
     sweep = Sweep(
@@ -36,14 +35,6 @@ def test_a_sweep_flies_each_size_beside_its_fixed_speed_control():
 
     tree = sweep.flown(Composite.from_settings(Settings(plan=plan)), plan)
 
-    assert tree.attrs == {
-        "alpha_m"     : 3 * plan.spacing_m,
-        "longest_s"   : 1.0,
-        "pilot_s"     : 2.0,
-        "pilot_seeds" : 2,
-        "settled_s"   : plan.settled_s,
-        "spans"       : 10.0
-    }
     assert set(tree.children) == {"12", "9"}
     for size in sweep.sizes:
         node = tree[str(size)]
@@ -167,6 +158,52 @@ def test_a_statistic_growing_as_a_power_of_the_size_reads_that_power():
     assert list(slopes.statistic.values) == ["grown"]
     assert_allclose(slopes.slope, [0.5])
     assert_allclose(slopes.error, [0.0], atol=1e-12)
+
+
+def test_a_sweep_records_the_settings_it_flew_under(monkeypatch: MonkeyPatch):
+    """
+    Asserts that the tree's root carries the settling, the launch spacing,
+    the scale of the α-shape, and the neighbors of the plan flown and the
+    radio's range of the composite flown beside the sweep's own cap, spans,
+    and pilot settings, and that each pilot mean counts just its finite
+    times.
+    """
+    plan      = short()
+    composite = Composite.from_settings(Settings(plan=plan))
+    monkeypatch.setattr(
+        Flight,
+        "flown",
+        lambda air, composite, run: SimpleNamespace(
+            autocorrelation_s = array([1.0, nan, 3.0]),
+            rearrangement_s   = array([nan, 5.0, float("inf")]),
+            still_statistics  = Dataset()
+        )
+    )
+
+    tree = Sweep(
+        longest_s   = 7.0,
+        pilot_s     = 3.0,
+        pilot_seeds = 3,
+        sizes       = (9,),
+        spans       = 2.0
+    ).flown(composite, plan)
+
+    assert tree.attrs == {
+        "alpha_m"     : plan.alpha_m,
+        "longest_s"   : 7.0,
+        "neighbors"   : plan.neighbors,
+        "pilot_s"     : 3.0,
+        "pilot_seeds" : 3,
+        "range_m"     : composite.radio.range_m,
+        "settled_s"   : plan.settled_s,
+        "spacing_m"   : plan.spacing_m,
+        "spans"       : 2.0
+    }
+    assert set(Sweep.sized(tree)) == {9}
+    assert tree["9"].attrs["autocorrelation_s"] == 2.0
+    assert tree["9"].attrs["autocorrelation_seeds"] == 2
+    assert tree["9"].attrs["rearrangement_s"] == 5.0
+    assert tree["9"].attrs["rearrangement_seeds"] == 1
 
 
 def test_a_tree_reads_its_sizes_in_ascending_order_by_flight():

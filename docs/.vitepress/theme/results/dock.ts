@@ -15,6 +15,7 @@ import {
   ratioBarWidth,
   rawLabel,
   signed,
+  sloped,
   within
 } from '../../lib/results/still-air.ts'
 import type { StageActions, StageState } from './types.ts'
@@ -30,13 +31,13 @@ interface Companion {
 }
 
 const MINI = { left: 40, span: 264, width: 320 } as const
-const step = MINI.span / Math.max(1, SIZES.length - 1)
-const miniX = (index: number): number => MINI.left + (SIZES.length === 1 ? MINI.span / 2 : index * step)
+const miniStep = SIZES.length > 1 ? MINI.span / (SIZES.length - 1) : MINI.span
+const miniX = (index: number): number => (SIZES.length > 1 ? MINI.left + index * miniStep : MINI.left + MINI.span / 2)
 const symbol = (letter: string): VNode => h('span', { class: 'sb-sym' }, letter)
 const percent = (value: number): string => `${Math.round(value * 100)}%`
 const COMPANIONS: Readonly<Record<string, Companion>> = {
   connected: {
-    note: stat => ['share in the largest radio group · ', symbol('β'), ` ${signed(stat.slope.slope)}`],
+    note: stat => ['share in the largest radio group · ', symbol('β'), ` ${sloped(stat.slope)}`],
     tick: percent,
     value: percent
   },
@@ -96,14 +97,13 @@ const renderDockTop = (stat: Statistic): VNode =>
     h('span', { class: 'sb-dock-meta' }, [
       'Click any flock size to pin · ',
       symbol('β'),
-      ` ${signed(stat.slope.slope)}`,
-      stat.slope.error !== null && ` ± ${stat.slope.error.toFixed(2)}`
+      ` ${sloped(stat.slope, true)}`
     ])
   ])
 
 /**
- * Renders the docked six-flock readout bar beneath the axis-pillar canvas, the
- * panel the pillar tabs control.
+ * Renders the docked readout bar of each flock size beneath the axis-pillar
+ * canvas, the panel the pillar tabs control.
  */
 export const renderDock = (state: StageState, actions: StageActions): VNode => {
   const stat = STATISTICS[state.activeAxis]!
@@ -158,8 +158,8 @@ const renderMiniPoints = (
       onMouseenter: () => actions.onHoverSize(size),
       onMouseleave: () => actions.onHoverSize(null),
       style: 'cursor: pointer',
-      width: step * 0.9,
-      x: x - step * 0.45,
+      width: miniStep * 0.9,
+      x: x - miniStep * 0.45,
       y: 0
     })
   )
@@ -214,7 +214,8 @@ const miniName = ({ name, over }: Unnormed, value: Companion['value']): string =
   const readings = over.map(
     ({ mean }, size) => `${counted(SIZES[size]!)} drones ${mean === null ? 'not measured' : value(mean)}`
   )
-  return `${name} across ${SIZES.length} flock ${SIZES.length === 1 ? 'size' : 'sizes'}: ${readings.join(', ')}`
+  const across = over.length === 1 ? 'one flock size' : `${counted(over.length)} flock sizes`
+  return `${name} across ${across}: ${readings.join(', ')}`
 }
 
 /**

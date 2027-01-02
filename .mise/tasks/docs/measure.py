@@ -22,6 +22,8 @@ def main():
     Writes the trials of the run the first argument names into `MEASURED`
     where the run saved them, and its sweep into `STILL_AIR` where it saved
     one, printing each path written, and exits on a run that saved neither.
+    A figure JSON holds no literal for, such as `nan`, fails the write and
+    leaves the file as it stood.
     """
     run   = Path(argv[1])
     saved = [
@@ -35,8 +37,9 @@ def main():
     if not saved:
         raise SystemExit(f"{run} holds neither a trial nor a sweep")
     for path, read in saved:
+        text = dumps(read(run), allow_nan=False, indent=2) + "\n"
         path.parent.mkdir(exist_ok=True, parents=True)
-        path.write_text(dumps(read(run), indent=2) + "\n", encoding="utf-8")
+        path.write_text(text, encoding="utf-8")
         print(path)
 
 

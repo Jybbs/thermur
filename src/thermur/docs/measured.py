@@ -1,15 +1,17 @@
 """
-Holds `measured`, which reads the means and standard errors the charts
-on The Interaction Rules draw out of the coupling and heading trials a
-run saved, `swept`, which reads those The Flock in Still Air draws out
-of the sweep a run saved, and `MEASURED` and `STILL_AIR`, the files the
-`docs:measure` task writes them into.
+Holds `measured`, which reads the means and standard errors the charts on
+The Interaction Rules draw out of the coupling and heading trials a run
+saved, `swept`, which reads those The Flock in Still Air draws out of the
+sweep a run saved, `trended`, which reads the rank correlation of the group
+speed with the flock size where the flights define one, and `MEASURED` and
+`STILL_AIR`, the files the `docs:measure` task writes them into.
 """
 
-from numpy       import flatnonzero, interp, isfinite
-from pathlib     import Path
-from scipy.stats import spearmanr
-from xarray      import DataArray, Dataset, open_dataset, open_datatree
+from collections.abc import Sequence
+from numpy           import asarray, flatnonzero, interp, isfinite
+from pathlib         import Path
+from scipy.stats     import spearmanr
+from xarray          import DataArray, Dataset, open_dataset, open_datatree
 
 from thermur.metrics.norms  import Norms
 from thermur.metrics.sweep  import CONTROL, Sweep
@@ -145,12 +147,15 @@ def swept(run: Path) -> dict[str, object]:
     """
     Reads each statistic's mean, standard error, and contributing seed count
     across seeds at each size of the sweep a run saved, for the composite
-    and for its fixed-speed control, beside each size's run length, total
-    seeds, and pilot relaxation times, the settings the sweep flew under,
-    `None` where it was saved without them, each norm `Norms` declares,
-    each statistic's slope against the size on logarithmic axes, the rank
-    correlation of the group speed with the size across every flight, and
-    the anisotropy of each rank by flight and size that `anisotropic` reads.
+    and for its control, beside each size's run length, total seeds, and
+    pilot relaxation times with their contributing counts, the settings
+    the sweep recorded, each norm `Norms` declares, each statistic's slope
+    against the size on logarithmic axes, the rank correlation of the group
+    speed with the size that `trended` reads across every flight, and the
+    anisotropy of each rank by flight and size that `anisotropic` reads. A
+    sweep saved before its settings were recorded reads `None` for them, a
+    slope that is undefined is left out, and a slope whose standard error is
+    undefined reads `None` for the error.
 
     Args:
         run: The run's folder under `data/runs/`, holding the `sweep.nc`
@@ -171,45 +176,40 @@ def swept(run: Path) -> dict[str, object]:
     }
     sizes    = list(tables["flocking"])
     flocking = tables["flocking"]
-    speeds   = [
-        (size, float(value))
-        for size, table in flocking.items()
-        for value in table["group_speed_m_s"].values
-        if isfinite(value)
-    ]
-    trend = {"p": None, "rho": None}
-    if len({size for size, _ in speeds}) > 1 and len({v for _, v in speeds}) > 1:
-        ranked = spearmanr(*zip(*speeds, strict=True))
-        trend  = {
-            "p"   : nullable(round(float(ranked.pvalue), DIGITS)),
-            "rho" : nullable(round(float(ranked.statistic), DIGITS))
-        }
-
-    slopes = (
-        Sweep.slopes(tree)
-             .round(DIGITS)
-             .to_dataframe()
-             .to_dict("index")
-    )
     return {
         "anisotropy" : {flight: anisotropic(table) for flight, table in tables.items()},
         "norms"      : Norms.shipped().model_dump(mode="json"),
         "runs"       : {
             str(size): {
-                name: nullable(round(float(value), DIGITS))
+                name: int(value) if name.endswith("_seeds")
+                else nullable(round(float(value), DIGITS))
                 for name, value in table.attrs.items()
                 if name != "drones"
             } | {"seeds": int(table.sizes["seed"])}
             for size, table in flocking.items()
         },
-        "settings"   : {name: kept.item() for name, kept in tree.attrs.items()} or None,
+        "settings"   : {
+            name: asarray(value).item() for name, value in tree.attrs.items()
+        } or None,
         "sizes"      : sizes,
         "slopes"     : {
-            name: {"slope": fit["slope"], "error": nullable(fit["error"])}
-            for name, fit in slopes.items()
+            name: {"error": nullable(fit["error"]), "slope": fit["slope"]}
+            for name, fit in (
+                Sweep.slopes(tree)
+                     .round(DIGITS)
+                     .to_dataframe()
+                     .to_dict("index")
+                     .items()
+            )
             if isfinite(fit["slope"])
         },
-        "speed_by_size" : trend,
+        "speed_by_size" : trended(
+            flights = [
+                (size, float(value))
+                for size, table in flocking.items()
+                for value in table["group_speed_m_s"].values
+            ]
+        ),
         "statistics"    : {
             str(name): {
                 flight: [summarized_point(size, table[size][name]) for size in sizes]
@@ -236,3 +236,27 @@ def tabled(summary: Dataset) -> dict[str, dict[str, dict[str, float]]]:
         }
         for candidate in summary.candidate.values
     }
+
+
+def trended(flights: Sequence[tuple[int, float]]) -> dict[str, float] | None:
+    """
+    Reads the Spearman rank correlation of the group speed with the flock
+    size across `flights`, each a size beside the group speed one flight
+    measured, leaving out a flight whose speed is `nan`.
+
+    Returns:
+        The coefficient under `rho` and its two-sided p-value under `p`, or
+        `None` where the correlation or its p-value is undefined, as it is
+        across fewer than two sizes, across equal speeds, and across two
+        flights.
+    """
+    columns = list(zip(*(pair for pair in flights if isfinite(pair[1])), strict=True))
+    if not columns or any(len(set(column)) < 2 for column in columns):
+        return None
+
+    ranked = spearmanr(*columns)
+    trend  = {
+        "p"   : round(float(ranked.pvalue), DIGITS),
+        "rho" : round(float(ranked.statistic), DIGITS)
+    }
+    return trend if all(map(isfinite, trend.values())) else None

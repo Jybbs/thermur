@@ -24,8 +24,8 @@ interface Norm {
 }
 
 /**
- * One figure, holding the statistic of the composite's flights and of its fixed-speed
- * control by size, the norm it is set beside where one is declared, its title,
+ * One figure, holding the statistic of the composite's flights and of its control
+ * by size, the norm it is set beside where one is declared, its title,
  * and the label of its vertical axis.
  */
 export interface Scaling {
@@ -103,23 +103,28 @@ export function decades(low: number, high: number): number[] {
   return steps.length > 9 ? within(powers) : steps
 }
 
-/** Fits the axes to the available observations and the bounds of the reference norm. */
+/**
+ * Fits the axes to the available observations and the bounds of the reference
+ * norm, spanning every size either flight carries a point at, and setting a
+ * sweep of one size at the middle of the horizontal axis.
+ */
 function axes(chart: Scaling) {
   const { bottom, height, left, right, top, width } = FRAME
   const kept = [chart.flocking, chart.fixed].map(points => points.filter(point => point.mean !== null))
   const values = kept.flat().flatMap(({ error, mean }) => [mean! - (error ?? 0), mean! + (error ?? 0)])
   const norm = chart.norm
   const bounds = norm === undefined ? [] : [norm.figure - (norm.spread ?? 0), norm.figure + (norm.spread ?? 0)]
-  const span = [Math.min(...values, ...bounds), Math.max(...values, ...bounds)] as const
+  const drawn = values.length + bounds.length > 0 ? [...values, ...bounds] : [0, 1]
+  const span = [Math.min(...drawn), Math.max(...drawn)] as const
   const logged = span[0] > 0 && span[1] / span[0] > 10
   const scale = (value: number) => (logged ? Math.log10(value) : value)
   const ends = [scale(span[0]), scale(span[1])] as const
   const pad = (ends[1] - ends[0] || Math.abs(ends[0]) || 1) * 0.08
   const range = [ends[0] - pad, ends[1] + pad] as const
-  const sizes = chart.flocking.map(point => point.size)
+  const sizes = [...new Set([...chart.flocking, ...chart.fixed].map(point => point.size))].toSorted((a, b) => a - b)
   const logs = [Math.log(Math.min(...sizes)), Math.log(Math.max(...sizes))] as const
   const x = (size: number) =>
-    left + (logs[0] === logs[1] ? 0.5 : (Math.log(size) - logs[0]) / (logs[1] - logs[0])) * (width - left - right)
+    left + (logs[1] > logs[0] ? (Math.log(size) - logs[0]) / (logs[1] - logs[0]) : 0.5) * (width - left - right)
   const y = (value: number) =>
     height - bottom - ((scale(value) - range[0]) / (range[1] - range[0])) * (height - top - bottom)
   return { bounds, kept, logged, range, sizes, x, y }

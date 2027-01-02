@@ -7,16 +7,18 @@ leaves every case as it stands.
 """
 
 from common.declarations import DECLARED
-from common.edits        import append, change_polarization, edit, task
+from common.edits        import append, edit, remeasure, task
 from json                import dumps, loads
 from pathlib             import Path
 from pydantic            import TypeAdapter, ValidationError
 from pytest              import MonkeyPatch, mark, param, raises
 from shutil              import copystat
 
-from thermur.docs.measured import STILL_AIR
-from thermur.docs.outputs  import Outputs
-from thermur.repo.checkout import Checkout
+from thermur.docs.measured  import STILL_AIR
+from thermur.docs.outputs   import Outputs
+from thermur.docs.still_air import StillAir
+from thermur.metrics.sweep  import CONTROL
+from thermur.repo.checkout  import Checkout
 from thermur.repo.checks   import (
     AliasCheck,
     AnchorCheck,
@@ -889,7 +891,12 @@ def test_a_drifted_page_is_named_once_for_each_drift(
 @mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
 @mark.parametrize(
     ("field", "value"),
-    [("mean", "invalid"), ("seeds", -1), ("seeds", 11), ("error", -1)]
+    [
+        param("mean", "invalid", id="mistyped mean"),
+        param("seeds", -1, id="negative seeds"),
+        param("seeds", 11, id="more seeds than launched"),
+        param("error", -1, id="negative error")
+    ]
 )
 def test_a_bad_sweep_names_the_measured_file(
     checkout : Checkout,
@@ -917,8 +924,6 @@ def test_a_bad_sweep_names_the_measured_file(
     [
         param("abc", {}, {}, id="invalid size"),
         param("30", None, {}, id="missing neighbor"),
-        param("30", {}, None, id="missing uniform"),
-        param("30", {"error": []}, {}, id="missing errors"),
         param("30", {}, {"seeds": []}, id="missing seed counts"),
         param("30", {"error": [-0.1]}, {}, id="negative error"),
         param("30", {"error": [], "mean": [], "seeds": []}, {}, id="unequal samples"),
@@ -937,7 +942,8 @@ def test_a_bad_anisotropy_table_names_the_measured_file(
     uniform  : dict[str, list[float]] | None
 ):
     """
-    Pins the measured file as the source of a malformed rank table.
+    Pins the measured file as the source of a malformed rank table, at sizes
+    the sweep flew.
     """
     sample = {"error": [0.01], "mean": [0.4], "seeds": [2]}
     tables = {
@@ -948,7 +954,7 @@ def test_a_bad_anisotropy_table_names_the_measured_file(
             if changes is not None
         }
     }
-    data = {"anisotropy": {"flocking": tables}}
+    data = {"anisotropy": {"flocking": tables}, "sizes": [10, 30]}
     (checkout.root / STILL_AIR).write_text(dumps(data), encoding="utf-8")
 
     finding, = RenderCheck(checkout=checkout).findings
@@ -956,23 +962,165 @@ def test_a_bad_anisotropy_table_names_the_measured_file(
     assert "anisotropy" in finding.message.lower()
 
 
+@mark.parametrize(
+    ("statistic", "flight", "index", "quoting"),
+    [
+        param("polarization", "flocking", 0, {"alignment", "scaling"}, id="flock"),
+        param("group_speed_m_s", "flocking", 2, {"run"}, id="intermediate-speed"),
+        param(
+            "speed_correlation_ratio",
+            CONTROL,
+            -1,
+            {"correlation", "criticality"},
+            id = "control"
+        )
+    ]
+)
 @mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
-def test_a_hand_changed_still_air_sweep_is_named_on_the_page(checkout: Checkout):
+def test_a_hand_changed_still_air_sweep_is_named_on_the_page(
+    checkout  : Checkout,
+    flight    : str,
+    index     : int,
+    quoting   : set[str],
+    statistic : str
+):
     """
-    Asserts that hand-changing a figure in `still-air.json` makes
-    `RenderCheck` name the still-air page for every region reading that
-    figure.
+    Asserts that moving one mean of `still-air.json`, whatever it reads,
+    makes `RenderCheck` name the still-air page once for every region the
+    changed sweep renders anew, the regions quoting that mean among them,
+    down to the reading against a critical point for the control's speed
+    correlation at the largest size.
     """
-    change_polarization(checkout)
+    stale = StillAir.read(checkout.root).regions
+    remeasure(checkout, statistic, flight=flight, index=index, shift=0.05)
+    fresh   = StillAir.read(checkout.root).regions
+    drifted = [name for name, body in fresh.items() if body != stale[name]]
 
     page = Path("docs/pages/results/still-air.md")
+    assert quoting <= set(drifted)
     assert RenderCheck(checkout=checkout).findings == [
         Finding(
             file    = page,
             message = f"The `{region}` region of `{page}` has drifted from the "
             "declaration it is written from, which `mise render` writes again"
         )
-        for region in ("alignment", "scaling")
+        for region in drifted
+    ]
+
+
+@mark.parametrize(
+    ("changed", "message"),
+    [
+        param(
+            {"sizes": "six"},
+            f"`sizes` in `{STILL_AIR}`: Input should be a valid tuple",
+            id = "mistyped"
+        ),
+        param(
+            {"speed_by_size": {"p": 0.0, "rho": float("nan")}},
+            f"`speed_by_size.rho` in `{STILL_AIR}`: Input should be a finite number",
+            id = "undefined-figure"
+        ),
+        param(
+            {
+                "anisotropy": {
+                    "flocking": {
+                        "10": {"neighbor": {"error": [], "mean": [], "seeds": []}}
+                    }
+                }
+            },
+            f"`anisotropy.flocking.10.uniform` in `{STILL_AIR}`: Field required",
+            id = "no-uniform-null"
+        ),
+        param(
+            {
+                "anisotropy": {
+                    "flocking": {
+                        "10": {
+                            "neighbor" : {
+                                "error" : [0.01],
+                                "mean"  : [0.5, 0.4],
+                                "seeds" : [9, 9]
+                            },
+                            "uniform"  : {"error": [], "mean": [], "seeds": []}
+                        }
+                    }
+                }
+            },
+            f"`anisotropy.flocking.10.neighbor` in `{STILL_AIR}`: Value error, A "
+            "sample reads 2 means, 1 standard errors, and 2 seed counts, where each "
+            "rank takes one of each",
+            id = "ragged-ranks"
+        ),
+        param(
+            {
+                "norms": {
+                    "polarization": {
+                        "doi"    : "10.1/a",
+                        "figure" : 0.0,
+                        "system" : "starlings",
+                        "unit"   : ""
+                    }
+                }
+            },
+            f"`{STILL_AIR}`: Value error, The norm of `polarization` sets a figure of "
+            "zero, which the page divides its statistic by",
+            id = "zero-divisor"
+        ),
+        param(
+            {
+                "norms": {
+                    "middle_aspect_ratio": {
+                        "above"  : True,
+                        "doi"    : "10.1/a",
+                        "figure" : 0.0,
+                        "system" : "starlings",
+                        "unit"   : ""
+                    }
+                }
+            },
+            f"`{STILL_AIR}`: Value error, The norm of `middle_aspect_ratio` sets a "
+            "figure of zero, which the page divides its statistic by",
+            id = "zero-lower-bound"
+        ),
+        param(
+            {
+                "norms": {
+                    "polarization": {
+                        "doi"    : "10.1/a",
+                        "figure" : float("nan"),
+                        "system" : "starlings",
+                        "unit"   : ""
+                    }
+                }
+            },
+            f"`norms.polarization.figure` in `{STILL_AIR}`: Input should be a finite "
+            "number",
+            id = "undefined-norm"
+        )
+    ]
+)
+@mark.reads("docs/.vitepress/lib/rendered/**", "docs/kit/src/**")
+def test_a_still_air_sweep_failing_validation_is_named_on_its_path(
+    changed  : dict[str, object],
+    checkout : Checkout,
+    message  : str
+):
+    """
+    Asserts that a measured sweep holding a mistyped field, a figure JSON
+    has no literal for, an anisotropy missing its uniform null or reading
+    ranks of uneven length, or a norm of zero the page divides by, a lower
+    bound's included, is reported on the sweep's file by the check reading
+    it, one finding for the field, rather than raised out of the audit.
+    """
+    file = checkout.root / STILL_AIR
+    file.write_text(
+        dumps(loads(file.read_text(encoding="utf-8")) | changed),
+        encoding = "utf-8"
+    )
+
+    assert RenderCheck(checkout=checkout).findings == [
+        Finding(file=STILL_AIR, message=message)
     ]
 
 

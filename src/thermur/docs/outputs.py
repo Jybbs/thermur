@@ -27,7 +27,6 @@ from thermur.controller.schemas import (
     Composite, Flock, Inbox, Observation, Radio, unit, zorder
 )
 from thermur.docs.kit        import Piece
-from thermur.docs.measured   import STILL_AIR
 from thermur.docs.pages      import Page, markdown_table
 from thermur.docs.still_air  import StillAir
 from thermur.environment.air import Air
@@ -173,7 +172,7 @@ class Outputs(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=T
                 "threat"  : tabled(ParametricThreat)
             },
             Path("docs/pages/results/still-air.md")  : {
-                **StillAir.read(STILL_AIR, root=self.checkout.root).model_copy(
+                **StillAir.read(self.checkout.root).model_copy(
                     update = {"norms": norms.root}
                 ).regions,
                 "norms" : normed(norms),

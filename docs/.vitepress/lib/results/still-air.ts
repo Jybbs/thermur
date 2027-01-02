@@ -25,16 +25,18 @@ export interface Point {
 }
 
 /**
- * A log-log slope against flock size beside its standard error.
+ * A log-log slope against flock size beside its standard error, `null` where
+ * the fit supplies none.
  */
 interface Slope {
   error: number | null
-  slope: number | null
+  slope: number
 }
 
 /**
  * One normed statistic as the axis-pillar widget draws it, with its flights and
- * its fixed-speed control each divided by its norm.
+ * its control each divided by its norm, and a `null` slope where the sweep
+ * fitted none.
  */
 export interface Statistic {
   above: boolean
@@ -46,7 +48,7 @@ export interface Statistic {
   over: readonly Point[]
   pillar: readonly [string, string]
   short: string
-  slope: Slope
+  slope: Slope | null
   spread: number | null
   system: string
   unit: string
@@ -54,19 +56,19 @@ export interface Statistic {
 
 /**
  * One companion statistic without a starling norm, holding its raw means by
- * flock size and its log-log slope.
+ * flock size and its log-log slope, `null` where the sweep fitted none.
  */
 export interface Unnormed {
   key: string
   name: string
   over: readonly Point[]
-  slope: Slope
+  slope: Slope | null
 }
 
 const rawStats = swept.statistics as unknown as Record<string, { fixed: Point[]; flocking: Point[] }>
 const rawNorms = swept.norms as unknown as Record<string, Norm>
-const rawSlopes = swept.slopes as Record<string, Slope>
-const unavailable: Slope = { error: null, slope: null }
+const rawSlopes = swept.slopes as unknown as Record<string, Slope>
+const rawTrend = swept.speed_by_size as { rho: number } | null
 
 /**
  * The seven normed statistics in the order the stage lays them out, each with
@@ -110,8 +112,16 @@ export const SERIES_SWATCHES: readonly string[] = [
   'light-dark(var(--th-heat-4), var(--th-heat-2))'
 ] as const
 
-const scaled = (points: readonly Point[], figure: number): Point[] =>
-  points.map(({ error, mean, size }) => ({
+/**
+ * Lays `points` out one per size the sweep flew, in the sweep's order, reading
+ * a size the series leaves out as one no seed measured, so a reader indexing
+ * by size never lands on another size's point.
+ */
+const aligned = (points: readonly Point[] = []): Point[] =>
+  SIZES.map(size => points.find(point => point.size === size) ?? { error: null, mean: null, size })
+
+const scaled = (points: readonly Point[] | undefined, figure: number): Point[] =>
+  aligned(points).map(({ error, mean, size }) => ({
     error: error === null ? null : error / figure,
     mean: mean === null ? null : mean / figure,
     size
@@ -136,7 +146,7 @@ export const STATISTICS: readonly Statistic[] = NORMED.map(entry => {
     over: scaled(stat.flocking, norm.figure),
     pillar: entry.pillar,
     short: entry.short,
-    slope: rawSlopes[entry.key] ?? unavailable,
+    slope: rawSlopes[entry.key] ?? null,
     spread: norm.spread === null ? null : norm.spread / norm.figure,
     system: norm.system,
     unit: norm.unit
@@ -149,16 +159,21 @@ export const STATISTICS: readonly Statistic[] = NORMED.map(entry => {
 export const UNNORMED: readonly Unnormed[] = [
   { key: 'group_speed_m_s', name: 'Group speed' },
   { key: 'connected', name: 'Radio connectivity' }
-].map(({ key, name }) => ({ key, name, over: rawStats[key]!.flocking, slope: rawSlopes[key] ?? unavailable }))
+].map(({ key, name }) => ({
+  key,
+  name,
+  over: aligned(rawStats[key]!.flocking),
+  slope: rawSlopes[key] ?? null
+}))
 
 /**
  * Spearman rank correlation of group speed with flock size beside the starling
- * norm.
+ * norm, the flock's `null` where the sweep's flights leave it undefined.
  */
-export const SPEED_BY_SIZE = {
-  flock: swept.speed_by_size.rho,
+export const SPEED_BY_SIZE: { readonly flock: number | null; readonly norm: number } = {
+  flock: rawTrend?.rho ?? null,
   norm: rawNorms.speed_by_size!.figure
-} as const
+}
 
 /**
  * Shared logarithmic ratio domain spanning a decade either side of 1.00× norm.
@@ -171,9 +186,21 @@ export const RATIOS = [0.1, 10] as const
 export const RATIO_TICKS = [0.1, 0.2, 0.5, 1, 2, 5, 10] as const
 
 /**
+ * The words a count from zero through nine is spelled with.
+ */
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'] as const
+
+/**
  * Formats a count with US thousands separators.
  */
 export const counted = (value: number): string => value.toLocaleString('en-US')
+
+/**
+ * Counts `noun` in prose, spelling a count below ten as a word and writing a
+ * larger one in figures, with the plural past one.
+ */
+export const tallied = (count: number, noun: string): string =>
+  `${COUNT_WORDS[count] ?? counted(count)} ${noun}${count === 1 ? '' : 's'}`
 
 /**
  * Formats a ratio over its norm to two decimal places.
@@ -192,10 +219,21 @@ export const rawLabel = (stat: Statistic, sizeIndex: number): string => {
 }
 
 /**
- * Formats a figure with an explicit plus or minus sign to two decimal places.
+ * Formats a figure with an explicit plus or minus sign to two decimal places,
+ * or as a dash where the sweep leaves it undefined.
  */
 export const signed = (value: number | null): string =>
   value === null ? '—' : `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(2)}`
+
+/**
+ * Formats a log-log slope with its sign, beside its standard error where
+ * `spread` is set and the fit supplies one, or as a dash where the sweep
+ * fitted none.
+ */
+export const sloped = (slope: Slope | null, spread = false): string => {
+  if (slope === null) return signed(null)
+  return spread && slope.error !== null ? `${signed(slope.slope)} ± ${slope.error.toFixed(2)}` : signed(slope.slope)
+}
 
 /**
  * Keeps `value` within `[low, high]`.
@@ -230,14 +268,17 @@ export const ratioBarWidth = (mean: number | null): number =>
 
 /**
  * Lays out a companion chart's vertical domain around every measured mean and
- * its standard error, with at most three round ticks inside it.
+ * its standard error, with at most three round ticks inside it, padding a
+ * domain of one value by a tenth of that value, or by one where it is zero,
+ * and reading a chart measuring nothing across zero to one.
  */
 export const companionScale = (points: readonly Point[]): { high: number; low: number; ticks: number[] } => {
   const bounds = points.flatMap(({ error, mean }) => (mean === null ? [] : [mean - (error ?? 0), mean + (error ?? 0)]))
-  if (bounds.length === 0) return { high: 1, low: 0, ticks: [] }
-  const span = Math.max(...bounds) - Math.min(...bounds) || Math.abs(bounds[0]!) || 1
-  const low = Math.min(...bounds) - span * 0.1
-  const high = Math.max(...bounds) + span * 0.1
+  const drawn = bounds.length > 0 ? bounds : [0, 1]
+  const extent = Math.max(...drawn) - Math.min(...drawn)
+  const span = extent || Math.abs(drawn[0]!) || 1
+  const low = Math.min(...drawn) - span * 0.1
+  const high = Math.max(...drawn) + span * 0.1
   const round = ticks(low, high)
   const stride = Math.ceil(round.length / 3)
   return { high, low, ticks: round.filter((_, index) => index % stride === 0) }

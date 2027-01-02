@@ -125,8 +125,8 @@ describe('ResultsScaling desktop stage and pillars', () => {
   })
 })
 
-describe('ResultsScaling dock, companion charts, and fixed-speed overlay', () => {
-  it('draws the fixed-speed control, marking each mean past the axis with a titled triangle', async () => {
+describe('ResultsScaling dock, companion charts, and control overlay', () => {
+  it('draws the control, marking each mean past the axis with a titled triangle', async () => {
     const wrapper = mount(ResultsScaling, { attachTo: document.body })
     const toggle = wrapper.find('.sb-fixed')
     expect(toggle.attributes('aria-pressed')).toBe('false')
@@ -137,9 +137,9 @@ describe('ResultsScaling dock, companion charts, and fixed-speed overlay', () =>
     expect(toggle.attributes('aria-pressed')).toBe('true')
     expect(wrapper.findAll('path[stroke-dasharray="5 4"]')).toHaveLength(6)
     expect(wrapper.findAll('.sb-offscale title').map(title => title.text())).toEqual([
-      'Fixed-speed 0.09×, past the axis',
-      'Fixed-speed 29.02×, past the axis',
-      'Fixed-speed 0.09×, past the axis'
+      'Control 0.09×, past the axis',
+      'Control 29.02×, past the axis',
+      'Control 0.09×, past the axis'
     ])
   })
 

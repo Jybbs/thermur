@@ -648,6 +648,23 @@ def test_a_flock_turning_at_once_reads_no_crossing_speed():
     )
 
 
+def test_a_frame_s_correlation_length_is_averaged_in_meters(monkeypatch: MonkeyPatch):
+    """
+    Asserts that the two frames contribute their own zero crossings even
+    when the longer frame also has the larger correlation share.
+    """
+    readings = iter([(100.0, 10.0), (300.0, 210.0)])
+    monkeypatch.setattr(
+        flights,
+        "correlated",
+        lambda **kwargs: (zeros(32), *next(readings))
+    )
+    measured = laid(zeros((12, 3)), ones((12, 3)), seeds=1).speed_correlation
+    assert_allclose(measured.extent_m, [200.0])
+    assert_allclose(measured.speed_correlation_ratio, [0.4])
+    assert_allclose(measured.speed_correlation_m, [110.0])
+
+
 def test_a_group_in_one_line_or_without_volume_has_no_readable_ranks():
     """
     Asserts that a collinear group and a lattice whose kept tetrahedra all
@@ -687,20 +704,6 @@ def test_a_lattice_s_border_is_as_dense_as_its_inside():
     assert ratio_on_border(lattice, 1.5, where(inside, 0.5, 1.0)) < 1.0
 
 
-def test_a_lattice_s_outer_shell_sits_nearer_the_border_than_its_neighbors():
-    """
-    Asserts that in a lattice a meter apart and five drones across, only the
-    center drone's nearest neighbor sits nearer than the α-shape's border,
-    the layer in from each face being a meter from it, no farther than that
-    neighbor.
-    """
-    lattice = stack(meshgrid(*[linspace(0.0, 4.0, 5)] * 3), -1).reshape(-1, 3)
-
-    _, mask, _ = ranked_frame(lattice, 1, default_rng(0), (False,), ones(3), 1.5)
-
-    assert_array_equal(mask[0, :, 0], (lattice == 2.0).all(-1))
-
-
 @mark.parametrize("precision", ["float32", "float64"])
 def test_a_rank_is_excluded_on_the_border_or_outside_the_shape(precision: str):
     """
@@ -722,6 +725,20 @@ def test_a_rank_is_excluded_on_the_border_or_outside_the_shape(precision: str):
         )
 
         assert not mask.any()
+
+
+def test_a_lattice_s_outer_shell_sits_nearer_the_border_than_its_neighbors():
+    """
+    Asserts that in a lattice a meter apart and five drones across, only the
+    center drone's nearest neighbor sits nearer than the α-shape's border,
+    the layer in from each face being a meter from it, no farther than that
+    neighbor.
+    """
+    lattice = stack(meshgrid(*[linspace(0.0, 4.0, 5)] * 3), -1).reshape(-1, 3)
+
+    _, mask, _ = ranked_frame(lattice, 1, default_rng(0), (False,), ones(3), 1.5)
+
+    assert_array_equal(mask[0, :, 0], (lattice == 2.0).all(-1))
 
 
 def test_a_lattice_stretched_along_the_motion_leaves_the_motion_off_the_eigenvector():
@@ -1044,8 +1061,10 @@ def test_a_rod_s_speed_correlation_length_reads_its_share_of_the_extent():
     rod    = gridded(10.0 * arange(101), [0.0, 1.0], [0.0, 1.0])
     flying = stack([10.0 + rod[:, 0] / 100, zeros(len(rod)), zeros(len(rod))], -1)
 
+    measured = laid(rod, flying).speed_correlation
+    assert_allclose(measured.speed_correlation_m, 1000.0 / (1 + 3**0.5), rtol=0.03)
     assert_allclose(
-        laid(rod, flying).speed_correlation.speed_correlation_ratio,
+        measured.speed_correlation_ratio,
         1000.0 / (1 + 3**0.5) / linalg.norm([1000.0, 1.0, 1.0]),
         rtol = 0.03
     )
@@ -2285,8 +2304,8 @@ def test_the_still_statistics_hold_each_statistic_by_seed(flight: Flight):
     assert set(table.data_vars) == {
         "aspect_ratio", "autocorrelation_s", "border_density", "connected",
         "extent_m", "group_speed_m_s", "middle_aspect_ratio", "neighbor_anisotropy",
-        "neighbor_cosine_sq", "polarization", "rearrangement_s",
-        "spacing_m", "speed_correlation", "speed_correlation_ratio",
+        "neighbor_cosine_sq", "polarization", "rearrangement_s", "spacing_m",
+        "speed_correlation", "speed_correlation_m", "speed_correlation_ratio",
         "uniform_anisotropy", "uniform_cosine_sq", "wave_speed_m_s"
     }
     assert dict(table.sizes) == {"rank": 7, "seed": 2, "share": 32}

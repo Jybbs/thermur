@@ -1,11 +1,12 @@
 """
 Holds `Sweep`, the flock flown through still air at each of several sizes
-over one set of seeds, beside a control with a fixed speed command, and the
-slope of each statistic against the size on logarithmic axes.
+over one set of seeds, beside the same flock with its speed slot commanding
+each drone the cruise speed, which the `sweep` step reads, and the slope of
+each statistic against the size on logarithmic axes.
 """
 
 from dataclasses import replace
-from numpy       import asarray, isfinite, log, nan, ndarray
+from numpy       import asarray, isfinite, log, nan
 from pydantic    import BaseModel
 from scipy.stats import linregress
 from xarray      import DataTree, Dataset
@@ -18,8 +19,8 @@ from thermur.metrics.schemas     import Plan
 
 CONTROL = "fixed"
 """
-The child under each size for the flight with each drone's commanded
-speed fixed at cruise before the flight limits apply.
+The name of the child under each size holding the flight whose speed slot
+commands each drone the cruise speed.
 """
 
 
@@ -73,7 +74,7 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Flies each size through still air, first over a pilot flight whose
         heading autocorrelation and neighbor rearrangement times set the
         run's length, then over every seed with `composite`, and then with
-        its speed slot commanding cruise speed for each drone. A caller
+        its speed slot commanding each drone the cruise speed. A caller
         supplying a composite keeps its band height. The sweep step sets
         `follow_launch` where the settings leave that height unset, so each
         size's band follows its own launch.
@@ -81,11 +82,12 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Returns:
             The still-air statistics of each size's flight under the size,
             beside the control's under `CONTROL`, each flight's length and
-            the pilot's two relaxation times kept as the size's attributes,
-            and what `settings` gathers kept as the tree's.
+            the pilot's two relaxation times and their contributing counts
+            kept as the size's attributes, and what `settings` gathers kept
+            as the tree's.
         """
         air   = Air.still()
-        nodes = {"/": Dataset(attrs=self.settings(plan))}
+        nodes = {"/": Dataset(attrs=self.settings(composite, plan))}
         for size in self.sizes:
             sized = plan.changed(drones=size, seeds=self.seeds)
             held  = composite
@@ -100,10 +102,15 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 held,
                 sized.changed(duration_s=self.pilot_s, seeds=self.pilot_seeds)
             )
-            times = {
-                "autocorrelation_s" : measured_mean(pilot.autocorrelation_s),
-                "rearrangement_s"   : measured_mean(pilot.rearrangement_s)
-            }
+            times  = {}
+            counts = {}
+            for name, values in (
+                ("autocorrelation", pilot.autocorrelation_s),
+                ("rearrangement", pilot.rearrangement_s)
+            ):
+                finite             = values[isfinite(values)]
+                times[f"{name}_s"] = float(finite.mean()) if finite.size else nan
+                counts[f"{name}_seeds"] = finite.size
             run = sized.changed(
                 duration_s = sized.settled_s
                 + min(
@@ -121,21 +128,27 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             ).still_statistics.assign_attrs(
                 drones     = size,
                 duration_s = run.duration_s,
+                **counts,
                 **times
             )
             nodes[f"{size}/{CONTROL}"] = Flight.flown(air, fixed, run).still_statistics
 
         return DataTree.from_dict(nodes)
 
-    def settings(self, plan: Plan) -> dict[str, float]:
+    def settings(self, composite: Composite, plan: Plan) -> dict[str, float]:
         """
-        Gathers the settings a sweep under `plan` shares across its sizes,
-        meaning each field setting the pilot's and the run's length, the
-        settling, and the scale of the α-shape each border is read from.
+        Gathers the settings a sweep of `composite` under `plan` shares
+        across its sizes, meaning each field setting the pilot's and the
+        run's length, the settling, the launch spacing and the scale of the
+        α-shape each border is read from, the neighbors the rearrangement
+        time and the anisotropy read, and the radio's range.
         """
         return self.model_dump(exclude={"seeds", "sizes"}) | {
             "alpha_m"   : plan.alpha_m,
-            "settled_s" : plan.settled_s
+            "neighbors" : plan.neighbors,
+            "range_m"   : composite.radio.range_m,
+            "settled_s" : plan.settled_s,
+            "spacing_m" : plan.spacing_m
         }
 
     @staticmethod
@@ -190,12 +203,3 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             },
             coords = {"statistic": list(fits)}
         )
-
-
-def measured_mean(times: ndarray) -> float:
-    """
-    Averages the pilot's finite times, leaving an undefined estimate where
-    no seed measures one.
-    """
-    finite = times[isfinite(times)]
-    return float(finite.mean()) if finite.size else nan

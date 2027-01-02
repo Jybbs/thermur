@@ -27,7 +27,8 @@ class Scope:
     filters: ClassVar[dict[str, tuple[str, ...]]] = {
         "package" : (
             "**", "!docs/.vitepress/**", "!tests/kit/**",
-            "!tests/site/**", "docs/.vitepress/lib/rendered/**", "**/*.toml"
+            "!tests/site/**", "docs/.vitepress/lib/measured/**",
+            "docs/.vitepress/lib/rendered/**", "**/*.toml"
         ),
         "site"    : (
             ".github/CONTRIBUTING.md", ".github/PULL_REQUEST_TEMPLATE.md",

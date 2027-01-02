@@ -22,7 +22,9 @@ it.each([
   const readings = SIZES.map((size, index) => `${counted(size)} drones ${values[index]!}`)
   const chart = (await mountAt(624, 594)).find(`.sb-mini-svg[aria-label^="${name}"]`)
 
-  expect(chart.attributes('aria-label')).toBe(`${name} across ${SIZES.length} flock sizes: ${readings.join(', ')}`)
+  expect(chart.attributes('aria-label')).toBe(
+    `${name} across ${counted(SIZES.length)} flock sizes: ${readings.join(', ')}`
+  )
 })
 
 it('keeps a single measurement when slopes and rank correlation are unavailable', async () => {
@@ -44,7 +46,7 @@ it('keeps a single measurement when slopes and rank correlation are unavailable'
   expect(wrapper.findAll('.sb-dock-btn')).toHaveLength(1)
   expect(wrapper.find('.sb-dock-top').text()).toContain('β —')
   expect(wrapper.find('.sb-mini-note').text()).toContain('ρ —')
-  expect(wrapper.find('.sb-mini-svg').attributes('aria-label')).toContain('across 1 flock size:')
+  expect(wrapper.find('.sb-mini-svg').attributes('aria-label')).toContain('across one flock size:')
   expect(wrapper.find('.sb-mini-svg circle.sb-node').attributes('cx')).toBe('172')
   expect(wrapper.html()).not.toMatch(/NaN|Infinity/u)
   vi.doUnmock(path)

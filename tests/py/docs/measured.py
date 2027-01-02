@@ -4,40 +4,19 @@ the trial tables a run saved, and `swept`, the summary by statistic, flight,
 and size it reads out of the sweep a run saved.
 """
 
-from json    import dumps
+from json    import dumps, loads
 from numpy   import array, nan
 from pathlib import Path
+from pytest  import mark, param
 from xarray  import DataTree, Dataset
 
-from thermur.docs.measured   import anisotropic, measured, swept
-from thermur.docs.still_air  import StillAir, SweepSettings
-from thermur.metrics.schemas import Plan
-from thermur.metrics.sweep   import CONTROL, Sweep
-from thermur.metrics.trials  import REFERENCE
-
-
-def test_a_constant_group_speed_leaves_the_rank_correlation_unset(tmp_path: Path):
-    """
-    Asserts that a group speed equal at every seed of two sizes writes the
-    rank correlation and its p-value as `None`.
-    """
-    DataTree.from_dict(
-        {
-            path: Dataset(
-                {
-                    "group_speed_m_s" : ("seed", array([9.0, 9.0])),
-                    "wave_speed_m_s"  : ("seed", array([float(size), nan]))
-                },
-                attrs = {"drones": size, "duration_s": 30.0} if path == str(
-                    size
-                ) else {}
-            )
-            for size in (10, 100)
-            for path in (str(size), f"{size}/{CONTROL}")
-        }
-    ).to_netcdf(tmp_path / "sweep.nc")
-
-    assert swept(tmp_path)["speed_by_size"] == {"p": None, "rho": None}
+from thermur.controller.schemas import Composite
+from thermur.docs.measured      import anisotropic, measured, swept, trended
+from thermur.docs.still_air     import StillAir, SweepSettings
+from thermur.metrics.schemas    import Plan
+from thermur.metrics.sweep      import CONTROL, Sweep
+from thermur.metrics.trials     import REFERENCE
+from thermur.pipeline.settings  import Settings
 
 
 def test_a_crossing_reads_the_means_before_rounding():
@@ -131,12 +110,129 @@ def test_sparse_sweeps_write_strict_json_and_keep_defined_readings(tmp_path: Pat
         assert "30 s" in sweep.run_summary
         assert "turning wave speed" in sweep.run_summary
         if len(sizes) == 1:
-            assert summary["speed_by_size"] == {"p": None, "rho": None}
+            assert summary["speed_by_size"] is None
             assert "Spearman" not in sweep.group_speed
             assert "constant" not in sweep.group_speed
         else:
             assert summary["slopes"]["wave_speed_m_s"] == {"error": None, "slope": 1.0}
             assert "a slope of $`1.00`$," in sweep.turning_wave
+
+
+@mark.parametrize(
+    ("flights", "trend"),
+    [
+        param([(10, 9.0), (10, 9.5), (10, 8.0)], None, id="one-size"),
+        param([(10, 9.0), (30, 9.0), (100, 9.0)], None, id="equal-speeds"),
+        param([(10, 9.0), (30, 8.0)], None, id="two-flights"),
+        param([(10, nan), (30, nan)], None, id="no-speed"),
+        param(
+            [(10, 9.0), (30, nan), (30, 8.0), (100, 7.0)],
+            {"p": 0.0, "rho": -1.0},
+            id = "three-flights"
+        )
+    ]
+)
+def test_a_rank_correlation_is_read_only_where_the_flights_define_one(
+    flights : list[tuple[int, float]],
+    trend   : dict[str, float] | None
+):
+    """
+    Asserts that `trended` reads no correlation across one size, equal
+    speeds, two flights, or no measured speed, each of which leaves the
+    coefficient or its p-value undefined, and reads one across three
+    measured flights, leaving out the flight whose speed is `nan`.
+    """
+    assert trended(flights) == trend
+
+
+@mark.parametrize(
+    ("sizes", "speeds", "errors"),
+    [
+        param((10,), [9.0, 9.5], {}, id="one-size"),
+        param((10, 100), [9.0, nan], {"group_speed_m_s": None}, id="two-flights")
+    ]
+)
+def test_a_sweep_defining_no_fit_writes_strict_json_the_page_renders(
+    errors   : dict[str, None],
+    sizes    : tuple[int, ...],
+    speeds   : list[float],
+    tmp_path : Path
+):
+    """
+    Asserts that a sweep of one size writes no slope, that one whose two
+    sizes each hold one measured flight writes its slope with no standard
+    error, and that neither writes a rank correlation, since each is
+    undefined there, so what `swept` reads serializes with no `NaN` and
+    `StillAir` validates it and renders every region with no `nan`.
+    """
+    DataTree.from_dict(
+        {
+            path: Dataset(
+                {"group_speed_m_s": ("seed", array(speeds) - size / 100)},
+                attrs = {
+                    "autocorrelation_s" : 2.0,
+                    "drones"            : size,
+                    "duration_s"        : 30.0,
+                    "rearrangement_s"   : 3.0
+                } if path == str(size) else {}
+            )
+            for size in sizes
+            for path in (str(size), f"{size}/{CONTROL}")
+        }
+    ).to_netcdf(tmp_path / "sweep.nc")
+
+    summary = swept(tmp_path)
+
+    assert {name: fit["error"] for name, fit in summary["slopes"].items()} == errors
+    assert summary["speed_by_size"] is None
+    assert "nan" not in " ".join(
+        StillAir.model_validate(
+            loads(dumps(summary, allow_nan=False))
+        ).regions.values()
+    )
+
+
+def test_the_sweep_carries_the_settings_its_tree_records(tmp_path: Path):
+    """
+    Asserts that `swept` reads the settings a sweep's root records, and
+    reads none for a sweep saved before its root recorded any.
+    """
+    flown = {
+        "longest_s"   : 600.0,
+        "pilot_s"     : 75.0,
+        "pilot_seeds" : 3,
+        "settled_s"   : 30.0,
+        "spacing_m"   : 15.0,
+        "spans"       : 10.0
+    }
+    nodes = {
+        path: Dataset(
+            {"group_speed_m_s": ("seed", array([9.0, 9.5, 8.0]))},
+            attrs = {
+                "autocorrelation_s"     : 5.0,
+                "autocorrelation_seeds" : 2,
+                "drones"                : 10,
+                "duration_s"            : 630.0,
+                "rearrangement_s"       : nan,
+                "rearrangement_seeds"   : 0
+            } if path == "10" else {}
+        )
+        for path in ("10", f"10/{CONTROL}")
+    }
+    (tmp_path / "recorded").mkdir()
+    (tmp_path / "unrecorded").mkdir()
+    DataTree.from_dict({"/": Dataset(attrs=flown)} | nodes).to_netcdf(
+        tmp_path / "recorded" / "sweep.nc"
+    )
+    DataTree.from_dict(nodes).to_netcdf(tmp_path / "unrecorded" / "sweep.nc")
+
+    measured = swept(tmp_path / "recorded")
+    assert measured["settings"] == flown
+    assert type(measured["runs"]["10"]["autocorrelation_seeds"]) is int
+    summary = StillAir.model_validate(measured).run_summary
+    assert "Each pilot lasted 75 s over 3 seeds" in summary
+    assert "respectively, were 2 and 0 at 10 drones" in summary
+    assert swept(tmp_path / "unrecorded")["settings"] is None
 
 
 def test_the_sweep_counts_contributing_seeds_and_omits_single_seed_error(
@@ -202,7 +298,11 @@ def test_the_sweep_reads_each_statistic_by_flight_and_size(tmp_path: Path):
     size's run, the settings the tree carries, the slopes against the size,
     and the rank correlation of the group speed with the size.
     """
-    settings = Sweep(pilot_seeds=3, spans=7.0).settings(Plan(settled_s=5.0))
+    plan     = Plan(settled_s=5.0)
+    settings = Sweep(pilot_seeds=3, spans=7.0).settings(
+        Composite.from_settings(Settings(plan=plan)),
+        plan
+    )
     DataTree.from_dict(
         {"/": Dataset(attrs=settings)} | {
             path: Dataset(

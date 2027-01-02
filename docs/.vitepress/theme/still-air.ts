@@ -14,7 +14,7 @@ import {
 
 import type { Capture } from '../lib/results/ribbons.ts'
 import { createSpring } from '../lib/results/spring.ts'
-import { STATISTICS, UNNORMED } from '../lib/results/still-air.ts'
+import { SIZES, STATISTICS, UNNORMED, tallied } from '../lib/results/still-air.ts'
 import { renderDesktopStage } from './results/desktop.ts'
 import { renderCompanionChart, renderDock } from './results/dock.ts'
 import { renderMobileStage } from './results/mobile.ts'
@@ -37,8 +37,16 @@ const SUMMARY = [
 ].join(' ')
 
 /**
- * Unpins the flock size, moving focus to the fixed-speed toggle beside the
- * pressed button, which hides itself once no size is pinned.
+ * The widget's heading, naming how many flock sizes the sweep flew and how many
+ * normed statistics the stage draws.
+ */
+const HEADING = [tallied(SIZES.length, 'flock size'), 'across', tallied(STATISTICS.length, 'normed statistic')]
+  .join(' ')
+  .replace(/^./u, first => first.toUpperCase())
+
+/**
+ * Unpins the flock size, moving focus to the control toggle beside the pressed
+ * button, which hides itself once no size is pinned.
  */
 const showAll = (event: Event, pinnedSize: Ref<number | null>): void => {
   const beside = (event.currentTarget as HTMLElement).previousElementSibling as HTMLElement
@@ -48,31 +56,29 @@ const showAll = (event: Event, pinnedSize: Ref<number | null>): void => {
 
 const renderHeader = (fixedOn: Ref<boolean>, pinnedSize: Ref<number | null>) =>
   h('header', { class: 'sb-head' }, [
-    h('div', { class: 'sb-head-copy' }, [
-      h('h3', 'Six flock sizes across seven normed statistics'),
-      h('p', { class: 'sb-sub' }, SUMMARY)
-    ]),
+    h('div', { class: 'sb-head-copy' }, [h('h3', HEADING), h('p', { class: 'sb-sub' }, SUMMARY)]),
     h('div', { class: 'sb-controls' }, [
       h(
         Toggle,
         {
           class: 'sb-toggle sb-fixed',
-          label: 'Fixed-speed control, dashed',
+          label: 'Control flights, dashed',
           onChange: (on: boolean) => (fixedOn.value = on),
           pressed: fixedOn.value
         },
-        { default: () => 'Fixed-speed' }
+        { default: () => 'Control' }
       ),
-      h(
-        'button',
-        {
-          class: 'sb-toggle sb-reset',
-          disabled: pinnedSize.value === null,
-          onClick: (event: Event) => showAll(event, pinnedSize),
-          type: 'button'
-        },
-        'Show all 6'
-      )
+      SIZES.length > 1 &&
+        h(
+          'button',
+          {
+            class: 'sb-toggle sb-reset',
+            disabled: pinnedSize.value === null,
+            onClick: (event: Event) => showAll(event, pinnedSize),
+            type: 'button'
+          },
+          `Show all ${SIZES.length}`
+        )
     ])
   ])
 
@@ -176,11 +182,11 @@ const stageActions = (
 
 /**
  * Integrated axis-pillar scaling widget for The Flock in Still Air: plots all
- * seven normed statistics across six flock sizes over their norms on a shared
- * logarithmic canvas with a spring column spotlight, magnetic 2D ribbon
- * proximity reticle, scroll-layer depth parallax, docked six-flock bar-gauge
- * readout, and synchronized companion charts for group speed and radio
- * connectivity.
+ * seven normed statistics across each flock size the sweep flew over their
+ * norms on a shared logarithmic canvas with a spring column spotlight, magnetic
+ * 2D ribbon proximity reticle, scroll-layer depth parallax, docked bar-gauge
+ * readout for each size, and synchronized companion charts for group speed and
+ * radio connectivity.
  */
 export default defineComponent({
   name: 'ResultsScaling',

@@ -108,6 +108,29 @@ describe('a figure of a statistic by flock size', () => {
   })
 })
 
+describe('a figure whose flights measured different sizes', () => {
+  it('spans a size only the control measured, keeping its point inside the frame', () => {
+    const drawn = scaling.scaling({ ...CHART, fixed: CHART.flocking, flocking: CHART.flocking.slice(0, 2) }, 'light')
+    const columns = [...drawn.matchAll(/<circle[^>]* cx="([^"]+)"/gu)].map(match => Number(match[1]))
+
+    expect(Math.max(...columns)).toBe(664)
+    expect(drawn).toContain('>1,000</text>')
+  })
+})
+
+describe('a figure of a sweep spanning no range of sizes', () => {
+  it.for([
+    { name: 'one size', points: [{ error: null, mean: 0.5, size: 100 }] },
+    { name: 'one constant size', points: [{ error: 0, mean: 0, size: 100 }] },
+    { name: 'no measured size', points: [{ error: null, mean: null, size: 100 }] }
+  ])('draws a sweep of $name at finite coordinates, a single size at the axis’s middle', ({ points }) => {
+    const drawn = scaling.scaling({ ...CHART, fixed: points, flocking: points }, 'light')
+
+    expect(drawn).not.toMatch(/NaN|Infinity/u)
+    expect(drawn).toContain('<text x="368.0" y="324" text-anchor="middle"')
+  })
+})
+
 describe('the figures The Flock in Still Air embeds', () => {
   it.for(Object.keys(scaling.FIGURES))('writes %s by size', async name => {
     await expect(scaling.scaling(scaling.FIGURES[name]!, 'light')).toMatchFileSnapshot(
