@@ -117,10 +117,10 @@ The default speed rule is the starling model's speed control[^hildenbrandt2010],
 
 | **Field** | **Default** | **Bound** | **Holds** |
 |---|---|---|---|
-| `cruise.fixed` | `False` |  | Whether a flight holds each drone at the cruise speed, leaving no speed to fluctuate |
+| `cruise.fixed` | `False` |  | Whether a flight's speed slot commands each drone the cruise speed, leaving the composite no speed of its own to vary |
 | `cruise.cruise_m_s` | `10.0` | above 0 | The speed the drone relaxes toward, in meters per second, by default the model's cruise speed of 10 meters per second, which the plan launches the flock at |
 | `cruise.relaxation_s` | `1.0` | above 0 | The time over which the drone's speed relaxes toward `cruise_m_s`, in seconds, at a starling's scale, by default the model's speed control of 1 second |
-| `marginal.fixed` | `False` |  | Whether a flight holds each drone at the cruise speed, leaving no speed to fluctuate |
+| `marginal.fixed` | `False` |  | Whether a flight's speed slot commands each drone the cruise speed, leaving the composite no speed of its own to vary |
 | `marginal.amplitude` | `1.0` | at least 0 | The amplitude of the random increments of the speed, in meters per second per root second, at a starling's scale |
 | `marginal.confinement_per_s` | `0.2` | above 0 | The strength of the potential, in reciprocal seconds, at a starling's scale |
 

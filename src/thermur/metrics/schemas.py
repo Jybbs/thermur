@@ -185,6 +185,15 @@ class Plan(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=True
     """
 
     @property
+    def alpha_m(self) -> float:
+        """
+        Triples `spacing_m`, the hop under which two drones fly in one
+        group and the scale of the α-shape a flock's border is read from,
+        in meters.
+        """
+        return 3 * self.spacing_m
+
+    @property
     def depth_m(self) -> float:
         """
         Computes the cloud's vertical standard deviation, in meters, the

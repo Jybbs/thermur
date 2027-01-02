@@ -16,8 +16,9 @@ repository holds:
   Visual Identity's regions lay the identity out as
 """
 
+from collections.abc     import Callable
 from common.declarations import RENDERED
-from common.edits        import append, edit
+from common.edits        import append, edit, remeasure
 from dataclasses         import asdict, fields
 from jax                 import numpy as jnp
 from jax.random          import key as seeded, uniform
@@ -25,7 +26,7 @@ from json                import dumps, loads
 from numpy               import asarray, linalg, minimum
 from pathlib             import Path
 from pydantic            import BaseModel, Field
-from pytest              import Subtests, mark
+from pytest              import MonkeyPatch, Subtests, mark, param
 from typing              import Annotated
 
 from thermur.controller.components import HardSphere, Home
@@ -34,17 +35,17 @@ from thermur.docs.kit              import Piece
 from thermur.docs.measured         import STILL_AIR
 from thermur.docs.outputs          import (
     Outputs,
-    anisotropy_table,
     credited,
     flown,
-    markdown_table,
     normed,
     paired,
     pieces,
     specimens,
     tabled
 )
-from thermur.environment.plant     import Plant
+from thermur.docs.pages        import Page
+from thermur.docs.still_air    import StillAir, SweepSettings
+from thermur.environment.plant import Plant
 from thermur.environment.schemas import (
     BASE_K,
     Crop,
@@ -59,18 +60,20 @@ from thermur.environment.schemas import (
 from thermur.identity.schemas  import Identity
 from thermur.metrics.norms     import Norm, Norms, Spread
 from thermur.metrics.schemas   import Plan
+from thermur.metrics.sweep     import CONTROL
 from thermur.metrics.trials    import Trial
 from thermur.pipeline.settings import Settings
 from thermur.repo.checkout     import Checkout
 from thermur.repo.schemas      import Finding
 
-# `DATA`, `IDENTITY`, `KIT`, and `RULES` hold the pages whose regions the
-# render writes, from the fire data's records, the identity's, the kit's,
-# and the flight's.
-DATA     = Path("docs/pages/data/index.md")
-IDENTITY = Path("docs/pages/reference/identity.md")
-KIT      = Path("docs/pages/reference/kit.md")
-RULES    = Path("docs/pages/methods/rules.md")
+# `DATA`, `IDENTITY`, `KIT`, `RULES`, and `STILL_AIR_PAGE` hold the pages whose
+# regions the render writes, from the fire data's records, the identity's, the
+# kit's, the flight's, and the measured still-air sweep.
+DATA           = Path("docs/pages/data/index.md")
+IDENTITY       = Path("docs/pages/reference/identity.md")
+KIT            = Path("docs/pages/reference/kit.md")
+RULES          = Path("docs/pages/methods/rules.md")
+STILL_AIR_PAGE = Path("docs/pages/results/still-air.md")
 
 pytestmark = mark.reads(*RENDERED)
 
@@ -117,6 +120,111 @@ class Outer(BaseModel, use_attribute_docstrings=True):
     """
     The name.
     """
+
+
+def test_a_changed_norm_reaches_every_still_air_region_quoting_it(
+    checkout    : Checkout,
+    monkeypatch : MonkeyPatch
+):
+    """
+    Asserts that editing a figure in `norms.toml` while `still-air.json`
+    keeps the old one makes the still-air page drift, and that rewriting it
+    sets the norms table, the scaling table, and the alignment paragraph to
+    the new figure.
+    """
+    edit(
+        checkout,
+        "src/thermur/metrics/norms.toml",
+        new = "figure = 0.9\n",
+        old = "figure = 0.96\n"
+    )
+    monkeypatch.setattr(
+        "thermur.metrics.norms.read_text",
+        lambda package, name: checkout.read(Path("src", *package.split("."), name))
+    )
+
+    assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
+    page = checkout.read(STILL_AIR_PAGE)
+    assert "| `polarization` | 0.9 | ±0.03, standard deviation |" in page
+    mean = loads(
+        checkout.read(STILL_AIR)
+    )["statistics"]["polarization"]["flocking"][0]["mean"]
+    cell = "unread" if mean is None else f"{mean / 0.9:.2f}"
+    assert f"| `polarization` | {cell} |" in page
+    assert "the starlings' $`0.9 \\pm 0.03`$" in page
+
+
+def test_a_hand_changed_control_rewrites_the_reading_against_a_critical_point(
+    checkout: Checkout
+):
+    """
+    Asserts that moving the control's speed correlation at the largest
+    size rewrites the reading against a critical point as the changed sweep
+    renders it, leaving the reading of the sweep as it stood nowhere on
+    the page.
+    """
+    stale = StillAir.read(checkout.root).criticality
+    remeasure(
+        checkout,
+        "speed_correlation_ratio",
+        flight = CONTROL,
+        index  = -1,
+        shift  = -0.09
+    )
+    fresh = StillAir.read(checkout.root).criticality
+
+    assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
+    assert fresh != stale
+    assert fresh in checkout.read(STILL_AIR_PAGE)
+    assert stale not in checkout.read(STILL_AIR_PAGE)
+
+
+def test_a_hand_changed_still_air_sweep_drifts_the_still_air_page(checkout: Checkout):
+    """
+    Asserts that moving the polarization the sweep measured at its first
+    size, whatever it reads, makes the still-air page drift, and that
+    rewriting sets the moved mean in its paragraph and its share of the norm
+    in the scaling table, back to zero drift.
+    """
+    swept = remeasure(checkout, "polarization", shift=0.05)
+    point = swept["statistics"]["polarization"]["flocking"][0]
+    share = point["mean"] / Norms.shipped().root["polarization"].figure
+
+    assert Outputs(checkout=checkout).drifted == [STILL_AIR_PAGE]
+    assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
+    assert (
+        f"{point['mean']:.2f} at {point['size']:,} drones"
+        in checkout.read(STILL_AIR_PAGE)
+    )
+    assert f"| `polarization` | {share:.2f} |" in checkout.read(STILL_AIR_PAGE)
+    assert Outputs(checkout=checkout).drifted == []
+
+
+@mark.parametrize(
+    "stated",
+    [
+        param(lambda flown: f"first {flown.settled_s:g} s", id="settling"),
+        param(lambda flown: f"{flown.alpha_m:g} m", id="border"),
+        param(lambda flown: f"radio's {flown.range_m:g} m", id="radio"),
+        param(lambda flown: "seven neighbors", id="neighbors"),
+        param(lambda flown: "spans ten", id="spans")
+    ]
+)
+def test_the_still_air_page_states_no_setting_a_sweep_records_outside_its_regions(
+    checked : Checkout,
+    stated  : Callable[[SweepSettings], str]
+):
+    """
+    Asserts that the still-air page's own prose, outside every region
+    the render writes, states none of the settling, the border's reach,
+    the radio's range, the neighbors read, or the spans as the package's
+    defaults set them, spelled as the page would, so a sweep recording other
+    settings leaves no figure on the page contradicting its run summary.
+    """
+    regions = Outputs(checkout=checked).regions[STILL_AIR_PAGE]
+    prose   = Page(text=checked.read(STILL_AIR_PAGE)).filled(dict.fromkeys(regions, ""))
+
+    assert stated(SweepSettings.from_defaults()) not in prose
 
 
 def test_a_missing_or_edited_copy_drifts_and_is_written_again(checkout: Checkout):
@@ -293,7 +401,7 @@ def test_a_sweep_reports_the_flock_and_its_null_by_rank(checkout: Checkout):
     }
     sample = {"neighbor": flock, "uniform": null}
     path.write_text(
-        dumps({"anisotropy": {"flocking": {"1000": sample}}}),
+        dumps({"anisotropy": {"flocking": {"1000": sample}}, "sizes": [1000]}),
         encoding = "utf-8"
     )
 
@@ -309,27 +417,20 @@ def test_a_sweep_reports_the_flock_and_its_null_by_rank(checkout: Checkout):
     assert "| First crossing | 1.33 |" in text
     assert "At 1,000 drones, the flock shows no excess" in text
 
-    sample = {"neighbor": null, "uniform": flock}
-    path.write_text(
-        dumps({"anisotropy": {"flocking": {"1000": sample}}}),
-        encoding = "utf-8"
-    )
-    assert "no excess" not in anisotropy_table(path)
-
-
-def test_a_table_bolds_each_heading_above_its_rows():
-    """
-    Asserts that a table sets each heading in bold above a divider of one
-    cell per heading and each row in the order given.
-    """
-    assert markdown_table(
-        ["Step", "Color"],
-        [["1", "red"], ["2", "blue"]]
-    ) == "\n".join(
-        [
-            "| **Step** | **Color** |", "|---|---|", "| 1 | red |", "| 2 | blue |"
-        ]
-    )
+    unread = {
+        "above" : None,
+        "rank"  : None,
+        "error" : [None, None],
+        "mean"  : [None, None],
+        "seeds" : [0, 0]
+    }
+    for neighbor in (null, unread):
+        sample = {"neighbor": neighbor, "uniform": flock}
+        path.write_text(
+            dumps({"anisotropy": {"flocking": {"1000": sample}}, "sizes": [1000]}),
+            encoding = "utf-8"
+        )
+        assert "no excess" not in StillAir.read(checkout.root).anisotropy_section
 
 
 def test_a_table_names_each_field_beside_its_default_bound_and_description():
@@ -441,7 +542,7 @@ def test_each_region_is_written_from_its_record(checked: Checkout, subtests: Sub
         "sample"  : tabled(Sample),
         "threat"  : tabled(ParametricThreat)
     }
-    assert not {DATA, IDENTITY, RULES} & set(outputs.drifted)
+    assert not {DATA, IDENTITY, RULES, STILL_AIR_PAGE} & set(outputs.drifted)
     for page, regions in outputs.regions.items():
         for name, body in regions.items():
             with subtests.test(page=str(page), region=name):
@@ -506,6 +607,26 @@ def test_the_parity_file_s_radio_flock_outnumbers_the_composite_s_table():
     radio    = paired(Composite.from_settings(settings), settings.plan)["radio"]
 
     assert len(radio["flock"]["positions"]) == 16
+
+
+def test_the_published_sweep_counts_the_seeds_behind_its_means(checked: Checkout):
+    """
+    Pins the launches and the two exceptions reported with this sweep,
+    including the finite pilot readings behind each relaxation time.
+    """
+    sweep = StillAir.read(checked.root)
+    assert sweep.launched == dict.fromkeys(sweep.sizes, 10)
+    assert sweep.settings.pilot_seeds == 2
+    assert sweep.settings.pilot_s == 120.0
+    for run in sweep.runs.values():
+        assert run.autocorrelation_seeds == run.rearrangement_seeds == 2
+    exceptions = {("border_density", 10): 2, ("wave_speed_m_s", 10): 9}
+    for name, flights in sweep.statistics.items():
+        assert tuple(point.size for point in flights["flocking"]) == sweep.sizes
+        for point in flights["flocking"]:
+            assert point.seeds == exceptions.get((name, point.size), 10)
+    assert "border density at 10 drones (2)" in sweep.seed_summary
+    assert "turning wave speed at 10 drones (9)" in sweep.seed_summary
 
 
 def test_the_render_writes_each_default_slot_and_the_plan_the_site_flies(

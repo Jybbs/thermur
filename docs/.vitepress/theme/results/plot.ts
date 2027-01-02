@@ -14,7 +14,7 @@ interface Mark extends Coord {
 
 /**
  * One flock size's ribbon: its means, the edges of its ±1 SE band, and its
- * fixed-speed control where that overlay is on.
+ * control where that overlay is on.
  */
 export interface Ribbon {
   fixed: Mark[]
@@ -168,7 +168,7 @@ export const renderRibbons = (ribbons: Ribbon[], state: StageState, vertical: bo
         ...renderStrokes(ribbon, size, state, vertical, weight),
         ...ribbon.fixed
           .filter(mark => offScale(mark.value))
-          .map(mark => renderArrow(mark, vertical, weight.node.idle, 'var(--vp-c-bg)', color, 'Fixed-speed')),
+          .map(mark => renderArrow(mark, vertical, weight.node.idle, 'var(--vp-c-bg)', color, 'Control')),
         ...renderNodes(ribbon, size, state, vertical, weight)
       ])
     })

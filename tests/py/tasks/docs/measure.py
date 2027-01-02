@@ -1,7 +1,8 @@
 """
 Pins what `docs:measure` writes and prints, meaning the trials and the sweep
 of the run its argument names, each written where its page's charts read it
-and only where the run saved it, failing on a run that saved neither.
+and only where the run saved it, failing on a run that saved neither and on
+a figure JSON holds no literal for.
 """
 
 from collections.abc import Callable
@@ -65,3 +66,26 @@ def test_the_task_writes_what_the_run_named_saved_and_prints_where(
         path.exists() == (path in written)
         for path in (measured.MEASURED, measured.STILL_AIR)
     )
+
+
+def test_the_task_refuses_a_figure_json_holds_no_literal_for(
+    load_task   : Callable[[str], ModuleType],
+    monkeypatch : MonkeyPatch,
+    tmp_path    : Path
+):
+    """
+    Asserts that a sweep reading `nan` for a figure fails the task naming
+    the figure as outside JSON and leaves the chart file unwritten, so the
+    site never imports a file that is not JSON.
+    """
+    run = tmp_path / "runs" / "one"
+    run.mkdir(parents=True)
+    (run / "sweep.nc").touch()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["measure", "runs/one"])
+    monkeypatch.setattr(measured, "swept", lambda run: {"rho": float("nan")})
+
+    with raises(ValueError, match="not JSON compliant"):
+        load_task(".mise/tasks/docs/measure.py").main()
+
+    assert not measured.STILL_AIR.exists()

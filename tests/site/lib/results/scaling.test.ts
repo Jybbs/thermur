@@ -50,6 +50,13 @@ describe('the ticks across a logarithmic range', () => {
   })
 })
 
+it('centers a single size with no error estimate', () => {
+  const drawn = plotted([0.5])
+
+  expect(drawn).toContain('cx="368.0"')
+  expect(drawn).not.toMatch(/NaN|Infinity/u)
+})
+
 describe('a figure of a statistic by flock size', () => {
   it('draws a point and a bar per measured size, leaving out a size no seed measured', () => {
     const drawn = scaling.scaling(CHART, 'light')
@@ -98,6 +105,29 @@ describe('a figure of a statistic by flock size', () => {
     const flat = CHART.flocking.map(point => ({ ...point, error: 0, mean: 0 }))
 
     expect(scaling.scaling({ ...CHART, fixed: flat, flocking: flat }, 'light')).toContain('<svg')
+  })
+})
+
+describe('a figure whose flights measured different sizes', () => {
+  it('spans a size only the control measured, keeping its point inside the frame', () => {
+    const drawn = scaling.scaling({ ...CHART, fixed: CHART.flocking, flocking: CHART.flocking.slice(0, 2) }, 'light')
+    const columns = [...drawn.matchAll(/<circle[^>]* cx="([^"]+)"/gu)].map(match => Number(match[1]))
+
+    expect(Math.max(...columns)).toBe(664)
+    expect(drawn).toContain('>1,000</text>')
+  })
+})
+
+describe('a figure of a sweep spanning no range of sizes', () => {
+  it.for([
+    { name: 'one size', points: [{ error: null, mean: 0.5, size: 100 }] },
+    { name: 'one constant size', points: [{ error: 0, mean: 0, size: 100 }] },
+    { name: 'no measured size', points: [{ error: null, mean: null, size: 100 }] }
+  ])('draws a sweep of $name at finite coordinates, a single size at the axis’s middle', ({ points }) => {
+    const drawn = scaling.scaling({ ...CHART, fixed: points, flocking: points }, 'light')
+
+    expect(drawn).not.toMatch(/NaN|Infinity/u)
+    expect(drawn).toContain('<text x="368.0" y="324" text-anchor="middle"')
   })
 })
 

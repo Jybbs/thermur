@@ -43,6 +43,12 @@ def scope(load_task: Callable[[str], ModuleType], monkeypatch: MonkeyPatch) -> t
         ),
         param(("tests/site/lib/math.test.ts",), False, True, id="site-tests"),
         param(("tests/kit/motion/gate.test.ts",), False, True, id="kit-tests"),
+        param(
+            ("docs/.vitepress/lib/measured/still-air.json",),
+            True,
+            True,
+            id = "measured"
+        ),
         param(("docs/.vitepress/lib/rendered/a.md",), True, True, id="rendered"),
         param(
             ("docs/.vitepress/config.toml",),

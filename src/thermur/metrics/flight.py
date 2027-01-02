@@ -472,12 +472,12 @@ class Flight(Module):
     @property
     def reach_m(self) -> float:
         """
-        Triples `spacing_m`, the hop under which two drones fly in one group
-        and the scale of the α-shape whose border `border_density` reads,
-        so a gap narrower than the hop joining two drones is no gap in the
-        flock, in meters.
+        Reads the plan's `alpha_m`, the hop under which two drones fly in
+        one group and the scale of the α-shape whose border `border_density`
+        reads, so a gap narrower than the hop joining two drones is no gap
+        in the flock, in meters.
         """
-        return 3 * self.plan.spacing_m
+        return self.plan.alpha_m
 
     @property
     def rearrangement_s(self) -> ndarray:
@@ -603,8 +603,9 @@ class Flight(Module):
             By seed, the curve averaged over the frames by the share of the
             extent at each bin's center, and over the frames the extent,
             the largest distance between two drones, in meters, and the
-            first zero of the curve over the extent, `nan` for a seed whose
-            curve stays positive throughout.
+            first zero of the curve both in meters and as a share of that
+            frame's extent, `nan` for a seed whose curve stays positive
+            throughout.
         """
         picked = self.plan.shape_frames
         shares = self.shares
@@ -630,6 +631,7 @@ class Flight(Module):
 
         read    = asarray(rows, dtype=object)
         extents = read[..., 1].astype(float)
+        lengths = read[..., 2].astype(float)
         return Dataset(
             {
                 "extent_m"                : (("seed", "frame"), extents),
@@ -637,10 +639,8 @@ class Flight(Module):
                     ("seed", "frame", "share"),
                     stack(read[..., 0].tolist())
                 ),
-                "speed_correlation_ratio" : (
-                    ("seed", "frame"),
-                    read[..., 2].astype(float) / extents
-                )
+                "speed_correlation_m"     : (("seed", "frame"), lengths),
+                "speed_correlation_ratio" : (("seed", "frame"), lengths / extents)
             },
             coords = {"share": (shares[1:] + shares[:-1]) / 2}
         ).mean("frame")

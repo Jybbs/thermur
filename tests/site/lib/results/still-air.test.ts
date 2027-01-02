@@ -38,8 +38,13 @@ describe('formatting and scale helpers', () => {
 
     expect(stillAir.counted(3000)).toBe('3,000')
     expect(stillAir.ratio(0.894)).toBe('0.89')
+    expect(stillAir.signed(null)).toBe('—')
     expect(stillAir.signed(0.564)).toBe('+0.56')
     expect(stillAir.signed(-0.072)).toBe('−0.07')
+    expect(stillAir.sloped({ error: 0.03, slope: 0.564 })).toBe('+0.56')
+    expect(stillAir.sloped({ error: 0.03, slope: 0.564 }, true)).toBe('+0.56 ± 0.03')
+    expect(stillAir.sloped({ error: null, slope: 0.564 }, true)).toBe('+0.56')
+    expect(stillAir.sloped(null, true)).toBe('—')
     expect(stillAir.rawLabel(wave, 5)).toMatch(/^\d+\.\d m\/s$/u)
     expect(stillAir.rawLabel(wave, 0)).toMatch(/^\d+\.\d{2} m\/s$/u)
     expect(stillAir.rawLabel(polarization, 0)).toMatch(/^\d+\.\d{2}$/u)
@@ -59,6 +64,20 @@ describe('formatting and scale helpers', () => {
     expect(stillAir.ratioBarWidth(1)).toBeCloseTo(50, 4)
     expect(stillAir.ratioBarWidth(10)).toBe(100)
   })
+})
+
+describe('companion chart scales', () => {
+  it('places a single zero reading inside the scale', () => {
+    const { high, low } = stillAir.companionScale([{ error: null, mean: 0, size: 10 }])
+    expect(low).toBeLessThan(0)
+    expect(high).toBeGreaterThan(0)
+  })
+
+  it('keeps a finite scale for a single reading without an error estimate', () => {
+    const { high, low } = stillAir.companionScale([{ error: null, mean: 10, size: 10 }])
+    expect(low).toBeLessThan(10)
+    expect(high).toBeGreaterThan(10)
+  })
 
   it('lays a companion domain around every measured mean and its error', () => {
     const { high, low, ticks } = stillAir.companionScale([
@@ -67,12 +86,49 @@ describe('formatting and scale helpers', () => {
       { error: null, mean: 20, size: 100 }
     ])
 
-    expect(low).toBeLessThan(9.5)
-    expect(high).toBeGreaterThan(20)
+    expect(low).toBeCloseTo(8.45, 10)
+    expect(high).toBeCloseTo(21.05, 10)
     expect(ticks.length).toBeGreaterThan(0)
     expect(ticks.length).toBeLessThanOrEqual(3)
     expect(Math.min(...ticks)).toBeGreaterThanOrEqual(low)
     expect(Math.max(...ticks)).toBeLessThanOrEqual(high)
+  })
+})
+
+describe('a companion domain holding a single value', () => {
+  it.for([
+    {
+      domain: [8.991, 10.989],
+      name: 'one value',
+      points: [
+        { error: null, mean: 9.99, size: 10 },
+        { error: 0, mean: 9.99, size: 30 }
+      ]
+    },
+    { domain: [-0.1, 0.1], name: 'zero throughout', points: [{ error: null, mean: 0, size: 10 }] }
+  ])('lays a domain of $name out a tenth wider each side, with a tick inside it', ({ domain, points }) => {
+    const { high, low, ticks } = stillAir.companionScale(points)
+
+    expect(low).toBeCloseTo(domain[0]!, 10)
+    expect(high).toBeCloseTo(domain[1]!, 10)
+    expect(ticks.length).toBeGreaterThan(0)
+    expect(Math.min(...ticks)).toBeGreaterThanOrEqual(low)
+    expect(Math.max(...ticks)).toBeLessThanOrEqual(high)
+  })
+})
+
+describe('a companion chart measuring nothing', () => {
+  it.for([
+    { name: 'no point', points: [] },
+    {
+      name: 'no measured mean',
+      points: [
+        { error: null, mean: null, size: 10 },
+        { error: 0.5, mean: null, size: 30 }
+      ]
+    }
+  ])('reads zero to one with no margin where it holds $name', ({ points }) => {
+    expect(stillAir.companionScale(points)).toEqual({ high: 1, low: 0, ticks: [0, 0.4, 0.8] })
   })
 })
 

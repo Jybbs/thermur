@@ -1,16 +1,18 @@
 """
 Holds the edits a case makes to its copy of the checkout before a check
 reads it, meaning text added to the end of a file, one string replaced in
-a file, the holds `pyproject.toml` records, a task file written fresh, a
-git command run under a fixed author, a repository committing every file it
-holds to `main`, and a `main` tracking an upstream, beside the writer of an
-executable file each of them and the stand-ins share.
+a file, one mean of the still-air sweep moved, the holds `pyproject.toml`
+records, a task file written fresh, a git command run under a fixed author,
+a repository committing every file it holds to `main`, and a `main` tracking
+an upstream, beside the writer of an executable file each of them and the
+stand-ins share.
 """
 
-from json    import dumps
+from json    import dumps, loads
 from pathlib import Path
 from re      import sub
 
+from thermur.docs.measured import STILL_AIR
 from thermur.repo.checkout import Checkout
 
 
@@ -95,6 +97,36 @@ def hold(checkout: Checkout, holds: dict[str, str]):
         + "".join(f"{dumps(pin)} = {dumps(reason)}\n" for pin, reason in holds.items()),
         encoding = "utf-8"
     )
+
+
+def remeasure(
+    checkout  : Checkout,
+    statistic : str,
+    *,
+    shift     : float,
+    flight    : str = "flocking",
+    index     : int = 0
+) -> dict:
+    """
+    Adds `shift` to the mean the copy's still-air sweep holds for
+    `statistic` under `flight`, at the place `index` among the sizes where a
+    mean was measured, whatever that mean reads.
+
+    Returns:
+        The sweep as changed, which a case derives the figures it expects
+        from.
+    """
+    file  = checkout.root / STILL_AIR
+    swept = loads(file.read_text(encoding="utf-8"))
+    point = [
+        point
+        for point in swept["statistics"][statistic][flight]
+        if point["mean"] is not None
+    ][index]
+
+    point["mean"] = round(point["mean"] + shift, 4)
+    file.write_text(dumps(swept, indent=2) + "\n", encoding="utf-8")
+    return swept
 
 
 def task(checkout: Checkout, name: str, text: str) -> Path:

@@ -155,8 +155,8 @@ class Settings(
     def cruising(self) -> Self:
         """
         Holds the speed slot's cruise speed to `plan.cruise_m_s`, the speed
-        the plan launches the flock at and a fixed flight holds each drone
-        at.
+        the plan launches the flock at and a fixed flight's speed slot
+        commands each drone.
 
         Raises:
             ValueError: Where the two cruise speeds differ.

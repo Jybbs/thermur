@@ -33,7 +33,7 @@ A page cites published work through a footnote whose label is the study's key in
 
 ## Checks
 
-Every pull request runs `🐦‍⬛ CI`, whose `🧭 Scope` job reads the changed files and chooses the package's checks, the site's, or both. The package's checks run unless every changed file is the site's own code under `docs/.vitepress/` or one of the site's or the kit's tests under `tests/site/` and `tests/kit/`, a TOML file or a file under `docs/.vitepress/lib/rendered/` aside, and the site's checks run where a changed file is one the site reads. Each check below runs one task, so the command beside it runs the same task on a laptop:
+Every pull request runs `🐦‍⬛ CI`, whose `🧭 Scope` job reads the changed files and chooses the package's checks, the site's, or both. The package's checks run unless every changed file is the site's own code under `docs/.vitepress/` or one of the site's or the kit's tests under `tests/site/` and `tests/kit/`, a TOML file or a file under `docs/.vitepress/lib/measured/` or `docs/.vitepress/lib/rendered/` aside, and the site's checks run where a changed file is one the site reads. Each check below runs one task, so the command beside it runs the same task on a laptop:
 
 | **Check** | **Runs Locally** | **Fails When** |
 |---|---|---|
