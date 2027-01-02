@@ -6,7 +6,7 @@ each statistic against the size on logarithmic axes.
 """
 
 from dataclasses import replace
-from numpy       import asarray, isfinite, log, nan, ndarray
+from numpy       import asarray, isfinite, log, nan
 from pydantic    import BaseModel
 from scipy.stats import linregress
 from xarray      import DataTree, Dataset
@@ -82,7 +82,8 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         Returns:
             The still-air statistics of each size's flight under the size,
             beside the control's under `CONTROL`, each flight's length and
-            the pilot's two relaxation times kept as the size's attributes,
+            the pilot's two relaxation times and their contributing counts
+            kept as the size's attributes, the pilot length and launches,
             and the settling, the launch spacing, the neighbors read, the
             radio's range, the cap, and the spans the sweep flew under kept
             as the root's.
@@ -91,12 +92,14 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
         nodes = {
             "/": Dataset(
                 attrs = {
-                    "longest_s" : self.longest_s,
-                    "neighbors" : plan.neighbors,
-                    "range_m"   : composite.radio.range_m,
-                    "settled_s" : plan.settled_s,
-                    "spacing_m" : plan.spacing_m,
-                    "spans"     : self.spans
+                    "longest_s"   : self.longest_s,
+                    "neighbors"   : plan.neighbors,
+                    "pilot_s"     : self.pilot_s,
+                    "pilot_seeds" : self.pilot_seeds,
+                    "range_m"     : composite.radio.range_m,
+                    "settled_s"   : plan.settled_s,
+                    "spacing_m"   : plan.spacing_m,
+                    "spans"       : self.spans
                 }
             )
         }
@@ -114,10 +117,15 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
                 held,
                 sized.changed(duration_s=self.pilot_s, seeds=self.pilot_seeds)
             )
-            times = {
-                "autocorrelation_s" : measured_mean(pilot.autocorrelation_s),
-                "rearrangement_s"   : measured_mean(pilot.rearrangement_s)
-            }
+            times  = {}
+            counts = {}
+            for name, values in (
+                ("autocorrelation", pilot.autocorrelation_s),
+                ("rearrangement", pilot.rearrangement_s)
+            ):
+                finite             = values[isfinite(values)]
+                times[f"{name}_s"] = float(finite.mean()) if finite.size else nan
+                counts[f"{name}_seeds"] = finite.size
             run = sized.changed(
                 duration_s = sized.settled_s
                 + min(
@@ -135,6 +143,7 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             ).still_statistics.assign_attrs(
                 drones     = size,
                 duration_s = run.duration_s,
+                **counts,
                 **times
             )
             nodes[f"{size}/{CONTROL}"] = Flight.flown(air, fixed, run).still_statistics
@@ -193,12 +202,3 @@ class Sweep(BaseModel, extra="forbid", frozen=True, use_attribute_docstrings=Tru
             },
             coords = {"statistic": list(fits)}
         )
-
-
-def measured_mean(times: ndarray) -> float:
-    """
-    Averages the pilot's finite times, leaving an undefined estimate where
-    no seed measures one.
-    """
-    finite = times[isfinite(times)]
-    return float(finite.mean()) if finite.size else nan

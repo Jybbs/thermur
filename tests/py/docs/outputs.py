@@ -149,6 +149,27 @@ def test_a_hand_changed_control_rewrites_the_reading_against_a_critical_point(
     assert stale not in checkout.read(STILL_AIR_PAGE)
 
 
+def test_a_hand_changed_still_air_sweep_drifts_the_still_air_page(checkout: Checkout):
+    """
+    Asserts that moving the polarization the sweep measured at its first
+    size, whatever it reads, makes the still-air page drift, and that
+    rewriting sets the moved mean in its paragraph and its share of the norm
+    in the scaling table, back to zero drift.
+    """
+    swept = remeasure(checkout, "polarization", shift=0.05)
+    point = swept["statistics"]["polarization"]["flocking"][0]
+    share = point["mean"] / swept["norms"]["polarization"]["figure"]
+
+    assert Outputs(checkout=checkout).drifted == [STILL_AIR_PAGE]
+    assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
+    assert (
+        f"{point['mean']:.2f} at {point['size']:,} drones"
+        in checkout.read(STILL_AIR_PAGE)
+    )
+    assert f"| `polarization` | {share:.2f} |" in checkout.read(STILL_AIR_PAGE)
+    assert Outputs(checkout=checkout).drifted == []
+
+
 @mark.parametrize(
     "stated",
     [
@@ -174,27 +195,6 @@ def test_the_still_air_page_states_no_setting_a_sweep_records_outside_its_region
     prose   = Page(text=checked.read(STILL_AIR_PAGE)).filled(dict.fromkeys(regions, ""))
 
     assert stated(SweepSettings.from_defaults()) not in prose
-
-
-def test_a_hand_changed_still_air_sweep_drifts_the_still_air_page(checkout: Checkout):
-    """
-    Asserts that moving the polarization the sweep measured at its first
-    size, whatever it reads, makes the still-air page drift, and that
-    rewriting sets the moved mean in its paragraph and its share of the norm
-    in the scaling table, back to zero drift.
-    """
-    swept = remeasure(checkout, "polarization", shift=0.05)
-    point = swept["statistics"]["polarization"]["flocking"][0]
-    share = point["mean"] / swept["norms"]["polarization"]["figure"]
-
-    assert Outputs(checkout=checkout).drifted == [STILL_AIR_PAGE]
-    assert Outputs(checkout=checkout).write() == [STILL_AIR_PAGE]
-    assert (
-        f"{point['mean']:.2f} at {point['size']:,} drones"
-        in checkout.read(STILL_AIR_PAGE)
-    )
-    assert f"| `polarization` | {share:.2f} |" in checkout.read(STILL_AIR_PAGE)
-    assert Outputs(checkout=checkout).drifted == []
 
 
 def test_a_missing_or_edited_copy_drifts_and_is_written_again(checkout: Checkout):
@@ -584,6 +584,26 @@ def test_the_parity_file_s_radio_flock_outnumbers_the_composite_s_table():
     radio    = paired(Composite.from_settings(settings), settings.plan)["radio"]
 
     assert len(radio["flock"]["positions"]) == 16
+
+
+def test_the_published_sweep_counts_the_seeds_behind_its_means(checked: Checkout):
+    """
+    Pins the launches and the two exceptions reported with this sweep,
+    including the finite pilot readings behind each relaxation time.
+    """
+    sweep = StillAir.read(checked.root)
+    assert sweep.launched == dict.fromkeys(sweep.sizes, 10)
+    assert sweep.settings.pilot_seeds == 2
+    assert sweep.settings.pilot_s == 120.0
+    for run in sweep.runs.values():
+        assert run.autocorrelation_seeds == run.rearrangement_seeds == 2
+    exceptions = {("border_density", 10): 2, ("wave_speed_m_s", 10): 9}
+    for name, flights in sweep.statistics.items():
+        assert tuple(point.size for point in flights["flocking"]) == sweep.sizes
+        for point in flights["flocking"]:
+            assert point.seeds == exceptions.get((name, point.size), 10)
+    assert "border density at 10 drones (2)" in sweep.seed_summary
+    assert "turning wave speed at 10 drones (9)" in sweep.seed_summary
 
 
 def test_the_render_writes_each_default_slot_and_the_plan_the_site_flies(

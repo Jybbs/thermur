@@ -51,7 +51,9 @@ The run summary below is written from the measured sweep, and `mise render` rewr
 
 <!-- run -->
 
-The figures and the table below come from one run of `thermur fly sweep` at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, beside the same launches flown again with the speed slot commanding each drone the cruise speed. Each size flew a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below 10 of the slower relaxation time the pilot read at every size. By the pilot's reading, the settled run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads, it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. Each run was set to span 10 of the slower relaxation time past the settling. The rearrangement time and the anisotropy read each drone's 7 nearest neighbors, the radio joins two drones within 50 m of each other in one group, and the border keeps each tetrahedron narrower than three launch spacings of 15 m, 45 m. This sweep did not record the seeds behind each mean. This sweep did not record the settings it flew under, so the settling, the cap, the relaxation times a run spans, the neighbors read, the radio's range, and the launch spacing here are the package's defaults.
+The figures and the table below come from one run of `thermur fly sweep` at sizes of 10, 30, 100, 300, 1,000, and 3,000 drones, 10 seeds each, beside the same seeds flown again with the speed slot commanding each drone the cruise speed. Each pilot lasted 120 s over 2 seeds. Every pilot seed contributed to both relaxation times. Each size flew a run of 620 s, the first 20 s of it settling, which the 600 s cap holds below 10 of the slower relaxation time the pilot read at every size. By the pilot's reading, the settled run spans 3.8 of it at 10 drones, 5.4 at 30, 7.1 at 100, 8.2 at 300, 9.4 at 1,000, and 9.5 at 3,000, while by the rearrangement time the run itself reads, it spans 1.5, 1.9, 2.7, 4.1, 6.6, and 7.9. Each run was set to span 10 of the slower relaxation time past the settling. The rearrangement time and the anisotropy read each drone's 7 nearest neighbors, the radio joins two drones within 50 m of each other in one group, and the border keeps each tetrahedron narrower than three launch spacings of 15 m, 45 m. The flocking means include all 10 seeds at every size except border density at 10 drones (2) and turning wave speed at 10 drones (9). The sweep did not record how many seeds contributed to each fixed-speed control mean.
+
+<!-- Sweep SHA-256 7b339a4bc24a3a0ab18192128da3fd970c7055278d2823a64d68e7cfb6bdfce0 -->
 
 <!-- /run -->
 
@@ -115,7 +117,7 @@ The group speed is drawn from the same run.
 
 <!-- group_speed -->
 
-The flock's mean speed falls from 9.43 m/s at 10 drones to 8.45 m/s at 3,000, a Spearman rank correlation with size of $`-0.94`$ across the flights that measured a speed, where starlings show none, at $`-0.13`$[^cavagna2022]. Its speed falls in rank with its size where a starling flock's does not, though a rank correlation reads the order of the speeds rather than their range, so it does not show how far the speed strays, and the sweep does not measure why.
+The flock's mean speed falls from 9.43 m/s at 10 drones to 8.45 m/s at 3,000, a Spearman rank correlation with size of $`-0.94`$ across the 60 flights, where starlings show none, at $`-0.13`$[^cavagna2022]. Its speed falls in rank with its size where a starling flock's does not, though a rank correlation reads the order of the speeds rather than their range, so it does not show how far the speed strays, and the sweep does not measure why.
 
 <!-- /group_speed -->
 
@@ -149,7 +151,7 @@ The spacing and the border come from the same run.
 
 <!-- spacing -->
 
-The nearest-neighbor distance falls from 99 m at 10 drones to 9 m at 3,000, inside the outdoor drone flock's 12 to 30 m at 100 and 300 drones. At 10 drones, where neighbors sit 99 m apart against the α-shape's 45 m, the border reads $`1.06 \pm 0.59`$, within two standard errors of an even density. At 30 drones, where neighbors sit 47 m apart against the α-shape's 45 m, the border reads $`1.81 \pm 0.62`$, within two standard errors of an even density. At 100, 300, 1,000, and 3,000 drones, where neighbors sit within the α-shape's 45 m, the border reads 0.59, 0.51, 0.45, and 0.26, each below an even density by at least 4 standard errors, so the core is denser than the border rather than the denser border of a starling flock.
+The nearest-neighbor distance falls from 99 m at 10 drones to 9 m at 3,000, inside the outdoor drone flock's 12 to 30 m at 100 and 300 drones. At 10 drones, where neighbors sit 99 m apart against the α-shape's 45 m, the border reads $`1.06 \pm 0.59`$ across 2 of the 10 seeds, within two standard errors of an even density. At 30 drones, where neighbors sit 47 m apart against the α-shape's 45 m, the border reads $`1.81 \pm 0.62`$ across all 10 seeds, within two standard errors of an even density. At 100, 300, 1,000, and 3,000 drones, where neighbors sit within the α-shape's 45 m, the border reads 0.59, 0.51, 0.45, and 0.26, each below an even density by at least 4 standard errors, so the core is denser than the border rather than the denser border of a starling flock.
 
 <!-- /spacing -->
 
@@ -177,11 +179,11 @@ The length over which speeds correlate holds 0.13 to 0.15 of the extent from 100
 
 The reach of the sweep below is written from the measured sweep, and `mise render` rewrites it.
 
-<!-- reach -->
+<!-- sweep_limits -->
 
-The sweep's sizes stop at 3,000 drones, so a trend past 3,000 is outside what it measured, and so is a spread across launches wider than its seeds show, whose count this sweep did not record.
+The sweep's sizes stop at 3,000 drones and its seeds at 10 a size, so a trend past 3,000 or a spread across launches wider than 10 seeds show is outside what it measured.
 
-<!-- /reach -->
+<!-- /sweep_limits -->
 
 - It flies one composite at one setting of each slot, so it cannot say whether another setting of any slot brings the flock nearer a critical point, which only a sweep across the slots' settings would show
 - It measures no susceptibility or response to a push, the direct test of a critical point the starling studies infer from correlations

@@ -2,6 +2,7 @@ import { createMarkdownRenderer, disposeMdItInstance } from 'vitepress'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { widgetRules } from '../../../docs/.vitepress/lib/widgets.ts'
+import stillAir from '../../../docs/pages/results/still-air.md?raw'
 
 /**
  * Renders `markdown` through a renderer carrying the site's widget rules, the
@@ -16,6 +17,13 @@ beforeAll(() => {
 
 afterAll(() => {
   disposeMdItInstance()
+})
+
+it('keeps the heading trial off the still-air results page', async () => {
+  const html = await rendered(stillAir)
+  expect(html).toContain('<ResultsScaling />')
+  expect(html).toContain('<!-- sweep_limits -->')
+  expect(html).not.toContain('<RulesReach />')
 })
 
 describe('widgetRules', () => {

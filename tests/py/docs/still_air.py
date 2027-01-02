@@ -146,6 +146,15 @@ def sample_sweep(
     ("changed", "refusal"),
     [
         param(
+            {
+                "settings" :
+                    SweepSettings.from_defaults().model_dump() | {"pilot_seeds": 2},
+                "runs"     : {"10": {"autocorrelation_seeds": 3, "duration_s": 620.0}}
+            },
+            "The pilot's autocorrelation at 10 drones counts 3 seeds but launched 2",
+            id = "pilot-above-the-launch"
+        ),
+        param(
             {"anisotropy": {"flocking": {"10": ranked([11, 10])}}},
             "The flock's anisotropy counts 11 seeds under `flocking` at 10 drones, "
             "where the run launched 10",
@@ -680,7 +689,10 @@ def test_connectivity_covers_single_and_multiple_sizes_and_control():
                 speed_corr = SpeedTrend(p=0.4, rho=-0.1),
                 statistics = {
                     "extent_m": {"flocking": readings([100.0, 200.0], [100, 300])},
-                    "speed_correlation_ratio": {
+                    "speed_correlation_m"     : {
+                        "flocking": readings([40.0, 90.0], [100, 300])
+                    },
+                    "speed_correlation_ratio" : {
                         "flocking" : readings([0.40, 0.45], [100, 300]),
                         CONTROL    : readings([0.40, 0.451], [100, 300])
                     }
@@ -705,6 +717,9 @@ def test_connectivity_covers_single_and_multiple_sizes_and_control():
                 statistics = {
                     "extent_m"                : {
                         "flocking": readings([100.0, 200.0, 400.0], [100, 300, 1000])
+                    },
+                    "speed_correlation_m"     : {
+                        "flocking": readings([40.0, 20.0, 8.0], [100, 300, 1000])
                     },
                     "speed_correlation_ratio" : {
                         "flocking": readings([0.40, 0.10, 0.02], [100, 300, 1000])
@@ -736,7 +751,7 @@ def test_connectivity_covers_single_and_multiple_sizes_and_control():
             "speed shows a rank correlation with size of $`-0.10`$, which the "
             "sweep cannot tell from the starlings'. So the sweep contradicts "
             "neither sign but measured too little to show either, since without "
-            "the extent at every one of those sizes it cannot show the length "
+            "the length in meters at all those sizes it cannot show the length "
             "growing with the flock, and a rank correlation reads the order of "
             "the speeds across sizes rather than their range, so it cannot show "
             "the speed held in a narrow band.",
@@ -888,6 +903,27 @@ def test_correlation_covers_size_splits_norms_slopes_and_control_gaps():
     assert "control" not in no_control
 
 
+def test_correlation_growth_requires_lengths_measured_before_averaging():
+    """
+    At 100 drones, ratios of 0.1 and 0.7 over 100 and 300 m give lengths
+    of 10 and 210 m. Multiplying the means gives 80 m and reverses the
+    comparison with 100 m at 300 drones.
+    """
+    sizes      = (100, 300)
+    statistics = {
+        "extent_m"                : {"flocking": readings([200.0, 250.0], sizes)},
+        "speed_correlation_ratio" : {"flocking": readings([0.4, 0.4], sizes)}
+    }
+    trend  = SpeedTrend(p=0.4, rho=-0.1)
+    legacy = sample_sweep(sizes=sizes, speed_corr=trend, statistics=statistics)
+    assert "cannot show the length growing" in legacy.criticality
+
+    statistics["speed_correlation_m"] = {"flocking": readings([110.0, 100.0], sizes)}
+    measured = sample_sweep(sizes=sizes, speed_corr=trend, statistics=statistics)
+    assert "110 m at 100 drones and 100 m at 300" in measured.criticality
+    assert "does not grow" in measured.criticality
+
+
 def test_empty_sweep_reports_missing_measurements():
     """
     Asserts that an empty `StillAir` record returns clean fallback text for
@@ -897,12 +933,12 @@ def test_empty_sweep_reports_missing_measurements():
 
     assert set(regions) == {
         "alignment", "anisotropy", "connectivity", "correlation",
-        "criticality", "group_speed", "reach", "run",
-        "scaling", "shape", "spacing", "turning_wave"
+        "criticality", "group_speed", "run", "scaling",
+        "shape", "spacing", "sweep_limits", "turning_wave"
     }
     assert "did not record neighbor directions" in regions["anisotropy"]
     assert "too little to weigh" in regions["criticality"]
-    assert "no measurements" in regions["reach"]
+    assert "no measurements" in regions["sweep_limits"]
     assert "no run summary" in regions["run"]
     assert "no measurements" in regions["scaling"]
     for key in (

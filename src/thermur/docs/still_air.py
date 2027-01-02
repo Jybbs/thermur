@@ -8,7 +8,9 @@ Still Air.
 """
 
 from collections.abc import Iterable, Sequence
+from hashlib         import sha256
 from itertools       import pairwise
+from json            import dumps
 from math            import hypot
 from pydantic        import BaseModel, Field, model_validator
 from typing          import Annotated, Self
@@ -41,7 +43,8 @@ STATISTIC_LABELS: dict[str, str] = {
     "polarization"            : "polarization",
     "rearrangement_s"         : "rearrangement time",
     "spacing_m"               : "spacing",
-    "speed_correlation_ratio" : "speed correlation length",
+    "speed_correlation_m"     : "speed correlation length",
+    "speed_correlation_ratio" : "speed correlation length over extent",
     "wave_speed_m_s"          : "turning wave speed"
 }
 """
@@ -217,9 +220,19 @@ class SweepRun(
     The pilot flight's mean heading autocorrelation time, in seconds.
     """
 
+    autocorrelation_seeds: int | None = Field(default=None, ge=0)
+    """
+    The pilot seeds with a finite heading autocorrelation time.
+    """
+
     rearrangement_s: float | None = None
     """
     The pilot flight's mean neighbor rearrangement time, in seconds.
+    """
+
+    rearrangement_seeds: int | None = Field(default=None, ge=0)
+    """
+    The pilot seeds with a finite neighbor rearrangement time.
     """
 
     seeds: Count | None = None
@@ -278,6 +291,16 @@ class SweepSettings(
     """
     The nearest neighbors of each drone the rearrangement time and the
     anisotropy read, or `None` for a sweep saved before they were recorded.
+    """
+
+    pilot_s: Positive | None = None
+    """
+    The duration of each pilot flight, in seconds, where recorded.
+    """
+
+    pilot_seeds: Count | None = None
+    """
+    The launches of each pilot flight, where recorded.
     """
 
     range_m: Positive | None = None
@@ -694,10 +717,9 @@ class StillAir(
         with the flock and a group speed independent of its size, beside the
         polarization where it stays below the starlings'.
 
-        The first sign reads as shown only where the length in meters, the
-        share times the extent, rises from each size to the next, so a share
-        reaching the starlings' at one size while the length shrinks does
-        not count.
+        The first sign reads as shown only where the measured length in
+        meters rises from each size to the next, so a share reaching the
+        starlings' at one size while the length shrinks does not count.
         """
         large = self.large_flocks
         norm  = self.norms.get("speed_correlation_ratio")
@@ -767,7 +789,7 @@ class StillAir(
         elif len(lengths) < len(large):
             verdict = (
                 "So the sweep contradicts neither sign but measured too little "
-                "to show either, since without the extent at every one of those "
+                "to show either, since without the length in meters at all those "
                 "sizes it cannot show the length growing with the flock, and "
                 f"{confinement}"
             )
@@ -909,6 +931,43 @@ class StillAir(
         }
 
     @property
+    def pilot_summary(self) -> str:
+        """
+        Gives the pilot duration, launches, and the number of finite times
+        behind each mean, leaving out figures absent from older sweeps.
+        """
+        settings = self.settings
+        if settings is None or settings.pilot_s is None or settings.pilot_seeds is None:
+            return ""
+
+        total    = settings.pilot_seeds
+        unit     = "seed" if total == 1 else "seeds"
+        opening  = f" Each pilot lasted {settings.pilot_s:g} s over {total} {unit}."
+        readings = [
+            (
+                size,
+                self.runs[str(size)].autocorrelation_seeds,
+                self.runs[str(size)].rearrangement_seeds
+            )
+            for size in self.sizes
+        ]
+        if all(a is None and b is None for _, a, b in readings):
+            return opening
+        if all(a == b == total for _, a, b in readings):
+            return opening + " Every pilot seed contributed to both relaxation times."
+        counts = oxford(
+            items = [
+                f"{a if a is not None else 'unknown'} and "
+                f"{b if b is not None else 'unknown'} at {size:,} drones"
+                for size, a, b in readings
+            ]
+        )
+        return (
+            f"{opening} The pilot seed counts for heading autocorrelation and "
+            f"neighbor rearrangement, respectively, were {counts}."
+        )
+
+    @property
     def reach(self) -> str:
         """
         Names the largest size the sweep flew and the most seeds a size
@@ -950,8 +1009,11 @@ class StillAir(
     def regions(self) -> dict[str, str]:
         """
         Returns every rendered region The Flock in Still Air reads from the
-        measured sweep, keyed by region marker name.
+        measured sweep, keyed by region marker name. The run's digest covers
+        even chart points the prose does not quote.
         """
+        data   = dumps(self.model_dump(mode="json"), sort_keys=True)
+        digest = sha256(data.encode()).hexdigest()
         return {
             "alignment"    : self.alignment,
             "anisotropy"   : self.anisotropy_section,
@@ -959,11 +1021,11 @@ class StillAir(
             "correlation"  : self.correlation,
             "criticality"  : self.criticality,
             "group_speed"  : self.group_speed,
-            "reach"        : self.reach,
-            "run"          : self.run_summary,
+            "run"          : f"{self.run_summary}\n\n<!-- Sweep SHA-256 {digest} -->",
             "scaling"      : self.scaling,
             "shape"        : self.shape,
             "spacing"      : self.spacing,
+            "sweep_limits" : self.reach,
             "turning_wave" : self.turning_wave
         }
 
@@ -1099,8 +1161,8 @@ class StillAir(
                 f"{oxford(defaulted)} here are the package's defaults."
             )
         return (
-            f"{opening} {duration_part}{cap_part}. {spans_text} {reads} "
-            f"{self.seed_summary}{assumed}"
+            f"{opening}{self.pilot_summary} {duration_part}{cap_part}. "
+            f"{spans_text} {reads} {self.seed_summary}{assumed}"
         )
 
     @property
@@ -1147,21 +1209,25 @@ class StillAir(
         Summarizes the contributing seeds behind each measured mean across
         every statistic and anisotropy rank, naming any statistic, rank, and
         size with fewer seeds than its run launched or with no mean at all,
-        and stating no count for a sweep that recorded the seeds of only
-        some of its means or runs.
+        and distinguishing older sweeps that recorded only flocking counts.
         """
         points = [
-            point
+            (flight, point)
             for flights in self.statistics.values()
-            for series in flights.values()
+            for flight, series in flights.items()
             for point in series
         ]
-        if all(point.seeds is None for point in points):
+        counted = {flight for flight, point in points if point.seeds is not None}
+        if not counted:
             return "This sweep did not record the seeds behind each mean."
 
         launched = self.launched
-        if len(launched) < len(self.sizes) or any(
-            point.seeds is None or point.size not in launched for point in points
+        missing  = {flight for flight, point in points if point.seeds is None}
+        if (
+            len(launched) < len(self.sizes)
+            or any(point.size not in launched for _, point in points)
+            or missing - {CONTROL}
+            or missing & counted
         ):
             return (
                 "This sweep recorded the seeds behind only some of its means and "
@@ -1169,13 +1235,21 @@ class StillAir(
             )
 
         flock_short = self.shortfalls("flocking")
-        fixed_short = self.shortfalls(CONTROL)
         counts      = set(launched.values())
         whole       = (
             f"all {min(counts)} seeds"
             if len(counts) == 1
             else "every seed its size launched"
         )
+        if missing:
+            exceptions = f" except {oxford(flock_short)}" if flock_short else ""
+            return (
+                f"The flocking means include {whole} at every size{exceptions}. "
+                "The sweep did not record how many seeds contributed to each "
+                "fixed-speed control mean."
+            )
+
+        fixed_short = self.shortfalls(CONTROL)
         if not flock_short and not fixed_short:
             return (
                 f"`mise measure` averages {whole} for every statistic at every "
@@ -1526,6 +1600,17 @@ class StillAir(
             for name, flight, size, count in counts
             if size in launched and count > launched[size]
         ]
+        if self.settings and (total := self.settings.pilot_seeds) is not None:
+            over += [
+                f"The pilot's {name} at {size} drones counts {count} seeds "
+                f"but launched {total}"
+                for size, run in self.runs.items()
+                for name, count in (
+                    ("autocorrelation", run.autocorrelation_seeds),
+                    ("rearrangement", run.rearrangement_seeds)
+                )
+                if count is not None and count > total
+            ]
         if over:
             raise ValueError(oxford(over))
 
@@ -1541,14 +1626,13 @@ class StillAir(
 
     def lengths(self, points: Iterable[SweepPoint]) -> dict[int, float]:
         """
-        Maps the size of each speed correlation point in `points` to its
-        length in meters, its share of the extent times the extent the flock
-        measured at that size, leaving out a size whose extent is unread.
+        Reads the mean of the lengths measured in meters at each frame.
+        Separately averaged shares and extents cannot recover that mean.
         """
         return {
-            point.size: point.mean * extent
+            point.size: length
             for point in points
-            if (extent := self.mean(point.size, "extent_m")) is not None
+            if (length := self.mean(point.size, "speed_correlation_m")) is not None
         }
 
     def mean(self, size: int, statistic: str, flight: str = "flocking") -> float | None:

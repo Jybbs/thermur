@@ -150,13 +150,14 @@ def swept(run: Path) -> dict[str, object]:
     Reads each statistic's mean, standard error, and contributing seed count
     across seeds at each size of the sweep a run saved, for the composite
     and for its control, beside each size's run length, total seeds, and
-    pilot relaxation times, the settings the sweep recorded, each norm
-    `Norms` declares, each statistic's slope against the size on logarithmic
-    axes, the rank correlation of the group speed with the size that
-    `trended` reads across every flight, and the anisotropy of each rank
-    by flight and size that `anisotropic` reads. A sweep saved before its
-    settings were recorded reads `None` for them, and a slope whose standard
-    error is undefined, as a fit through two flights leaves it, is left out.
+    pilot relaxation times with their contributing counts, the settings
+    the sweep recorded, each norm `Norms` declares, each statistic's slope
+    against the size on logarithmic axes, the rank correlation of the group
+    speed with the size that `trended` reads across every flight, and the
+    anisotropy of each rank by flight and size that `anisotropic` reads. A
+    sweep saved before its settings were recorded reads `None` for them, and
+    a slope whose standard error is undefined, as a fit through two flights
+    leaves it, is left out.
 
     Args:
         run: The run's folder under `data/runs/`, holding the `sweep.nc`
@@ -180,7 +181,8 @@ def swept(run: Path) -> dict[str, object]:
         "norms"      : Norms.shipped().model_dump(mode="json"),
         "runs"       : {
             str(size): {
-                name: nullable(round(float(value), DIGITS))
+                name: int(value) if name.endswith("_seeds")
+                else nullable(round(float(value), DIGITS))
                 for name, value in table.attrs.items()
                 if name != "drones"
             } | {"seeds": int(table.sizes["seed"])}

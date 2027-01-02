@@ -163,8 +163,8 @@ def test_a_sweep_records_the_settings_it_flew_under(monkeypatch: MonkeyPatch):
     """
     Asserts that the tree's root carries the settling, the launch spacing,
     and the neighbors of the plan flown and the radio's range of the
-    composite flown beside the sweep's own cap and spans, and that its sizes
-    still read as the sizes alone.
+    composite flown beside the sweep's own cap, spans, and pilot settings,
+    and that each pilot mean counts just its finite times.
     """
     plan      = short()
     composite = Composite.from_settings(Settings(plan=plan))
@@ -172,28 +172,35 @@ def test_a_sweep_records_the_settings_it_flew_under(monkeypatch: MonkeyPatch):
         Flight,
         "flown",
         lambda air, composite, run: SimpleNamespace(
-            autocorrelation_s = array([1.0]),
-            rearrangement_s   = array([5.0]),
+            autocorrelation_s = array([1.0, nan, 3.0]),
+            rearrangement_s   = array([nan, 5.0, float("inf")]),
             still_statistics  = Dataset()
         )
     )
 
     tree = Sweep(
-        longest_s = 7.0,
-        pilot_s   = 3.0,
-        sizes     = (9,),
-        spans     = 2.0
+        longest_s   = 7.0,
+        pilot_s     = 3.0,
+        pilot_seeds = 3,
+        sizes       = (9,),
+        spans       = 2.0
     ).flown(composite, plan)
 
     assert tree.attrs == {
-        "longest_s" : 7.0,
-        "neighbors" : plan.neighbors,
-        "range_m"   : composite.radio.range_m,
-        "settled_s" : plan.settled_s,
-        "spacing_m" : plan.spacing_m,
-        "spans"     : 2.0
+        "longest_s"   : 7.0,
+        "neighbors"   : plan.neighbors,
+        "pilot_s"     : 3.0,
+        "pilot_seeds" : 3,
+        "range_m"     : composite.radio.range_m,
+        "settled_s"   : plan.settled_s,
+        "spacing_m"   : plan.spacing_m,
+        "spans"       : 2.0
     }
     assert set(Sweep.sized(tree)) == {9}
+    assert tree["9"].attrs["autocorrelation_s"] == 2.0
+    assert tree["9"].attrs["autocorrelation_seeds"] == 2
+    assert tree["9"].attrs["rearrangement_s"] == 5.0
+    assert tree["9"].attrs["rearrangement_seeds"] == 1
 
 
 def test_a_tree_reads_its_sizes_in_ascending_order_by_flight():

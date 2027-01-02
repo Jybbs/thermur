@@ -159,15 +159,24 @@ def test_the_sweep_carries_the_settings_its_tree_records(tmp_path: Path):
     reads none for a sweep saved before its root recorded any.
     """
     flown = {
-        "longest_s" : 600.0,
-        "settled_s" : 30.0,
-        "spacing_m" : 15.0,
-        "spans"     : 10.0
+        "longest_s"   : 600.0,
+        "pilot_s"     : 75.0,
+        "pilot_seeds" : 3,
+        "settled_s"   : 30.0,
+        "spacing_m"   : 15.0,
+        "spans"       : 10.0
     }
     nodes = {
         path: Dataset(
             {"group_speed_m_s": ("seed", array([9.0, 9.5, 8.0]))},
-            attrs = {"drones": 10, "duration_s": 630.0} if path == "10" else {}
+            attrs = {
+                "autocorrelation_s"     : 5.0,
+                "autocorrelation_seeds" : 2,
+                "drones"                : 10,
+                "duration_s"            : 630.0,
+                "rearrangement_s"       : nan,
+                "rearrangement_seeds"   : 0
+            } if path == "10" else {}
         )
         for path in ("10", f"10/{CONTROL}")
     }
@@ -178,7 +187,12 @@ def test_the_sweep_carries_the_settings_its_tree_records(tmp_path: Path):
     )
     DataTree.from_dict(nodes).to_netcdf(tmp_path / "unrecorded" / "sweep.nc")
 
-    assert swept(tmp_path / "recorded")["settings"] == flown
+    measured = swept(tmp_path / "recorded")
+    assert measured["settings"] == flown
+    assert type(measured["runs"]["10"]["autocorrelation_seeds"]) is int
+    summary = StillAir.model_validate(measured).run_summary
+    assert "Each pilot lasted 75 s over 3 seeds" in summary
+    assert "respectively, were 2 and 0 at 10 drones" in summary
     assert swept(tmp_path / "unrecorded")["settings"] is None
 
 

@@ -909,6 +909,7 @@ def test_a_drifted_page_is_named_once_for_each_drift(
     ("statistic", "flight", "index", "quoting"),
     [
         param("polarization", "flocking", 0, {"alignment", "scaling"}, id="flock"),
+        param("group_speed_m_s", "flocking", 2, {"run"}, id="intermediate-speed"),
         param(
             "speed_correlation_ratio",
             CONTROL,
